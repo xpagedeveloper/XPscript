@@ -27,7 +27,7 @@ The AST compiler is the production path for normal CLI and MCP compilation. The 
 
 ## Remaining compatibility work
 
-- The Definition of Done remains open: audit every supported syntax and runtime behavior against the published 0.9.3 compiler, and verify consistent results from CLI and MCP. The 16-program corpus and current FullTest prove only their covered fixtures, not complete language compatibility.
+- The Definition of Done remains open: audit every supported syntax and runtime behavior against the published 0.9.3 compiler, and verify consistent results from CLI and MCP. The 16-program corpus and current FullTest prove only their covered fixtures, not complete language compatibility. The first area-level inventory is [ast-supported-syntax-compatibility-matrix.md](ast-supported-syntax-compatibility-matrix.md); every row is explicitly partial until its full documented surface has evidence.
 - Expand parity fixtures where the current MCP probe validates source but does not compare executed behavior with the legacy compiler.
 - Investigate XPImage end-to-end runtime behavior and lifecycle parity beyond dependency selection and current platform-specific coverage.
 - The AST debugger gap is closed for supported behavior: `DebuggerCoreProbe` covers mapped root/include source lines, breakpoints, stepping, scalar history, completion and runtime-error locations through generated AST output. Member/index mutation history is outside the established debugger contract. The remaining legacy surfaces are the disabled `XPScriptTranspiler` API and CLI aliases (migration-hint shims), plus the `AdvancedXPScriptTranspiler` test-only expression oracle; none is an active compilation route.

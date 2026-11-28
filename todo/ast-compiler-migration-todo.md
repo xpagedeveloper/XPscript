@@ -38,7 +38,7 @@ Release gate: when the AST compiler becomes the supported production compilation
 - [x] Identify type and symbol validation currently delegated to generated C# / Roslyn in `docs/ast-symbol-validation-boundary.md`.
 - [x] Map existing source-map behavior and requirements in `docs/ast-source-mapping.md`.
 - [x] Map compiler diagnostics and machine/MCP diagnostic contracts in `docs/ast-diagnostic-contract.md`.
-- [x] Inventory compiler tests by language feature and compiler phase in `docs/ast-test-coverage-map.md`.
+- [x] Inventory compiler tests by language feature and compiler phase in `docs/ast-test-coverage-map.md`; the current published-0.9.3 coverage boundary and open syntax families are summarized in `docs/ast-supported-syntax-compatibility-matrix.md`.
 - [x] Document syntax that is intentionally compatible with LotusScript/VB-like semantics in `docs/ast-language-compatibility-rules.md`.
 - [x] Produce a migration-risk list before replacing any production parsing path in `docs/ast-migration-risk-list.md`.
 
@@ -965,7 +965,10 @@ The first AST proof of concept is complete when:
     samples. Map every supported syntax form to its lexer/parser, binder,
     emitter/runtime implementation, and a permanent regression fixture. Record
     documented forms that are unsupported and AST extensions that intentionally
-    differ from the published compiler.
+    differ from the published compiler. Initial area-level matrix started in
+    `docs/ast-supported-syntax-compatibility-matrix.md`; all syntax/runtime rows
+    remain partial until each documented form is mapped and baseline evidence
+    is recorded.
   - [ ] Close each uncovered syntax/runtime entry with an executable fixture in
     the appropriate FullTest. Run the relevant suite on each supported OS or
     target; keep environment-dependent cases explicitly identified rather than
