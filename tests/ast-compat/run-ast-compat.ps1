@@ -66,15 +66,19 @@ foreach ($test in $tests) {
     $expected = @($test.Expected)
     $publishedActual = $null
     if ($publishedCompiler) {
-        $publishedLines = @(& $publishedCompiler run $source 2>&1)
+        $publishedLines = if ($publishedCompiler.EndsWith(".dll", [StringComparison]::OrdinalIgnoreCase)) {
+            @(& dotnet $publishedCompiler run $source 2>&1)
+        } else {
+            @(& $publishedCompiler run $source 2>&1)
+        }
         if ($LASTEXITCODE -ne 0) {
-            throw "Published compiler failed: $($test.Name), exit code $LASTEXITCODE`n$($publishedLines -join "`n")"
+            throw "Reference compiler failed: $($test.Name), exit code $LASTEXITCODE`n$($publishedLines -join "`n")"
         }
         $publishedActual = @($publishedLines |
             ForEach-Object { "$_".TrimEnd() } |
             Where-Object { $_ -and $_ -notmatch '^XPScript version ' })
         if (($publishedActual -join "`n") -cne ($expected -join "`n")) {
-            throw "Published compiler output mismatch for $($test.Name). Expected [$($expected -join ', ')] but got [$($publishedActual -join ', ')]"
+            throw "Reference compiler output mismatch for $($test.Name). Expected [$($expected -join ', ')] but got [$($publishedActual -join ', ')]"
         }
         Write-Host "PUBLISHED_COMPAT=OK fixture=$($test.Name)"
     }
@@ -96,5 +100,5 @@ foreach ($test in $tests) {
     }
 }
 
-$baselineSummary = if ($publishedCompiler) { " and matched published compiler $publishedCompiler" } else { "" }
+$baselineSummary = if ($publishedCompiler) { " and matched published 0.9.3 reference compiler $publishedCompiler" } else { " against checked-in output expectations" }
 Write-Host "AST compatibility baseline passed: $($tests.Count) deterministic programs compiled and executed through AST$baselineSummary."

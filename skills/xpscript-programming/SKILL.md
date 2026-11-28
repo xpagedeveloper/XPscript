@@ -41,6 +41,8 @@ Combine source files with `Include "path.xps"`. Absolute paths are accepted; oth
 
 XPscript is case-insensitive and VB/LotusScript-like, but it has its own runtime and compatibility rules.
 
+Use apostrophe comments or a line-start `Rem` comment (followed by whitespace or end-of-line); both are supported by the published 0.9.3 compiler. See the comments section in `docs/language-reference.md`.
+
 Integer size literals support case-insensitive `kb`, `mb`, and `gb` suffixes. They use powers of 1024 and produce a `Long` (`100mb` is `104857600`); decimal values and overflowing results are invalid. Use the documented language reference as the source of truth.
 
 Prefer explicit declarations in generated programs:

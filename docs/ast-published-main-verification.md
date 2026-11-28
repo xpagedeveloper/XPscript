@@ -10,6 +10,14 @@ version `0.9.3 Beta`, build `2026-11-26`, SHA-256
 differs from hashes recorded in earlier sections; those hashes are historical
 observations and must not be described as the current local artifact.
 
+The reproducible source snapshot used by CI for the same compatibility
+comparison is commit `d56b84b9cc8c14b1374e0319861435a616fe9ad1`
+(`Fix AST FieldRegion support route`, 2026-11-26). Building its compiler from
+source and executing all 16 compatibility fixtures matched current AST output,
+including `Rem` comments and `Application.NewLine`. The Language FullTest pins
+this reference revision so compatibility does not silently fall back to
+golden-only expectations.
+
 The 16 deterministic programs in `tests/ast-compat` plus `samples/if-layouts.xps`
 were compiled and executed through this binary and AST on Windows. Their output
 matched, including a new Date–Date fixture covering all six comparison

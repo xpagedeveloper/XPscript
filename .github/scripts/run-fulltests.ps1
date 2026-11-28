@@ -114,13 +114,54 @@ function Test-ArchiveReadOnlyBzip2 {
 }
 
 if ($Suite -eq 'language') {
-  $compatibility = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ast-compat/run-ast-compat.ps1') 600000 'legacy/AST compatibility corpus'
-  if ($compatibility.ExitCode -ne 0 -or $compatibility.Output -notmatch 'AST compatibility baseline passed') {
-    throw 'Legacy/AST compatibility corpus regression failed.'
-  }
-  $diagnosticCompatibility = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ast-compat/run-diagnostic-compat.ps1') 180000 'legacy/AST diagnostic compatibility'
-  if ($diagnosticCompatibility.ExitCode -ne 0 -or $diagnosticCompatibility.Output -notmatch 'AST_DIAGNOSTIC=OK' -or $diagnosticCompatibility.Output -notmatch 'AST_DIAGNOSTIC_STRUCTURED=OK') {
-    throw 'Legacy/AST diagnostic compatibility regression failed.'
+  $baselineWorktree = $null
+  $baselineCompiler = $env:XPSCRIPT_LEGACY_COMPILER_PATH
+  try {
+    if (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_AST_COMPAT_BASELINE_REF)) {
+      $baselineRef = $env:XPSCRIPT_AST_COMPAT_BASELINE_REF
+      if ($baselineRef -notmatch '^[0-9a-fA-F]{40}$') { throw "Invalid AST compatibility baseline commit: $baselineRef" }
+      $baselineTempRoot = if (-not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { $env:RUNNER_TEMP }
+        elseif (-not [string]::IsNullOrWhiteSpace($env:TEMP)) { $env:TEMP }
+        elseif (-not [string]::IsNullOrWhiteSpace($env:TMPDIR)) { $env:TMPDIR }
+        else { Join-Path (Get-Location).Path 'out/ast-compat-baseline-temp' }
+      New-Item -ItemType Directory -Force -Path $baselineTempRoot | Out-Null
+      $baselineWorktree = Join-Path $baselineTempRoot "xpscript-ast-compat-$($baselineRef.Substring(0,12))"
+      if (Test-Path -LiteralPath $baselineWorktree) { throw "AST compatibility baseline path already exists: $baselineWorktree" }
+      $fetch = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'fetch','--no-tags','--depth=1','origin',$baselineRef) 120000 'fetch published 0.9.3 reference source'
+      if ($fetch.ExitCode -ne 0) { throw "Could not fetch published 0.9.3 reference source.`n$($fetch.Output)" }
+      $add = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','add','--detach',$baselineWorktree,$baselineRef) 120000 'create published 0.9.3 reference worktree'
+      if ($add.ExitCode -ne 0) { throw "Could not create published 0.9.3 reference worktree.`n$($add.Output)" }
+      $baselineProject = Join-Path $baselineWorktree 'src/XPScript.Compiler/XPScript.Compiler.csproj'
+      $build = Invoke-Bounded 'dotnet' @('build',$baselineProject,'-c','Release','--verbosity','quiet') 600000 'build published 0.9.3 reference compiler'
+      if ($build.ExitCode -ne 0) { throw "Could not build published 0.9.3 reference compiler.`n$($build.Output)" }
+      $baselineCompiler = Join-Path $baselineWorktree 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
+      if (-not (Test-Path -LiteralPath $baselineCompiler)) { throw "Published reference compiler was not produced: $baselineCompiler" }
+      Write-Host "AST_COMPAT_PUBLISHED_093_BASELINE=$baselineRef"
+    }
+
+    $compatibilityArguments = @('-NoProfile','-File','./tests/ast-compat/run-ast-compat.ps1')
+    if (-not [string]::IsNullOrWhiteSpace($baselineCompiler)) {
+      $compatibilityArguments += @('-PublishedCompilerPath',$baselineCompiler)
+    }
+    $compatibility = Invoke-Bounded 'pwsh' $compatibilityArguments 900000 'published 0.9.3/AST compatibility corpus'
+    if ($compatibility.ExitCode -ne 0 -or $compatibility.Output -notmatch 'AST compatibility baseline passed') {
+      throw "Published 0.9.3/AST compatibility corpus regression failed.`n$($compatibility.Output)"
+    }
+    $diagnosticArguments = @('-NoProfile','-File','./tests/ast-compat/run-diagnostic-compat.ps1')
+    if (-not [string]::IsNullOrWhiteSpace($baselineCompiler)) {
+      $diagnosticArguments += @('-PublishedCompilerPath',$baselineCompiler)
+    }
+    $diagnosticCompatibility = Invoke-Bounded 'pwsh' $diagnosticArguments 180000 'published 0.9.3/AST diagnostic compatibility'
+    if ($diagnosticCompatibility.ExitCode -ne 0 -or $diagnosticCompatibility.Output -notmatch 'AST_DIAGNOSTIC=OK' -or
+        $diagnosticCompatibility.Output -notmatch 'AST_DIAGNOSTIC_STRUCTURED=OK' -or
+        ($baselineCompiler -and $diagnosticCompatibility.Output -notmatch 'PUBLISHED_DIAGNOSTIC=OK')) {
+      throw "Published 0.9.3/AST diagnostic compatibility failed.`n$($diagnosticCompatibility.Output)"
+    }
+  } finally {
+    if ($baselineWorktree -and (Test-Path -LiteralPath $baselineWorktree)) {
+      $remove = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','remove','--force',$baselineWorktree) 120000 'remove published 0.9.3 reference worktree'
+      if ($remove.ExitCode -ne 0) { Write-Warning "Could not remove published 0.9.3 reference worktree: $($remove.Output)" }
+    }
   }
 }
 

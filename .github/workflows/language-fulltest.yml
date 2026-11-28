@@ -33,6 +33,8 @@ permissions:
 
 jobs:
   language:
+    env:
+      XPSCRIPT_AST_COMPAT_BASELINE_REF: d56b84b9cc8c14b1374e0319861435a616fe9ad1
     strategy:
       fail-fast: false
       matrix:

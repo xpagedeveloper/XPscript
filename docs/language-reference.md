@@ -35,6 +35,8 @@ This distinction also applies to properties, methods, parameters, locals, enum m
 
 Use `Include "path.xps"` on its own line to combine another XPscript source file with the current source. An absolute path is accepted. Otherwise, the path is resolved from the directory containing the file with the `Include` directive: a bare filename means that same directory, and one or more leading `../` segments move up from it. Included files can include other files, and a file is expanded only once per compilation. Prefer relative paths when the same project should build on multiple platforms. `[Compile:folder]` is not supported; use `Include` to compose a multi-file program.
 
+An apostrophe starts a comment outside a string literal. A line-start `Rem` (optionally after whitespace or a statement separator) also starts a comment. Both forms are accepted by the published 0.9.3 compiler; `Rem` must be followed by whitespace or the end of the line so it remains distinct from identifiers such as `Remember`.
+
 ## Numeric literals
 
 Integer size literals may use the case-insensitive suffixes `kb`, `mb`, and `gb`. They multiply the preceding integer by 1024, 1024², or 1024³ and produce a `Long`; for example, `100mb` is `104857600`. Decimal values cannot use these suffixes, and a value that overflows `Long` is rejected by the compiler.
