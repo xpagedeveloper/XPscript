@@ -32,6 +32,14 @@ if ($publishedCompiler -and -not (Test-Path -LiteralPath $publishedCompiler)) {
     throw "Published compiler not found: $publishedCompiler"
 }
 
+New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
+$absoluteIncludeRoot = Join-Path $outRoot "absolute-include-source"
+New-Item -ItemType Directory -Force -Path $absoluteIncludeRoot | Out-Null
+$absoluteIncludeHelper = Join-Path $absoluteIncludeRoot "helper.xps"
+$absoluteIncludeMain = Join-Path $absoluteIncludeRoot "main.xps"
+[System.IO.File]::WriteAllText($absoluteIncludeHelper, "Function AbsoluteHelperValue() As Integer`n    Return 84`nEnd Function`n")
+[System.IO.File]::WriteAllText($absoluteIncludeMain, "Include `"$absoluteIncludeHelper`"`nSub Main()`n    Print AbsoluteHelperValue()`nEnd Sub`n")
+
 $tests = @(
     @{ Name = "date-date-comparison"; File = "date-date-comparison.xps"; Expected = @(
         "DATE_LT_OK", "DATE_LTE_OK", "DATE_GT_OK", "DATE_GTE_OK", "DATE_NE_OK", "DATE_EQ_OK"
@@ -56,6 +64,7 @@ $tests = @(
     @{ Name = "list-membership-baseline"; File = "../ast-compile-probe/list-membership-baseline.xps"; Expected = @("True", "False") },
     @{ Name = "list-erase"; File = "../ast-compile-probe/list-erase.xps"; Expected = @("False", "True", "False", "first", "1", "False", "False", "LIST_ERASE_OK") },
     @{ Name = "include-nested-relative-and-bare"; File = "../ast-compile-probe/mcp-include-case/app/sub/main.xps"; Expected = @("42") },
+    @{ Name = "include-absolute-path"; SourcePath = $absoluteIncludeMain; Expected = @("84") },
     @{ Name = "if-layouts"; File = "../../samples/if-layouts.xps"; Expected = @(
         "SINGLE_VALUE=KALLE", "SINGLE_IF_ELSE=1", "SINGLE_IF_ELSE_FALSE=2", "SINGLE=OK",
         "SINGLE_ELSE=OK", "STRING_ELSE=OK", "INLINE_ERROR=OK", "COMMENTED_BLOCK_THEN=OK",
@@ -68,7 +77,7 @@ New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
 
 foreach ($test in $tests) {
     Write-Host "=== AST compatibility baseline: $($test.Name) ==="
-    $source = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot $test.File))
+    $source = if ($test.SourcePath) { [System.IO.Path]::GetFullPath($test.SourcePath) } else { [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot $test.File)) }
     $expected = @($test.Expected)
     $publishedActual = $null
     if ($publishedCompiler) {

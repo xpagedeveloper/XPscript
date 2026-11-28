@@ -19,9 +19,10 @@ including `Rem` comments and `Application.NewLine`. The Language FullTest pins
 this reference revision so compatibility does not silently fall back to
 golden-only expectations.
 
-The 22 deterministic programs across `tests/ast-compat`, five focused historical
-parity fixtures plus the nested Include fixture in `tests/ast-compile-probe`, and `samples/if-layouts.xps`
-were compiled and executed through this binary and AST on Windows. Their output
+The 23 deterministic programs include 15 general cases under `tests/ast-compat`,
+six checked-in focused parity fixtures, a harness-generated absolute Include
+fixture, and `samples/if-layouts.xps` were compiled and executed through this
+binary and AST on Windows. Their output
 matched, including a new Date–Date fixture covering all six comparison
 operators. `validate` had separately rejected that valid Date–Date program
 with XPS2001 even though both compilers executed it. The AST binder and emitter
@@ -32,9 +33,10 @@ fixture is first in the MCP/CLI validation matrix.
 Date–Date comparison behavior. Date-to-numeric/string/Variant coercion is not
 documented or supported: both this executable and AST reject those comparisons.
 The audit classified these as unsupported inputs, not compatibility gaps.
-The six additional focused comparisons are GoSub (`worker`, `2`, `after`),
+The seven additional comparisons are GoSub (`worker`, `2`, `after`),
 Static local lifetime (`1`, `2`), ForAll List aliases, List membership, List
-Erase and nested relative/bare Include resolution (`42`). This local result covers Windows and these 22 fixtures only; it does not close
+Erase, nested relative/bare Include resolution (`42`) and absolute Include
+resolution (`84`). This local result covers Windows and these 23 fixtures only; it does not close
 the full syntax/runtime inventory or Linux/macOS baseline parity.
 
 ## Baseline recorded on 2026-10-08

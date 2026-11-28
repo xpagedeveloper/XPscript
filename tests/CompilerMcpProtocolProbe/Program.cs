@@ -145,6 +145,51 @@ foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_comp
             throw new Exception($"MCP-generated Include application differed from the published/AST compatibility fixture. Exit={includeRuntime.ExitCode}; output={string.Join(" | ", includeOutputLines)}; stderr={await includeStderrTask}");
     }
 }
+var absoluteIncludeRoot = Path.Combine(probeRoot, "absolute-include-case");
+Directory.CreateDirectory(absoluteIncludeRoot);
+var absoluteIncludeHelperPath = Path.Combine(absoluteIncludeRoot, "helper.xps");
+await File.WriteAllTextAsync(absoluteIncludeHelperPath, "Function AbsoluteHelperValue() As Integer\n    Return 84\nEnd Function\n");
+var absoluteIncludeSource = $"Include \"{absoluteIncludeHelperPath}\"\nSub Main()\n    Print AbsoluteHelperValue()\nEnd Sub\n";
+var absoluteIncludeOutput = Path.Combine(probeRoot, "absolute-include-output");
+var absoluteIncludeSourceRoots = new[] { absoluteIncludeRoot };
+Mark("absolute-include-start");
+foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_compile", "xpscript_compile" })
+{
+    var absoluteArguments = new Dictionary<string, object?>
+    {
+        ["source"] = absoluteIncludeSource,
+        ["filename"] = "absolute-include/main.xps",
+        ["restricted"] = true,
+        ["sourceRoots"] = absoluteIncludeSourceRoots
+    };
+    if (toolName == "xpscript_virtual_compile") absoluteArguments["runtimeIdentifier"] = "win-x64";
+    if (toolName == "xpscript_compile") absoluteArguments["outputDirectory"] = absoluteIncludeOutput;
+    var absoluteResponse = await CallAsync(new { jsonrpc="2.0", id="absolute-include-" + toolName, method="tools/call", @params=new { name=toolName, arguments=absoluteArguments } });
+    var absoluteResult = absoluteResponse.GetProperty("result").GetProperty("structuredContent");
+    if (absoluteResult.GetProperty("result").GetString() != "ok")
+        throw new Exception($"MCP {toolName} did not resolve an authorized absolute Include path: {absoluteResponse}");
+    if (toolName == "xpscript_compile")
+    {
+        var artifact = absoluteResult.GetProperty("output").GetString()!;
+        var absoluteRuntimePsi = new ProcessStartInfo("dotnet") { RedirectStandardOutput=true, RedirectStandardError=true, UseShellExecute=false, WorkingDirectory=repo };
+        absoluteRuntimePsi.Environment["XPSCRIPT_TEMP_ROOT"] = probeRoot;
+        absoluteRuntimePsi.ArgumentList.Add(artifact);
+        using var absoluteRuntime = Process.Start(absoluteRuntimePsi) ?? throw new Exception("Could not start MCP-generated absolute Include application.");
+        var stdoutTask = absoluteRuntime.StandardOutput.ReadToEndAsync();
+        var stderrTask = absoluteRuntime.StandardError.ReadToEndAsync();
+        try { await absoluteRuntime.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+        catch (TimeoutException)
+        {
+            absoluteRuntime.Kill(entireProcessTree: true);
+            throw new Exception("MCP-generated absolute Include application exceeded 30 seconds.");
+        }
+        await Task.WhenAll(stdoutTask, stderrTask);
+        var outputLines = (await stdoutTask).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (absoluteRuntime.ExitCode != 0 || !outputLines.SequenceEqual(new[] { "84" }))
+            throw new Exception($"MCP-generated absolute Include output differed. Exit={absoluteRuntime.ExitCode}; output={string.Join(" | ", outputLines)}; stderr={await stderrTask}");
+    }
+}
+Mark("absolute-include-validation-and-runtime-ok");
 var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-compat"), "*.xps")
     .Concat(new[] { "gosub-parity-audit", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-erase" }
         .Select(name => Path.Combine(repo, "tests", "ast-compile-probe", name + ".xps")))
