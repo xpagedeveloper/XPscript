@@ -9,7 +9,7 @@ The AST compiler processes a source file in this order:
 5. `BoundMethodEmitter` and `BoundStatementEmitter` emit C# from the bound tree.
 6. Roslyn compiles the generated C# together with the shared runtime source and writes `Generated.dll`.
 
-The compatibility preprocessor is deliberately treated as a migration boundary, not as semantic lowering. Current rewrites for GoTo/GoSub, Resume/On Error, implicit member statements and XPImage are tracked in `todo/ast-compiler-migration-todo.md` because they can discard observable behavior. A feature is complete only after its syntax is represented in the bound tree, emitted structurally and compared with the published compiler.
+The compatibility preprocessor is deliberately treated as a migration boundary, not as semantic lowering. Remaining legacy-specific transformations are inventoried in `docs/ast-preprocessor-inventory.md`; each is either a behavior-preserving normalization/helper rewrite or an explicit syntax limitation with a diagnostic. GoTo/GoSub and their runtime behavior are represented in AST and covered by Language FullTest. A feature is complete only after its syntax is represented in the bound tree, emitted structurally and compared with the published compiler.
 
 The machine interface exposes only `xpscript_ast_validate` for validation. It uses the AST compiler and returns a structured, non-executing validation result. The CLI `validate` command remains available, and the Language FullTest compares its result with AST-MCP for the compatibility corpus.
 

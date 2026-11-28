@@ -132,11 +132,12 @@ Checklist for each existing or future strongly typed runtime object:
 - [x] `Adjust` returns a new Date value
 - [x] `Date.Difference(otherDate)` returns signed total seconds (`otherDate - currentDate`)
 - [x] Date comparison operators use full DateTime values where date typing is known
-- [ ] Reconcile Date/String/numeric/Variant comparison expectations with runtime
-  behavior. `samples/date-comparisons-valid.xps` currently fails in both the
-  preserved 0.9.3 compiler and AST at Date-versus-numeric comparison; mixed
-  coercion and equality are not verified. Date–Date comparisons are covered by
-  `tests/ast-compat/date-date-comparison.xps`.
+- [x] Keep Date comparison coverage within the documented compatible-value
+  contract. Date–Date comparisons are supported and covered by
+  `tests/ast-compat/date-date-comparison.xps`; Date-to-numeric/string/Variant
+  coercion is not documented or supported, and the preserved 0.9.3 compiler
+  and AST reject those comparisons. `samples/date-comparisons-valid.xps` now
+  covers only valid Date–Date behavior.
 - [x] negative type diagnostics reject statically known nonsensical Date comparisons (Boolean, Object, arrays, Class/Type values); sources: `samples/date-comparisons-valid.xps`, `samples/date-comparisons-invalid.xps`
 - [x] `Date.OSDateFormatting` exposes the current OS/culture short-date mask in `Format`/`Format$` syntax
 - [x] `Date.OSTimeFormatting` exposes the current OS/culture long-time mask in `Format`/`Format$` syntax

@@ -18,7 +18,7 @@ The AST compiler is the production path for normal CLI and MCP compilation. The 
 - Lexer, syntax models, expression and statement parsing, binding, conversions, control flow, source spans and diagnostics.
 - Module and class procedures, properties, constructors/destructors, inheritance, optional parameters, default ByRef, writable property/index copy-back and native reference lifecycles.
 - Executable language/runtime fixtures split into six bounded AST CLI shards.
-- Core control flow including `GoTo`, `GoSub`/`Return`, `On Error`, `Resume`, labels and lexical `With` scopes. The executable language suite includes `samples/core-language.xps`; focused GoSub cases are in `tests/ast-compile-probe`, and MCP validation/runtime diagnostics are asserted by `tests/CompilerMcpProtocolProbe/Program.cs`.
+- Core control flow including `GoTo`, `GoSub`/`Return`, labels and lexical `With` scopes. Unsupported `On Error`/`Resume` forms receive AST diagnostics. The executable language suite includes `samples/core-language.xps`; focused GoSub cases are in `tests/ast-compile-probe`, and MCP validation/runtime diagnostics are asserted by `tests/CompilerMcpProtocolProbe/Program.cs`.
 - The object-route registry, generated-source target matrix, UIList event dispatch, source mapping, CLI behavior and MCP protocol/diagnostic contracts.
 - MCP `includeFiles` packages exercise ordinary `Include` resolution through all four source tools, nested virtual entry paths, repeated leading `../`, same-directory bare filenames, restricted request workspaces, rejected package traversal paths, and included-file diagnostic locations. `CompilerMcpProtocolProbe` runs in Language FullTest; absolute, parent-relative and bare-name Include runtime coverage runs in the AST CLI suite. The MCP probe also compiles and executes nested `GoSub` to guard source-mapped helper emission.
 
@@ -27,7 +27,7 @@ The AST compiler is the production path for normal CLI and MCP compilation. The 
 - The Definition of Done remains open: audit every supported syntax and runtime behavior against the published legacy compiler, and verify consistent results from CLI and MCP. Passing the current FullTest proves the covered fixtures, not complete language compatibility.
 - Expand parity fixtures where the current MCP probe validates source but does not compare executed behavior with the legacy compiler.
 - Investigate XPImage end-to-end runtime behavior and lifecycle parity beyond dependency selection and current platform-specific coverage.
-- The unused `CoreCompatibilityTranspiler` and `ExtendedCompatibilityTranspiler` bodies have been removed; a local Release build and disabled-entry guard pass. The remaining `AdvancedXPScriptTranspiler` reference is a test-only expression compatibility oracle, and the public rejected legacy API aliases remain pending an explicit compatibility-policy decision.
+- The unused `CoreCompatibilityTranspiler` and `ExtendedCompatibilityTranspiler` bodies have been removed. The remaining `AdvancedXPScriptTranspiler` reference is a test-only expression compatibility oracle; `XPScriptTranspiler` and legacy CLI aliases are rejected compatibility surfaces that return the stable XPS1012 migration hint. Neither is an active compilation route. Their removal is cleanup of public rejection shims and test oracle, not an unresolved production fallback decision.
 
 ## Platform FullTest coverage
 

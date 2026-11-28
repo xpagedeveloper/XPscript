@@ -1,3 +1,2 @@
-# XPScript files are executable source. Use Graphify's C# syntax extractor
-# until its optional Visual Basic extractor is available without installation.
-language.xps=.cs
+# XPscript source is indexed as text; Graphify must not parse it as C#.
+language.xps=.txt

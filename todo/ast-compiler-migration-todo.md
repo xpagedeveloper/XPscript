@@ -1396,11 +1396,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     deterministic programs matched the local published Windows 0.9.3 output;
     CLI and AST-MCP validation agreed for all 16, and the complete
     `CompilerMcpProtocolProbe` passed locally.
-  - [ ] Reconcile the broader `samples/date-comparisons-valid.xps` claim: the
-    preserved 0.9.3 executable and AST runtime both fail to compile its mixed
-    Date/numeric comparison after successfully compiling Date–Date. Do not
-    count mixed Date coercions as verified compatibility until the intended
-    contract and executable behavior agree.
+  - [x] Reconcile the broader `samples/date-comparisons-valid.xps` claim. The
+    language reference promises comparisons between compatible values and
+    specifically documents Date–Date ordering; it does not promise implicit
+    Date-to-numeric/string/Variant coercion. Both the preserved 0.9.3 compiler
+    and AST reject those mixed comparisons. Removed the invalid mixed cases
+    from the `valid` sample; this is an explicit unsupported boundary, not an
+    unverified compatibility promise.
   - [x] Keep `[Compile:folder]` unsupported; `Include` is the sole documented
     way to compose multiple source files. The AST preprocessor rejects the old
     directive and Language FullTest protects that contract.
@@ -1502,3 +1504,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   regression set only; the published-0.9.3 syntax/runtime inventory and full
   CLI/MCP observable-behavior comparison remain open.
 
+
+- [x] Close the documented AST debugger-instrumentation gap. The supported
+  breakpoint/source mapping, stepping, direct scalar history, completion and
+  runtime-error behavior are covered by DebuggerCoreProbe in Language
+  FullTest. Member/index mutation history remains outside the established
+  debugger contract, matching the previous implementation; it is not an open
+  AST migration blocker.

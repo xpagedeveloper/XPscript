@@ -10,13 +10,14 @@ The coverage map is maintained in [ast-test-coverage-map.md](ast-test-coverage-m
 
 ## Legacy compatibility audit
 
-The legacy compiler entry points are disabled and return the documented compatibility diagnostic. The remaining legacy source is retained only for explicitly justified compatibility surfaces:
+The legacy compiler entry points are disabled and return the documented compatibility diagnostic. The remaining legacy code is not an active production compilation route:
 
 - rejected `legacy-compile`/`compilev1` and `legacy-run`/`runv1` aliases;
-- legacy output generation used by historical compatibility probes;
-- isolated runtime/postprocessor shims where the public runtime contract still requires them.
+- rejected public legacy compiler API, retained so callers receive the stable XPS1012 migration hint;
+- `AdvancedXPScriptTranspiler`, retained only as a test-only expression compatibility oracle and disabled-entry diagnostic;
+- shared runtime source and postprocessors still consumed by AST-generated applications, which are runtime implementation rather than a parser/transpiler route.
 
-The remaining shims require a separate removal decision because deleting them would either remove a documented compatibility command or change the generated runtime contract. They are not selected by normal `compile`/`run` AST commands.
+Normal CLI `compile`/`run` and MCP compilation call `AstCompiler`; the protocol probe verifies this route and matching CLI/MCP validation for its 16-program compatibility corpus. The rejection shims and test oracle have an explicit purpose and no production caller. Removing those API rejection shims requires a versioned API cleanup decision; removing the test oracle requires equivalent compatibility evidence. Neither blocks routing correctness. The broader published-compiler syntax/runtime inventory remains open in `todo/ast-compiler-migration-todo.md`.
 
 ## Incremental and cross-file cache evidence
 

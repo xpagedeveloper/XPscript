@@ -18,10 +18,10 @@ with XPS2001 even though both compilers executed it. The AST binder and emitter
 now keep Date–Date validation consistent with runtime compilation; the focused
 fixture is first in the MCP/CLI validation matrix.
 
-Do not treat `samples/date-comparisons-valid.xps` as baseline evidence for mixed
-Date/string/numeric comparisons: both this executable and AST fail to compile
-that sample at its Date-versus-numeric comparison after the Date–Date case. The
-sample and its claimed mixed-coercion coverage need a separate contract audit.
+`samples/date-comparisons-valid.xps` now contains only the documented
+Date–Date comparison behavior. Date-to-numeric/string/Variant coercion is not
+documented or supported: both this executable and AST reject those comparisons.
+The audit classified these as unsupported inputs, not compatibility gaps.
 This local result covers Windows and these 16 fixtures only; it does not close
 the full syntax/runtime inventory or Linux/macOS baseline parity.
 
