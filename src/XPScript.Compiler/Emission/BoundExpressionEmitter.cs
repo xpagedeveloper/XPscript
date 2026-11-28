@@ -778,6 +778,8 @@ public sealed class BoundExpressionEmitter
                 ? $"LSObjectIdentityRuntime.IsNothing({Emit(binary.Left)})"
                 : $"object.ReferenceEquals({Emit(binary.Left)}, {Emit(binary.Right)})"
         : binary.Type == typeof(object) ||
+          (binary.Left.SemanticType.Name.Equals("Date", StringComparison.OrdinalIgnoreCase) &&
+           binary.Right.SemanticType.Name.Equals("Date", StringComparison.OrdinalIgnoreCase)) ||
           (binary.OperatorKind is SyntaxKind.EqualsToken or SyntaxKind.LessGreaterToken &&
            (binary.Left.Type == typeof(object) || binary.Right.Type == typeof(object)))
         ? $"((dynamic)({Emit(binary.Left)}) {EmitBinaryOperator(binary.OperatorKind, binary.Type)} (dynamic)({Emit(binary.Right)}))"

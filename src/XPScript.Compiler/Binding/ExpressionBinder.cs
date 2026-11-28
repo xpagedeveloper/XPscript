@@ -914,6 +914,10 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         if (op is SyntaxKind.LessToken or SyntaxKind.LessOrEqualsToken or SyntaxKind.GreaterToken or SyntaxKind.GreaterOrEqualsToken &&
             left.Type == right.Type && (left.Type == typeof(long) || left.Type == typeof(double)))
             return new BoundBinaryExpression(left, op, right, typeof(bool));
+        if (op is SyntaxKind.EqualsToken or SyntaxKind.LessGreaterToken or SyntaxKind.LessToken or SyntaxKind.LessOrEqualsToken or SyntaxKind.GreaterToken or SyntaxKind.GreaterOrEqualsToken &&
+            left.SemanticType.Name.Equals("Date", StringComparison.OrdinalIgnoreCase) &&
+            right.SemanticType.Name.Equals("Date", StringComparison.OrdinalIgnoreCase))
+            return new BoundBinaryExpression(left, op, right, typeof(bool));
         // XPscript equality is value-oriented across Variant/native boundaries.
         // Keep mixed typed operands dynamic so native values (for example JSON
         // element metadata) can be compared with string/number literals without

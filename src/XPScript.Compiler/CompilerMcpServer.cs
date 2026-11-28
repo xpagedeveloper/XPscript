@@ -23,20 +23,19 @@ public static class CompilerMcpServer
             return 1;
         }
 
-        var compiler = new CompilerDriver();
         var responseGate = new SemaphoreSlim(1, 1);
         var requests = new List<Task>();
         string? line;
         while ((line = await Console.In.ReadLineAsync().ConfigureAwait(false)) is not null)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
-            requests.Add(ProcessRequestAsync(line, compiler, responseGate));
+            requests.Add(ProcessRequestAsync(line, responseGate));
         }
         await Task.WhenAll(requests).ConfigureAwait(false);
         return 0;
     }
 
-    private static async Task ProcessRequestAsync(string line, CompilerDriver compiler, SemaphoreSlim responseGate)
+    private static async Task ProcessRequestAsync(string line, SemaphoreSlim responseGate)
     {
         try
         {
@@ -51,7 +50,7 @@ public static class CompilerMcpServer
                 "initialize" => Initialize(),
                 "ping" => new { },
                 "tools/list" => new { tools = Tools() },
-                "tools/call" => await CallToolAsync(compiler, parameters).ConfigureAwait(false),
+                "tools/call" => await CallToolAsync(parameters).ConfigureAwait(false),
                 _ => throw new McpException(-32601, $"Method not found: {method}")
             };
             await responseGate.WaitAsync().ConfigureAwait(false);
@@ -71,8 +70,7 @@ public static class CompilerMcpServer
 
     private static object[] Tools() =>
     [
-        Tool("xpscript_validate", "Validate XPScript source without executing it. Include additional source files with Include and includeFiles.", new { type="object", properties=new { source=new { type="string" }, filename=new { type="string", description="Safe relative .xps path for the virtual entry point." }, includeFiles=IncludeFilesSchema(), runtimeIdentifier=new { type="string" }, debug=new { type="boolean", description="Include debug diagnostics while preserving source-mapped XPScript locations." } }, required=new[]{"source"} }),
-        Tool("xpscript_ast_validate", "Validate source explicitly through the AST compiler without executing it. Include additional source files with Include and includeFiles.", new { type="object", properties=new { source=new { type="string" }, filename=new { type="string", description="Safe relative .xps path for the virtual entry point." }, includeFiles=IncludeFilesSchema(), debug=new { type="boolean", description="Enable debug diagnostics without changing AST source diagnostic identity." } }, required=new[]{"source"} }),
+        Tool("xpscript_ast_validate", "Validate XPScript source through the AST compiler without executing it. Include additional source files with Include and includeFiles.", new { type="object", properties=new { source=new { type="string" }, filename=new { type="string", description="Safe relative .xps path for the virtual entry point." }, includeFiles=IncludeFilesSchema(), debug=new { type="boolean", description="Enable debug diagnostics without changing source diagnostic identity." } }, required=new[]{"source"} }),
         Tool("xpscript_virtual_compile", "Compile source through the AST compiler without publishing an application. Include additional source files with Include and includeFiles. Always returns extended compiler info.", new { type="object", properties=new { source=new { type="string" }, filename=new { type="string", description="Safe relative .xps path for the virtual entry point." }, includeFiles=IncludeFilesSchema(), runtimeIdentifier=new { type="string" }, debug=new { type="boolean" }, securityMode=new { type="string" }, restricted=new { type="boolean" }, sourceRoots=new { type="array", items=new { type="string" } }, sourcePreprocessors=new { type="array", items=new { type="string" } } }, required=new[]{"source"} }),
         Tool("xpscript_compile", "Compile and publish an XPScript application through the same AST run compiler used by CLI/debugger execution. Include additional source files with Include and includeFiles. Always returns extended compiler info.", new { type="object", properties=new { source=new { type="string" }, filename=new { type="string", description="Safe relative .xps path for the virtual entry point." }, includeFiles=IncludeFilesSchema(), outputDirectory=new { type="string" }, runtimeIdentifier=new { type="string" }, debug=new { type="boolean" }, securityMode=new { type="string" }, restricted=new { type="boolean" }, sourceRoots=new { type="array", items=new { type="string" } }, sourcePreprocessors=new { type="array", items=new { type="string" } } }, required=new[]{"source"} }),
         Tool("xpscript_symbols", "Search the public XPScript symbol catalog.", new { type="object", properties=new { search=new { type="string" } } }),
@@ -89,7 +87,7 @@ public static class CompilerMcpServer
         additionalProperties = new { type = "string" }
     };
 
-    private static async Task<object> CallToolAsync(CompilerDriver compiler, JsonElement parameters)
+    private static async Task<object> CallToolAsync(JsonElement parameters)
     {
         if (parameters.ValueKind != JsonValueKind.Object || !parameters.TryGetProperty("name", out var nameElement))
             throw new McpException(-32602, "tools/call requires a tool name.");
@@ -97,7 +95,6 @@ public static class CompilerMcpServer
         var arguments = parameters.TryGetProperty("arguments", out var args) && args.ValueKind == JsonValueKind.Object ? args : default;
         object value = name switch
         {
-            "xpscript_validate" => await ValidateAsync(compiler, arguments).ConfigureAwait(false),
             "xpscript_ast_validate" => await AstValidateAsync(arguments).ConfigureAwait(false),
             "xpscript_virtual_compile" => await VirtualCompileAsync(arguments).ConfigureAwait(false),
             "xpscript_compile" => await CompileAsync(arguments).ConfigureAwait(false),
@@ -109,28 +106,6 @@ public static class CompilerMcpServer
         var isError = value is CompileResult compileResult && !compileResult.Success
             || value.GetType().GetProperty("result")?.GetValue(value) is string result && result.Equals("error", StringComparison.OrdinalIgnoreCase);
         return new { content = new[] { new { type = "text", text = JsonSerializer.Serialize(value, JsonOptions) } }, structuredContent = value, isError };
-    }
-
-    private static async Task<CompileResult> ValidateAsync(CompilerDriver compiler, JsonElement arguments)
-    {
-        var source = GetRequiredString(arguments, "source");
-        if (source.Length > MaxSourceChars) throw new McpException(-32602, $"source exceeds the {MaxSourceChars} character validation limit.");
-        var filename = ValidateFilename(GetOptionalString(arguments, "filename") ?? "program.xps");
-        var includeFiles = ReadIncludeFiles(arguments, source.Length, filename);
-        var rid = GetOptionalString(arguments, "runtimeIdentifier") ?? CompilerDriver.CurrentRuntimeIdentifier();
-        var debug = GetOptionalBoolean(arguments, "debug");
-        var root = CompilerPathSecurity.CreateOwnedTemporaryDirectory("mcp-validate-");
-        try
-        {
-            var path = Path.Combine(root, filename);
-            await WriteSourcePackageAsync(root, path, source, includeFiles).ConfigureAwait(false);
-            using var diagnosticMode = CompilerDiagnosticMode.Push(debug);
-            var result = await compiler.ValidateWithResultAsync(path, rid).ConfigureAwait(false);
-            result.Source = new CompileSource { EntryPoint = filename };
-            NormalizeDiagnosticFiles(result.Errors, root, filename);
-            return result;
-        }
-        finally { try { CompilerPathSecurity.DeleteOwnedTemporaryDirectory(root); } catch { } }
     }
 
     private static async Task<object> AstValidateAsync(JsonElement arguments)

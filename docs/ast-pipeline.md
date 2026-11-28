@@ -1,6 +1,6 @@
 # AST compiler pipeline
 
-The experimental AST path currently processes a source file in this order:
+The AST compiler processes a source file in this order:
 
 1. `AstCompiler.CompileAsync` reads the source and applies the compatibility preprocessor.
 2. `DeclarationParser` builds declarations and procedure syntax nodes.
@@ -11,9 +11,9 @@ The experimental AST path currently processes a source file in this order:
 
 The compatibility preprocessor is deliberately treated as a migration boundary, not as semantic lowering. Current rewrites for GoTo/GoSub, Resume/On Error, implicit member statements and XPImage are tracked in `todo/ast-compiler-migration-todo.md` because they can discard observable behavior. A feature is complete only after its syntax is represented in the bound tree, emitted structurally and compared with the published compiler.
 
-The experimental machine path now exposes `xpscript_ast_validate`. It invokes the same `AstCompiler` entry point as the `ast-compile` CLI command and returns a non-executing validation result, keeping lexer/parser/binder/emitter behavior in one implementation.
+The machine interface exposes only `xpscript_ast_validate` for validation. It uses the AST compiler and returns a structured, non-executing validation result. The CLI `validate` command remains available, and the Language FullTest compares its result with AST-MCP for the compatibility corpus.
 
-`tests/CompilerMcpProtocolProbe` pairs this path with the `Static` lifetime fixture. The normal AST CLI executes the fixture and expects `1`, `2`; AST-MCP validates the identical source through the same compiler entry point. New AST features must add an equivalent paired regression before machine exposure.
+`tests/CompilerMcpProtocolProbe` pairs this path with the `Static` lifetime fixture. The AST CLI executes the fixture and expects `1`, `2`; AST-MCP validates the identical source. New AST features must add an equivalent paired regression before machine exposure.
 
 The published compiler remains the compatibility reference. Its executable under `publish/xpscript/win-x64` is not rebuilt by the AST workflow.
 

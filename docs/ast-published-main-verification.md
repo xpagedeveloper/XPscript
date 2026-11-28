@@ -2,6 +2,29 @@
 
 The published main binary is a compatibility baseline alongside the branch's disabled legacy entry points and production AST compiler. Do not rebuild or replace it while collecting comparison results.
 
+## Current local Windows baseline — 2026-11-28
+
+The available executable is `publish/xpscript/win-x64/xpscript.exe`. It reports
+version `0.9.3 Beta`, build `2026-11-26`, SHA-256
+`1B71489789EB9E5553572FA5D844A1628DA74995E9E330859D16FE4DEFF6F53C`. This
+differs from hashes recorded in earlier sections; those hashes are historical
+observations and must not be described as the current local artifact.
+
+The 16 deterministic programs in `tests/ast-compat` plus `samples/if-layouts.xps`
+were compiled and executed through this binary and AST on Windows. Their output
+matched, including a new Date–Date fixture covering all six comparison
+operators. `validate` had separately rejected that valid Date–Date program
+with XPS2001 even though both compilers executed it. The AST binder and emitter
+now keep Date–Date validation consistent with runtime compilation; the focused
+fixture is first in the MCP/CLI validation matrix.
+
+Do not treat `samples/date-comparisons-valid.xps` as baseline evidence for mixed
+Date/string/numeric comparisons: both this executable and AST fail to compile
+that sample at its Date-versus-numeric comparison after the Date–Date case. The
+sample and its claimed mixed-coercion coverage need a separate contract audit.
+This local result covers Windows and these 16 fixtures only; it does not close
+the full syntax/runtime inventory or Linux/macOS baseline parity.
+
 ## Baseline recorded on 2026-10-08
 
 - Executable: `publish/xpscript/win-x64/xpscript.exe` in the original checkout.
@@ -32,7 +55,7 @@ The optional-default-order.xps fixture matches published main with the trace EVA
 Saved follow-up fixtures: optional-nested-supplied-call.xps passes branch legacy/AST but published main still fails compilation. optional-bare-procedure-argument.xps is rejected by both published main and the branch AST/MCP surfaces with XPS2003; the branch no longer falls through to InvalidCastException.
 The baseline SHA-256 was rechecked during this audit and remains unchanged. Production MCP validation accepts the default-order fixture; AST machine exposure remains pending.
 
-## Preserved published baseline
+## Previously recorded published baseline hash
 
 The compatibility executable is the `main`-branch build preserved at `publish/xpscript/win-x64/xpscript.exe`. Its SHA-256 is `7380df231689fe1645b96a91bb4c7baffc16e3b167d01df19cc277e38d6b3bcf`. The AST branch keeps this artifact unchanged while AST fixtures are compiled and compared against it; it is not rebuilt by the AST workflow.
 

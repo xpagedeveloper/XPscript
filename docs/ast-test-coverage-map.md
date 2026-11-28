@@ -1,5 +1,16 @@
 # AST test coverage map
 
+## Local compatibility verification — 2026-11-28
+
+On Windows, 16 deterministic programs (`tests/ast-compat` plus
+`samples/if-layouts.xps`) produced identical output through the preserved local
+published 0.9.3 executable and AST. The MCP protocol probe then validated all
+16 through CLI `validate` and AST-MCP; the full `CompilerMcpProtocolProbe`
+passed. Only `xpscript_ast_validate` remains as an MCP validation tool. This includes the Date–Date regression
+that previously compiled and ran but failed CLI/MCP validation. These local
+results cover this fixture set and Windows only; CI for the current changes and
+the complete published syntax/runtime inventory are still open.
+
 The AST compiler is the production path for normal CLI and MCP compilation. The permanent Language FullTest combines focused parser/binder/emitter probes, bounded executable CLI shards, diagnostic checks and the `CompilerMcpProtocolProbe`. On 2026-11-28, commit `86121107` passed aggregate FullTest on Windows, macOS and Ubuntu (GitHub Actions run `46150054523`); Language, Platform, Notes, XP Runtime and XPImage FullTests and focused compiler/runtime and documentation guards also completed successfully. This verifies the current regression set, not complete published-0.9.3 compatibility.
 
 ## Covered by the permanent Language FullTest

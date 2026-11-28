@@ -58,20 +58,19 @@ await p.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new {jsonrpc="2.0"
 var list=await CallAsync(new {jsonrpc="2.0",id=2,method="tools/list",@params=new{}});
 Mark("tools-list-response");
 var names=list.GetProperty("result").GetProperty("tools").EnumerateArray().Select(x=>x.GetProperty("name").GetString()).ToHashSet();
-foreach(var name in new[]{"xpscript_validate","xpscript_ast_validate","xpscript_virtual_compile","xpscript_compile","xpscript_symbols","xpscript_describe","xpscript_explain"}) if(!names.Contains(name)) throw new Exception("Missing MCP appTool: "+name);
-var webValidation=await CallAsync(new {jsonrpc="2.0",id=4,method="tools/call",@params=new{name="xpscript_validate",arguments=new{source="[Anonymous]\n[Get]\nSub Index()\n    Response.Write(\"ok\")\nEnd Sub",filename="web.xps"}}});
+foreach(var name in new[]{"xpscript_ast_validate","xpscript_virtual_compile","xpscript_compile","xpscript_symbols","xpscript_describe","xpscript_explain"}) if(!names.Contains(name)) throw new Exception("Missing MCP appTool: "+name);
+if (names.Contains("xpscript_validate")) throw new Exception("The retired non-AST validation tool is still exposed.");
+var webValidation=await CallAsync(new {jsonrpc="2.0",id=4,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source="Sub Main()\n    MissingAstMcpName = 1\nEnd Sub",filename="ast-validation.xps"}}});
 var webResult=webValidation.GetProperty("result");
 if (!webResult.GetProperty("isError").GetBoolean()) throw new Exception("Web source validated as a console application must be an MCP tool error.");
 var webStructured=webResult.GetProperty("structuredContent");
 if (webStructured.GetProperty("result").GetString() != "error") throw new Exception("Expected structured web/console mismatch error.");
 if (!webStructured.GetProperty("errors").EnumerateArray().Any(error =>
-    error.GetProperty("file").GetString() == "web.xps" &&
-    error.GetProperty("diagnosticCode").GetString() == "XPS2009" &&
-    error.GetProperty("description").GetString()?.StartsWith("Undefined member 'Write' on 'Variant'.", StringComparison.Ordinal) == true &&
-    error.GetProperty("properties").EnumerateArray().Any(property =>
-        property.GetProperty("name").GetString() == "receiverType" &&
-        property.GetProperty("value").GetString() == "Variant")))
-    throw new Exception("MCP did not preserve the web/console mismatch diagnostic: " + webStructured);
+    error.GetProperty("file").GetString() == "ast-validation.xps" &&
+    error.GetProperty("line").GetInt32() == 2 &&
+    error.GetProperty("diagnosticCode").GetString() == "XPS2008" &&
+    error.GetProperty("description").GetString()?.Contains("MissingAstMcpName", StringComparison.Ordinal) == true))
+    throw new Exception("AST MCP did not preserve the unknown-name source diagnostic: " + webStructured);
 
 var concurrentRequests = Enumerable.Range(10, 8)
     .Select(id => new { jsonrpc="2.0", id, method="tools/call", @params=new { name="xpscript_symbols", arguments=new { search="XP" } } })
@@ -107,7 +106,7 @@ var includeFiles = new Dictionary<string, string>
     ["mcp-include-case/shared/helper.xps"] = includeHelperSource,
     ["mcp-include-case/shared/bare-helper.xps"] = includeBareHelperSource
 };
-foreach (var toolName in new[] { "xpscript_validate", "xpscript_ast_validate", "xpscript_virtual_compile", "xpscript_compile" })
+foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_compile", "xpscript_compile" })
 {
     var includeOutput = Path.Combine(probeRoot, "include-published-output-" + toolName);
     var includeArguments = new Dictionary<string, object?>
@@ -125,6 +124,77 @@ foreach (var toolName in new[] { "xpscript_validate", "xpscript_ast_validate", "
     if (toolName == "xpscript_compile" && !File.Exists(includeResult.GetProperty("output").GetString()))
         throw new Exception("MCP compile with Include did not publish its output artifact: " + includeResponse);
 }
+var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-compat"), "*.xps")
+    .Append(Path.Combine(repo, "samples", "if-layouts.xps"))
+    .OrderBy(static sourcePath => Path.GetFileName(sourcePath).Equals("date-date-comparison.xps", StringComparison.Ordinal) ? 0 : 1)
+    .ThenBy(static sourcePath => Path.GetFileName(sourcePath), StringComparer.Ordinal)
+    .ToArray();
+Mark($"cli-mcp-compatibility-validation-start-{compatibilitySources.Length}");
+for (var index = 0; index < compatibilitySources.Length; index++)
+{
+    var sourcePath = compatibilitySources[index];
+    var filename = Path.GetRelativePath(repo, sourcePath).Replace('\\', '/');
+    var sourceText = await File.ReadAllTextAsync(sourcePath);
+    async Task<JsonElement> ValidateMcpToolAsync(string toolName, int id)
+    {
+        var response = await CallAsync(new
+        {
+            jsonrpc = "2.0", id, method = "tools/call",
+            @params = new { name = toolName, arguments = new { source = sourceText, filename } }
+        });
+        var toolResult = response.GetProperty("result");
+        var structured = toolResult.GetProperty("structuredContent");
+        var hasErrors = structured.TryGetProperty("errors", out var errors) &&
+            errors.ValueKind == JsonValueKind.Array && errors.GetArrayLength() != 0;
+        if (toolResult.GetProperty("isError").GetBoolean() || structured.GetProperty("result").GetString() != "ok" ||
+            hasErrors)
+            throw new Exception($"MCP {toolName} rejected CLI compatibility fixture {filename}: {response}");
+        return structured.Clone();
+    }
+
+    var astMcp = await ValidateMcpToolAsync("xpscript_ast_validate", 5000 + index);
+
+    var cliPsi = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+        UseShellExecute = false,
+        WorkingDirectory = repo
+    };
+    cliPsi.Environment["XPSCRIPT_TEMP_ROOT"] = probeRoot;
+    foreach (var argument in new[] { compiler, "validate", sourcePath, "--result-format", "json" })
+        cliPsi.ArgumentList.Add(argument);
+    using var cliValidation = Process.Start(cliPsi) ?? throw new Exception($"Could not start CLI validation for {filename}.");
+    var cliStdoutTask = cliValidation.StandardOutput.ReadToEndAsync();
+    var cliStderrTask = cliValidation.StandardError.ReadToEndAsync();
+    try { await cliValidation.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+    catch (TimeoutException)
+    {
+        cliValidation.Kill(entireProcessTree: true);
+        throw new Exception($"CLI validation exceeded 30 seconds for {filename}.");
+    }
+    await Task.WhenAll(cliStdoutTask, cliStderrTask);
+    var cliOutput = await cliStdoutTask;
+    var cliError = await cliStderrTask;
+    if (cliValidation.ExitCode != 0)
+        throw new Exception($"CLI rejected compatibility fixture {filename} (exit {cliValidation.ExitCode}).\n{cliOutput}\n{cliError}");
+    JsonElement cliValidationResult;
+    try
+    {
+        using var cliDocument = JsonDocument.Parse(cliOutput);
+        cliValidationResult = cliDocument.RootElement.Clone();
+    }
+    catch (JsonException ex)
+    {
+        throw new Exception($"CLI validation returned invalid JSON for {filename}.\n{cliOutput}\n{cliError}", ex);
+    }
+    if (cliValidationResult.GetProperty("result").GetString() != astMcp.GetProperty("result").GetString() ||
+        cliValidationResult.GetProperty("result").GetString() != "ok" ||
+        cliValidationResult.GetProperty("errors").GetArrayLength() != 0)
+        throw new Exception($"CLI/AST-MCP validation differs for {filename}. CLI={cliOutput} MCP={astMcp}");
+    Mark($"cli-mcp-validated-{index + 1}-{Path.GetFileName(sourcePath)}");
+}
+Mark($"cli-mcp-compatibility-validation-ok-{compatibilitySources.Length}");
 var mcpGoSubSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe/nested-gosub.xps"));
 var mcpGoSubOutput = Path.Combine(probeRoot, "mcp-nested-gosub-output");
 var mcpGoSubCompile = await CallAsync(new { jsonrpc="2.0", id="mcp-nested-gosub-compile", method="tools/call", @params=new { name="xpscript_compile", arguments=new { source=mcpGoSubSource, filename="nested-gosub.xps", outputDirectory=mcpGoSubOutput } } });
@@ -161,7 +231,7 @@ if (!invalidEntryPath.GetProperty("error").GetProperty("message").GetString()!.C
 var includeErrorRootSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe/mcp-include-error-case/app/main.xps"));
 var includeErrorHelperSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe/mcp-include-error-case/shared/helper.xps"));
 var includeErrorFiles = new Dictionary<string, string> { ["mcp-include-error-case/shared/helper.xps"] = includeErrorHelperSource };
-foreach (var toolName in new[] { "xpscript_validate", "xpscript_ast_validate", "xpscript_virtual_compile", "xpscript_compile" })
+foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_compile", "xpscript_compile" })
 {
     var includeErrorOutput = Path.Combine(probeRoot, "include-error-output-" + toolName);
     var includeArguments = new Dictionary<string, object?>
@@ -624,7 +694,7 @@ foreach (var (fixture, code, line) in new[] { ("indexed-byref-module-type-error"
 foreach (var indexedFixture in new[] { "indexed-byref-list-lifetime", "list-stable-storage", "indexed-byref-elements-simple", "indexed-byref-module-simple", "indexed-byref-module-storage-error", "indexed-byref-field-capability", "indexed-properties-runtime", "indexed-get-parity" })
 {
     var source = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe", indexedFixture+".xps"));
-    foreach (var indexedTool in indexedFixture is "indexed-get-parity" or "list-stable-storage" ? new[] { "xpscript_ast_validate", "xpscript_validate" } : new[] { "xpscript_ast_validate" })
+    foreach (var indexedTool in new[] { "xpscript_ast_validate" })
     {
         var result = await CallAsync(new { jsonrpc="2.0",id=indexedFixture+indexedTool,method="tools/call",@params=new { name=indexedTool,arguments=new { source,filename=indexedFixture+".xps" } } });
         if (result.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("Indexed property validation failed: " + result);
@@ -641,7 +711,7 @@ var propertiesSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast
 var propertyCapabilitySource = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe/class-properties-capability.xps"));
 var propertyCapability = await CallAsync(new { jsonrpc="2.0",id="property-capability",method="tools/call",@params=new { name="xpscript_ast_validate",arguments=new { source=propertyCapabilitySource,filename="class-properties-capability.xps" } } });
 if (propertyCapability.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("AST property capability failed: " + propertyCapability);
-foreach (var propertyTool in new[] { "xpscript_ast_validate", "xpscript_validate" })
+foreach (var propertyTool in new[] { "xpscript_ast_validate" })
 {
     var result = await CallAsync(new { jsonrpc="2.0",id="properties-"+propertyTool,method="tools/call",@params=new { name=propertyTool,arguments=new { source=propertiesSource,filename="class-properties-native.xps" } } });
     if (result.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("Property validation failed: " + result);
@@ -656,7 +726,7 @@ foreach (var (fixture, code, line) in new[] { ("class-property-readonly-error", 
 var classCaseSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe/class-method-case.xps"));
 var classCaseResult = await CallAsync(new { jsonrpc="2.0",id="class-method-case",method="tools/call",@params=new { name="xpscript_ast_validate",arguments=new { source=classCaseSource,filename="class-method-case.xps" } } });
 if (classCaseResult.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("AST class case regression: " + classCaseResult);
-foreach (var classTool in new[] { "xpscript_ast_validate", "xpscript_validate" })
+foreach (var classTool in new[] { "xpscript_ast_validate" })
 {
     var result = await CallAsync(new { jsonrpc="2.0",id="class-methods-"+classTool,method="tools/call",@params=new { name=classTool,arguments=new { source=classMethodsSource,filename="class-methods-native.xps" } } });
     if (result.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("MCP class method compilation failed: " + result);
@@ -671,7 +741,7 @@ foreach (var (fixture, code, line) in new[] { ("class-method-scope-error", "XPS2
 foreach (var appFixture in new[] { "application-with", "application-native", "application-services", "application-metadata", "application-unused" })
 {
     var source = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe", appFixture + ".xps"));
-    foreach (var appTool in appFixture == "application-with" ? new[] { "xpscript_ast_validate" } : new[] { "xpscript_ast_validate", "xpscript_validate" })
+    foreach (var appTool in new[] { "xpscript_ast_validate" })
     {
         var result = await CallAsync(new { jsonrpc="2.0",id=appFixture+appTool,method="tools/call",@params=new { name=appTool,arguments=new { source,filename=appFixture+".xps" } } });
         if (result.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("MCP Application rejected: " + appFixture + appTool + result);
@@ -680,7 +750,7 @@ foreach (var appFixture in new[] { "application-with", "application-native", "ap
 foreach (var (appFixture, code) in new[] { ("application-member-error", "XPS2009"), ("application-readonly-error", "XPS2001"), ("application-args-readonly-error", "XPS2001"), ("application-arity-error", "XPS2004"), ("application-constructor-error", "XPS1009") })
 {
     var source = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe", appFixture + ".xps"));
-    foreach (var appTool in appFixture is "application-readonly-error" or "application-args-readonly-error" or "application-constructor-error" ? new[] { "xpscript_ast_validate", "xpscript_validate" } : new[] { "xpscript_ast_validate" })
+    foreach (var appTool in new[] { "xpscript_ast_validate" })
     {
         var result = await CallAsync(new { jsonrpc="2.0",id=appFixture+appTool,method="tools/call",@params=new { name=appTool,arguments=new { source,filename=appFixture+".xps" } } });
         var error = result.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
@@ -700,16 +770,11 @@ foreach (var sheetFixture in new[] { ("spreadsheet-member-error", "XPS2009", 3),
     var result = await CallAsync(new {jsonrpc="2.0",id="sheet-invalid-"+sheetFixture.Item1,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source,filename=sheetFixture.Item1+".xps"}}});
     var error = result.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
     if (error.GetProperty("diagnosticCode").GetString() != sheetFixture.Item2 || error.GetProperty("line").GetInt32() != sheetFixture.Item3) throw new Exception("Spreadsheet diagnostic code/span lost.");
-    if (sheetFixture.Item1 == "spreadsheet-constructor-error")
-    {
-        var normal = await CallAsync(new {jsonrpc="2.0",id="sheet-normal-invalid",method="tools/call",@params=new{name="xpscript_validate",arguments=new{source,filename=sheetFixture.Item1+".xps"}}});
-        if (normal.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0].GetProperty("diagnosticCode").GetString() != sheetFixture.Item2) throw new Exception("Normal spreadsheet constructor diagnostic drifted.");
-    }
 }
 foreach (var httpFixture in new[] { "http-runtime", "http-unused" })
 {
     var source = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", httpFixture + ".xps"));
-    foreach (var httpTool in new[] { "xpscript_ast_validate", "xpscript_validate" })
+    foreach (var httpTool in new[] { "xpscript_ast_validate" })
     {
         var result = await CallAsync(new {jsonrpc="2.0",id=httpFixture+httpTool,method="tools/call",@params=new{name=httpTool,arguments=new{source,filename=httpFixture+".xps"}}});
         if (result.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("MCP rejected native HTTP fixture: " + httpFixture + httpTool + " " + result.GetProperty("result").GetProperty("structuredContent"));
@@ -721,11 +786,6 @@ foreach (var httpFixture in new[] { ("http-member-error", "XPS2009", 3), ("http-
     var result = await CallAsync(new {jsonrpc="2.0",id="http-invalid-"+httpFixture.Item1,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source,filename=httpFixture.Item1+".xps"}}});
     var error = result.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
     if (error.GetProperty("diagnosticCode").GetString() != httpFixture.Item2 || error.GetProperty("line").GetInt32() != httpFixture.Item3) throw new Exception("HTTP diagnostic code/span lost.");
-    if (httpFixture.Item1 == "http-constructor-error")
-    {
-        var normal = await CallAsync(new {jsonrpc="2.0",id="http-normal-invalid",method="tools/call",@params=new{name="xpscript_validate",arguments=new{source,filename=httpFixture.Item1+".xps"}}});
-        if (normal.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0].GetProperty("diagnosticCode").GetString() != httpFixture.Item2) throw new Exception("Normal HTTP constructor diagnostic drifted.");
-    }
 }
 foreach (var xmlFixture in new[] { "xml-parent", "xml-with-call", "xml-runtime", "xml-reference", "xml-security", "xml-parity", "xml-unused", "xml-escape-only" })
 {
@@ -744,17 +804,6 @@ foreach (var xmlFixture in new[] { ("xml-member-error", "XPS2009", 3), ("xml-con
     if (error.GetProperty("diagnosticCode").GetString() != xmlFixture.Item2 || error.GetProperty("line").GetInt32() != xmlFixture.Item3)
         throw new Exception("AST MCP XML diagnostic lost its code or span: " + xmlFixture.Item1);
 }
-var xmlParitySource = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", "xml-parity.xps"));
-var xmlParityValidation = await CallAsync(new {jsonrpc="2.0",id="xml-normal-parity",method="tools/call",@params=new{name="xpscript_validate",arguments=new{source=xmlParitySource,filename="xml-parity.xps"}}});
-if (xmlParityValidation.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok")
-    throw new Exception("Normal MCP rejected native XML parity.");
-foreach (var xmlFixture in new[] { ("xml-constructor-error", "XPS1009"), ("xml-element-constructor-error", "XPS1008") })
-{
-    var source = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", xmlFixture.Item1 + ".xps"));
-    var result = await CallAsync(new {jsonrpc="2.0",id="xml-normal-invalid-"+xmlFixture.Item1,method="tools/call",@params=new{name="xpscript_validate",arguments=new{source,filename=xmlFixture.Item1+".xps"}}});
-    var error = result.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
-    if (error.GetProperty("diagnosticCode").GetString() != xmlFixture.Item2) throw new Exception("Normal XML constructor diagnostic drifted.");
-}
 foreach (var csvFixture in new[] { "csv-runtime", "csv-reference", "csv-parity", "csv-unused", "csv-escape-only" })
 {
     var source = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", csvFixture + ".xps"));
@@ -771,13 +820,9 @@ foreach (var csvFixture in new[] { ("csv-member-error", "XPS2009", 3), ("csv-con
     if (error.GetProperty("diagnosticCode").GetString() != csvFixture.Item2 || error.GetProperty("line").GetInt32() != csvFixture.Item3)
         throw new Exception("AST MCP CSV diagnostic lost its code or span: " + csvFixture.Item1);
 }
-var csvParitySource = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", "csv-parity.xps"));
-var csvParityValidation = await CallAsync(new {jsonrpc="2.0",id="csv-normal-parity",method="tools/call",@params=new{name="xpscript_validate",arguments=new{source=csvParitySource,filename="csv-parity.xps"}}});
-if (csvParityValidation.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok")
-    throw new Exception("Normal MCP rejected native CSV loader/reference parity.");
 var astValidation=await CallAsync(new {jsonrpc="2.0",id=25,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source="Sub Main()\n    Print \"AST_MCP_OK\"\nEnd Sub",filename="ast-agent.xps"}}});
 var astResult=astValidation.GetProperty("result").GetProperty("structuredContent");
-if (astResult.GetProperty("result").GetString()!="ok" || astResult.GetProperty("compiler").GetString()!="ast") throw new Exception("MCP AST validation did not use the experimental AST compiler.");
+if (astResult.GetProperty("result").GetString()!="ok" || astResult.GetProperty("compiler").GetString()!="ast") throw new Exception("MCP validation did not use the AST compiler.");
 var staticSource="Sub Accumulate()\n    Static value As Long\n    value = value + 1\n    Print value\nEnd Sub\n\nSub Main()\n    Accumulate()\n    Accumulate()\nEnd Sub";
 var staticValidation=await CallAsync(new {jsonrpc="2.0",id=26,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=staticSource,filename="static-local-parity.xps"}}});
 var staticResult=staticValidation.GetProperty("result").GetProperty("structuredContent");
@@ -963,10 +1008,6 @@ if (goSubError.GetProperty("diagnosticCode").GetString() != "XPS1012" || goSubEr
 var staticArraySource = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", "static-array.xps"));
 var staticArrayValidation = await CallAsync(new {jsonrpc="2.0",id=42,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=staticArraySource,filename="static-array.xps"}}});
 if (staticArrayValidation.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("AST MCP rejected the Static array lifecycle fixture.");
-var paritySource = "Sub Main()\n    Print 7\nEnd Sub";
-var legacyParity = await CallAsync(new {jsonrpc="2.0",id=43,method="tools/call",@params=new{name="xpscript_validate",arguments=new{source=paritySource,filename="parity.xps"}}});
-var astParity = await CallAsync(new {jsonrpc="2.0",id=44,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=paritySource,filename="parity.xps"}}});
-if (legacyParity.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok" || astParity.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("CLI and AST MCP parity fixture did not validate through both compiler backends.");
 var astDiagnostic=await CallAsync(new {jsonrpc="2.0",id=27,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source="Sub Main(\n    Print 1\nEnd Sub",filename="ast-error.xps"}}});
 var astDiagnosticResult=astDiagnostic.GetProperty("result").GetProperty("structuredContent");
 var astErrors=astDiagnosticResult.GetProperty("errors");
@@ -998,7 +1039,7 @@ finally { try { Directory.Delete(astParityRoot,true); } catch { } }
 const string diagnosticSource = "Sub Main()\n    Print missingValue\nEnd Sub";
 async Task<JsonElement> ValidateMcpAsync(int id, bool debug)
 {
-    var validation=await CallAsync(new {jsonrpc="2.0",id,method="tools/call",@params=new{name="xpscript_validate",arguments=new{source=diagnosticSource,filename="agent.xps",debug}}});
+    var validation=await CallAsync(new {jsonrpc="2.0",id,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=diagnosticSource,filename="agent.xps",debug}}});
     var toolResult=validation.GetProperty("result");
     if (!toolResult.GetProperty("isError").GetBoolean()) throw new Exception("Compiler validation failures must be reported as MCP tool errors.");
     var value=toolResult.GetProperty("structuredContent");
@@ -1061,7 +1102,7 @@ var nonzeroRedimValidation=await CallAsync(new {jsonrpc="2.0",id=43,method="tool
 var nonzeroRedimResult=nonzeroRedimValidation.GetProperty("result");
 if (nonzeroRedimResult.GetProperty("isError").GetBoolean() || nonzeroRedimResult.GetProperty("structuredContent").GetProperty("result").GetString() != "ok")
     throw new Exception("AST MCP rejected implemented dynamic non-zero ReDim bounds.");
-var tool = list.GetProperty("result").GetProperty("tools").EnumerateArray().Single(x=>x.GetProperty("name").GetString()=="xpscript_validate");
+var tool = list.GetProperty("result").GetProperty("tools").EnumerateArray().Single(x=>x.GetProperty("name").GetString()=="xpscript_ast_validate");
 var properties = tool.GetProperty("inputSchema").GetProperty("properties");
 if (!properties.TryGetProperty("debug", out var debugProperty) || debugProperty.GetProperty("type").GetString()!="boolean") throw new Exception("MCP validate must expose boolean debug mode.");
 p.StandardInput.Close(); if(!p.WaitForExit(5000)){p.Kill(true);throw new Exception("MCP server did not stop after stdin closed.");}

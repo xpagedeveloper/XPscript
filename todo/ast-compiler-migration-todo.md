@@ -1375,6 +1375,32 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 ## Legacy route audit — 2026-11-28
 
 - [ ] Close the remaining compatibility inventory and CLI/MCP behavior gaps.
+  - [x] Retire the separate `xpscript_validate` MCP tool as the final machine
+    interface cleanup. The desired end state exposes `xpscript_ast_validate`
+    as the sole validation tool; align the tool list, diagnostic behavior,
+    documentation and protocol tests with CLI `validate`. `xpscript_validate`
+    currently delegates to AST-generated-source validation rather than the
+    removed legacy transpiler, so this is an MCP API cleanup, not removal of an
+    active legacy compiler route. Completed 2026-11-28: only
+    `xpscript_ast_validate` is exposed for MCP validation; the CLI `validate`
+    command remains. The compiler skill and installer probe use the AST tool,
+    and `CompilerMcpProtocolProbe` rejects exposure of the retired tool and
+    compares CLI validation with AST-MCP on all 16 compatibility programs.
+  - [x] Fix Date–Date comparison validation drift found while comparing the
+    compatibility corpus. AST compilation and the preserved 0.9.3 executable
+    accepted all six Date–Date comparison operators, but CLI `validate` and
+    both MCP validation tools rejected them. The binder now emits these
+    comparisons as dynamic operations, matching the AST `XpDate` operators.
+    `tests/ast-compat/date-date-comparison.xps` runs first in the AST/published
+    compatibility corpus and CLI/MCP validation matrix. On 2026-11-28, all 16
+    deterministic programs matched the local published Windows 0.9.3 output;
+    CLI and AST-MCP validation agreed for all 16, and the complete
+    `CompilerMcpProtocolProbe` passed locally.
+  - [ ] Reconcile the broader `samples/date-comparisons-valid.xps` claim: the
+    preserved 0.9.3 executable and AST runtime both fail to compile its mixed
+    Date/numeric comparison after successfully compiling Date–Date. Do not
+    count mixed Date coercions as verified compatibility until the intended
+    contract and executable behavior agree.
   - [x] Keep `[Compile:folder]` unsupported; `Include` is the sole documented
     way to compose multiple source files. The AST preprocessor rejects the old
     directive and Language FullTest protects that contract.

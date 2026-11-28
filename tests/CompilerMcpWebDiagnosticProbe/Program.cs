@@ -41,11 +41,11 @@ var validation = await CallAsync(new
     method = "tools/call",
     @params = new
     {
-        name = "xpscript_validate",
+        name = "xpscript_ast_validate",
         arguments = new
         {
-            source = "[Anonymous]\n[Get]\nSub Index()\n    Response.Write(\"ok\")\nEnd Sub",
-            filename = "web.xps"
+            source = "Sub Main()\n    MissingAstMcpName = 1\nEnd Sub",
+            filename = "ast-validation.xps"
         }
     }
 });
@@ -56,8 +56,12 @@ if (!result.GetProperty("isError").GetBoolean())
 
 var errors = result.GetProperty("structuredContent").GetProperty("errors").EnumerateArray().ToArray();
 var descriptions = errors.Select(error => error.GetProperty("description").GetString() ?? "").ToArray();
-if (!descriptions.Any(description => description.Contains("web application", StringComparison.OrdinalIgnoreCase)))
-    throw new Exception("MCP lost the web application diagnostic. Actual: " + string.Join(" || ", descriptions));
+if (!errors.Any(error =>
+    error.GetProperty("file").GetString() == "ast-validation.xps" &&
+    error.GetProperty("line").GetInt32() == 2 &&
+    error.GetProperty("diagnosticCode").GetString() == "XPS2008" &&
+    error.GetProperty("description").GetString()?.Contains("MissingAstMcpName", StringComparison.Ordinal) == true))
+    throw new Exception("AST MCP did not preserve the source location for the unknown name. Actual: " + string.Join(" || ", descriptions));
 
 process.StandardInput.Close();
 if (!process.WaitForExit(5000))

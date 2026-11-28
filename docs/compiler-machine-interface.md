@@ -187,15 +187,14 @@ Start the local MCP server with:
 xpscript mcp
 ```
 
-It communicates over stdin/stdout using JSON-RPC/MCP and exposes `xpscript_validate`, `xpscript_ast_validate`, `xpscript_virtual_compile`, `xpscript_compile`, `xpscript_symbols`, `xpscript_describe` and `xpscript_explain`. It does not execute the compiled application.
+It communicates over stdin/stdout using JSON-RPC/MCP and exposes `xpscript_ast_validate`, `xpscript_virtual_compile`, `xpscript_compile`, `xpscript_symbols`, `xpscript_describe` and `xpscript_explain`. AST validation is the sole validation MCP tool; the legacy `xpscript_validate` tool has been removed. The CLI `validate` command remains available. MCP does not execute the compiled application.
 
-A validation tool call accepts `source`, optional relative `filename`, optional `runtimeIdentifier` and optional `includeFiles`. Virtual compilation accepts the same source-package arguments. A real compilation additionally accepts the output and compiler options described above. Example validation arguments with an included file:
+The AST validation tool accepts `source`, an optional safe relative `filename`, optional `includeFiles` and optional `debug`. Virtual compilation additionally accepts `runtimeIdentifier` and compilation options. A real compilation accepts the output and compiler options described above. Example validation arguments with an included file:
 
 ```json
 {
   "source": "Include \"lib/helpers.xps\"\n\nSub Main()\n    Print HelperValue()\nEnd Sub",
   "filename": "agent.xps",
-  "runtimeIdentifier": "linux-x64",
   "includeFiles": {
     "lib/helpers.xps": "Function HelperValue() As Integer\n    Return 42\nEnd Function"
   }
@@ -208,7 +207,7 @@ MCP exposes structured diagnostics and extended compiler information suitable fo
 
 Recommended integration flow:
 
-1. Call `xpscript_validate` or `xpscript_virtual_compile` with a safe relative virtual `.xps` filename.
+1. Call `xpscript_ast_validate` or `xpscript_virtual_compile` with a safe relative virtual `.xps` filename.
 2. Consume `structuredContent` and key repairs on `diagnosticCode`, source range and structured `properties`.
 3. Modify XPScript source, never generated C#.
 4. Validate or virtually compile again until the structured result succeeds.

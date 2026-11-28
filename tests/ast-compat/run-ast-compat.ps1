@@ -1,6 +1,7 @@
 param(
     [string]$CompilerPath,
-    [string]$OutputRoot
+    [string]$OutputRoot,
+    [string]$PublishedCompilerPath
 )
 
 $ErrorActionPreference = "Stop"
@@ -22,8 +23,19 @@ $outRoot = if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
 } else {
     [System.IO.Path]::GetFullPath($OutputRoot)
 }
+$publishedCompiler = if ([string]::IsNullOrWhiteSpace($PublishedCompilerPath)) {
+    $null
+} else {
+    [System.IO.Path]::GetFullPath($PublishedCompilerPath)
+}
+if ($publishedCompiler -and -not (Test-Path -LiteralPath $publishedCompiler)) {
+    throw "Published compiler not found: $publishedCompiler"
+}
 
 $tests = @(
+    @{ Name = "date-date-comparison"; File = "date-date-comparison.xps"; Expected = @(
+        "DATE_LT_OK", "DATE_LTE_OK", "DATE_GT_OK", "DATE_GTE_OK", "DATE_NE_OK", "DATE_EQ_OK"
+    ) },
     @{ Name = "print"; File = "01-print.xps"; Expected = @("AST_PRINT_OK") },
     @{ Name = "arithmetic"; File = "02-arithmetic.xps"; Expected = @("14", "20") },
     @{ Name = "if-single-line"; File = "03-if-single-line.xps"; Expected = @("SINGLE_TRUE") },
@@ -51,6 +63,21 @@ New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
 foreach ($test in $tests) {
     Write-Host "=== AST compatibility baseline: $($test.Name) ==="
     $source = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot $test.File))
+    $expected = @($test.Expected)
+    $publishedActual = $null
+    if ($publishedCompiler) {
+        $publishedLines = @(& $publishedCompiler run $source 2>&1)
+        if ($LASTEXITCODE -ne 0) {
+            throw "Published compiler failed: $($test.Name), exit code $LASTEXITCODE`n$($publishedLines -join "`n")"
+        }
+        $publishedActual = @($publishedLines |
+            ForEach-Object { "$_".TrimEnd() } |
+            Where-Object { $_ -and $_ -notmatch '^XPScript version ' })
+        if (($publishedActual -join "`n") -cne ($expected -join "`n")) {
+            throw "Published compiler output mismatch for $($test.Name). Expected [$($expected -join ', ')] but got [$($publishedActual -join ', ')]"
+        }
+        Write-Host "PUBLISHED_COMPAT=OK fixture=$($test.Name)"
+    }
     $output = Join-Path $outRoot $test.Name
     if ($IsWindows) { $output += ".exe" }
     dotnet $compiler ast-compile $source -o $output
@@ -61,10 +88,13 @@ foreach ($test in $tests) {
     $lines = @(& dotnet $generated)
     if ($LASTEXITCODE -ne 0) { throw "Program failed: $($test.Name), exit code $LASTEXITCODE" }
     $actual = @($lines | ForEach-Object { "$_".TrimEnd() })
-    $expected = @($test.Expected)
     if (($actual -join "\n") -cne ($expected -join "\n")) {
         throw "Output mismatch for $($test.Name). Expected [$($expected -join ', ')] but got [$($actual -join ', ')]"
     }
+    if ($publishedActual -and ($actual -join "`n") -cne ($publishedActual -join "`n")) {
+        throw "Published/AST runtime mismatch for $($test.Name). Published [$($publishedActual -join ', ')] but AST [$($actual -join ', ')]"
+    }
 }
 
-Write-Host "AST compatibility baseline passed: $($tests.Count) deterministic programs compiled and executed through AST."
+$baselineSummary = if ($publishedCompiler) { " and matched published compiler $publishedCompiler" } else { "" }
+Write-Host "AST compatibility baseline passed: $($tests.Count) deterministic programs compiled and executed through AST$baselineSummary."
