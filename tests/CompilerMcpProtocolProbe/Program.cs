@@ -106,6 +106,7 @@ var includeFiles = new Dictionary<string, string>
     ["mcp-include-case/shared/helper.xps"] = includeHelperSource,
     ["mcp-include-case/shared/bare-helper.xps"] = includeBareHelperSource
 };
+var includeMainPath = Path.Combine(repo, "tests/ast-compile-probe/mcp-include-case/app/sub/main.xps");
 foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_compile", "xpscript_compile" })
 {
     var includeOutput = Path.Combine(probeRoot, "include-published-output-" + toolName);
@@ -121,13 +122,34 @@ foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_comp
     var includeResult = includeResponse.GetProperty("result").GetProperty("structuredContent");
     if (includeResult.GetProperty("result").GetString() != "ok")
         throw new Exception($"MCP {toolName} did not resolve Include files supplied by includeFiles: {includeResponse}");
-    if (toolName == "xpscript_compile" && !File.Exists(includeResult.GetProperty("output").GetString()))
-        throw new Exception("MCP compile with Include did not publish its output artifact: " + includeResponse);
+    if (toolName == "xpscript_compile")
+    {
+        var includeArtifact = includeResult.GetProperty("output").GetString();
+        if (!File.Exists(includeArtifact))
+            throw new Exception("MCP compile with Include did not publish its output artifact: " + includeResponse);
+        var includeRuntimePsi = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = repo };
+        includeRuntimePsi.Environment["XPSCRIPT_TEMP_ROOT"] = probeRoot;
+        includeRuntimePsi.ArgumentList.Add(includeArtifact!);
+        using var includeRuntime = Process.Start(includeRuntimePsi) ?? throw new Exception("Could not start MCP-generated Include application.");
+        var includeStdoutTask = includeRuntime.StandardOutput.ReadToEndAsync();
+        var includeStderrTask = includeRuntime.StandardError.ReadToEndAsync();
+        try { await includeRuntime.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+        catch (TimeoutException)
+        {
+            includeRuntime.Kill(entireProcessTree: true);
+            throw new Exception("MCP-generated Include application exceeded 30 seconds.");
+        }
+        await Task.WhenAll(includeStdoutTask, includeStderrTask);
+        var includeOutputLines = (await includeStdoutTask).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (includeRuntime.ExitCode != 0 || !includeOutputLines.SequenceEqual(new[] { "42" }))
+            throw new Exception($"MCP-generated Include application differed from the published/AST compatibility fixture. Exit={includeRuntime.ExitCode}; output={string.Join(" | ", includeOutputLines)}; stderr={await includeStderrTask}");
+    }
 }
 var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-compat"), "*.xps")
     .Concat(new[] { "gosub-parity-audit", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-erase" }
         .Select(name => Path.Combine(repo, "tests", "ast-compile-probe", name + ".xps")))
     .Append(Path.Combine(repo, "samples", "if-layouts.xps"))
+    .Append(includeMainPath)
     .OrderBy(static sourcePath => Path.GetFileName(sourcePath).Equals("date-date-comparison.xps", StringComparison.Ordinal) ? 0 : 1)
     .ThenBy(static sourcePath => Path.GetFileName(sourcePath), StringComparer.Ordinal)
     .ToArray();
@@ -139,10 +161,12 @@ for (var index = 0; index < compatibilitySources.Length; index++)
     var sourceText = await File.ReadAllTextAsync(sourcePath);
     async Task<JsonElement> ValidateMcpToolAsync(string toolName, int id)
     {
+        var arguments = new Dictionary<string, object?> { ["source"] = sourceText, ["filename"] = sourcePath == includeMainPath ? "mcp-include-case/app/sub/main.xps" : filename };
+        if (sourcePath == includeMainPath) arguments["includeFiles"] = includeFiles;
         var response = await CallAsync(new
         {
             jsonrpc = "2.0", id, method = "tools/call",
-            @params = new { name = toolName, arguments = new { source = sourceText, filename } }
+            @params = new { name = toolName, arguments }
         });
         var toolResult = response.GetProperty("result");
         var structured = toolResult.GetProperty("structuredContent");

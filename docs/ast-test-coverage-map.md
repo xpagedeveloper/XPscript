@@ -2,13 +2,13 @@
 
 ## Local compatibility verification — 2026-11-28
 
-On Windows, all 21 deterministic programs (15 general cases in
-`tests/ast-compat`, five focused `tests/ast-compile-probe` parity cases and
+On Windows, all 22 deterministic programs (15 general cases in
+`tests/ast-compat`, six focused `tests/ast-compile-probe` parity cases and
 `samples/if-layouts.xps`) produced identical output through the preserved local
 published 0.9.3 executable and AST. The compatibility runner also passes
 against compiler source revision `d56b84b9cc8c14b1374e0319861435a616fe9ad1`,
 the source snapshot corresponding to the published 0.9.3 baseline. The MCP
-protocol probe validates all 21 through CLI `validate` and AST-MCP; the full
+protocol probe validates all 22 through CLI `validate` and AST-MCP; the full
 `CompilerMcpProtocolProbe` passed. Only `xpscript_ast_validate` remains as an
 MCP validation tool. This includes the Date–Date regression that previously
 compiled and ran but failed CLI/MCP validation. These local results cover this
@@ -24,11 +24,11 @@ The AST compiler is the production path for normal CLI and MCP compilation. The 
 - Executable language/runtime fixtures split into six bounded AST CLI shards.
 - Core control flow including `GoTo`, `GoSub`/`Return`, labels, lexical `With` scopes and selected `On Error`/`Resume` flows. Unsupported forms receive AST diagnostics; passing a focused fixture does not establish full published-language parity. The executable language suite includes `samples/core-language.xps`; focused control-flow cases are in `tests/ast-compile-probe`, and MCP validation/runtime diagnostics are asserted by `tests/CompilerMcpProtocolProbe/Program.cs`.
 - The object-route registry, generated-source target matrix, UIList event dispatch, source mapping, CLI behavior and MCP protocol/diagnostic contracts.
-- MCP `includeFiles` packages exercise ordinary `Include` resolution through all four source tools, nested virtual entry paths, repeated leading `../`, same-directory bare filenames, restricted request workspaces, rejected package traversal paths, and included-file diagnostic locations. `CompilerMcpProtocolProbe` runs in Language FullTest; absolute, parent-relative and bare-name Include runtime coverage runs in the AST CLI suite. The MCP probe also compiles and executes nested `GoSub` to guard source-mapped helper emission.
+- MCP `includeFiles` packages exercise ordinary `Include` resolution through all four source tools, nested virtual entry paths, repeated leading `../`, same-directory bare filenames, restricted request workspaces, rejected package traversal paths, and included-file diagnostic locations. `CompilerMcpProtocolProbe` runs in Language FullTest; nested parent-relative and bare-name Include runtime coverage runs in the AST CLI suite. The MCP probe also compiles and executes nested `GoSub` to guard source-mapped helper emission.
 
 ## Remaining compatibility work
 
-- The Definition of Done remains open: audit every supported syntax and runtime behavior against the published 0.9.3 compiler, and verify consistent results from CLI and MCP. The 21-program corpus and current FullTest prove only their covered fixtures, not complete language compatibility. The first area-level inventory is [ast-supported-syntax-compatibility-matrix.md](ast-supported-syntax-compatibility-matrix.md); every row is explicitly partial until its full documented surface has evidence.
+- The Definition of Done remains open: audit every supported syntax and runtime behavior against the published 0.9.3 compiler, and verify consistent results from CLI and MCP. The 22-program corpus and current FullTest prove only their covered fixtures, not complete language compatibility. The first area-level inventory is [ast-supported-syntax-compatibility-matrix.md](ast-supported-syntax-compatibility-matrix.md); every row is explicitly partial until its full documented surface has evidence.
 - Expand parity fixtures where the current MCP probe validates source but does not compare executed behavior with the legacy compiler.
 - Investigate XPImage end-to-end runtime behavior and lifecycle parity beyond dependency selection and current platform-specific coverage.
 - The AST debugger gap is closed for supported behavior: `DebuggerCoreProbe` covers mapped root/include source lines, breakpoints, stepping, scalar history, completion and runtime-error locations through generated AST output. Member/index mutation history is outside the established debugger contract. The remaining legacy surfaces are the disabled `XPScriptTranspiler` API and CLI aliases (migration-hint shims), plus the `AdvancedXPScriptTranspiler` test-only expression oracle; none is an active compilation route.

@@ -775,7 +775,7 @@ Initial implementation: expression conversions and a method-body emitter for ass
 - [x] Compare CLI and machine/MCP compile success/failure for the same source. `CompilerMcpProtocolProbe` exercises shared valid fixtures through legacy and AST MCP validation and checks the AST CLI parity fixture.
   - [x] Re-ran `tests/CompilerMcpProtocolProbe` on Windows on 2026-10-25 against the built compiler artifact; the complete protocol, concurrent request, virtual compile, real compile artifact, diagnostic parity and web validation sequence passed with `MCP protocol probe passed.`
 - [x] Compare CLI and machine/MCP structured diagnostics for the same source. The permanent protocol probe compares diagnostic code, source, line, column, span and message identity for normal/debug CLI and MCP paths.
-- [x] Compare observable runtime output for the deterministic corpus. The compatibility harness requires exact published-reference/AST output equality for all 21 fixtures; broader repository/demo behavior remains a separate audit.
+- [x] Compare observable runtime output for the deterministic corpus. The compatibility harness requires exact published-reference/AST output equality for all 22 fixtures; broader repository/demo behavior remains a separate audit.
 - [x] Compare generated target behavior for console on the supported desktop RIDs. The AST target matrix compiles and executes `shared-runtime.xps` for `win-x64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`; the GitHub workflow runs the same target-specific compilation on matching hosted runners.
 - [x] Compare web target behavior. Existing `WebCompilerSmoke`, `WebRestApiSmoke`, WebIIS packaging, browser-WASM boundary, and AST/legacy CLI compatibility probes cover the shared web contract and workflow target matrix; the local WebCompilerSmoke rerun reached AST compilation but was explicitly blocked by unavailable cached runtime/NuGet packages in this environment.
   - [x] Enforce the Notes object boundary for browser-WASM: native `Notes*` and `XPNotes*` objects are rejected unless the source is explicitly marked `[ServerSide]`; server-side web compilation remains supported. The browser boundary regression passes with `NOTES_BOUNDARY_REJECTIONS_OK`, and permanent Platform FullTest coverage is configured for the browser-WASM target.
@@ -1388,7 +1388,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     `xpscript_ast_validate` is exposed for MCP validation; the CLI `validate`
     command remains. The compiler skill and installer probe use the AST tool,
     and `CompilerMcpProtocolProbe` rejects exposure of the retired tool and
-    compares CLI validation with AST-MCP on all 21 compatibility programs.
+    compares CLI validation with AST-MCP on all 22 compatibility programs.
   - [x] Fix Date–Date comparison validation drift found while comparing the
     compatibility corpus. AST compilation and the preserved 0.9.3 executable
     accepted all six Date–Date comparison operators, but CLI `validate` and
@@ -1525,15 +1525,18 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   AST migration blocker.
 
 - [x] Expand and run the bounded published-0.9.3 compatibility slice on
-  Windows. All 21 deterministic programs matched exact output through the
+  Windows. All 22 deterministic programs matched exact output through the
   published executable and AST. Rebuild and run `CompilerMcpProtocolProbe`;
-  CLI `validate` and AST-MCP validation agreed for all 21 fixtures. This is
-  verified coverage for the selected slice, not the full documented language
-  and runtime inventory.
+  CLI and AST-MCP validation agreed for all 22 fixtures, and the MCP-generated
+  Include artifact executed with output `42`. The Include case covers two
+  leading `../` segments followed by a nested bare same-directory Include.
+  This is verified coverage for the selected slice, not the full documented
+  language and runtime inventory.
 - [ ] Continue the Definition of Done audit. The current deterministic
-  published-0.9.3 compatibility set has been expanded from 16 to 21 programs:
+  published-0.9.3 compatibility set has been expanded from 16 to 22 programs:
   five focused GoSub, Static local, ForAll/List alias, List membership and List
-  Erase cases now run through the compatibility runner and CLI/AST-MCP
-  validation probe. These checks do not complete the documented syntax/runtime
-  inventory or establish runtime execution parity for every MCP fixture.
-  Keep the remaining legacy route review and broad CLI/MCP comparison open.
+  Erase cases plus nested relative/bare Include coverage now run through the
+  compatibility runner and CLI/AST-MCP validation probe. Absolute Include
+  runtime parity and other documented syntax/runtime surfaces still need
+  evidence; the full syntax/runtime inventory and runtime parity for every MCP
+  fixture remain open. Keep the legacy route review open.

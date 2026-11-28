@@ -13,13 +13,14 @@ observations and must not be described as the current local artifact.
 The reproducible source snapshot used by CI for the same compatibility
 comparison is commit `d56b84b9cc8c14b1374e0319861435a616fe9ad1`
 (`Fix AST FieldRegion support route`, 2026-11-26). Building its compiler from
-source and executing all 21 compatibility fixtures matched current AST output,
+source and executing all 21 compatibility fixtures in the previous checked-in
+slice matched current AST output,
 including `Rem` comments and `Application.NewLine`. The Language FullTest pins
 this reference revision so compatibility does not silently fall back to
 golden-only expectations.
 
-The 21 deterministic programs across `tests/ast-compat`, five focused historical
-parity fixtures in `tests/ast-compile-probe`, and `samples/if-layouts.xps`
+The 22 deterministic programs across `tests/ast-compat`, five focused historical
+parity fixtures plus the nested Include fixture in `tests/ast-compile-probe`, and `samples/if-layouts.xps`
 were compiled and executed through this binary and AST on Windows. Their output
 matched, including a new Date–Date fixture covering all six comparison
 operators. `validate` had separately rejected that valid Date–Date program
@@ -31,9 +32,9 @@ fixture is first in the MCP/CLI validation matrix.
 Date–Date comparison behavior. Date-to-numeric/string/Variant coercion is not
 documented or supported: both this executable and AST reject those comparisons.
 The audit classified these as unsupported inputs, not compatibility gaps.
-The five additional focused comparisons are GoSub (`worker`, `2`, `after`),
-Static local lifetime (`1`, `2`), ForAll List aliases, List membership and List
-Erase. This local result covers Windows and these 21 fixtures only; it does not close
+The six additional focused comparisons are GoSub (`worker`, `2`, `after`),
+Static local lifetime (`1`, `2`), ForAll List aliases, List membership, List
+Erase and nested relative/bare Include resolution (`42`). This local result covers Windows and these 22 fixtures only; it does not close
 the full syntax/runtime inventory or Linux/macOS baseline parity.
 
 ## Baseline recorded on 2026-10-08
