@@ -1,5 +1,12 @@
 # AST migration risk list
 
-The highest compatibility risks are the constructs currently erased before binding: labels and GoTo/GoSub/Return flow, Resume and On Error state, implicit `With` member reads/writes, and XPImage construction/loading. The next risks are production integration (shared CLI/MCP path), source-mapped diagnostics, complete declaration and class lowering, and runtime/API coverage.
+## Current open risks
 
-Each risk is closed only by an executable AST regression plus published-main comparison. A compile-only result is insufficient because the current placeholders can produce valid C# while changing observable behavior.
+- **Published-language coverage is incomplete.** The 16-program compatibility corpus covers representative syntax, `Rem`, `Application.NewLine`, Date comparisons and selected control flow; it does not map every documented statement, expression, built-in, runtime object or target behavior. Extend the inventory from the language/API references and executable samples, then add parity evidence for each supported entry.
+- **CLI/MCP observable parity is not exhaustive.** The protocol probe verifies the shared AST route, validation for the deterministic corpus, structured diagnostics, include packages and selected compiled/runtime cases. It does not prove identical runtime output for every documented construct or every MCP operation.
+- **Runtime and target boundaries need explicit parity evidence.** XPImage lifecycle/behavior across target runtimes and interactive Android device behavior remain separate gaps. Compile-only target success is not runtime evidence.
+- **Legacy compatibility surface cleanup remains.** The disabled `XPScriptTranspiler` API and legacy CLI aliases intentionally return a migration diagnostic; the test-only `AdvancedXPScriptTranspiler` expression oracle remains. Their purpose and removal conditions are documented in the migration audit, but they are still code to remove or justify before legacy cleanup is complete.
+
+The AST debugger instrumentation gap is closed for the established behavior: `DebuggerCoreProbe` runs an AST-generated application and checks root/include source mapping, breakpoints, stepping, direct scalar history, completion and runtime-error locations. Member/index mutation history remains outside that contract, as in the previous debugger, and is not an AST migration blocker. See the debugger item in `todo/ast-compiler-migration-todo.md`.
+
+Each compatibility item is closed only by executable AST coverage plus published-0.9.3 comparison where the reference supports the behavior. Compile-only success does not establish runtime parity.

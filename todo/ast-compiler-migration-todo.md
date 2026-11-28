@@ -72,7 +72,7 @@ Release gate: when the AST compiler becomes the supported production compilation
 - [x] Define expression node hierarchy.
 - [x] Define type syntax nodes; `TypeSyntax` preserves the declared type token and span.
 - [x] Define parameter syntax nodes; `ParameterSyntax` preserves Optional/ByRef/ByVal/default metadata. Call arguments are represented by expression lists with source spans.
-- [x] Decide how comments/trivia are represented. Apostrophe comments are skipped as trivia; line-ending tokens are retained for statement boundaries and source mapping, and apostrophes inside strings remain string content.
+- [x] Decide how comments/trivia are represented. Apostrophe and line-start `Rem` comments are skipped as trivia; line-ending tokens are retained for statement boundaries and source mapping, and comment markers inside strings remain string content. The published-0.9.3 compatibility fixtures cover both comment forms.
 - [x] Decide whether malformed/incomplete syntax is retained using missing tokens/error nodes.
 - [x] Add syntax-tree debug/dump output for tests and diagnostics.
 
@@ -955,7 +955,7 @@ The first AST proof of concept is complete when:
 - [x] `RunCommand(...) = False` is represented as a comparison expression.
 - [x] Both forms can be bound to boolean semantics without relying on C# parsing to determine XPscript meaning.
 - [x] The proof of concept can emit valid C# for those expressions.
-- [x] The supported CLI now routes normal `compile`/`run` through the AST compiler, while the published legacy implementation remains available through explicit `legacy-compile`/`compilev1` and `legacy-run`/`runv1` compatibility commands. The AST path is still not considered fully migrated until the remaining compatibility and target gates below are complete.
+- [x] Normal CLI `compile`/`run` and source-oriented MCP compilation route through the AST compiler. Legacy CLI aliases and the public `XPScriptTranspiler` API are disabled migration-hint shims; they do not expose a working legacy compiler. The AST path is still not considered fully migrated until the remaining compatibility and target gates below are complete.
 - [x] The proof of concept demonstrates that both CLI compilation and MCP/AI machine compilation can call the same AST front-end without duplicating parsing or semantic logic. Both surfaces call `AstCompiler`.
 
 ## Definition of done for full migration
@@ -1503,6 +1503,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   documentation guards also completed successfully. This confirms the current
   regression set only; the published-0.9.3 syntax/runtime inventory and full
   CLI/MCP observable-behavior comparison remain open.
+
+- [x] Reverify CI after pinning the published 0.9.3 compatibility/diagnostic
+  reference and refreshing the debugger/legacy audit on commit `9259b614`.
+  All 15 PR-triggered workflows passed, including aggregate FullTest on
+  Windows, macOS and Ubuntu, Language FullTest, Platform, Notes, XP Runtime,
+  XPImage, compiler/runtime probes and documentation checks. The separate
+  ByRef Linux workflow also passed. These results verify the current suite;
+  the complete syntax/runtime inventory and exhaustive CLI/MCP parity remain
+  open.
 
 
 - [x] Close the documented AST debugger-instrumentation gap. The supported
