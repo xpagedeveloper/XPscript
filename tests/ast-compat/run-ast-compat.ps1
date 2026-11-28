@@ -50,7 +50,12 @@ $tests = @(
     @{ Name = "comments-and-rem"; File = "12-comments-and-rem.xps"; Expected = @("COMMENTS_OK") },
     @{ Name = "line-continuation"; File = "13-line-continuation.xps"; Expected = @("3") },
     @{ Name = "application-newline"; File = "14-application-newline.xps"; Expected = @("NEWLINE_BEGIN", "A", "B", "NEWLINE_END") },
-    @{ Name = "if-layouts"; File = "..\\..\\samples\\if-layouts.xps"; Expected = @(
+    @{ Name = "gosub-parity-audit"; File = "../ast-compile-probe/gosub-parity-audit.xps"; Expected = @("worker", "2", "after") },
+    @{ Name = "static-local-baseline"; File = "../ast-compile-probe/static-local-baseline.xps"; Expected = @("1", "2") },
+    @{ Name = "forall-list-alias"; File = "../ast-compile-probe/forall-list-alias.xps"; Expected = @("a", "b", "11", "12", "one:BLUE", "two:GREEN", "a", "a", "b", "b", "12", "13", "5", "1", "2", "2") },
+    @{ Name = "list-membership-baseline"; File = "../ast-compile-probe/list-membership-baseline.xps"; Expected = @("True", "False") },
+    @{ Name = "list-erase"; File = "../ast-compile-probe/list-erase.xps"; Expected = @("False", "True", "False", "first", "1", "False", "False", "LIST_ERASE_OK") },
+    @{ Name = "if-layouts"; File = "../../samples/if-layouts.xps"; Expected = @(
         "SINGLE_VALUE=KALLE", "SINGLE_IF_ELSE=1", "SINGLE_IF_ELSE_FALSE=2", "SINGLE=OK",
         "SINGLE_ELSE=OK", "STRING_ELSE=OK", "INLINE_ERROR=OK", "COMMENTED_BLOCK_THEN=OK",
         "BLOCK=OK", "MULTILINE_ELSEIF=OK", "SPLIT_THEN=OK", "SPLIT_ELSEIF=OK",

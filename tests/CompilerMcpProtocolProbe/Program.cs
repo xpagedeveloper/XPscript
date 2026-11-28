@@ -125,6 +125,8 @@ foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_comp
         throw new Exception("MCP compile with Include did not publish its output artifact: " + includeResponse);
 }
 var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-compat"), "*.xps")
+    .Concat(new[] { "gosub-parity-audit", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-erase" }
+        .Select(name => Path.Combine(repo, "tests", "ast-compile-probe", name + ".xps")))
     .Append(Path.Combine(repo, "samples", "if-layouts.xps"))
     .OrderBy(static sourcePath => Path.GetFileName(sourcePath).Equals("date-date-comparison.xps", StringComparison.Ordinal) ? 0 : 1)
     .ThenBy(static sourcePath => Path.GetFileName(sourcePath), StringComparer.Ordinal)
