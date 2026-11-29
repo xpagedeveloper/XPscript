@@ -2,14 +2,14 @@
 
 ## Local compatibility verification — 2026-11-29
 
-On Windows, all 23 deterministic programs (15 general cases in
-`tests/ast-compat`, six checked-in `tests/ast-compile-probe` parity cases, one
+On Windows, all 24 deterministic programs (15 general cases in
+`tests/ast-compat`, seven checked-in `tests/ast-compile-probe` parity cases, one
 harness-generated absolute Include fixture and `samples/if-layouts.xps`)
 produced identical output through the preserved local
 published 0.9.3 executable and AST. The compatibility runner also passes
 against compiler source revision `d56b84b9cc8c14b1374e0319861435a616fe9ad1`,
 the source snapshot corresponding to the published 0.9.3 baseline. The MCP
-protocol probe validates the 22 checked-in fixtures through CLI `validate`
+protocol probe validates the 23 checked-in fixtures through CLI `validate`
 and AST-MCP and separately compiles and executes absolute Include through all
 three MCP source tools; the full `CompilerMcpProtocolProbe` passed. Only
 `xpscript_ast_validate` remains as an
@@ -31,7 +31,7 @@ The AST compiler is the production path for normal CLI and MCP compilation. The 
 
 ## Remaining compatibility work
 
-- The Definition of Done remains open: audit every supported syntax and runtime behavior against the published 0.9.3 compiler, and verify consistent results from CLI and MCP. The 23-program corpus and current FullTest prove only their covered fixtures, not complete language compatibility. The first area-level inventory is [ast-supported-syntax-compatibility-matrix.md](ast-supported-syntax-compatibility-matrix.md); every row is explicitly partial until its full documented surface has evidence.
+- The Definition of Done remains open: audit every supported syntax and runtime behavior against the published 0.9.3 compiler, and verify consistent results from CLI and MCP. The 24-program corpus and current FullTest prove only their covered fixtures, not complete language compatibility. The first area-level inventory is [ast-supported-syntax-compatibility-matrix.md](ast-supported-syntax-compatibility-matrix.md); every row is explicitly partial until its full documented surface has evidence.
 - Expand parity fixtures where the current MCP probe validates source but does not compare executed behavior with the legacy compiler.
 - Investigate XPImage end-to-end runtime behavior and lifecycle parity beyond dependency selection and current platform-specific coverage.
 - The AST debugger gap is closed for supported behavior: `DebuggerCoreProbe` covers mapped root/include source lines, breakpoints, stepping, scalar history, completion and runtime-error locations through generated AST output. Member/index mutation history is outside the established debugger contract. The remaining legacy surfaces are the disabled `XPScriptTranspiler` API and CLI aliases (migration-hint shims), plus the `AdvancedXPScriptTranspiler` test-only expression oracle; none is an active compilation route.

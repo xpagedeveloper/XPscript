@@ -17,7 +17,7 @@ The legacy compiler entry points are disabled and return the documented compatib
 - `AdvancedXPScriptTranspiler`, retained only as a test-only expression compatibility oracle and disabled-entry diagnostic;
 - shared runtime source and postprocessors still consumed by AST-generated applications, which are runtime implementation rather than a parser/transpiler route.
 
-Normal CLI `compile`/`run` and MCP compilation call `AstCompiler`; the protocol probe verifies this route and matching CLI/MCP validation for its 22 checked-in compatibility fixtures, plus selected runtime parity cases including relative and absolute Include. The rejection shims and test oracle have an explicit purpose and no production caller. Removing those API rejection shims requires a versioned API cleanup decision; removing the test oracle requires equivalent compatibility evidence. Neither blocks routing correctness. The broader published-compiler syntax/runtime inventory remains open in `todo/ast-compiler-migration-todo.md`.
+Normal CLI `compile`/`run` and MCP compilation call `AstCompiler`; the protocol probe verifies this route and matching CLI/MCP validation for its 23 checked-in compatibility fixtures, plus selected runtime parity cases including relative and absolute Include, `Rem`, `Application.NewLine` and GoSub error recovery. The rejection shims and test oracle have an explicit purpose and no production caller. Removing those API rejection shims requires a versioned API cleanup decision; removing the test oracle requires equivalent compatibility evidence. Neither blocks routing correctness. The broader published-compiler syntax/runtime inventory remains open in `todo/ast-compiler-migration-todo.md`.
 
 ## Incremental and cross-file cache evidence
 

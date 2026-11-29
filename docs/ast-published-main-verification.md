@@ -19,9 +19,9 @@ including `Rem` comments and `Application.NewLine`. The Language FullTest pins
 this reference revision so compatibility does not silently fall back to
 golden-only expectations.
 
-The 23 deterministic programs include 15 general cases under `tests/ast-compat`,
-six checked-in focused parity fixtures, a harness-generated absolute Include
-fixture, and `samples/if-layouts.xps` were compiled and executed through this
+All 24 deterministic programs (15 general cases under `tests/ast-compat`,
+seven checked-in focused parity fixtures, a harness-generated absolute Include
+fixture, and `samples/if-layouts.xps`) were compiled and executed through this
 binary and AST on Windows. Their output
 matched, including a new Date–Date fixture covering all six comparison
 operators. `validate` had separately rejected that valid Date–Date program
@@ -33,10 +33,11 @@ fixture is first in the MCP/CLI validation matrix.
 Date–Date comparison behavior. Date-to-numeric/string/Variant coercion is not
 documented or supported: both this executable and AST reject those comparisons.
 The audit classified these as unsupported inputs, not compatibility gaps.
-The seven additional comparisons are GoSub (`worker`, `2`, `after`),
+The eight additional comparisons are GoSub (`worker`, `2`, `after`), GoSub
+error-handler/Resume (`handled`, `recovered`, `after`),
 Static local lifetime (`1`, `2`), ForAll List aliases, List membership, List
 Erase, nested relative/bare Include resolution (`42`) and absolute Include
-resolution (`84`). This local result covers Windows and these 23 fixtures only; it does not close
+resolution (`84`). This local result covers Windows and these 24 fixtures only; it does not close
 the full syntax/runtime inventory or Linux/macOS baseline parity.
 
 ## Baseline recorded on 2026-10-08

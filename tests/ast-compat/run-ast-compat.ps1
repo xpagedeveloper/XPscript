@@ -59,6 +59,7 @@ $tests = @(
     @{ Name = "line-continuation"; File = "13-line-continuation.xps"; Expected = @("3") },
     @{ Name = "application-newline"; File = "14-application-newline.xps"; Expected = @("NEWLINE_BEGIN", "A", "B", "NEWLINE_END") },
     @{ Name = "gosub-parity-audit"; File = "../ast-compile-probe/gosub-parity-audit.xps"; Expected = @("worker", "2", "after") },
+    @{ Name = "gosub-error-handler"; File = "../ast-compile-probe/gosub-on-error-goto.xps"; Expected = @("handled", "recovered", "after") },
     @{ Name = "static-local-baseline"; File = "../ast-compile-probe/static-local-baseline.xps"; Expected = @("1", "2") },
     @{ Name = "forall-list-alias"; File = "../ast-compile-probe/forall-list-alias.xps"; Expected = @("a", "b", "11", "12", "one:BLUE", "two:GREEN", "a", "a", "b", "b", "12", "13", "5", "1", "2", "2") },
     @{ Name = "list-membership-baseline"; File = "../ast-compile-probe/list-membership-baseline.xps"; Expected = @("True", "False") },

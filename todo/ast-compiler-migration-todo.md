@@ -768,14 +768,14 @@ Initial implementation: expression conversions and a method-body emitter for ass
 - [x] Run the six CLI shards as separate workflow jobs with per-shard timeout, checkpoint markers and rerun-only-failed-job behavior. `.github/workflows/ast-cli-shards.yml` uses six matrix jobs with `fail-fast: false`; each shard remains independently rerunnable.
 
 - [x] Build a corpus of existing XPscript samples and test programs. `tests/ast-compat` contains focused fixtures plus the repository sweep over representative `samples/` and `demo/` programs; the sweep records compatible successes and existing failures separately.
-- [x] Run each compatible source through the preserved 0.9.3 reference compiler and current AST. The deterministic compatibility corpus now contains 23 representative `.xps` sources across `tests/ast-compat`, focused `tests/ast-compile-probe` cases and `samples/if-layouts.xps`; `tests/ast-compat/run-ast-compat.ps1` compiles and executes every one through both compiler versions. Language FullTest builds pinned source revision `d56b84b9cc8c14b1374e0319861435a616fe9ad1` so this remains an executable comparison in CI.
+- [x] Run each compatible source through the preserved 0.9.3 reference compiler and current AST. The deterministic compatibility corpus now contains 24 representative `.xps` sources across `tests/ast-compat`, focused `tests/ast-compile-probe` cases and `samples/if-layouts.xps`; `tests/ast-compat/run-ast-compat.ps1` compiles and executes every one through both compiler versions. Language FullTest builds pinned source revision `d56b84b9cc8c14b1374e0319861435a616fe9ad1` so this remains an executable comparison in CI.
 - [x] Compare compile success/failure for the deterministic corpus and mapped negative fixtures. `run-ast-compat.ps1` verifies successful compilation and identical output on both versions; `run-diagnostic-compat.ps1` verifies AST diagnostic shape and AST-only capability behavior.
 - [x] Compare diagnostic locations and categories. `run-diagnostic-compat.ps1` compares structured file, line, column, diagnostic code, category and message between the pinned published 0.9.3 reference and current AST CLI, then checks AST `validate` consistency. The constructor-array-rank fixture reports the same XPS1012 location on both.
 - [x] Run representative corpus cases through the MCP/AI machine compiler as well as the normal compiler. The complete `CompilerMcpProtocolProbe` passed on 2026-10-26 (exit 0), including shared class/property, constructor/destructor, array/List, HTTP/XML/CSV/spreadsheet, image and application fixtures through MCP validation, virtual/real AST compilation, and CLI diagnostic parity. Permanent Language FullTest now runs it on Windows/Linux/macOS; remote results remain a separate CI gate.
 - [x] Compare CLI and machine/MCP compile success/failure for the same source. `CompilerMcpProtocolProbe` exercises shared valid fixtures through legacy and AST MCP validation and checks the AST CLI parity fixture.
   - [x] Re-ran `tests/CompilerMcpProtocolProbe` on Windows on 2026-10-25 against the built compiler artifact; the complete protocol, concurrent request, virtual compile, real compile artifact, diagnostic parity and web validation sequence passed with `MCP protocol probe passed.`
 - [x] Compare CLI and machine/MCP structured diagnostics for the same source. The permanent protocol probe compares diagnostic code, source, line, column, span and message identity for normal/debug CLI and MCP paths.
-- [x] Compare observable runtime output for the deterministic corpus. The compatibility harness requires exact published-reference/AST output equality for all 23 fixtures; broader repository/demo behavior remains a separate audit.
+- [x] Compare observable runtime output for the deterministic corpus. The compatibility harness requires exact published-reference/AST output equality for all 24 fixtures; broader repository/demo behavior remains a separate audit.
 - [x] Compare generated target behavior for console on the supported desktop RIDs. The AST target matrix compiles and executes `shared-runtime.xps` for `win-x64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`; the GitHub workflow runs the same target-specific compilation on matching hosted runners.
 - [x] Compare web target behavior. Existing `WebCompilerSmoke`, `WebRestApiSmoke`, WebIIS packaging, browser-WASM boundary, and AST/legacy CLI compatibility probes cover the shared web contract and workflow target matrix; the local WebCompilerSmoke rerun reached AST compilation but was explicitly blocked by unavailable cached runtime/NuGet packages in this environment.
   - [x] Enforce the Notes object boundary for browser-WASM: native `Notes*` and `XPNotes*` objects are rejected unless the source is explicitly marked `[ServerSide]`; server-side web compilation remains supported. The browser boundary regression passes with `NOTES_BOUNDARY_REJECTIONS_OK`, and permanent Platform FullTest coverage is configured for the browser-WASM target.
@@ -1525,9 +1525,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   AST migration blocker.
 
 - [x] Expand and run the bounded published-0.9.3 compatibility slice on
-  Windows. All 23 deterministic programs matched exact output through the
+  Windows. All 24 deterministic programs matched exact output through the
   published executable and AST. Rebuild and run `CompilerMcpProtocolProbe`;
-  CLI and AST-MCP validation agreed for all 22 checked-in fixtures, and the MCP-generated
+  CLI and AST-MCP validation agreed for all 23 checked-in fixtures, and the MCP-generated
   Include artifact executed with output `42`. The Include case covers two
   leading `../` segments followed by a nested bare same-directory Include.
   This is verified coverage for the selected slice, not the full documented
@@ -1537,16 +1537,22 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   the MCP compile/runtime path as well as the CLI and published-reference
   compatibility runner. The protocol probe compiles each existing fixture via
   `xpscript_compile`, executes the generated artifact with a 30-second timeout,
-  and checks its exact output. The cases remain within the existing 23-program
-  corpus; this adds MCP runtime evidence without inflating that count.
+  and checks its exact output. These cases remain within the existing 24-program
+  corpus.
+- [x] Add the GoSub error-handler/Resume control-flow case to published-compiler
+  parity. `gosub-on-error-goto.xps` now matches exact output `handled`,
+  `recovered`, `after` through published 0.9.3 and AST; the compatibility suite
+  passed all 24 programs. The MCP protocol probe validates all 23 checked-in
+  compatibility sources and compiles/executes this case with matching output.
+  Broader GoTo/Resume/loop interactions remain open.
 - [ ] Continue the Definition of Done audit. The current deterministic
-  published-0.9.3 compatibility set has been expanded from 16 to 23 programs:
-  five focused GoSub, Static local, ForAll/List alias, List membership and List
+  published-0.9.3 compatibility set has been expanded from 16 to 24 programs:
+  six focused GoSub/error-flow, Static local, ForAll/List alias, List membership and List
   Erase cases plus nested relative/bare Include cases and a harness-generated
   absolute Include case now run through the compatibility runner. On
-  2026-11-29, all 23 programs matched
+  2026-11-29, all 24 programs matched
   exact output against the preserved Windows 0.9.3 executable and AST. The MCP
-  probe validated the 22 checked-in corpus fixtures through CLI and AST-MCP,
+  probe validated the 23 checked-in corpus fixtures through CLI and AST-MCP,
   and separately validated, compiled and executed an absolute Include through
   all three MCP source tools using an explicitly authorized `sourceRoots`
   directory; runtime output matched (`84`). The complete MCP protocol probe
@@ -1559,7 +1565,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   documented API family, and executable samples. Record for each case: whether
   0.9.3 supports it, exact CLI output/state or structured diagnostic, matching
   AST result, matching MCP result, target/runtime, and any documented
-  intentional difference. The current 23-case corpus and representative MCP
+  intentional difference. The current 24-case corpus and representative MCP
   probes are partial evidence, not a complete inventory. Continue with
   control-flow/error-flow and arrays/ByRef behavior, then runtime API families
   and target-specific behavior.

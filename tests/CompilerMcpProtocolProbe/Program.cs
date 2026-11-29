@@ -191,7 +191,7 @@ foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_comp
 }
 Mark("absolute-include-validation-and-runtime-ok");
 var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-compat"), "*.xps")
-    .Concat(new[] { "gosub-parity-audit", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-erase" }
+    .Concat(new[] { "gosub-parity-audit", "gosub-on-error-goto", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-erase" }
         .Select(name => Path.Combine(repo, "tests", "ast-compile-probe", name + ".xps")))
     .Append(Path.Combine(repo, "samples", "if-layouts.xps"))
     .Append(includeMainPath)
@@ -268,12 +268,13 @@ for (var index = 0; index < compatibilitySources.Length; index++)
 Mark($"cli-mcp-compatibility-validation-ok-{compatibilitySources.Length}");
 var mcpRuntimeCompatibility = new[]
 {
-    (FileName: "12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK" }),
-    (FileName: "14-application-newline.xps", Expected: new[] { "NEWLINE_BEGIN", "A", "B", "NEWLINE_END" })
+    (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK" }),
+    (FileName: "14-application-newline.xps", SourcePath: "tests/ast-compat/14-application-newline.xps", Expected: new[] { "NEWLINE_BEGIN", "A", "B", "NEWLINE_END" }),
+    (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)
 {
-    var source = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compat", fixture.FileName));
+    var source = await File.ReadAllTextAsync(Path.Combine(repo, fixture.SourcePath));
     var outputDirectory = Path.Combine(probeRoot, "mcp-runtime-compatibility-" + Path.GetFileNameWithoutExtension(fixture.FileName));
     var compile = await CallAsync(new
     {
