@@ -775,7 +775,7 @@ Initial implementation: expression conversions and a method-body emitter for ass
 - [x] Compare CLI and machine/MCP compile success/failure for the same source. `CompilerMcpProtocolProbe` exercises shared valid fixtures through legacy and AST MCP validation and checks the AST CLI parity fixture.
   - [x] Re-ran `tests/CompilerMcpProtocolProbe` on Windows on 2026-10-25 against the built compiler artifact; the complete protocol, concurrent request, virtual compile, real compile artifact, diagnostic parity and web validation sequence passed with `MCP protocol probe passed.`
 - [x] Compare CLI and machine/MCP structured diagnostics for the same source. The permanent protocol probe compares diagnostic code, source, line, column, span and message identity for normal/debug CLI and MCP paths.
-- [x] Compare observable runtime output for the deterministic corpus. The compatibility harness requires exact published-reference/AST output equality for all 26 fixtures; broader repository/demo behavior remains a separate audit.
+- [x] Compare observable runtime output for the deterministic corpus. The compatibility harness requires exact published-reference/AST output equality for all 27 fixtures; broader repository/demo behavior remains a separate audit.
 - [x] Compare generated target behavior for console on the supported desktop RIDs. The AST target matrix compiles and executes `shared-runtime.xps` for `win-x64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`; the GitHub workflow runs the same target-specific compilation on matching hosted runners.
 - [x] Compare web target behavior. Existing `WebCompilerSmoke`, `WebRestApiSmoke`, WebIIS packaging, browser-WASM boundary, and AST/legacy CLI compatibility probes cover the shared web contract and workflow target matrix; the local WebCompilerSmoke rerun reached AST compilation but was explicitly blocked by unavailable cached runtime/NuGet packages in this environment.
   - [x] Enforce the Notes object boundary for browser-WASM: native `Notes*` and `XPNotes*` objects are rejected unless the source is explicitly marked `[ServerSide]`; server-side web compilation remains supported. The browser boundary regression passes with `NOTES_BOUNDARY_REJECTIONS_OK`, and permanent Platform FullTest coverage is configured for the browser-WASM target.
@@ -1557,14 +1557,23 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `outer-after` on both compilers. The MCP protocol probe validates this source
   and compiles/runs it with the same output. This does not cover every nested
   `Resume`, re-arming, or `On Error Resume Next` interaction.
+- [x] Compare `Resume` retry and `Resume Next` advancement through the
+  published compiler, AST CLI and MCP. The existing
+  `resume-current-next-runtime.xps` fixture prints exactly
+  `RESUME_NEXT_RUNTIME=OK` through both Windows compilers. It is now part of the
+  compatibility corpus and MCP validation/runtime probe; the complete local
+  MCP protocol probe passed with all 26 source cases and matching generated
+  runtime output. Repeated automatic `On Error Resume Next`, nested recovery
+  and loop interactions remain open.
 - [ ] Continue the Definition of Done audit. The current deterministic
-  published-0.9.3 compatibility set has been expanded from 16 to 26 programs:
-  six focused GoSub/error-flow, Static local, ForAll/List alias, List membership and List
-  Erase cases, a GoTo loop case, nested relative/bare Include cases and a harness-generated
+  published-0.9.3 compatibility set has been expanded from 16 to 27 programs:
+  seven focused GoSub/error-flow, Resume, Static local, ForAll/List alias, List
+  membership and List Erase cases, a GoTo loop case, nested relative/bare Include cases and a harness-generated
   absolute Include case now run through the compatibility runner. On
-  2026-11-29, all 26 programs matched
-  exact output against the preserved Windows 0.9.3 executable and AST. The MCP
-  probe validated all 25 corpus source cases through CLI and AST-MCP,
+  2026-11-29, the previous 26 programs matched exact output against the
+  preserved Windows 0.9.3 executable and AST; the added Resume fixture was
+  separately run through both and matched exactly. The
+  MCP probe validated all 26 corpus source cases through CLI and AST-MCP,
   and separately validated, compiled and executed an absolute Include through
   all three MCP source tools using an explicitly authorized `sourceRoots`
   directory; runtime output matched (`84`). The complete MCP protocol probe
@@ -1577,7 +1586,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   documented API family, and executable samples. Record for each case: whether
   0.9.3 supports it, exact CLI output/state or structured diagnostic, matching
   AST result, matching MCP result, target/runtime, and any documented
-  intentional difference. The current 26-case corpus and representative MCP
+  intentional difference. The current 27-case corpus and representative MCP
   probes are partial evidence, not a complete inventory. Continue with
   control-flow/error-flow and arrays/ByRef behavior, then runtime API families
   and target-specific behavior.
