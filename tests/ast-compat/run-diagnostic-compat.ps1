@@ -44,10 +44,20 @@ if ($referenceCompiler) {
     $referenceExit = $LASTEXITCODE
     if ($referenceExit -ne 2) { throw "Expected reference compiler to reject the fixture. reference=$referenceExit`n$referenceJsonText" }
     $referenceError = Get-StructuredDiagnostic $referenceJsonText 'pre-migration main reference'
-    foreach ($field in @('line', 'position', 'diagnosticCode', 'category', 'message')) {
+    foreach ($field in @('line', 'diagnosticCode', 'category')) {
         if ($referenceError.$field -ne $astError.$field) {
             throw "Reference/AST diagnostic mismatch for $field. Reference='$($referenceError.$field)' AST='$($astError.$field)'"
         }
+    }
+    if ([System.IO.Path]::GetFileName($source) -eq 'constructor-array-rank-error.xps') {
+        if ($referenceError.position -ne 1 -or $astError.position -ne 25 -or
+            $referenceError.message -notlike 'Unsupported parameter declaration:*__xps_byval_values*' -or
+            $astError.message -ne 'Array parameters support one to eight dimensions.') {
+            throw "Constructor array-rank diagnostic changed. Reference='$($referenceError.position):$($referenceError.message)' AST='$($astError.position):$($astError.message)'"
+        }
+        Write-Host 'LEGACY_DIAGNOSTIC_DETAIL=KNOWN_PRECISION_DIFFERENCE reference=1 ast=25'
+    } elseif ($referenceError.position -ne $astError.position -or $referenceError.message -ne $astError.message) {
+        throw "Reference/AST diagnostic detail mismatch. Reference='$($referenceError.position):$($referenceError.message)' AST='$($astError.position):$($astError.message)'"
     }
     if ([System.IO.Path]::GetFileName($referenceError.file) -ne [System.IO.Path]::GetFileName($astError.file)) {
         throw "Reference/AST diagnostic source mismatch: '$($referenceError.file)' vs '$($astError.file)'"
