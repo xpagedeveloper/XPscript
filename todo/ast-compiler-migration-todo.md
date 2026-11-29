@@ -1727,3 +1727,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Pre-migration source has the same false positive, so the fixture is recorded
   as an intentional AST correction rather than legacy parity. The validator
   still scans source before parsing and remains open for a full AST migration.
+
+- [x] Keep Archive capability checks effective across explicit `_` line
+  continuations in constructor declarations. A continued
+  `New Archive("data.rar", True)` previously escaped mode detection and let
+  unsupported `Archive.Create("rar")` pass validation, while the same
+  single-line source correctly failed. The validator joins continued lines
+  for constructor recognition; the Archive probe checks the compile-time
+  diagnostic through MCP, and local CLI/MCP checks confirm matching source
+  line, column and semantic category. The validator itself still scans
+  source before parsing and remains an AST migration gap.

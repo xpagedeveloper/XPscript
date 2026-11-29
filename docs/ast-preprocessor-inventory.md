@@ -20,3 +20,14 @@ entry before closing the migration Definition of Done.
 ## Property rewrite regression
 
 The `p.Member` assignment and `Print p.Member` regular-expression rewrites were removed. They converted valid property operations on a variable named `p` into `AstNoOp()` calls, silently dropping reads and writes. The focused `qualified-p-member-runtime.xps` regression verifies that assigning and printing `p.Name` returns `Kalle` through AST CLI and MCP.
+
+## Archive capability validation continuation regression
+
+The source validator joins explicit `_` continuations when recognizing
+Archive constructor declarations, so extended format capability checks cannot
+be bypassed by splitting `New Archive(..., True)` across lines.
+`ArchiveCapabilityProbe` covers a continued constructor and confirms
+unsupported RAR writing still receives the normal compile-time diagnostic.
+The MCP probe and CLI JSON check both preserve the same source line, column
+and semantic category. Moving the analysis onto parsed Archive expressions
+remains open migration work.

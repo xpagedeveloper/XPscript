@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using XPScript.Compiler.Syntax;
 
@@ -68,7 +69,9 @@ internal sealed class ArchiveCapabilityValidator
 
             var leadingWhitespace = original.Length - original.TrimStart().Length;
             var statementStart = currentLineStart + leadingWhitespace;
-            var dimNew = CodeMatch(line,
+            var logicalLine = JoinContinuedLines(lines, index);
+            var declarationLine = StripComment(logicalLine).Trim();
+            var dimNew = CodeMatch(declarationLine,
                 @"^Dim\s+(?<name>[A-Za-z_]\w*)\s+As\s+New\s+Archive\s*(?:\((?<args>.*)\))?\s*$",
                 statementStart, stringSpans);
             if (dimNew.Success)
@@ -79,7 +82,7 @@ internal sealed class ArchiveCapabilityValidator
                 continue;
             }
 
-            var dim = CodeMatch(line,
+            var dim = CodeMatch(declarationLine,
                 @"^Dim\s+(?<name>[A-Za-z_]\w*)\s+As\s+Archive\s*$",
                 statementStart, stringSpans);
             if (dim.Success)
@@ -88,7 +91,7 @@ internal sealed class ArchiveCapabilityValidator
                 continue;
             }
 
-            var assignment = CodeMatch(line,
+            var assignment = CodeMatch(declarationLine,
                 @"^(?:Set\s+)?(?<name>[A-Za-z_]\w*)\s*=\s*New\s+Archive\s*(?:\((?<args>.*)\))?\s*$",
                 statementStart, stringSpans);
             if (assignment.Success && modes.ContainsKey(assignment.Groups["name"].Value))
@@ -187,6 +190,20 @@ internal sealed class ArchiveCapabilityValidator
 
     private static string NormalizeFormat(string value) => value.Trim().TrimStart('.').ToUpperInvariant();
 
+    private static string JoinContinuedLines(IReadOnlyList<string> lines, int start)
+    {
+        var result = new StringBuilder(lines[start]);
+        while (start + 1 < lines.Count)
+        {
+            var code = StripComment(result.ToString());
+            if (Regex.IsMatch(code, @"^\s*Rem\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) break;
+            var trimmed = code.TrimEnd();
+            if (trimmed.Length == 0 || trimmed[^1] != '_') break;
+            result.Clear().Append(trimmed.AsSpan(0, trimmed.Length - 1)).Append(' ').Append(lines[++start].TrimStart());
+        }
+        return result.ToString();
+    }
+
     private static bool IsZipMutation(string prefix, string line, int lineStart, IReadOnlyList<TextSpan> stringSpans)
     {
         if (CodeIsMatch(line,
@@ -219,7 +236,22 @@ internal sealed class ArchiveCapabilityValidator
     private static CompilerException Diagnostic(string sourceName, int lineNumber, string original, string description)
     {
         var masked = CompilerDiagnosticRedaction.MaskStringLiterals(original).TrimEnd();
-        return new CompilerException($"{sourceName}({lineNumber},1): {description}{Environment.NewLine}  {masked}");
+        var diagnostic = new CompileDiagnostic
+        {
+            File = Path.GetFileName(sourceName),
+            Line = lineNumber,
+            Position = 1,
+            EndLine = lineNumber,
+            EndColumn = Math.Max(2, original.Length + 1),
+            Description = description,
+            Severity = "error",
+            Category = "semantic",
+            SourceCode = masked,
+            MarkedCode = masked + Environment.NewLine + "^"
+        };
+        return new CompilerException(
+            $"{sourceName}({lineNumber},1): {description}{Environment.NewLine}  {masked}",
+            diagnosticCode: null, category: "semantic", generatedDiagnostics: [diagnostic]);
     }
 
     private static List<string> SplitArguments(string value)
