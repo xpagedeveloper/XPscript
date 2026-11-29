@@ -1676,3 +1676,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   pre-migration source `394720a6`, AST CLI and MCP on Windows. This closes the
   isolated reproducibility gap; remaining GoTo/GoSub/Resume combinations stay
   under the compatibility audit.
+
+- [x] Compare GoSub inside a `For` loop using `gosub-loop.xps`. The independent
+  pre-migration compiler fails with generated-label and unreachable-code
+  diagnostics, while AST CLI and focused MCP execute the case and print `3`.
+  Recorded this as an AST correction rather than claiming legacy parity.
