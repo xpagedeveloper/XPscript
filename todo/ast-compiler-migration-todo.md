@@ -1702,3 +1702,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   source `394720a6`. Three consecutive handled division errors and
   `On Error GoTo 0` produce the same exact output through the reference and AST;
   the focused MCP runtime selector passes too.
+
+- [x] Reproduce the pre-migration failure for `resume-handler-error.xps`.
+  Source revision `394720a6` emits missing `__ls_stmt_after_*` labels and
+  unreachable-code diagnostics (exit code 2); AST CLI and focused MCP both
+  execute handler-error propagation as `7001`, `PROPAGATION_OK`. Replaced the
+  stale AST-routed-package note with this independent-source evidence.
