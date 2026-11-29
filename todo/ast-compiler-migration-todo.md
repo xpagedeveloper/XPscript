@@ -1607,14 +1607,16 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 
 - [x] Compare deterministic XML document/node/attribute behavior and serialization against published 0.9.3 using `xml-parity.xps`. Published and AST Windows CLI output matches exactly; the focused AST-MCP generated executable matches the same output. Linux and macOS passed in run `46238135951`.
 
-- [x] Compare deterministic JSON object/array mutation, stringify/parse and stable runtime errors against published 0.9.3 using `json-runtime.xps`. Windows published-reference, AST CLI and MCP output match exactly; Linux/macOS checks are queued.
+- [x] Compare deterministic JSON object/array mutation, stringify/parse and stable runtime errors against published 0.9.3 using `json-runtime.xps`. Windows published-reference, AST CLI and MCP output match exactly; Ubuntu and macOS passed in run `46238603868`.
+
+- [x] Compare date overflow normalization through `DateNumber` and `DatePart` against published 0.9.3 using `date-runtime-api-next.xps`. Windows published-reference, AST CLI and MCP execution agree; Linux/macOS checks are queued.
 
 - [ ] Continue the Definition of Done audit. The current deterministic
-  published-0.9.3 compatibility runner has been expanded from 16 to 35 named cases,
+  published-0.9.3 compatibility runner has been expanded from 16 to 36 named cases,
   adding focused GoSub/error-flow, Resume, Static local, ForAll/List alias,
   List membership and List Erase cases, a GoTo loop, nested relative/bare
   Include cases, a harness-generated absolute Include, repeated `Resume Next`,
-  List-indexed `ByRef`, nested handler-error, portable file-I/O, array-bound, Application.Crypto, XML and JSON parity cases. On
+  List-indexed `ByRef`, nested handler-error, portable file-I/O, array-bound, Application.Crypto, XML, JSON and date-runtime parity cases. On
   2026-11-29, the previous 26 programs matched exact output against the
   preserved Windows 0.9.3 executable and AST; the added Resume fixtures were
   separately run through both and matched exactly. At that checkpoint the MCP

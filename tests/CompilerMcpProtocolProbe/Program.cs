@@ -29,7 +29,8 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     await CallAsync(new { jsonrpc="2.0", id=1, method="initialize", @params=new { protocolVersion="2025-06-18", capabilities=new { }, clientInfo=new { name="resume-next-rearm-probe", version="1" } } });
     await server.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
     await server.StandardInput.FlushAsync();
-    var fixturePath = Path.Combine(repository, "tests", "ast-compile-probe", fixtureName + ".xps");
+    var fixtureFileName = fixtureName == "date-runtime-api" ? "date-runtime-api-next" : fixtureName;
+    var fixturePath = Path.Combine(repository, "tests", "ast-compile-probe", fixtureFileName + ".xps");
     if (!File.Exists(fixturePath)) fixturePath = Path.Combine(repository, "samples", fixtureName + ".xps");
     var source = await File.ReadAllTextAsync(fixturePath);
     foreach (var tool in new[] { "xpscript_ast_validate", "xpscript_compile" })
@@ -76,6 +77,7 @@ if (focusedFixture is not null)
         "application-crypto" => new[] { "APPLICATION_CRYPTO_OK" },
         "xml-parity" => new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" },
         "json-runtime" => new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range." },
+        "date-runtime-api" => new[] { "DATE_RUNTIME_API_OK" },
         _ => throw new ArgumentException("Unknown focused runtime fixture: " + focusedFixture)
     };
     await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected);
@@ -363,6 +365,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "application-crypto.xps", SourcePath: "samples/application-crypto.xps", Expected: new[] { "APPLICATION_CRYPTO_OK" }),
     (FileName: "xml-parity.xps", SourcePath: "tests/ast-compile-probe/xml-parity.xps", Expected: new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" }),
     (FileName: "json-runtime.xps", SourcePath: "tests/ast-compile-probe/json-runtime.xps", Expected: new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range." }),
+    (FileName: "date-runtime-api-next.xps", SourcePath: "tests/ast-compile-probe/date-runtime-api-next.xps", Expected: new[] { "DATE_RUNTIME_API_OK" }),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)
