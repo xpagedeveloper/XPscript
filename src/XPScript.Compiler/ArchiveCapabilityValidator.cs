@@ -71,35 +71,37 @@ internal sealed class ArchiveCapabilityValidator
             var statementStart = currentLineStart + leadingWhitespace;
             var logicalLine = JoinContinuedLines(lines, index);
             var declarationLine = StripComment(logicalLine).Trim();
-            var dimNew = CodeMatch(declarationLine,
-                @"^Dim\s+(?<name>[A-Za-z_]\w*)\s+As\s+New\s+Archive\s*(?:\((?<args>.*)\))?\s*$",
-                statementStart, stringSpans);
-            if (dimNew.Success)
+            foreach (var statement in SplitColonStatements(declarationLine))
             {
-                var name = dimNew.Groups["name"].Value;
-                modes[name] = DetermineMode(dimNew.Groups["args"].Value, sourceName, index + 1, original);
-                passwordConfigured.Remove(name);
-                continue;
-            }
+                var dimNew = Regex.Match(statement,
+                    @"^Dim\s+(?<name>[A-Za-z_]\w*)\s+As\s+New\s+Archive\s*(?:\((?<args>.*)\))?\s*$",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                if (dimNew.Success)
+                {
+                    var name = dimNew.Groups["name"].Value;
+                    modes[name] = DetermineMode(dimNew.Groups["args"].Value, sourceName, index + 1, original);
+                    passwordConfigured.Remove(name);
+                    continue;
+                }
 
-            var dim = CodeMatch(declarationLine,
-                @"^Dim\s+(?<name>[A-Za-z_]\w*)\s+As\s+Archive\s*$",
-                statementStart, stringSpans);
-            if (dim.Success)
-            {
-                modes[dim.Groups["name"].Value] = ArchiveMode.Unknown;
-                continue;
-            }
+                var dim = Regex.Match(statement,
+                    @"^Dim\s+(?<name>[A-Za-z_]\w*)\s+As\s+Archive\s*$",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                if (dim.Success)
+                {
+                    modes[dim.Groups["name"].Value] = ArchiveMode.Unknown;
+                    continue;
+                }
 
-            var assignment = CodeMatch(declarationLine,
-                @"^(?:Set\s+)?(?<name>[A-Za-z_]\w*)\s*=\s*New\s+Archive\s*(?:\((?<args>.*)\))?\s*$",
-                statementStart, stringSpans);
-            if (assignment.Success && modes.ContainsKey(assignment.Groups["name"].Value))
-            {
-                var name = assignment.Groups["name"].Value;
-                modes[name] = DetermineMode(assignment.Groups["args"].Value, sourceName, index + 1, original);
-                passwordConfigured.Remove(name);
-                continue;
+                var assignment = Regex.Match(statement,
+                    @"^(?:Set\s+)?(?<name>[A-Za-z_]\w*)\s*=\s*New\s+Archive\s*(?:\((?<args>.*)\))?\s*$",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                if (assignment.Success && modes.ContainsKey(assignment.Groups["name"].Value))
+                {
+                    var name = assignment.Groups["name"].Value;
+                    modes[name] = DetermineMode(assignment.Groups["args"].Value, sourceName, index + 1, original);
+                    passwordConfigured.Remove(name);
+                }
             }
 
             foreach (var item in modes)
@@ -115,10 +117,7 @@ internal sealed class ArchiveCapabilityValidator
 
                 var prefix = Regex.Escape(item.Key);
                 if (CodeIsMatch(line, $@"\b{prefix}\s*\.\s*Password\s*=", statementStart, stringSpans))
-                {
                     passwordConfigured.Add(item.Key);
-                    continue;
-                }
 
                 if (passwordConfigured.Contains(item.Key) && IsZipMutation(prefix, line, statementStart, stringSpans))
                     throw Diagnostic(sourceName, index + 1, original,
@@ -202,6 +201,31 @@ internal sealed class ArchiveCapabilityValidator
             result.Clear().Append(trimmed.AsSpan(0, trimmed.Length - 1)).Append(' ').Append(lines[++start].TrimStart());
         }
         return result.ToString();
+    }
+
+    private static IEnumerable<string> SplitColonStatements(string line)
+    {
+        var start = 0;
+        var inString = false;
+        for (var index = 0; index < line.Length; index++)
+        {
+            if (line[index] == '"')
+            {
+                if (index > 0 && line[index - 1] == '\\') continue;
+                if (inString && index + 1 < line.Length && line[index + 1] == '"') { index++; continue; }
+                inString = !inString;
+            }
+            else if (line[index] == ':' && !inString)
+            {
+                var statement = line[start..index].Trim();
+                if (Regex.IsMatch(statement, @"^Rem\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) yield break;
+                yield return statement;
+                start = index + 1;
+            }
+        }
+        var finalStatement = line[start..].Trim();
+        if (!Regex.IsMatch(finalStatement, @"^Rem\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            yield return finalStatement;
     }
 
     private static bool IsZipMutation(string prefix, string line, int lineStart, IReadOnlyList<TextSpan> stringSpans)
@@ -294,6 +318,13 @@ internal sealed class ArchiveCapabilityValidator
                 inString = !inString;
             }
             else if (!inString && line[i] == '\'') return line[..i];
+            else if (!inString && line.AsSpan(i).StartsWith("Rem", StringComparison.OrdinalIgnoreCase)
+                && (i + 3 == line.Length || char.IsWhiteSpace(line[i + 3])))
+            {
+                var before = i - 1;
+                while (before >= 0 && line[before] is ' ' or '\t') before--;
+                if (before < 0 || line[before] == ':') return line[..i];
+            }
         }
         return line;
     }

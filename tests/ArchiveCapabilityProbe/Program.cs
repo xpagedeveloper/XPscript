@@ -80,6 +80,15 @@ End Sub
 foreach (var format in new[] { "rar", "bzip2", "lzip", "xz", "zstd" })
     await ExpectUnsupportedCreate(format);
 await ExpectUnsupportedCreate("rar", continuedConstructor: true);
+await ExpectUnsupportedCreate("rar", colonSeparatedConstructor: true);
+await ExpectCompilationSuccess("archive-rem-comment-with-colons", """
+Option Declare
+Sub Main()
+    Rem Dim archive As New Archive("data.rar", True) : archive.Create("rar")
+    Dim archive As New Archive()
+    archive.Create("zip")
+End Sub
+""");
 
 await ExpectIteratorSuccess();
 await ExpectChainedEntryAliases();
@@ -93,48 +102,58 @@ Console.WriteLine("ARCHIVE-CAPABILITY-PROBE=OK");
 
 async Task ExpectContinuedConstructorMcpDiagnostic()
 {
-    const string source = """
+    await ExpectMcpDiagnostic("""
 Option Declare
 Sub Main()
     Dim archive As New Archive("data.rar", _
         True)
     archive.Create("rar")
 End Sub
-""";
-    var request = JsonSerializer.Serialize(new
-    {
-        jsonrpc = "2.0",
-        id = 1,
-        method = "tools/call",
-        @params = new
-        {
-            name = "xpscript_ast_validate",
-            arguments = new { source, filename = "archive-continued-constructor.xps" }
-        }
-    });
-    var originalInput = Console.In;
-    var originalOutput = Console.Out;
-    using var capturedOutput = new StringWriter();
-    try
-    {
-        Console.SetIn(new StringReader(request + Environment.NewLine));
-        Console.SetOut(capturedOutput);
-        await CompilerMcpServer.RunAsync([]);
-    }
-    finally
-    {
-        Console.SetIn(originalInput);
-        Console.SetOut(originalOutput);
-    }
+""", expectedLine: 5);
+    await ExpectMcpDiagnostic("""
+Option Declare
+Sub Main()
+    Dim archive As New Archive("data.rar", True) : archive.Create("rar")
+End Sub
+""", expectedLine: 3);
 
-    using var response = JsonDocument.Parse(capturedOutput.ToString());
-    var diagnostic = response.RootElement.GetProperty("result").GetProperty("structuredContent")
-        .GetProperty("errors")[0];
-    if (diagnostic.GetProperty("line").GetInt32() != 5
-        || diagnostic.GetProperty("position").GetInt32() != 1
-        || diagnostic.GetProperty("category").GetString() != "semantic"
-        || !diagnostic.GetProperty("description").GetString()!.Contains("is not supported for writing", StringComparison.Ordinal))
-        throw new Exception("MCP Archive diagnostic did not preserve the source line, category, and capability error.");
+    async Task ExpectMcpDiagnostic(string source, int expectedLine)
+    {
+        var request = JsonSerializer.Serialize(new
+        {
+            jsonrpc = "2.0",
+            id = 1,
+            method = "tools/call",
+            @params = new
+            {
+                name = "xpscript_ast_validate",
+                arguments = new { source, filename = "archive-continued-constructor.xps" }
+            }
+        });
+        var originalInput = Console.In;
+        var originalOutput = Console.Out;
+        using var capturedOutput = new StringWriter();
+        try
+        {
+            Console.SetIn(new StringReader(request + Environment.NewLine));
+            Console.SetOut(capturedOutput);
+            await CompilerMcpServer.RunAsync([]);
+        }
+        finally
+        {
+            Console.SetIn(originalInput);
+            Console.SetOut(originalOutput);
+        }
+
+        using var response = JsonDocument.Parse(capturedOutput.ToString());
+        var diagnostic = response.RootElement.GetProperty("result").GetProperty("structuredContent")
+            .GetProperty("errors")[0];
+        if (diagnostic.GetProperty("line").GetInt32() != expectedLine
+            || diagnostic.GetProperty("position").GetInt32() != 1
+            || diagnostic.GetProperty("category").GetString() != "semantic"
+            || !diagnostic.GetProperty("description").GetString()!.Contains("is not supported for writing", StringComparison.Ordinal))
+            throw new Exception("MCP Archive diagnostic did not preserve the source line, category, and capability error.");
+    }
 }
 async Task ExpectExtendedFailure(string name, string source)
 {
@@ -167,16 +186,18 @@ async Task ExpectUnsupportedEncryptedZipWrite(string name, string source)
     }
 }
 
-async Task ExpectUnsupportedCreate(string format, bool continuedConstructor = false)
+async Task ExpectUnsupportedCreate(string format, bool continuedConstructor = false, bool colonSeparatedConstructor = false)
 {
     var constructor = continuedConstructor
         ? $"Dim archive As New Archive(\"data.{format}\", _\n    True)"
         : $"Dim archive As New Archive(\"data.{format}\", True)";
+    var colonSeparatedCreate = colonSeparatedConstructor ? $" : archive.Create(\"{format}\")" : "";
+    var separateCreate = colonSeparatedConstructor ? "" : $"    archive.Create(\"{format}\")";
     var source = $$"""
 Option Declare
 Sub Main()
-    {{constructor}}
-    archive.Create("{{format}}")
+    {{constructor}}{{colonSeparatedCreate}}
+{{separateCreate}}
 End Sub
 """;
 

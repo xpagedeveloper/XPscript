@@ -1737,3 +1737,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   diagnostic through MCP, and local CLI/MCP checks confirm matching source
   line, column and semantic category. The validator itself still scans
   source before parsing and remains an AST migration gap.
+
+- [x] Preserve Archive capability analysis for colon-separated statements.
+  A constructor and `Archive.Create("rar")` on one line previously caused
+  the validator to parse the later statement as part of the constructor's
+  `extendedSupport` argument and report a false invalid-argument error. The
+  source validator now splits colon statements outside quoted strings before
+  recognizing Archive declarations, and the focused Archive probe verifies
+  the unsupported-write diagnostic remains intact. The scan is still not
+  syntax-tree-based.

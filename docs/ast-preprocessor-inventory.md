@@ -31,3 +31,8 @@ unsupported RAR writing still receives the normal compile-time diagnostic.
 The MCP probe and CLI JSON check both preserve the same source line, column
 and semantic category. Moving the analysis onto parsed Archive expressions
 remains open migration work.
+
+The constructor scan also splits colon-separated statements outside quoted
+strings; a same-line `New Archive(..., True) : archive.Create("rar")` keeps
+the intended unsupported-write diagnostic instead of misclassifying the
+constructor argument.
