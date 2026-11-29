@@ -1603,17 +1603,18 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Windows compilers; the focused MCP probe checks the same runtime output.
   The focused Linux/macOS workflow passed both jobs (run `46236298515`).
 
-- [x] Compare deterministic `Application.Crypto` runtime behavior against published 0.9.3. The focused `application-crypto.xps` case passes locally through the published and AST Windows compilers, with `APPLICATION_CRYPTO_OK`; the AST-MCP generated executable passes the same assertion. Ubuntu comparison and MCP checks passed in run `46237241755`; macOS remains queued.
+- [x] Compare deterministic `Application.Crypto` runtime behavior against published 0.9.3. The focused `application-crypto.xps` case passes locally through the published and AST Windows compilers, with `APPLICATION_CRYPTO_OK`; the AST-MCP generated executable passes the same assertion. Ubuntu and macOS comparison/MCP checks passed in run `46237241755`.
 
-- [x] Compare deterministic XML document/node/attribute behavior and serialization against published 0.9.3 using `xml-parity.xps`. Published and AST Windows CLI output matches exactly; the focused AST-MCP generated executable matches the same output. Linux/macOS checks are queued in the focused workflow.
+- [x] Compare deterministic XML document/node/attribute behavior and serialization against published 0.9.3 using `xml-parity.xps`. Published and AST Windows CLI output matches exactly; the focused AST-MCP generated executable matches the same output. Linux and macOS passed in run `46238135951`.
+
+- [x] Compare deterministic JSON object/array mutation, stringify/parse and stable runtime errors against published 0.9.3 using `json-runtime.xps`. Windows published-reference, AST CLI and MCP output match exactly; Linux/macOS checks are queued.
 
 - [ ] Continue the Definition of Done audit. The current deterministic
-  published-0.9.3 compatibility runner has been expanded from 16 to 34 named cases,
+  published-0.9.3 compatibility runner has been expanded from 16 to 35 named cases,
   adding focused GoSub/error-flow, Resume, Static local, ForAll/List alias,
   List membership and List Erase cases, a GoTo loop, nested relative/bare
   Include cases, a harness-generated absolute Include, repeated `Resume Next`,
-  List-indexed `ByRef`, nested handler-error, portable file-I/O and array-bound
-  cases. On
+  List-indexed `ByRef`, nested handler-error, portable file-I/O, array-bound, Application.Crypto, XML and JSON parity cases. On
   2026-11-29, the previous 26 programs matched exact output against the
   preserved Windows 0.9.3 executable and AST; the added Resume fixtures were
   separately run through both and matched exactly. At that checkpoint the MCP
@@ -1630,7 +1631,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   documented API family, and executable samples. Record for each case: whether
   0.9.3 supports it, exact CLI output/state or structured diagnostic, matching
   AST result, matching MCP result, target/runtime, and any documented
-  intentional difference. The current 34-case corpus and representative MCP
+  intentional difference. The current 35-case corpus and representative MCP
   probes are partial evidence, not a complete inventory. Continue with
   control-flow/error-flow and arrays/ByRef behavior, then runtime API families
   and target-specific behavior.

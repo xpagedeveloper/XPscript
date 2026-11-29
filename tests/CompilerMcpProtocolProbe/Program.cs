@@ -75,6 +75,7 @@ if (focusedFixture is not null)
         "array-storage-bounds" => new[] { "ARRAY_STORAGE_BOUNDS_OK" },
         "application-crypto" => new[] { "APPLICATION_CRYPTO_OK" },
         "xml-parity" => new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" },
+        "json-runtime" => new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range." },
         _ => throw new ArgumentException("Unknown focused runtime fixture: " + focusedFixture)
     };
     await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected);
@@ -361,6 +362,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "array-storage-bounds.xps", SourcePath: "tests/ast-compile-probe/array-storage-bounds.xps", Expected: new[] { "ARRAY_STORAGE_BOUNDS_OK" }),
     (FileName: "application-crypto.xps", SourcePath: "samples/application-crypto.xps", Expected: new[] { "APPLICATION_CRYPTO_OK" }),
     (FileName: "xml-parity.xps", SourcePath: "tests/ast-compile-probe/xml-parity.xps", Expected: new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" }),
+    (FileName: "json-runtime.xps", SourcePath: "tests/ast-compile-probe/json-runtime.xps", Expected: new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range." }),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)
