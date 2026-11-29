@@ -1697,3 +1697,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `gosub-on-error.xps`. Independent pre-migration source, AST CLI and focused
   MCP all produce `recovered`, `after`. Added the case to the compatibility
   runner and fixed its focused MCP source mapping.
+
+- [x] Recompare `resume-next-rearm.xps` against independent pre-migration
+  source `394720a6`. Three consecutive handled division errors and
+  `On Error GoTo 0` produce the same exact output through the reference and AST;
+  the focused MCP runtime selector passes too.
