@@ -1663,3 +1663,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   compatibility comparisons are still being added; remove that oracle once
   equivalent AST-vs-0.9.3 evidence covers its remaining expression cases.
   These are explicit compatibility/test surfaces, not active compiler routes.
+
+- [x] Close the `GoSub` parity fixture's MCP runtime coverage gap. The
+  `gosub-parity-audit.xps` fixture was already in the AST CLI/reference suite
+  and MCP source-validation set but missing from MCP execution coverage. It
+  now runs through the focused MCP runtime selector; Windows output matches
+  independent pre-migration source `394720a6`, AST CLI and MCP exactly
+  (`worker`, `2`, `after`). Other GoTo/GoSub/Resume combinations remain open.
