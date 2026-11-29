@@ -1556,25 +1556,38 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `outer-before`, `middle-before`, `middle-handler:7001`, `middle-after`,
   `outer-after` on both compilers. The MCP protocol probe validates this source
   and compiles/runs it with the same output. This does not cover every nested
-  `Resume`, re-arming, or `On Error Resume Next` interaction.
+  `Resume` or loop interaction.
 - [x] Compare `Resume` retry and `Resume Next` advancement through the
   published compiler, AST CLI and MCP. The existing
   `resume-current-next-runtime.xps` fixture prints exactly
   `RESUME_NEXT_RUNTIME=OK` through both Windows compilers. It is now part of the
   compatibility corpus and MCP validation/runtime probe; the complete local
-  MCP protocol probe passed with all 26 source cases and matching generated
-  runtime output. Repeated automatic `On Error Resume Next`, nested recovery
-  and loop interactions remain open.
+  MCP protocol probe passed with 26 source cases and matching generated
+  runtime output at that checkpoint. Repeated automatic `On Error Resume Next`
+  is now covered separately below; nested recovery and loop interactions
+  remain open.
+- [x] Compare repeated automatic `On Error Resume Next` handling against the
+  published 0.9.3 compiler, AST CLI and MCP. The focused
+  `resume-next-rearm.xps` fixture triggers three successive division-by-zero
+  errors and confirms execution reaches a marker after each one; published and
+  AST CLI output match exactly, and the focused MCP validation/compile/runtime
+  probe passes. The permanent MCP protocol probe includes this fixture for
+  validation and runtime comparison. Nested recovery and loop interactions
+  remain open. `.github/workflows/ast-resume-next-compatibility.yml` runs only
+  this published-compiler and MCP case on Ubuntu and macOS; remote results are
+  pending.
+
 - [ ] Continue the Definition of Done audit. The current deterministic
-  published-0.9.3 compatibility set has been expanded from 16 to 27 programs:
-  seven focused GoSub/error-flow, Resume, Static local, ForAll/List alias, List
-  membership and List Erase cases, a GoTo loop case, nested relative/bare Include cases and a harness-generated
-  absolute Include case now run through the compatibility runner. On
+  published-0.9.3 compatibility set has been expanded from 16 to 28 programs,
+  adding focused GoSub/error-flow, Resume, Static local, ForAll/List alias,
+  List membership and List Erase cases, a GoTo loop, nested relative/bare
+  Include cases, a harness-generated absolute Include and the repeated
+  `Resume Next` case. On
   2026-11-29, the previous 26 programs matched exact output against the
-  preserved Windows 0.9.3 executable and AST; the added Resume fixture was
-  separately run through both and matched exactly. The
-  MCP probe validated all 26 corpus source cases through CLI and AST-MCP,
-  and separately validated, compiled and executed an absolute Include through
+  preserved Windows 0.9.3 executable and AST; the added Resume fixtures were
+  separately run through both and matched exactly. At that checkpoint the MCP
+  probe validated 26 corpus source cases through CLI and AST-MCP, and separately
+  validated, compiled and executed an absolute Include through
   all three MCP source tools using an explicitly authorized `sourceRoots`
   directory; runtime output matched (`84`). The complete MCP protocol probe
   passed. This closes the Include absolute-path parity item for the tested
@@ -1586,7 +1599,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   documented API family, and executable samples. Record for each case: whether
   0.9.3 supports it, exact CLI output/state or structured diagnostic, matching
   AST result, matching MCP result, target/runtime, and any documented
-  intentional difference. The current 27-case corpus and representative MCP
+  intentional difference. The current 28-case corpus and representative MCP
   probes are partial evidence, not a complete inventory. Continue with
   control-flow/error-flow and arrays/ByRef behavior, then runtime API families
   and target-specific behavior.

@@ -1,7 +1,8 @@
 param(
     [string]$CompilerPath,
     [string]$OutputRoot,
-    [string]$PublishedCompilerPath
+    [string]$PublishedCompilerPath,
+    [string]$OnlyName
 )
 
 $ErrorActionPreference = "Stop"
@@ -61,6 +62,7 @@ $tests = @(
     @{ Name = "goto-loop"; File = "15-goto-loop.xps"; Expected = @("3", "done") },
     @{ Name = "nested-resume-targets"; File = "../../samples/nested-resume-targets.xps"; Expected = @("outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after") },
     @{ Name = "resume-current-next-runtime"; File = "../ast-compile-probe/resume-current-next-runtime.xps"; Expected = @("RESUME_NEXT_RUNTIME=OK") },
+    @{ Name = "resume-next-rearm"; File = "../ast-compile-probe/resume-next-rearm.xps"; Expected = @("AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK") },
     @{ Name = "gosub-parity-audit"; File = "../ast-compile-probe/gosub-parity-audit.xps"; Expected = @("worker", "2", "after") },
     @{ Name = "gosub-error-handler"; File = "../ast-compile-probe/gosub-on-error-goto.xps"; Expected = @("handled", "recovered", "after") },
     @{ Name = "static-local-baseline"; File = "../ast-compile-probe/static-local-baseline.xps"; Expected = @("1", "2") },
@@ -76,6 +78,11 @@ $tests = @(
         "INLINE_ELSEIF=OK", "DATE_SINGLE=OK"
     ) }
 )
+
+if (-not [string]::IsNullOrWhiteSpace($OnlyName)) {
+    $tests = @($tests | Where-Object { $_.Name -eq $OnlyName })
+    if ($tests.Count -ne 1) { throw "Expected one compatibility fixture named '$OnlyName'; found $($tests.Count)." }
+}
 
 New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
 

@@ -1,0 +1,56 @@
+name: AST Resume Next Compatibility
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/ast-resume-next-compatibility.yml'
+      - 'src/XPScript.Compiler/**'
+      - 'tests/ast-compile-probe/resume-next-rearm.xps'
+      - 'tests/ast-compat/run-ast-compat.ps1'
+      - 'tests/CompilerMcpProtocolProbe/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resume-next:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      XPSCRIPT_AST_COMPAT_BASELINE_REF: d56b84b9cc8c14b1374e0319861435a616fe9ad1
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build current AST compiler
+        run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
+      - name: Build published 0.9.3 reference compiler
+        shell: pwsh
+        run: |
+          $baselinePath = Join-Path $env:RUNNER_TEMP 'xpscript-published-0.9.3'
+          git fetch --no-tags --depth=1 origin $env:XPSCRIPT_AST_COMPAT_BASELINE_REF
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch published 0.9.3 baseline.' }
+          git worktree add --detach $baselinePath $env:XPSCRIPT_AST_COMPAT_BASELINE_REF
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create published 0.9.3 baseline worktree.' }
+          dotnet build (Join-Path $baselinePath 'src/XPScript.Compiler/XPScript.Compiler.csproj') -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build published 0.9.3 baseline compiler.' }
+          "XPSCRIPT_PUBLISHED_COMPILER=$baselinePath/src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll" >> $env:GITHUB_ENV
+      - name: Compare repeated Resume Next with published compiler
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          ./tests/ast-compat/run-ast-compat.ps1 `
+            -PublishedCompilerPath $env:XPSCRIPT_PUBLISHED_COMPILER `
+            -OnlyName resume-next-rearm
+      - name: Build focused MCP probe
+        run: dotnet build --configuration Release tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj
+      - name: Validate and execute through AST MCP
+        timeout-minutes: 5
+        run: dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . --resume-next-rearm-only
