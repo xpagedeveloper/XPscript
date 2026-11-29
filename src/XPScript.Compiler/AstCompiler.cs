@@ -183,6 +183,9 @@ public static class AstCompiler
         // AST compiler has the same multi-file source contract as the legacy path.
         var includeResult = new IncludeSourcePreprocessor().Transform(source, sourcePath);
         source = includeResult.Source;
+        var usesArchive = PreprocessorFeatureGate.ContainsTypeReference(source, "Archive", "ArchiveEntry");
+        if (usesArchive)
+            new ArchiveCapabilityValidator().Validate(source, sourcePath);
         phaseTiming.Mark("preprocessing");
         source = new MultilineStringPreprocessor().Transform(source, sourcePath);
         source = new SourceLineContinuationPreprocessor().Transform(source, sourcePath);
@@ -257,14 +260,11 @@ public static class AstCompiler
                     match.Groups["kind"].Value.Equals("Sub", StringComparison.OrdinalIgnoreCase) ? "Void" : (string.IsNullOrWhiteSpace(match.Groups["returnType"].Value) ? "Variant" : match.Groups["returnType"].Value), parameters, unicode));
                 return new string(match.Value.Select(c => c is '\r' or '\n' ? c : ' ').ToArray());
             });
-        var usesArchive = PreprocessorFeatureGate.ContainsTypeReference(source, "Archive", "ArchiveEntry");
         var usesNameFile = Regex.IsMatch(source, @"(?im)^\s*Name\s+.+\s+As\s+");
         // Legacy accepts colon-separated statements, including inline If/Else
         // forms. Normalize them before AST parsing so the default compiler
         // preserves that language syntax instead of exposing ColonToken errors.
         source = new StatementSeparatorPreprocessor().Transform(source, sourcePath);
-        if (usesArchive)
-            new ArchiveCapabilityValidator().Validate(source, sourcePath);
         if (usesArchive)
             source = new ArchiveObjectPreprocessor().Transform(source, sourcePath, preserveTypes: true);
         var usesNetworkTools = Regex.IsMatch(source,
