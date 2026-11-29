@@ -39,6 +39,7 @@ The AST compiler is the production path for normal CLI and MCP compilation. The 
 ## Remaining compatibility work
 
 - `array-storage-bounds.xps` compares lower/upper bounds, shared Variant storage, replacement arrays and invalid replacement preservation through published 0.9.3, AST CLI and MCP. The focused Linux/macOS workflow passed both OSes (run `46236298515`).
+- `samples/application-crypto.xps` compares the deterministic encrypt/decrypt, authenticated context, key profile and re-encryption flow against published 0.9.3; AST CLI and MCP runtime both emit `APPLICATION_CRYPTO_OK` on Windows. Linux/macOS verification is queued in the focused workflow.
 - The Definition of Done remains open: audit every supported syntax and runtime behavior against the published 0.9.3 compiler, and verify consistent results from CLI and MCP. The 32-program corpus and current FullTest prove only their covered fixtures, not complete language compatibility. The first area-level inventory is [ast-supported-syntax-compatibility-matrix.md](ast-supported-syntax-compatibility-matrix.md); every row is explicitly partial until its full documented surface has evidence.
 - Expand parity fixtures where the current MCP probe validates source but does not compare executed behavior with the legacy compiler.
 - Investigate XPImage end-to-end runtime behavior and lifecycle parity beyond dependency selection and current platform-specific coverage.

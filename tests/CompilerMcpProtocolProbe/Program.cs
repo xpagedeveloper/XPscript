@@ -73,6 +73,7 @@ if (focusedFixture is not null)
         "resume-handler-error" => new[] { "7001", "PROPAGATION_OK" },
         "file-io-portability" => Array.Empty<string>(),
         "array-storage-bounds" => new[] { "ARRAY_STORAGE_BOUNDS_OK" },
+        "application-crypto" => new[] { "APPLICATION_CRYPTO_OK" },
         _ => throw new ArgumentException("Unknown focused runtime fixture: " + focusedFixture)
     };
     await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected);
@@ -357,6 +358,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "resume-handler-error.xps", SourcePath: "tests/ast-compile-probe/resume-handler-error.xps", Expected: new[] { "7001", "PROPAGATION_OK" }),
     (FileName: "file-io-portability.xps", SourcePath: "samples/file-io-portability.xps", Expected: Array.Empty<string>()),
     (FileName: "array-storage-bounds.xps", SourcePath: "tests/ast-compile-probe/array-storage-bounds.xps", Expected: new[] { "ARRAY_STORAGE_BOUNDS_OK" }),
+    (FileName: "application-crypto.xps", SourcePath: "samples/application-crypto.xps", Expected: new[] { "APPLICATION_CRYPTO_OK" }),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)

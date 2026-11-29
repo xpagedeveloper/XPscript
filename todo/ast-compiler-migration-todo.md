@@ -1603,6 +1603,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Windows compilers; the focused MCP probe checks the same runtime output.
   The focused Linux/macOS workflow passed both jobs (run `46236298515`).
 
+- [x] Compare deterministic `Application.Crypto` runtime behavior against published 0.9.3. The focused `application-crypto.xps` case passes locally through the published and AST Windows compilers, with `APPLICATION_CRYPTO_OK`; the AST-MCP generated executable passes the same assertion. Linux/macOS comparison and MCP checks are queued in the focused workflow.
+
 - [ ] Continue the Definition of Done audit. The current deterministic
   published-0.9.3 compatibility set has been expanded from 16 to 32 programs,
   adding focused GoSub/error-flow, Resume, Static local, ForAll/List alias,
