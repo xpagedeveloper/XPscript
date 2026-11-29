@@ -264,6 +264,8 @@ public static class AstCompiler
         // preserves that language syntax instead of exposing ColonToken errors.
         source = new StatementSeparatorPreprocessor().Transform(source, sourcePath);
         if (usesArchive)
+            new ArchiveCapabilityValidator().Validate(source, sourcePath);
+        if (usesArchive)
             source = new ArchiveObjectPreprocessor().Transform(source, sourcePath, preserveTypes: true);
         var usesNetworkTools = Regex.IsMatch(source,
             @"(?i)\bNetwork(?:Tools|PingResult|TraceHop|DnsResult|PortResult|UdpResult|HttpResult|TlsResult|InterfaceInfo|EndpointInfo|HostResult|SubnetInfo|TlsVersionResult|CertificateResult|HttpHeadersResult|HttpSecurityHeadersResult|RedirectResult|BannerResult|PortExposureInfo)\b");
