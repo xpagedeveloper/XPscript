@@ -29,7 +29,9 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     await CallAsync(new { jsonrpc="2.0", id=1, method="initialize", @params=new { protocolVersion="2025-06-18", capabilities=new { }, clientInfo=new { name="resume-next-rearm-probe", version="1" } } });
     await server.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
     await server.StandardInput.FlushAsync();
-    var source = await File.ReadAllTextAsync(Path.Combine(repository, "tests", "ast-compile-probe", fixtureName + ".xps"));
+    var fixturePath = Path.Combine(repository, "tests", "ast-compile-probe", fixtureName + ".xps");
+    if (!File.Exists(fixturePath)) fixturePath = Path.Combine(repository, "samples", fixtureName + ".xps");
+    var source = await File.ReadAllTextAsync(fixturePath);
     foreach (var tool in new[] { "xpscript_ast_validate", "xpscript_compile" })
     {
         var arguments = new Dictionary<string, object?> { ["source"] = source, ["filename"] = fixtureName + ".xps" };
@@ -69,6 +71,7 @@ if (focusedFixture is not null)
         "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
         "list-byref-copyback" => new[] { "TAG_EVALUATED_ONCE", "11", "hello!" },
         "resume-handler-error" => new[] { "7001", "PROPAGATION_OK" },
+        "file-io-portability" => Array.Empty<string>(),
         _ => throw new ArgumentException("Unknown focused runtime fixture: " + focusedFixture)
     };
     await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected);
@@ -268,6 +271,7 @@ var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-c
         .Select(name => Path.Combine(repo, "tests", "ast-compile-probe", name + ".xps")))
     .Append(Path.Combine(repo, "samples", "if-layouts.xps"))
     .Append(Path.Combine(repo, "samples", "nested-resume-targets.xps"))
+    .Append(Path.Combine(repo, "samples", "file-io-portability.xps"))
     .Append(includeMainPath)
     .OrderBy(static sourcePath => Path.GetFileName(sourcePath).Equals("date-date-comparison.xps", StringComparison.Ordinal) ? 0 : 1)
     .ThenBy(static sourcePath => Path.GetFileName(sourcePath), StringComparer.Ordinal)
@@ -350,6 +354,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "resume-next-rearm.xps", SourcePath: "tests/ast-compile-probe/resume-next-rearm.xps", Expected: new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" }),
     (FileName: "list-byref-copyback.xps", SourcePath: "tests/ast-compile-probe/list-byref-copyback.xps", Expected: new[] { "TAG_EVALUATED_ONCE", "11", "hello!" }),
     (FileName: "resume-handler-error.xps", SourcePath: "tests/ast-compile-probe/resume-handler-error.xps", Expected: new[] { "7001", "PROPAGATION_OK" }),
+    (FileName: "file-io-portability.xps", SourcePath: "samples/file-io-portability.xps", Expected: Array.Empty<string>()),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)

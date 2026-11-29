@@ -1588,14 +1588,21 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   published 0.9.3. `resume-handler-error.xps` reports error `7001` in the outer
   handler and continues with `PROPAGATION_OK` through both Windows compilers.
   The focused MCP validation/compile/runtime probe checks the same output;
-  Linux and macOS verification is queued in the focused GitHub workflow.
+  Linux and macOS verification passed in the focused GitHub workflow.
+
+- [x] Compare the documented portable text-file path and UTF-8 round-trip
+  behavior against published 0.9.3. `samples/file-io-portability.xps` writes a
+  default-charset file, writes and reads UTF-8 text, verifies its content and
+  removes both files. Published and AST CLI both exit successfully with no
+  output; the focused MCP-generated runtime also passes. Linux and macOS
+  verification is queued in the focused workflow.
 
 - [ ] Continue the Definition of Done audit. The current deterministic
-  published-0.9.3 compatibility set has been expanded from 16 to 30 programs,
+  published-0.9.3 compatibility set has been expanded from 16 to 31 programs,
   adding focused GoSub/error-flow, Resume, Static local, ForAll/List alias,
   List membership and List Erase cases, a GoTo loop, nested relative/bare
   Include cases, a harness-generated absolute Include, repeated `Resume Next`,
-  List-indexed `ByRef` and nested handler-error cases. On
+  List-indexed `ByRef`, nested handler-error and portable file-I/O cases. On
   2026-11-29, the previous 26 programs matched exact output against the
   preserved Windows 0.9.3 executable and AST; the added Resume fixtures were
   separately run through both and matched exactly. At that checkpoint the MCP
@@ -1612,7 +1619,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   documented API family, and executable samples. Record for each case: whether
   0.9.3 supports it, exact CLI output/state or structured diagnostic, matching
   AST result, matching MCP result, target/runtime, and any documented
-  intentional difference. The current 30-case corpus and representative MCP
+  intentional difference. The current 31-case corpus and representative MCP
   probes are partial evidence, not a complete inventory. Continue with
   control-flow/error-flow and arrays/ByRef behavior, then runtime API families
   and target-specific behavior.

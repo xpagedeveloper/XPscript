@@ -65,6 +65,7 @@ $tests = @(
     @{ Name = "resume-next-rearm"; File = "../ast-compile-probe/resume-next-rearm.xps"; Expected = @("AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK") },
     @{ Name = "list-byref-copyback"; File = "../ast-compile-probe/list-byref-copyback.xps"; Expected = @("TAG_EVALUATED_ONCE", "11", "hello!") },
     @{ Name = "resume-handler-error"; File = "../ast-compile-probe/resume-handler-error.xps"; Expected = @("7001", "PROPAGATION_OK") },
+    @{ Name = "file-io-portability"; File = "../../samples/file-io-portability.xps"; Expected = @() },
     @{ Name = "gosub-parity-audit"; File = "../ast-compile-probe/gosub-parity-audit.xps"; Expected = @("worker", "2", "after") },
     @{ Name = "gosub-error-handler"; File = "../ast-compile-probe/gosub-on-error-goto.xps"; Expected = @("handled", "recovered", "after") },
     @{ Name = "static-local-baseline"; File = "../ast-compile-probe/static-local-baseline.xps"; Expected = @("1", "2") },

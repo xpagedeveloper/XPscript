@@ -9,6 +9,7 @@ on:
       - 'tests/ast-compile-probe/resume-next-rearm.xps'
       - 'tests/ast-compile-probe/list-byref-copyback.xps'
       - 'tests/ast-compile-probe/resume-handler-error.xps'
+      - 'samples/file-io-portability.xps'
       - 'tests/ast-compat/run-ast-compat.ps1'
       - 'tests/CompilerMcpProtocolProbe/**'
   workflow_dispatch:
@@ -48,7 +49,7 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: |
-          foreach ($fixture in @('resume-next-rearm', 'list-byref-copyback', 'resume-handler-error')) {
+          foreach ($fixture in @('resume-next-rearm', 'list-byref-copyback', 'resume-handler-error', 'file-io-portability')) {
             ./tests/ast-compat/run-ast-compat.ps1 `
               -PublishedCompilerPath $env:XPSCRIPT_PUBLISHED_COMPILER `
               -OnlyName $fixture
@@ -60,7 +61,7 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: |
-          foreach ($fixture in @('resume-next-rearm', 'list-byref-copyback', 'resume-handler-error')) {
+          foreach ($fixture in @('resume-next-rearm', 'list-byref-copyback', 'resume-handler-error', 'file-io-portability')) {
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for $fixture." }
           }
