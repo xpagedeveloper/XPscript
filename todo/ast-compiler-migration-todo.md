@@ -1670,3 +1670,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   now runs through the focused MCP runtime selector; Windows output matches
   independent pre-migration source `394720a6`, AST CLI and MCP exactly
   (`worker`, `2`, `after`). Other GoTo/GoSub/Resume combinations remain open.
+
+- [x] Add a focused MCP runtime selector for `gosub-on-error-goto.xps`. Its
+  exact `handled`, `recovered`, `after` output matches independent
+  pre-migration source `394720a6`, AST CLI and MCP on Windows. This closes the
+  isolated reproducibility gap; remaining GoTo/GoSub/Resume combinations stay
+  under the compatibility audit.

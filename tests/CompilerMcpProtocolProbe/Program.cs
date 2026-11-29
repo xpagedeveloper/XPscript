@@ -88,6 +88,7 @@ if (focusedFixture is not null)
     {
         "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
         "gosub-parity-audit" => new[] { "worker", "2", "after" },
+        "gosub-on-error-goto" => new[] { "handled", "recovered", "after" },
         "list-byref-copyback" => new[] { "TAG_EVALUATED_ONCE", "11", "hello!" },
         "resume-handler-error" => new[] { "7001", "PROPAGATION_OK" },
         "file-io-portability" => Array.Empty<string>(),
