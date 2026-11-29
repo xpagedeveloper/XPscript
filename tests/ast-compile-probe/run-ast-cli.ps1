@@ -304,7 +304,7 @@ $operatorOutput = Join-Path $output 'operators-core'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'operators-core.xps') -o $operatorOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST core operator compilation failed.' }
 $operatorResult = dotnet (Join-Path $operatorOutput 'Generated.dll')
-$expectedOperators = @('POW=8', 'INTDIV=2', 'MOD=2', 'XORBOOL=True', 'EQVBOOL=True', 'IMPBOOL=False', 'ANDBITS=0', 'ORBITS=15', 'XORBITS=255', 'NOTBITS=-4')
+$expectedOperators = @('POW=8', 'INTDIV=2', 'MOD=2', 'XORBOOL=True', 'EQVBOOL=True', 'IMPBOOL=False', 'ANDBITS=0', 'ORBITS=15', 'XORBITS=255', 'LIKE_BINARY=OK', 'LIKE_DIGITS=OK', 'NOTBITS=-4')
 if ($LASTEXITCODE -ne 0 -or (($operatorResult -join "`n") -cne ($expectedOperators -join "`n"))) { throw "AST core operator regression failed: $($operatorResult -join ', ')" }
 Write-Host 'AST_CORE_OPERATORS_OK'
 $incrementOutput = Join-Path $output 'increment-compound-operators'

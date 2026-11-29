@@ -98,7 +98,7 @@ Procedure parameters default to `ByRef`. A writable argument aliases its caller 
 | arithmetic | `+ - * / \ Mod ^` | numeric operands; `+` also follows XPScript forgiving coercion rules. | Performs arithmetic. | [operators-arrays.xps](../samples/operators-arrays.xps) |
 | concatenation `&` | `left & right` | values converted to text. | Concatenates text. | [hello.xps](../demo/console/hello.xps) |
 | comparisons | `= <> < <= > >=` | compatible values. | Compares values. | [date-comparisons-valid.xps](../samples/date-comparisons-valid.xps) |
-| `Like` | `text Like pattern` | text and wildcard pattern. | Pattern comparison. | [compatibility.xps](../samples/compatibility.xps) |
+| `Like` | `text Like pattern` | text and wildcard pattern. | Matches `*` (any sequence), `?` (one character), `#` (one digit) and bracket character classes such as `[a-z]` or `[!0-9]`. Matching is case-sensitive by default; `Option Compare NoCase` makes it case-insensitive. | [operators-arrays.xps](../samples/operators-arrays.xps) |
 | object identity `Is` | `left Is right` | object references. | Tests reference identity. | [module-object-references.xps](../samples/module-object-references.xps) |
 | `And` | `a And b` | Boolean/coercible operands. | Logical AND. | [core-language.xps](../samples/core-language.xps) |
 | `Or` | `a Or b` | Boolean/coercible operands. | Logical OR. | [core-language.xps](../samples/core-language.xps) |

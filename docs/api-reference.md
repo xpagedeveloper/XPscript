@@ -123,7 +123,7 @@ See [HTTP client](http-client.md) for request limits, UIForm helpers and securit
 
 See the runnable [native HTTP/JSON sample](../samples/native-http-json.xps).
 
-Experimental AST compilation uses the same native JSON runtime for `XPJsonDocument`, `XPJsonObject`, `XPJsonArray` and `XPJsonElement`. `New`, `Dim ... As New`, typed parameters (including ByRef replacement), `Root.AsObject()`/`Root.AsArray()`, mutation, serialization and JSON-array `ForAll` are covered by the executable `tests/ast-compile-probe/json-runtime.xps` and `json-reference.xps` regressions. Parse/depth/resource limits and invalid-index errors are shared with normal compilation; no additional package is required.
+Experimental AST compilation uses the same native JSON runtime for `XPJsonDocument`, `XPJsonObject`, `XPJsonArray` and `XPJsonElement`. `New`, `Dim ... As New`, typed parameters (including ByRef replacement), `Root.AsObject()`/`Root.AsArray()`, mutation, serialization and JSON-array `ForAll` are covered by the executable `tests/ast-compile-probe/json-runtime.xps` and `json-reference.xps` regressions. JSON-array `ForAll` is an AST-supported extension; the pre-migration compiler rejects it. Parse/depth/resource limits and invalid-index errors are shared with normal compilation; no additional package is required.
 
 | Member | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|

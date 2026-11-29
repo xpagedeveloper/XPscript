@@ -39,7 +39,7 @@ Combine source files with `Include "path.xps"`. Absolute paths are accepted; oth
 
 ## Core language model
 
-XPscript is case-insensitive and VB/LotusScript-like, but it has its own runtime and compatibility rules.
+XPscript identifiers are case-insensitive and the language is VB/LotusScript-like, but it has its own runtime and compatibility rules. String matching with `Like` is case-sensitive by default; `Option Compare NoCase` switches it to case-insensitive matching. `Like` patterns support `*`, `?`, `#`, and bracket character classes, including negated classes such as `[!0-9]`.
 
 Use apostrophe comments or a line-start `Rem` comment (followed by whitespace or end-of-line); both are supported by the published 0.9.3 compiler. See the comments section in `docs/language-reference.md`.
 

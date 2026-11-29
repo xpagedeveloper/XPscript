@@ -127,40 +127,40 @@ if ($Suite -eq 'language') {
       New-Item -ItemType Directory -Force -Path $baselineTempRoot | Out-Null
       $baselineWorktree = Join-Path $baselineTempRoot "xpscript-ast-compat-$($baselineRef.Substring(0,12))"
       if (Test-Path -LiteralPath $baselineWorktree) { throw "AST compatibility baseline path already exists: $baselineWorktree" }
-      $fetch = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'fetch','--no-tags','--depth=1','origin',$baselineRef) 120000 'fetch published 0.9.3 reference source'
-      if ($fetch.ExitCode -ne 0) { throw "Could not fetch published 0.9.3 reference source.`n$($fetch.Output)" }
-      $add = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','add','--detach',$baselineWorktree,$baselineRef) 120000 'create published 0.9.3 reference worktree'
-      if ($add.ExitCode -ne 0) { throw "Could not create published 0.9.3 reference worktree.`n$($add.Output)" }
+      $fetch = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'fetch','--no-tags','--depth=1','origin',$baselineRef) 120000 'fetch pre-migration main reference source'
+      if ($fetch.ExitCode -ne 0) { throw "Could not fetch pre-migration main reference source.`n$($fetch.Output)" }
+      $add = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','add','--detach',$baselineWorktree,$baselineRef) 120000 'create pre-migration main reference worktree'
+      if ($add.ExitCode -ne 0) { throw "Could not create pre-migration main reference worktree.`n$($add.Output)" }
       $baselineProject = Join-Path $baselineWorktree 'src/XPScript.Compiler/XPScript.Compiler.csproj'
-      $build = Invoke-Bounded 'dotnet' @('build',$baselineProject,'-c','Release','--verbosity','quiet') 600000 'build published 0.9.3 reference compiler'
-      if ($build.ExitCode -ne 0) { throw "Could not build published 0.9.3 reference compiler.`n$($build.Output)" }
+      $build = Invoke-Bounded 'dotnet' @('build',$baselineProject,'-c','Release','--verbosity','quiet') 600000 'build pre-migration main reference compiler'
+      if ($build.ExitCode -ne 0) { throw "Could not build pre-migration main reference compiler.`n$($build.Output)" }
       $baselineCompiler = Join-Path $baselineWorktree 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
-      if (-not (Test-Path -LiteralPath $baselineCompiler)) { throw "Published reference compiler was not produced: $baselineCompiler" }
-      Write-Host "AST_COMPAT_PUBLISHED_093_BASELINE=$baselineRef"
+      if (-not (Test-Path -LiteralPath $baselineCompiler)) { throw "Pre-migration reference compiler was not produced: $baselineCompiler" }
+      Write-Host "AST_COMPAT_PRE_MIGRATION_BASELINE=$baselineRef"
     }
 
     $compatibilityArguments = @('-NoProfile','-File','./tests/ast-compat/run-ast-compat.ps1')
     if (-not [string]::IsNullOrWhiteSpace($baselineCompiler)) {
       $compatibilityArguments += @('-PublishedCompilerPath',$baselineCompiler)
     }
-    $compatibility = Invoke-Bounded 'pwsh' $compatibilityArguments 900000 'published 0.9.3/AST compatibility corpus'
+    $compatibility = Invoke-Bounded 'pwsh' $compatibilityArguments 900000 'pre-migration main/AST compatibility corpus'
     if ($compatibility.ExitCode -ne 0 -or $compatibility.Output -notmatch 'AST compatibility baseline passed') {
-      throw "Published 0.9.3/AST compatibility corpus regression failed.`n$($compatibility.Output)"
+      throw "Pre-migration main/AST compatibility corpus regression failed.`n$($compatibility.Output)"
     }
     $diagnosticArguments = @('-NoProfile','-File','./tests/ast-compat/run-diagnostic-compat.ps1')
     if (-not [string]::IsNullOrWhiteSpace($baselineCompiler)) {
       $diagnosticArguments += @('-PublishedCompilerPath',$baselineCompiler)
     }
-    $diagnosticCompatibility = Invoke-Bounded 'pwsh' $diagnosticArguments 180000 'published 0.9.3/AST diagnostic compatibility'
+    $diagnosticCompatibility = Invoke-Bounded 'pwsh' $diagnosticArguments 180000 'pre-migration main/AST diagnostic compatibility'
     if ($diagnosticCompatibility.ExitCode -ne 0 -or $diagnosticCompatibility.Output -notmatch 'AST_DIAGNOSTIC=OK' -or
         $diagnosticCompatibility.Output -notmatch 'AST_DIAGNOSTIC_STRUCTURED=OK' -or
-        ($baselineCompiler -and $diagnosticCompatibility.Output -notmatch 'PUBLISHED_DIAGNOSTIC=OK')) {
-      throw "Published 0.9.3/AST diagnostic compatibility failed.`n$($diagnosticCompatibility.Output)"
+        ($baselineCompiler -and $diagnosticCompatibility.Output -notmatch 'LEGACY_DIAGNOSTIC=OK')) {
+      throw "Pre-migration main/AST diagnostic compatibility failed.`n$($diagnosticCompatibility.Output)"
     }
   } finally {
     if ($baselineWorktree -and (Test-Path -LiteralPath $baselineWorktree)) {
-      $remove = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','remove','--force',$baselineWorktree) 120000 'remove published 0.9.3 reference worktree'
-      if ($remove.ExitCode -ne 0) { Write-Warning "Could not remove published 0.9.3 reference worktree: $($remove.Output)" }
+      $remove = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','remove','--force',$baselineWorktree) 120000 'remove pre-migration main reference worktree'
+      if ($remove.ExitCode -ne 0) { Write-Warning "Could not remove pre-migration main reference worktree: $($remove.Output)" }
     }
   }
 }

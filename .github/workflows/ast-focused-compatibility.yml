@@ -12,6 +12,7 @@ on:
       - 'tests/ast-compile-probe/date-runtime-api-next.xps'
       - 'samples/application-runtime-args-copy.xps'
       - 'samples/array-sort-regression.xps'
+      - 'samples/operators-arrays.xps'
       - 'src/XPScript.Compiler/NativeJsonRuntimeSource.cs'
       - 'src/XPScript.Compiler/AstXmlSupport.cs'
       - 'samples/application-crypto.xps'
@@ -34,7 +35,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
-      XPSCRIPT_AST_COMPAT_BASELINE_REF: d56b84b9cc8c14b1374e0319861435a616fe9ad1
+      XPSCRIPT_AST_COMPAT_BASELINE_REF: 394720a6a7fd7ee3c9be1dba78d051682758306f
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
@@ -42,22 +43,22 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build current AST compiler
         run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
-      - name: Build published 0.9.3 reference compiler
+      - name: Build pre-migration 0.9.3 reference compiler
         shell: pwsh
         run: |
-          $baselinePath = Join-Path $env:RUNNER_TEMP 'xpscript-published-0.9.3'
+          $baselinePath = Join-Path $env:RUNNER_TEMP 'xpscript-pre-migration-reference'
           git fetch --no-tags --depth=1 origin $env:XPSCRIPT_AST_COMPAT_BASELINE_REF
-          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch published 0.9.3 baseline.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch pre-migration 0.9.3 baseline.' }
           git worktree add --detach $baselinePath $env:XPSCRIPT_AST_COMPAT_BASELINE_REF
-          if ($LASTEXITCODE -ne 0) { throw 'Could not create published 0.9.3 baseline worktree.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create pre-migration 0.9.3 baseline worktree.' }
           dotnet build (Join-Path $baselinePath 'src/XPScript.Compiler/XPScript.Compiler.csproj') -c Release
-          if ($LASTEXITCODE -ne 0) { throw 'Could not build published 0.9.3 baseline compiler.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build pre-migration 0.9.3 baseline compiler.' }
           "XPSCRIPT_PUBLISHED_COMPILER=$baselinePath/src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll" >> $env:GITHUB_ENV
-      - name: Compare focused fixtures with published compiler
+      - name: Compare focused fixtures with pre-migration compiler
         shell: pwsh
         timeout-minutes: 5
         run: |
-          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core')) {
+          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core', 'operators-arrays')) {
             ./tests/ast-compat/run-ast-compat.ps1 `
               -PublishedCompilerPath $env:XPSCRIPT_PUBLISHED_COMPILER `
               -OnlyName $fixture
@@ -69,7 +70,7 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: |
-          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core')) {
+          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core', 'operators-arrays')) {
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for $fixture." }
           }

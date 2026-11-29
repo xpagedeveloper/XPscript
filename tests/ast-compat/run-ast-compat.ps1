@@ -66,14 +66,15 @@ $tests = @(
     @{ Name = "list-byref-copyback"; File = "../ast-compile-probe/list-byref-copyback.xps"; Expected = @("TAG_EVALUATED_ONCE", "11", "hello!") },
     @{ Name = "resume-handler-error"; File = "../ast-compile-probe/resume-handler-error.xps"; Expected = @("7001", "PROPAGATION_OK") },
     @{ Name = "file-io-portability"; File = "../../samples/file-io-portability.xps"; Expected = @() },
-    @{ Name = "array-storage-bounds"; File = "../ast-compile-probe/array-storage-bounds.xps"; Expected = @("ARRAY_STORAGE_BOUNDS_OK") },
+    @{ Name = "array-storage-bounds"; File = "../ast-compile-probe/array-storage-bounds.xps"; LegacyCompatible = $false; Expected = @("ARRAY_STORAGE_BOUNDS_OK") },
     @{ Name = "application-crypto"; File = "../../samples/application-crypto.xps"; Expected = @("APPLICATION_CRYPTO_OK") },
     @{ Name = "xml-parity"; File = "../ast-compile-probe/xml-parity.xps"; Expected = @("root", "Åsa & Anna", "43", "False", '<root id="43"><child>Åsa &amp; Anna</child></root>', "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK") },
-    @{ Name = "json-runtime"; File = "../ast-compile-probe/json-runtime.xps"; Expected = @('{"name":"\u00C5sa","values":[7],"active":true}', "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range.") },
+    @{ Name = "json-runtime"; File = "../ast-compile-probe/json-runtime.xps"; LegacyCompatible = $false; Expected = @('{"name":"\u00C5sa","values":[7],"active":true}', "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range.") },
     @{ Name = "date-runtime-api"; File = "../ast-compile-probe/date-runtime-api-next.xps"; Expected = @("DATE_RUNTIME_API_OK") },
     @{ Name = "application-runtime-args"; File = "../../samples/application-runtime-args-copy.xps"; RuntimeArguments = @("alpha", "beta"); Expected = @("LOW=0", "HIGH=1", "TYPE0=STRING", "FIRST0-BEFORE=alpha", "SECOND0-BEFORE=alpha", "TYPE0-AFTER=STRING", "FIRST0-AFTER=123", "SECOND0-AFTER=alpha", "RUNTIME0-AFTER=alpha") },
     @{ Name = "array-sort"; File = "../../samples/array-sort-regression.xps"; Expected = @("ARRAY_SORT_OK") },
-    @{ Name = "operators-core"; File = "../ast-compile-probe/operators-core.xps"; Expected = @("POW=8", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4") },
+    @{ Name = "operators-core"; File = "../ast-compile-probe/operators-core.xps"; Expected = @("POW=8", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "LIKE_BINARY=OK", "LIKE_DIGITS=OK", "NOTBITS=-4") },
+    @{ Name = "operators-arrays"; File = "../../samples/operators-arrays.xps"; Expected = @("LIKE-DIGITS=OK", "LIKE-QUESTION=OK", "LIKE-RANGE=OK", "LIKE-NEGATE=OK", 'BRACE=Hello "Fredrik"', "BAR=Hello | Fredrik", "LINE-CONTINUE", "POW=64", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4", "TYPEDARRAY=1:4:One|Two|Three|Four", "REDIM=One|Two|Three|Four|Five", "APPEND=1:6:One|Two|Three|Four|Five|Six", "GETINDEX=5", "GETINDEX-MISS-NULL=OK", "EXPLODE=A|a|B|b|B", "UNIQUE=A|B", "SLICE=a|B|b", "SPLICE-REMOVED=a|B", "SPLICE-ARRAY=A|X|Y|b|B") },
     @{ Name = "gosub-parity-audit"; File = "../ast-compile-probe/gosub-parity-audit.xps"; Expected = @("worker", "2", "after") },
     @{ Name = "gosub-error-handler"; File = "../ast-compile-probe/gosub-on-error-goto.xps"; Expected = @("handled", "recovered", "after") },
     @{ Name = "static-local-baseline"; File = "../ast-compile-probe/static-local-baseline.xps"; Expected = @("1", "2") },
@@ -96,6 +97,7 @@ if (-not [string]::IsNullOrWhiteSpace($OnlyName)) {
 }
 
 New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
+$referenceMatchedCount = 0
 
 foreach ($test in $tests) {
     Write-Host "=== AST compatibility baseline: $($test.Name) ==="
@@ -103,7 +105,7 @@ foreach ($test in $tests) {
     $expected = @($test.Expected)
     $runtimeArguments = @($test.RuntimeArguments)
     $publishedActual = $null
-    if ($publishedCompiler) {
+    if ($publishedCompiler -and $test.LegacyCompatible -ne $false) {
         $publishedArgs = @('run', $source)
         if ($runtimeArguments.Count -gt 0) { $publishedArgs += @('--Args', ($runtimeArguments -join ' ')) }
         $publishedLines = if ($publishedCompiler.EndsWith(".dll", [StringComparison]::OrdinalIgnoreCase)) {
@@ -120,7 +122,10 @@ foreach ($test in $tests) {
         if (($publishedActual -join "`n") -cne ($expected -join "`n")) {
             throw "Reference compiler output mismatch for $($test.Name). Expected [$($expected -join ', ')] but got [$($publishedActual -join ', ')]"
         }
-        Write-Host "PUBLISHED_COMPAT=OK fixture=$($test.Name)"
+        Write-Host "LEGACY_COMPAT=OK fixture=$($test.Name)"
+        $referenceMatchedCount++
+    } elseif ($publishedCompiler) {
+        Write-Host "LEGACY_REFERENCE_NOT_APPLICABLE fixture=$($test.Name)"
     }
     $output = Join-Path $outRoot $test.Name
     if ($IsWindows) { $output += ".exe" }
@@ -140,5 +145,5 @@ foreach ($test in $tests) {
     }
 }
 
-$baselineSummary = if ($publishedCompiler) { " and matched published 0.9.3 reference compiler $publishedCompiler" } else { " against checked-in output expectations" }
+$baselineSummary = if ($publishedCompiler) { "; matched $referenceMatchedCount legacy-compatible fixtures to pre-migration compiler $publishedCompiler" } else { " against checked-in output expectations" }
 Write-Host "AST compatibility baseline passed: $($tests.Count) deterministic programs compiled and executed through AST$baselineSummary."

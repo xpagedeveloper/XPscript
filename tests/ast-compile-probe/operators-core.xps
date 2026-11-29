@@ -8,6 +8,14 @@ Sub Main()
     Print "ANDBITS=" & CStr(10 And 5)
     Print "ORBITS=" & CStr(10 Or 5)
     Print "XORBITS=" & CStr(15 Xor 240)
+    If "File123" Like "file###" Then
+        Print "LIKE_BINARY=FAIL"
+    Else
+        Print "LIKE_BINARY=OK"
+    End If
+    If "file123" Like "file###" Then
+        Print "LIKE_DIGITS=OK"
+    End If
     If (Not 3) = -4 Then
         Print "NOTBITS=-4"
     Else

@@ -1893,7 +1893,7 @@ internal static class Program
         public static void ShowToast(object? message, object? kind) => InvokeDialog("ShowToast", [message, kind]);
         public static void ShowToast(object? message, object? kind, object? position) => InvokeDialog("ShowToast", [message, kind, position]);
         public static void ShowToast(object? message, object? kind, object? position, object? durationSeconds) => InvokeDialog("ShowToast", [message, kind, position, durationSeconds]);
-        public static bool Like(string value, string pattern) => System.Text.RegularExpressions.Regex.IsMatch(value ?? string.Empty, "^" + System.Text.RegularExpressions.Regex.Escape(pattern ?? string.Empty).Replace("\\\\*", ".*").Replace("\\\\?", ".") + "$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        public static bool Like(string value, string pattern) => LSOperatorArrayRuntime.Like(value, pattern, !OptionCompareNoCase);
     }
 {{moduleFields}}
 {{body}}

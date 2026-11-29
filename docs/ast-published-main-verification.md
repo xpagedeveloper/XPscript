@@ -10,14 +10,21 @@ version `0.9.3 Beta`, build `2026-11-26`, SHA-256
 differs from hashes recorded in earlier sections; those hashes are historical
 observations and must not be described as the current local artifact.
 
-The reproducible source snapshot used by CI for the same compatibility
-comparison is commit `d56b84b9cc8c14b1374e0319861435a616fe9ad1`
-(`Fix AST FieldRegion support route`, 2026-11-26). Building its compiler from
-source and executing all 21 compatibility fixtures in the previous checked-in
-slice matched current AST output,
-including `Rem` comments and `Application.NewLine`. The Language FullTest pins
-this reference revision so compatibility does not silently fall back to
-golden-only expectations.
+The Windows executable above and the CI source reference are separate
+artifacts. Commit `d56b84b9cc8c14b1374e0319861435a616fe9ad1` is **not** a valid
+legacy compiler reference: its normal CLI route already uses AST. The
+corrected CI reference is pre-migration `main` source commit
+`394720a6a7fd7ee3c9be1dba78d051682758306f`, whose `CompilerDriver` still
+routes through the legacy transpiler. Comparisons against this source-built
+compiler establish parity with that source revision, not with the packaged
+Windows executable above.
+
+The packaged 2026-11-26 Windows executable and pre-migration source revision
+also differ for `Like`: the package emits none of the `LIKE-*` markers in
+`samples/operators-arrays.xps`, while pre-migration source emits the expected
+wildcard results. The AST `Like` implementation now matches the documented
+semantics and pre-migration source behavior. This package/source difference is
+recorded as a baseline limitation, not as package parity evidence.
 
 All 24 deterministic programs (15 general cases under `tests/ast-compat`,
 seven checked-in focused parity fixtures, a harness-generated absolute Include

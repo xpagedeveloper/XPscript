@@ -43,7 +43,7 @@ if ($referenceCompiler) {
     }
     $referenceExit = $LASTEXITCODE
     if ($referenceExit -ne 2) { throw "Expected reference compiler to reject the fixture. reference=$referenceExit`n$referenceJsonText" }
-    $referenceError = Get-StructuredDiagnostic $referenceJsonText 'published 0.9.3 reference'
+    $referenceError = Get-StructuredDiagnostic $referenceJsonText 'pre-migration main reference'
     foreach ($field in @('line', 'position', 'diagnosticCode', 'category', 'message')) {
         if ($referenceError.$field -ne $astError.$field) {
             throw "Reference/AST diagnostic mismatch for $field. Reference='$($referenceError.$field)' AST='$($astError.$field)'"
@@ -52,7 +52,7 @@ if ($referenceCompiler) {
     if ([System.IO.Path]::GetFileName($referenceError.file) -ne [System.IO.Path]::GetFileName($astError.file)) {
         throw "Reference/AST diagnostic source mismatch: '$($referenceError.file)' vs '$($astError.file)'"
     }
-    Write-Host "PUBLISHED_DIAGNOSTIC=OK code=$($referenceError.diagnosticCode) line=$($referenceError.line) column=$($referenceError.position) category=$($referenceError.category)"
+    Write-Host "LEGACY_DIAGNOSTIC=OK code=$($referenceError.diagnosticCode) line=$($referenceError.line) column=$($referenceError.position) category=$($referenceError.category)"
 }
 $validationText = (& dotnet $compiler validate $source --result-format json 2>&1 | Out-String)
 $validation = $validationText.Substring($validationText.IndexOf('{')) | ConvertFrom-Json
