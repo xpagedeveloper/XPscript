@@ -2,9 +2,9 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Runtime.InteropServices;
 
-async Task RunResumeNextRearmProbeAsync(string repository, string compilerPath)
+async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, string fixtureName, string[] expected)
 {
-    var root = Path.Combine(repository, "out", "mcp-resume-next-rearm-" + Guid.NewGuid().ToString("N"));
+    var root = Path.Combine(repository, "out", "mcp-focused-runtime-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(root);
     var serverStart = new ProcessStartInfo("dotnet")
     {
@@ -29,10 +29,10 @@ async Task RunResumeNextRearmProbeAsync(string repository, string compilerPath)
     await CallAsync(new { jsonrpc="2.0", id=1, method="initialize", @params=new { protocolVersion="2025-06-18", capabilities=new { }, clientInfo=new { name="resume-next-rearm-probe", version="1" } } });
     await server.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
     await server.StandardInput.FlushAsync();
-    var source = await File.ReadAllTextAsync(Path.Combine(repository, "tests", "ast-compile-probe", "resume-next-rearm.xps"));
+    var source = await File.ReadAllTextAsync(Path.Combine(repository, "tests", "ast-compile-probe", fixtureName + ".xps"));
     foreach (var tool in new[] { "xpscript_ast_validate", "xpscript_compile" })
     {
-        var arguments = new Dictionary<string, object?> { ["source"] = source, ["filename"] = "resume-next-rearm.xps" };
+        var arguments = new Dictionary<string, object?> { ["source"] = source, ["filename"] = fixtureName + ".xps" };
         if (tool == "xpscript_compile") arguments["outputDirectory"] = Path.Combine(root, "generated");
         var response = await CallAsync(new { jsonrpc="2.0", id=tool, method="tools/call", @params=new { name=tool, arguments } });
         var content = response.GetProperty("result").GetProperty("structuredContent");
@@ -50,21 +50,27 @@ async Task RunResumeNextRearmProbeAsync(string repository, string compilerPath)
             catch (TimeoutException) { app.Kill(entireProcessTree:true); throw new Exception("MCP-generated Resume fixture exceeded 30 seconds."); }
             await Task.WhenAll(stdoutTask, appStderrTask);
             var actual = (await stdoutTask).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var expected = new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" };
             if (app.ExitCode != 0 || !actual.SequenceEqual(expected)) throw new Exception($"MCP runtime Resume mismatch. Exit={app.ExitCode}; output={string.Join(" | ", actual)}; stderr={await appStderrTask}");
         }
     }
     server.StandardInput.Close();
     if (!server.WaitForExit(5000)) { server.Kill(true); throw new Exception("Focused MCP server did not stop after stdin closed."); }
     if (server.ExitCode != 0) throw new Exception("Focused MCP server exit code " + server.ExitCode + ": " + await stderrTask);
-    Console.WriteLine("MCP_RESUME_NEXT_REARM_OK");
+    Console.WriteLine("MCP_FOCUSED_RUNTIME_OK fixture=" + fixtureName);
 }
 
-if (args.Contains("--resume-next-rearm-only", StringComparer.Ordinal))
+var focusedFixture = args.FirstOrDefault(arg => arg.StartsWith("--fixture-only=", StringComparison.Ordinal))?.Substring("--fixture-only=".Length);
+if (focusedFixture is not null)
 {
     var focusedRepo = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal)) ?? ".");
     var focusedCompiler = Path.Combine(focusedRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
-    await RunResumeNextRearmProbeAsync(focusedRepo, focusedCompiler);
+    var expected = focusedFixture switch
+    {
+        "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
+        "list-byref-copyback" => new[] { "TAG_EVALUATED_ONCE", "11", "hello!" },
+        _ => throw new ArgumentException("Unknown focused runtime fixture: " + focusedFixture)
+    };
+    await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected);
     return;
 }
 
@@ -257,7 +263,7 @@ foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_comp
 }
 Mark("absolute-include-validation-and-runtime-ok");
 var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-compat"), "*.xps")
-    .Concat(new[] { "gosub-parity-audit", "gosub-on-error-goto", "resume-current-next-runtime", "resume-next-rearm", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-erase" }
+    .Concat(new[] { "gosub-parity-audit", "gosub-on-error-goto", "resume-current-next-runtime", "resume-next-rearm", "list-byref-copyback", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-erase" }
         .Select(name => Path.Combine(repo, "tests", "ast-compile-probe", name + ".xps")))
     .Append(Path.Combine(repo, "samples", "if-layouts.xps"))
     .Append(Path.Combine(repo, "samples", "nested-resume-targets.xps"))
@@ -341,6 +347,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "nested-resume-targets.xps", SourcePath: "samples/nested-resume-targets.xps", Expected: new[] { "outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after" }),
     (FileName: "resume-current-next-runtime.xps", SourcePath: "tests/ast-compile-probe/resume-current-next-runtime.xps", Expected: new[] { "RESUME_NEXT_RUNTIME=OK" }),
     (FileName: "resume-next-rearm.xps", SourcePath: "tests/ast-compile-probe/resume-next-rearm.xps", Expected: new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" }),
+    (FileName: "list-byref-copyback.xps", SourcePath: "tests/ast-compile-probe/list-byref-copyback.xps", Expected: new[] { "TAG_EVALUATED_ONCE", "11", "hello!" }),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)

@@ -1,4 +1,4 @@
-name: AST Resume Next Compatibility
+name: AST Focused Compatibility
 
 on:
   pull_request:
@@ -7,6 +7,7 @@ on:
       - '.github/workflows/ast-resume-next-compatibility.yml'
       - 'src/XPScript.Compiler/**'
       - 'tests/ast-compile-probe/resume-next-rearm.xps'
+      - 'tests/ast-compile-probe/list-byref-copyback.xps'
       - 'tests/ast-compat/run-ast-compat.ps1'
       - 'tests/CompilerMcpProtocolProbe/**'
   workflow_dispatch:
@@ -15,7 +16,7 @@ permissions:
   contents: read
 
 jobs:
-  resume-next:
+  focused-compatibility:
     strategy:
       fail-fast: false
       matrix:
@@ -42,15 +43,23 @@ jobs:
           dotnet build (Join-Path $baselinePath 'src/XPScript.Compiler/XPScript.Compiler.csproj') -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Could not build published 0.9.3 baseline compiler.' }
           "XPSCRIPT_PUBLISHED_COMPILER=$baselinePath/src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll" >> $env:GITHUB_ENV
-      - name: Compare repeated Resume Next with published compiler
+      - name: Compare focused fixtures with published compiler
         shell: pwsh
         timeout-minutes: 5
         run: |
-          ./tests/ast-compat/run-ast-compat.ps1 `
-            -PublishedCompilerPath $env:XPSCRIPT_PUBLISHED_COMPILER `
-            -OnlyName resume-next-rearm
+          foreach ($fixture in @('resume-next-rearm', 'list-byref-copyback')) {
+            ./tests/ast-compat/run-ast-compat.ps1 `
+              -PublishedCompilerPath $env:XPSCRIPT_PUBLISHED_COMPILER `
+              -OnlyName $fixture
+            if ($LASTEXITCODE -ne 0) { throw "Published/AST comparison failed for $fixture." }
+          }
       - name: Build focused MCP probe
         run: dotnet build --configuration Release tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj
-      - name: Validate and execute through AST MCP
+      - name: Validate and execute focused cases through AST MCP
         timeout-minutes: 5
-        run: dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . --resume-next-rearm-only
+        shell: pwsh
+        run: |
+          foreach ($fixture in @('resume-next-rearm', 'list-byref-copyback')) {
+            dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
+            if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for $fixture." }
+          }

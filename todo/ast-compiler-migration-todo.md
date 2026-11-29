@@ -1574,15 +1574,22 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   probe passes. The permanent MCP protocol probe includes this fixture for
   validation and runtime comparison. Nested recovery and loop interactions
   remain open. `.github/workflows/ast-resume-next-compatibility.yml` runs only
-  this published-compiler and MCP case on Ubuntu and macOS; remote results are
-  pending.
+  this published-compiler and MCP case on Ubuntu and macOS; its first remote
+  run passed both operating systems.
+
+- [x] Compare List-indexed `ByRef` copy-back and one-time index evaluation
+  against published 0.9.3. `list-byref-copyback.xps` prints
+  `TAG_EVALUATED_ONCE`, `11`, `hello!` identically through the published and AST
+  Windows compilers. The focused MCP validation/compile/runtime probe passes
+  for the same fixture; Linux and macOS verification is queued in the focused
+  GitHub workflow.
 
 - [ ] Continue the Definition of Done audit. The current deterministic
-  published-0.9.3 compatibility set has been expanded from 16 to 28 programs,
+  published-0.9.3 compatibility set has been expanded from 16 to 29 programs,
   adding focused GoSub/error-flow, Resume, Static local, ForAll/List alias,
   List membership and List Erase cases, a GoTo loop, nested relative/bare
-  Include cases, a harness-generated absolute Include and the repeated
-  `Resume Next` case. On
+  Include cases, a harness-generated absolute Include, repeated `Resume Next`
+  and List-indexed `ByRef` cases. On
   2026-11-29, the previous 26 programs matched exact output against the
   preserved Windows 0.9.3 executable and AST; the added Resume fixtures were
   separately run through both and matched exactly. At that checkpoint the MCP
@@ -1599,7 +1606,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   documented API family, and executable samples. Record for each case: whether
   0.9.3 supports it, exact CLI output/state or structured diagnostic, matching
   AST result, matching MCP result, target/runtime, and any documented
-  intentional difference. The current 28-case corpus and representative MCP
+  intentional difference. The current 29-case corpus and representative MCP
   probes are partial evidence, not a complete inventory. Continue with
   control-flow/error-flow and arrays/ByRef behavior, then runtime API families
   and target-specific behavior.
