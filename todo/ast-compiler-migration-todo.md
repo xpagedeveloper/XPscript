@@ -1708,3 +1708,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   unreachable-code diagnostics (exit code 2); AST CLI and focused MCP both
   execute handler-error propagation as `7001`, `PROPAGATION_OK`. Replaced the
   stale AST-routed-package note with this independent-source evidence.
+
+- [x] Add `goto-loop-body.xps` to focused compatibility and MCP runtime probes.
+  The AST case prints `6`, `15` through CLI and MCP. The independent reference
+  rejects its expression-form `ForAll` and reports skipped same-scope GoTo
+  statements as unreachable, so it is recorded as AST-only rather than parity.
