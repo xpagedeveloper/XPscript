@@ -161,7 +161,7 @@ End Sub
             || diagnostic.GetProperty("position").GetInt32() != 1
             || diagnostic.GetProperty("category").GetString() != "semantic"
             || !diagnostic.GetProperty("description").GetString()!.Contains("is not supported for writing", StringComparison.Ordinal))
-            throw new Exception("MCP Archive diagnostic did not preserve the source line, category, and capability error.");
+            throw new Exception($"MCP Archive diagnostic mismatch: expected line={expectedLine}, position=1, category=semantic and unsupported-write description; actual={diagnostic.GetRawText()}.");
     }
 }
 
