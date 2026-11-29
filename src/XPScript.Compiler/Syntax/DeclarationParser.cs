@@ -535,7 +535,7 @@ public sealed class DeclarationParser
     private void AddLexerDiagnostics(IEnumerable<LexerDiagnostic> diagnostics)
     {
         foreach (var diagnostic in diagnostics)
-            _diagnostics.Add(new SyntaxDiagnostic(diagnostic.Code, diagnostic.Message, diagnostic.Span));
+            _diagnostics.Add(new SyntaxDiagnostic(diagnostic.Code, diagnostic.Message, diagnostic.Span, diagnostic.Properties));
     }
 
     private SyntaxToken TakeMemberIdentifier(SyntaxToken[] tokens, ref int position)
