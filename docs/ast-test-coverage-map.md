@@ -8,13 +8,16 @@ already AST-routed, so it was not an independent legacy comparison. Corrected
 focused and Language FullTest workflows now use pre-migration main revision
 `394720a6a7fd7ee3c9be1dba78d051682758306f`. A fresh focused Windows slice
 against that compiler passed nine selected CLI fixtures and matching MCP
-runtime probes; two AST extensions (`array-storage-bounds` and JSON-array
-`ForAll`) are intentionally excluded from legacy comparison because that
-reference rejects them. Linux/macOS jobs for this corrected baseline are
-pending. The MCP protocol probe also validates source cases and generated
-runtime behavior, including absolute Include and the Date–Date validation
-regression. These results cover selected fixtures on Windows only; the complete
-supported syntax/runtime inventory remains open.
+runtime probes. The source reference rejects `Rem`, lacks `Application.NewLine`
+and List element access, and emits invalid handler labels for Resume error
+handling that the packaged 0.9.3 Windows binary accepts; those fixtures remain
+AST/MCP tested and are excluded only from source comparison.
+AST extensions (`array-storage-bounds` and JSON-array `ForAll`) are also
+excluded because the reference rejects their syntax. Linux/macOS jobs for the
+corrected baseline are pending. The MCP protocol probe also validates source
+cases and generated runtime behavior, including absolute Include and the
+Date–Date validation regression. These results cover selected fixtures on
+Windows only; the complete supported syntax/runtime inventory remains open.
 
 The AST compiler is the production path for normal CLI and MCP compilation. The permanent Language FullTest combines focused parser/binder/emitter probes, bounded executable CLI shards, diagnostic checks and the `CompilerMcpProtocolProbe`. On 2026-11-28, commit `9259b614` passed all 15 PR-triggered workflows; aggregate FullTest passed on Windows, macOS and Ubuntu (run `46178860648`), and Language FullTest passed on Ubuntu (run `46178860678`). The pushed ByRef Linux/macOS workflow also passed (run `46178855184`). These runs verify the regression set, not complete language compatibility.
 

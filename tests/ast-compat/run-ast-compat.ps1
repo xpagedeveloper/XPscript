@@ -56,15 +56,15 @@ $tests = @(
     @{ Name = "function-parameters"; File = "09-function-parameters.xps"; Expected = @("42") },
     @{ Name = "nested-function-calls"; File = "10-nested-function-calls.xps"; Expected = @("42") },
     @{ Name = "if-function-call"; File = "11-if-function-call.xps"; Expected = @("CALL_IF_OK") },
-    @{ Name = "comments-and-rem"; File = "12-comments-and-rem.xps"; Expected = @("COMMENTS_OK") },
+    @{ Name = "comments-and-rem"; File = "12-comments-and-rem.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects Rem comments; packaged 0.9.3 Windows binary accepts this fixture"; Expected = @("COMMENTS_OK") },
     @{ Name = "line-continuation"; File = "13-line-continuation.xps"; Expected = @("3") },
-    @{ Name = "application-newline"; File = "14-application-newline.xps"; Expected = @("NEWLINE_BEGIN", "A", "B", "NEWLINE_END") },
+    @{ Name = "application-newline"; File = "14-application-newline.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source lacks Application.NewLine; packaged 0.9.3 Windows binary supports this fixture"; Expected = @("NEWLINE_BEGIN", "A", "B", "NEWLINE_END") },
     @{ Name = "goto-loop"; File = "15-goto-loop.xps"; Expected = @("3", "done") },
     @{ Name = "nested-resume-targets"; File = "../../samples/nested-resume-targets.xps"; Expected = @("outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after") },
     @{ Name = "resume-current-next-runtime"; File = "../ast-compile-probe/resume-current-next-runtime.xps"; Expected = @("RESUME_NEXT_RUNTIME=OK") },
     @{ Name = "resume-next-rearm"; File = "../ast-compile-probe/resume-next-rearm.xps"; Expected = @("AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK") },
-    @{ Name = "list-byref-copyback"; File = "../ast-compile-probe/list-byref-copyback.xps"; Expected = @("TAG_EVALUATED_ONCE", "11", "hello!") },
-    @{ Name = "resume-handler-error"; File = "../ast-compile-probe/resume-handler-error.xps"; Expected = @("7001", "PROPAGATION_OK") },
+    @{ Name = "list-byref-copyback"; File = "../ast-compile-probe/list-byref-copyback.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects List element access in this fixture; packaged 0.9.3 Windows binary supports it"; Expected = @("TAG_EVALUATED_ONCE", "11", "hello!") },
+    @{ Name = "resume-handler-error"; File = "../ast-compile-probe/resume-handler-error.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source emits invalid handler labels; packaged 0.9.3 Windows binary supports this fixture"; Expected = @("7001", "PROPAGATION_OK") },
     @{ Name = "file-io-portability"; File = "../../samples/file-io-portability.xps"; Expected = @() },
     @{ Name = "array-storage-bounds"; File = "../ast-compile-probe/array-storage-bounds.xps"; LegacyCompatible = $false; Expected = @("ARRAY_STORAGE_BOUNDS_OK") },
     @{ Name = "application-crypto"; File = "../../samples/application-crypto.xps"; Expected = @("APPLICATION_CRYPTO_OK") },
@@ -125,7 +125,8 @@ foreach ($test in $tests) {
         Write-Host "LEGACY_COMPAT=OK fixture=$($test.Name)"
         $referenceMatchedCount++
     } elseif ($publishedCompiler) {
-        Write-Host "LEGACY_REFERENCE_NOT_APPLICABLE fixture=$($test.Name)"
+        $reason = if ($test.LegacyNote) { " reason=`"$($test.LegacyNote)`"" } else { "" }
+        Write-Host "LEGACY_REFERENCE_NOT_APPLICABLE fixture=$($test.Name)$reason"
     }
     $output = Join-Path $outRoot $test.Name
     if ($IsWindows) { $output += ".exe" }

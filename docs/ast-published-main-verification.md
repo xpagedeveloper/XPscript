@@ -26,6 +26,29 @@ wildcard results. The AST `Like` implementation now matches the documented
 semantics and pre-migration source behavior. This package/source difference is
 recorded as a baseline limitation, not as package parity evidence.
 
+They also differ for `Rem`: the package runs
+`tests/ast-compat/12-comments-and-rem.xps` and prints `COMMENTS_OK`, while
+pre-migration source rejects a `Rem` comment before a statement. The AST and
+MCP still cover the supported `Rem` behavior; that fixture is excluded from
+source-baseline parity and remains directly checked against the packaged
+Windows binary.
+
+The package also accepts `Application.NewLine` in
+`tests/ast-compat/14-application-newline.xps` and prints the expected lines
+`NEWLINE_BEGIN`, `A`, `B`, `NEWLINE_END`. Pre-migration source `394720a6`
+does not expose `Application.NewLine`; the AST/MCP fixture remains covered but
+is excluded from that source-baseline comparison.
+
+The package also runs `tests/ast-compile-probe/list-byref-copyback.xps` and
+prints `TAG_EVALUATED_ONCE`, `11`, `hello!`. Pre-migration source rejects the
+List element access in this fixture, so its AST/MCP checks are retained while
+the source-baseline comparison is excluded.
+
+The package executes `tests/ast-compile-probe/resume-handler-error.xps` with
+output `7001`, `PROPAGATION_OK`. Pre-migration source emits invalid handler
+labels for this fixture. AST/MCP behavior remains covered and this case is
+excluded from the source comparison.
+
 All 24 deterministic programs (15 general cases under `tests/ast-compat`,
 seven checked-in focused parity fixtures, a harness-generated absolute Include
 fixture, and `samples/if-layouts.xps`) were compiled and executed through this
