@@ -64,14 +64,13 @@ internal sealed class ArchiveCapabilityValidator
             var original = lines[index];
             var currentLineStart = lineStart;
             lineStart += original.Length + 1;
-            var line = StripComment(original).Trim();
+            var logicalLine = JoinContinuedLines(lines, index);
+            var line = StripComment(logicalLine).Trim();
             if (line.Length == 0) continue;
 
             var leadingWhitespace = original.Length - original.TrimStart().Length;
             var statementStart = currentLineStart + leadingWhitespace;
-            var logicalLine = JoinContinuedLines(lines, index);
-            var declarationLine = StripComment(logicalLine).Trim();
-            foreach (var statement in SplitColonStatements(declarationLine))
+            foreach (var statement in SplitColonStatements(line))
             {
                 var dimNew = Regex.Match(statement,
                     @"^Dim\s+(?<name>[A-Za-z_]\w*)\s+As\s+New\s+Archive\s*(?:\((?<args>.*)\))?\s*$",

@@ -1746,3 +1746,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   recognizing Archive declarations, and the focused Archive probe verifies
   the unsupported-write diagnostic remains intact. The scan is still not
   syntax-tree-based.
+
+- [x] Apply explicit `_` continuation handling to Archive API calls as well
+  as constructors. `archive.Create( _` followed by `"rar")` previously passed
+  validation because the method and format were scanned on separate physical
+  lines. The focused Archive probe now verifies matching CLI/MCP diagnostics
+  at the call's source line; the Archive analyzer remains a source scan.

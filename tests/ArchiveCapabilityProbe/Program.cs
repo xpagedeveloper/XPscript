@@ -77,10 +77,13 @@ Sub Main()
 End Sub
 """);
 
+await ExpectContinuedConstructorMcpDiagnostic();
+
 foreach (var format in new[] { "rar", "bzip2", "lzip", "xz", "zstd" })
     await ExpectUnsupportedCreate(format);
 await ExpectUnsupportedCreate("rar", continuedConstructor: true);
 await ExpectUnsupportedCreate("rar", colonSeparatedConstructor: true);
+await ExpectUnsupportedCreate("rar", continuedCreate: true);
 await ExpectCompilationSuccess("archive-rem-comment-with-colons", """
 Option Declare
 Sub Main()
@@ -95,8 +98,6 @@ await ExpectChainedEntryAliases();
 await ExpectRemovedIsDirectory();
 await ExpectRemovedChainedIsDirectory();
 await ExpectExtendedDiagnosticNormalization();
-
-await ExpectContinuedConstructorMcpDiagnostic();
 
 Console.WriteLine("ARCHIVE-CAPABILITY-PROBE=OK");
 
@@ -116,6 +117,14 @@ Sub Main()
     Dim archive As New Archive("data.rar", True) : archive.Create("rar")
 End Sub
 """, expectedLine: 3);
+    await ExpectMcpDiagnostic("""
+Option Declare
+Sub Main()
+    Dim archive As New Archive("data.rar", True)
+    archive.Create( _
+        "rar")
+End Sub
+""", expectedLine: 4);
 
     async Task ExpectMcpDiagnostic(string source, int expectedLine)
     {
@@ -155,6 +164,7 @@ End Sub
             throw new Exception("MCP Archive diagnostic did not preserve the source line, category, and capability error.");
     }
 }
+
 async Task ExpectExtendedFailure(string name, string source)
 {
     try
@@ -186,13 +196,16 @@ async Task ExpectUnsupportedEncryptedZipWrite(string name, string source)
     }
 }
 
-async Task ExpectUnsupportedCreate(string format, bool continuedConstructor = false, bool colonSeparatedConstructor = false)
+async Task ExpectUnsupportedCreate(string format, bool continuedConstructor = false, bool colonSeparatedConstructor = false, bool continuedCreate = false)
 {
     var constructor = continuedConstructor
         ? $"Dim archive As New Archive(\"data.{format}\", _\n    True)"
         : $"Dim archive As New Archive(\"data.{format}\", True)";
-    var colonSeparatedCreate = colonSeparatedConstructor ? $" : archive.Create(\"{format}\")" : "";
-    var separateCreate = colonSeparatedConstructor ? "" : $"    archive.Create(\"{format}\")";
+    var createCall = continuedCreate
+        ? $"archive.Create( _\n        \"{format}\")"
+        : $"archive.Create(\"{format}\")";
+    var colonSeparatedCreate = colonSeparatedConstructor ? " : " + createCall : "";
+    var separateCreate = colonSeparatedConstructor ? "" : "    " + createCall;
     var source = $$"""
 Option Declare
 Sub Main()

@@ -36,3 +36,6 @@ The constructor scan also splits colon-separated statements outside quoted
 strings; a same-line `New Archive(..., True) : archive.Create("rar")` keeps
 the intended unsupported-write diagnostic instead of misclassifying the
 constructor argument.
+
+Archive API calls now use the same joined logical line, so an explicitly
+continued `archive.Create( _` call cannot bypass the unsupported-format check.
