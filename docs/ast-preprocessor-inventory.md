@@ -16,3 +16,7 @@ The listed transformations preserve behavior or delegate to explicit AST
 helpers; unsupported syntax is rejected rather than silently erased. Continue
 the published-compiler comparison for each documented syntax/runtime inventory
 entry before closing the migration Definition of Done.
+
+## Property rewrite regression
+
+The `p.Member` assignment and `Print p.Member` regular-expression rewrites were removed. They converted valid property operations on a variable named `p` into `AstNoOp()` calls, silently dropping reads and writes. The focused `qualified-p-member-runtime.xps` regression verifies that assigning and printing `p.Name` returns `Kalle` through AST CLI and MCP.

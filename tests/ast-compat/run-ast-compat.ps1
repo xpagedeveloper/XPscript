@@ -61,6 +61,7 @@ $tests = @(
     @{ Name = "application-newline"; File = "14-application-newline.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source lacks Application.NewLine; packaged 0.9.3 Windows binary supports this fixture"; Expected = @("NEWLINE_BEGIN", "A", "B", "NEWLINE_END") },
     @{ Name = "goto-loop"; File = "15-goto-loop.xps"; Expected = @("3", "done") },
     @{ Name = "goto-loop-body"; File = "../ast-compile-probe/goto-loop-body.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects the ForAll expression input and flags statements skipped by same-scope GoTo as unreachable; AST supports the documented For/ForAll transfers"; Expected = @("6", "15") },
+    @{ Name = "qualified-p-member-runtime"; File = "../ast-compile-probe/qualified-p-member-runtime.xps"; Expected = @("Kalle") },
     @{ Name = "nested-resume-targets"; File = "../../samples/nested-resume-targets.xps"; Expected = @("outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after") },
     @{ Name = "resume-current-next-runtime"; File = "../ast-compile-probe/resume-current-next-runtime.xps"; Expected = @("RESUME_NEXT_RUNTIME=OK") },
     @{ Name = "resume-next-rearm"; File = "../ast-compile-probe/resume-next-rearm.xps"; Expected = @("AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK") },

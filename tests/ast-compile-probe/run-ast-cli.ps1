@@ -2388,6 +2388,12 @@ if ($LASTEXITCODE -ne 0) { throw 'AST GoSub On Error GoTo compilation failed.' }
 $gosubErrorGotoResult = dotnet (Join-Path $gosubErrorGotoOutput 'Generated.dll')
 if ($LASTEXITCODE -ne 0 -or ($gosubErrorGotoResult -join "`n") -ne "handled`nrecovered`nafter") { throw 'AST GoSub On Error GoTo/Resume Next execution failed.' }
 Write-Host 'AST_GOSUB_ERROR_GOTO_OK'
+$qualifiedPOutput = Join-Path $output 'qualified-p-member-runtime'
+dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'qualified-p-member-runtime.xps') -o $qualifiedPOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST qualified p member compilation failed.' }
+$qualifiedPResult = dotnet (Join-Path $qualifiedPOutput 'Generated.dll')
+if ($LASTEXITCODE -ne 0 -or ($qualifiedPResult -join "`n") -ne 'Kalle') { throw 'AST qualified p member semantics failed.' }
+Write-Host 'AST_QUALIFIED_P_MEMBER_OK'
 $gosubLoopOutput = Join-Path $output 'gosub-loop'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'gosub-loop.xps') -o $gosubLoopOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST GoSub loop compilation failed.' }

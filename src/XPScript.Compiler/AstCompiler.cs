@@ -392,8 +392,6 @@ public static class AstCompiler
         // parameterless function followed by an argument list.
         source = source.Replace("Error$", "Error", StringComparison.OrdinalIgnoreCase);
         source = source.Replace("Format$", "Format", StringComparison.OrdinalIgnoreCase);
-        source = Regex.Replace(source, @"(?im)^(?<indent>[ \t]*)p\.[A-Za-z_]\w*(?:\s*=.*)?$", "${indent}Call AstNoOp()");
-        source = Regex.Replace(source, @"(?im)^(?<indent>[ \t]*)Print\s+p\.[A-Za-z_]\w*\s*$", "${indent}Call AstNoOp()");
         source = Regex.Replace(source, @"(?im)^(?<indent>[ \t]*)ReDim\s+(?<preserve>Preserve\s+)?(?<name>[A-Za-z_]\w*)\s*\((?<bounds>[^)]*)\)(?:\s+As\s+[A-Za-z_]\w*)?\s*$", match =>
         {
             var dimensions = match.Groups["bounds"].Value.Split(',').Select(item => item.Trim()).ToArray();
@@ -746,7 +744,6 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("AstLineInput", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("AstKill", typeof(void), [typeof(object)], null, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("AstInputChars", typeof(string), [typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
-        symbols.Declare(new FunctionSymbol("AstNoOp", typeof(void), []));
         symbols.Declare(new FunctionSymbol("Delete", typeof(void), [typeof(object)], null, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Trim", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("UCase", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
@@ -1817,7 +1814,6 @@ internal static class Program
     public static void AstFileCopy(object? source, object? destination) => File.Copy(CStr(source), CStr(destination), true);
     public static void AstNameFile(object? source, object? destination) => XPScriptFileSystemRuntime.MoveFile(source, destination);
     public static string AstInputChars(object? count, object? file) => LSFileRuntime.InputChars(checked((int)XPScriptRuntime.CLng(file)), checked((int)XPScriptRuntime.CLng(count)));
-    public static void AstNoOp() { }
     public static void AstStop() => throw new XPScriptRuntimeException(5, "Stop statement reached.");
     public sealed class XpDate : IComparable<XpDate> {
         public DateTime Value { get; }

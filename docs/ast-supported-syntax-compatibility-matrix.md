@@ -53,3 +53,7 @@ The focused runtime compatibility slice includes deterministic XML, JSON, date-n
 Expand this matrix from every syntax section in the language reference and
 every documented runtime family before marking the corresponding DoD items
 complete. Keep fixture and workflow links current as the inventory grows.
+
+## Focused property regression
+
+A pre-parser rewrite that silently discarded assignments and reads through a local variable named `p` has been removed. `qualified-p-member-runtime.xps` now checks the documented property syntax through AST CLI and MCP; Windows output matches the independent pre-migration compiler (`Kalle`). This case is added to the compatibility runner. The broader property and syntax inventory remains partial.

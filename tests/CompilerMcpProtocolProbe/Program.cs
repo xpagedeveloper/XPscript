@@ -90,6 +90,7 @@ if (focusedFixture is not null)
     {
         "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
         "gosub-parity-audit" => new[] { "worker", "2", "after" },
+        "qualified-p-member-runtime" => new[] { "Kalle" },
         "gosub-on-error-goto" => new[] { "handled", "recovered", "after" },
         "gosub-loop" => new[] { "3" },
         "15-goto-loop" => new[] { "3", "done" },
@@ -408,6 +409,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK" }),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" }),
     (FileName: "gosub-parity-audit.xps", SourcePath: "tests/ast-compile-probe/gosub-parity-audit.xps", Expected: new[] { "worker", "2", "after" }),
+    (FileName: "qualified-p-member-runtime.xps", SourcePath: "tests/ast-compile-probe/qualified-p-member-runtime.xps", Expected: new[] { "Kalle" }),
     (FileName: "gosub-loop.xps", SourcePath: "tests/ast-compile-probe/gosub-loop.xps", Expected: new[] { "3" }),     (FileName: "multiple-gosub.xps", SourcePath: "tests/ast-compile-probe/multiple-gosub.xps", Expected: new[] { "one", "two", "after" }),     (FileName: "nested-gosub.xps", SourcePath: "tests/ast-compile-probe/nested-gosub.xps", Expected: new[] { "worker", "after" }),     (FileName: "nested-gosub-helper.xps", SourcePath: "tests/ast-compile-probe/nested-gosub-helper.xps", Expected: new[] { "outer", "inner", "after" }),
     (FileName: "gosub-on-error.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error.xps", Expected: new[] { "recovered", "after" })
 };
