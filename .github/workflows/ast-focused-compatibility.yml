@@ -10,6 +10,7 @@ on:
       - 'tests/ast-compile-probe/xml-parity.xps'
       - 'tests/ast-compile-probe/json-runtime.xps'
       - 'tests/ast-compile-probe/date-runtime-api-next.xps'
+      - 'samples/application-runtime-args-copy.xps'
       - 'src/XPScript.Compiler/NativeJsonRuntimeSource.cs'
       - 'src/XPScript.Compiler/AstXmlSupport.cs'
       - 'samples/application-crypto.xps'
@@ -55,7 +56,7 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: |
-          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'xml-parity', 'json-runtime', 'date-runtime-api')) {
+          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args')) {
             ./tests/ast-compat/run-ast-compat.ps1 `
               -PublishedCompilerPath $env:XPSCRIPT_PUBLISHED_COMPILER `
               -OnlyName $fixture
@@ -67,7 +68,7 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: |
-          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'xml-parity', 'json-runtime', 'date-runtime-api')) {
+          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args')) {
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for $fixture." }
           }

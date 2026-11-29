@@ -7,7 +7,7 @@ its topic references. The normal CLI and source-oriented MCP compilation route
 through `AstCompiler`, but shared routing alone does not prove equal observable
 behavior.
 
-The deterministic published-0.9.3 compatibility runner contains 36 named
+The deterministic published-0.9.3 compatibility runner contains 37 named
 cases, including general language cases, focused historical parity fixtures,
 samples and harness-generated Include input. Every case is run through the
 published compiler and AST CLI; selected cases also have AST-MCP runtime
@@ -37,7 +37,7 @@ case; it does not execute every documented syntax form through every interface.
 | Runtime statements and host APIs (console, files, process, dates, XML/JSON, databases, images, UI) | bound runtime statements, `AstObjectSupportRegistry`, runtime source providers and platform adapters | Language, XP Runtime and Platform FullTests plus feature probes and executable samples | `file-io-portability.xps` verifies default text output and UTF-8 write/read round-trip; `application-crypto.xps` verifies deterministic crypto round trips and profile metadata; `xml-parity.xps` and `json-runtime.xps` verify deterministic XML/JSON behavior against published 0.9.3 | AST CLI and MCP generated execution agree for all four fixtures on Windows; crypto Linux/macOS and XML Linux/macOS passed; JSON cross-platform checks remain open. Platform-specific `SystemInventory` values have smoke/compile-surface tests but contain host-dependent data, so literal output equality is not meaningful. Broad per-member MCP parity remains absent | Partial. Inventory deterministic API families individually and identify environment-dependent APIs; record exact outputs or explicit stable invariants by target.
 | Compiler commands, target selection and runtime options | `CompilerDriver`, AST CLI dispatch and target providers | `tests/cli-compatibility`; `tests/CompilerMcpProtocolProbe`; platform target workflows | Command compatibility has focused legacy evidence; this is interface parity rather than language syntax parity | CLI/MCP options are not identical by design; document the contracts and compare shared compilation semantics separately | Partial. Finish an option-by-option contract matrix and list intentional CLI-only operations. |
 
-The focused runtime compatibility slice includes deterministic XML, JSON and date-normalization cases. Windows published-reference, AST CLI and AST-MCP outputs match for these fixtures. XML passed on Linux/macOS in run `46238135951`; JSON passed on Ubuntu in run `46238603868`, macOS is running; date Linux/macOS checks are queued.
+The focused runtime compatibility slice includes deterministic XML, JSON, date-normalization and `Application.Args` cases. Windows published-reference, AST CLI and AST-MCP outputs match. XML passed on Linux/macOS in run `46238135951`; JSON passed on Linux/macOS in run `46238603868`; date passed on Ubuntu in run `46238895559`, with macOS queued; `Application.Args` cross-platform checks are queued.
 
 
 ## Evidence rules

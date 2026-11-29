@@ -71,6 +71,7 @@ $tests = @(
     @{ Name = "xml-parity"; File = "../ast-compile-probe/xml-parity.xps"; Expected = @("root", "Åsa & Anna", "43", "False", '<root id="43"><child>Åsa &amp; Anna</child></root>', "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK") },
     @{ Name = "json-runtime"; File = "../ast-compile-probe/json-runtime.xps"; Expected = @('{"name":"\u00C5sa","values":[7],"active":true}', "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range.") },
     @{ Name = "date-runtime-api"; File = "../ast-compile-probe/date-runtime-api-next.xps"; Expected = @("DATE_RUNTIME_API_OK") },
+    @{ Name = "application-runtime-args"; File = "../../samples/application-runtime-args-copy.xps"; RuntimeArguments = @("alpha", "beta"); Expected = @("LOW=0", "HIGH=1", "TYPE0=STRING", "FIRST0-BEFORE=alpha", "SECOND0-BEFORE=alpha", "TYPE0-AFTER=STRING", "FIRST0-AFTER=123", "SECOND0-AFTER=alpha", "RUNTIME0-AFTER=alpha") },
     @{ Name = "gosub-parity-audit"; File = "../ast-compile-probe/gosub-parity-audit.xps"; Expected = @("worker", "2", "after") },
     @{ Name = "gosub-error-handler"; File = "../ast-compile-probe/gosub-on-error-goto.xps"; Expected = @("handled", "recovered", "after") },
     @{ Name = "static-local-baseline"; File = "../ast-compile-probe/static-local-baseline.xps"; Expected = @("1", "2") },
@@ -98,12 +99,15 @@ foreach ($test in $tests) {
     Write-Host "=== AST compatibility baseline: $($test.Name) ==="
     $source = if ($test.SourcePath) { [System.IO.Path]::GetFullPath($test.SourcePath) } else { [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot $test.File)) }
     $expected = @($test.Expected)
+    $runtimeArguments = @($test.RuntimeArguments)
     $publishedActual = $null
     if ($publishedCompiler) {
+        $publishedArgs = @('run', $source)
+        if ($runtimeArguments.Count -gt 0) { $publishedArgs += @('--Args', ($runtimeArguments -join ' ')) }
         $publishedLines = if ($publishedCompiler.EndsWith(".dll", [StringComparison]::OrdinalIgnoreCase)) {
-            @(& dotnet $publishedCompiler run $source 2>&1)
+            @(& dotnet $publishedCompiler @publishedArgs 2>&1)
         } else {
-            @(& $publishedCompiler run $source 2>&1)
+            @(& $publishedCompiler @publishedArgs 2>&1)
         }
         if ($LASTEXITCODE -ne 0) {
             throw "Reference compiler failed: $($test.Name), exit code $LASTEXITCODE`n$($publishedLines -join "`n")"
@@ -123,7 +127,7 @@ foreach ($test in $tests) {
 
     $generated = Join-Path $output "Generated.dll"
     if (-not (Test-Path $generated)) { throw "AST compilation produced no executable: $($test.Name)" }
-    $lines = @(& dotnet $generated)
+    $lines = @(& dotnet $generated @runtimeArguments)
     if ($LASTEXITCODE -ne 0) { throw "Program failed: $($test.Name), exit code $LASTEXITCODE" }
     $actual = @($lines | ForEach-Object { "$_".TrimEnd() })
     if (($actual -join "\n") -cne ($expected -join "\n")) {
