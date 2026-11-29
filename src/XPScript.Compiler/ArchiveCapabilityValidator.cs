@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
@@ -47,19 +48,29 @@ internal sealed class ArchiveCapabilityValidator
 
     public void Validate(string source, string sourceName)
     {
-        var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        var normalizedSource = source.Replace("\r\n", "\n").Replace('\r', '\n');
+        var stringSpans = new Lexer(normalizedSource).Lex()
+            .Where(token => token.Kind == SyntaxKind.StringToken)
+            .Select(token => token.Span)
+            .ToArray();
+        var lines = normalizedSource.Split('\n');
         var modes = new Dictionary<string, ArchiveMode>(StringComparer.OrdinalIgnoreCase);
         var passwordConfigured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var lineStart = 0;
 
         for (var index = 0; index < lines.Length; index++)
         {
             var original = lines[index];
+            var currentLineStart = lineStart;
+            lineStart += original.Length + 1;
             var line = StripComment(original).Trim();
             if (line.Length == 0) continue;
 
-            var dimNew = Regex.Match(line,
+            var leadingWhitespace = original.Length - original.TrimStart().Length;
+            var statementStart = currentLineStart + leadingWhitespace;
+            var dimNew = CodeMatch(line,
                 @"^Dim\s+(?<name>[A-Za-z_]\w*)\s+As\s+New\s+Archive\s*(?:\((?<args>.*)\))?\s*$",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                statementStart, stringSpans);
             if (dimNew.Success)
             {
                 var name = dimNew.Groups["name"].Value;
@@ -68,18 +79,18 @@ internal sealed class ArchiveCapabilityValidator
                 continue;
             }
 
-            var dim = Regex.Match(line,
+            var dim = CodeMatch(line,
                 @"^Dim\s+(?<name>[A-Za-z_]\w*)\s+As\s+Archive\s*$",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                statementStart, stringSpans);
             if (dim.Success)
             {
                 modes[dim.Groups["name"].Value] = ArchiveMode.Unknown;
                 continue;
             }
 
-            var assignment = Regex.Match(line,
+            var assignment = CodeMatch(line,
                 @"^(?:Set\s+)?(?<name>[A-Za-z_]\w*)\s*=\s*New\s+Archive\s*(?:\((?<args>.*)\))?\s*$",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                statementStart, stringSpans);
             if (assignment.Success && modes.ContainsKey(assignment.Groups["name"].Value))
             {
                 var name = assignment.Groups["name"].Value;
@@ -92,21 +103,21 @@ internal sealed class ArchiveCapabilityValidator
             {
                 if (item.Value == ArchiveMode.ZipOnly)
                 {
-                    ValidateZipOnlyUse(item.Key, line, sourceName, index + 1, original);
+                    ValidateZipOnlyUse(item.Key, line, statementStart, stringSpans, sourceName, index + 1, original);
                     continue;
                 }
 
                 if (item.Value != ArchiveMode.Extended) continue;
-                ValidateExtendedUse(item.Key, line, sourceName, index + 1, original);
+                ValidateExtendedUse(item.Key, line, statementStart, stringSpans, sourceName, index + 1, original);
 
                 var prefix = Regex.Escape(item.Key);
-                if (Regex.IsMatch(line, $@"\b{prefix}\s*\.\s*Password\s*=", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                if (CodeIsMatch(line, $@"\b{prefix}\s*\.\s*Password\s*=", statementStart, stringSpans))
                 {
                     passwordConfigured.Add(item.Key);
                     continue;
                 }
 
-                if (passwordConfigured.Contains(item.Key) && IsZipMutation(prefix, line))
+                if (passwordConfigured.Contains(item.Key) && IsZipMutation(prefix, line, statementStart, stringSpans))
                     throw Diagnostic(sourceName, index + 1, original,
                         $"Password-protected ZIP writing is not supported. '{item.Key}' can use Password for reading encrypted ZIP archives, but creating or modifying an encrypted ZIP is not supported.");
             }
@@ -127,19 +138,20 @@ internal sealed class ArchiveCapabilityValidator
             "Archive extendedSupport must be the literal True or False so dependencies can be resolved at compile time.");
     }
 
-    private static void ValidateZipOnlyUse(string variableName, string line, string sourceName, int lineNumber, string original)
+    private static void ValidateZipOnlyUse(string variableName, string line, int lineStart,
+        IReadOnlyList<TextSpan> stringSpans, string sourceName, int lineNumber, string original)
     {
         var prefix = Regex.Escape(variableName);
 
-        if (Regex.IsMatch(line, $@"\b{prefix}\s*\.\s*Password\s*=", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        if (CodeIsMatch(line, $@"\b{prefix}\s*\.\s*Password\s*=", lineStart, stringSpans))
             throw RequiresExtended(sourceName, lineNumber, original, variableName,
                 "Archive.Password for ZIP encryption/decryption");
 
-        if (Regex.IsMatch(line, $@"\b{prefix}\s*\.\s*IsEncrypted\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        if (CodeIsMatch(line, $@"\b{prefix}\s*\.\s*IsEncrypted\b", lineStart, stringSpans))
             throw RequiresExtended(sourceName, lineNumber, original, variableName,
                 "Archive.IsEncrypted for ZIP encryption detection");
 
-        var create = MatchCreate(prefix, line);
+        var create = MatchCreate(prefix, line, lineStart, stringSpans);
         if (!create.Success) return;
 
         var format = NormalizeFormat(create.Groups["format"].Value);
@@ -150,10 +162,11 @@ internal sealed class ArchiveCapabilityValidator
                 $"Archive.Create(\"{format}\")");
     }
 
-    private static void ValidateExtendedUse(string variableName, string line, string sourceName, int lineNumber, string original)
+    private static void ValidateExtendedUse(string variableName, string line, int lineStart,
+        IReadOnlyList<TextSpan> stringSpans, string sourceName, int lineNumber, string original)
     {
         var prefix = Regex.Escape(variableName);
-        var create = MatchCreate(prefix, line);
+        var create = MatchCreate(prefix, line, lineStart, stringSpans);
         if (!create.Success) return;
 
         var format = NormalizeFormat(create.Groups["format"].Value);
@@ -166,23 +179,33 @@ internal sealed class ArchiveCapabilityValidator
             throw UnsupportedCreate(sourceName, lineNumber, original, format);
     }
 
-    private static Match MatchCreate(string prefix, string line)
+    private static Match MatchCreate(string prefix, string line, int lineStart, IReadOnlyList<TextSpan> stringSpans)
     {
         var createPattern = $"\\b{prefix}\\s*\\.\\s*Create\\s*(?:\\(\\s*)?\"(?<format>[^\"]+)\"";
-        return Regex.Match(line, createPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return CodeMatch(line, createPattern, lineStart, stringSpans);
     }
 
     private static string NormalizeFormat(string value) => value.Trim().TrimStart('.').ToUpperInvariant();
 
-    private static bool IsZipMutation(string prefix, string line)
+    private static bool IsZipMutation(string prefix, string line, int lineStart, IReadOnlyList<TextSpan> stringSpans)
     {
-        if (Regex.IsMatch(line,
-            $@"\b{prefix}\s*\.\s*(?:AddFile|AddFolder|AddText|AddBytes|Remove|Rename|Save)\b",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        if (CodeIsMatch(line,
+            $@"\b{prefix}\s*\.\s*(?:AddFile|AddFolder|AddText|AddBytes|Remove|Rename|Save)\b", lineStart, stringSpans))
             return true;
 
         var createPattern = $"\\b{prefix}\\s*\\.\\s*Create\\s*(?:\\(\\s*)?(?:\"ZIP\")?";
-        return Regex.IsMatch(line, createPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return CodeIsMatch(line, createPattern, lineStart, stringSpans);
+    }
+
+    private static bool CodeIsMatch(string source, string pattern, int sourceOffset, IReadOnlyList<TextSpan> stringSpans) =>
+        CodeMatch(source, pattern, sourceOffset, stringSpans).Success;
+
+    private static Match CodeMatch(string source, string pattern, int sourceOffset, IReadOnlyList<TextSpan> stringSpans)
+    {
+        foreach (Match match in Regex.Matches(source, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            if (!stringSpans.Any(span => sourceOffset + match.Index >= span.Start && sourceOffset + match.Index < span.End))
+                return match;
+        return Match.Empty;
     }
 
     private static CompilerException RequiresExtended(string sourceName, int lineNumber, string original, string variableName, string feature) =>

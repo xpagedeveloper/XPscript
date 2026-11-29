@@ -1717,3 +1717,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 - [x] Remove the AST pre-parser rewrites that erased `p.Member` writes and `Print p.Member` reads. A normal local variable named `p` was silently replaced with `AstNoOp()`. The focused `qualified-p-member-runtime.xps` regression prints `Kalle` through AST CLI and MCP, and the independent pre-migration reference produces the same output on Windows. The broader compatibility inventory remains open.
 
 - [x] Fix the Linux Language FullTest diagnostic comparison for `constructor-array-rank-error.xps`. The pre-migration compiler reports the generated-parameter location at column 1, while AST reports the precise source location at column 25. The test now classifies this known precision improvement and still requires matching line, diagnostic code, category and file. Windows Gate did not execute this Linux-only diagnostic comparison; the focused AST/include diagnostic probe passes locally on Windows.
+
+- [x] Fix the Archive capability validator false positive for API-like text
+  inside ordinary string literals. The focused Archive probe initially failed
+  on `"archive.Password = ... archive.Create(""gzip"")"`; the lexer now
+  supplies string-token spans so matches wholly inside string values are
+  ignored. The AST compatibility fixture compiles and prints the literal,
+  focused MCP runtime output matches, and ArchiveCapabilityProbe passes.
+  Pre-migration source has the same false positive, so the fixture is recorded
+  as an intentional AST correction rather than legacy parity. The validator
+  still scans source before parsing and remains open for a full AST migration.

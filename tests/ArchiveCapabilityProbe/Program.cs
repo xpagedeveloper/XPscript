@@ -40,6 +40,9 @@ Sub Main()
 End Sub
 """);
 
+await ExpectCompilationSuccess("archive-api-text-literals",
+    await File.ReadAllTextAsync(Path.GetFullPath(Path.Combine("tests", "ast-compat", "archive-api-text-literals.xps"))));
+
 await ExpectSuccess(
     "extended-password",
     """
@@ -144,6 +147,11 @@ async Task ExpectSuccess(string name, string source)
     var generated = await GenerateAsync(source, name + ".xps");
     if (!generated.Contains("XPScriptExtendedArchiveWriterFactory", StringComparison.Ordinal))
         throw new Exception(name + " did not emit extended Archive support.");
+}
+
+async Task ExpectCompilationSuccess(string name, string source)
+{
+    _ = await GenerateAsync(source, name + ".xps");
 }
 
 async Task ExpectIteratorSuccess()
