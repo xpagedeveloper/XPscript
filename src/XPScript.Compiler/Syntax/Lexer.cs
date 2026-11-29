@@ -4,6 +4,15 @@ namespace XPScript.Compiler.Syntax;
 
 public sealed class Lexer
 {
+    private static readonly HashSet<string> SafeFollowingStringKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Then", "Else", "ElseIf", "And", "Or", "Xor", "Like", "To", "Step", "For", "As", "Alias",
+        "WindowsLib", "WindowsAlias", "LinuxLib", "LinuxAlias", "MacOSLib", "MacOSAlias", "Unicode",
+        "WindowsX64Lib", "WindowsX64Alias", "WindowsArm64Lib", "WindowsArm64Alias",
+        "LinuxX64Lib", "LinuxX64Alias", "LinuxArm64Lib", "LinuxArm64Alias",
+        "MacOSX64Lib", "MacOSX64Alias", "MacOSArm64Lib", "MacOSArm64Alias"
+    };
+
     private readonly string _text;
     private readonly int _baseOffset;
     private int _position;
@@ -131,6 +140,14 @@ public sealed class Lexer
                         _position += 2;
                         continue;
                     }
+                    if (LooksLikeUnescapedQuote(_position))
+                    {
+                        _diagnostics.Add(new LexerDiagnostic(
+                            "XPS1001",
+                            "Possible unescaped quote inside String. Use \\\" or doubled quotes (\\\"\\\") for a literal quote. If the text between quotes is a variable, concatenate it with & or +.",
+                            Span(_position, 1),
+                            [new() { Name = "foundToken", Value = "\"" }, new() { Name = "expectedConstruct", Value = "escaped or doubled quote" }]));
+                    }
                     _position++;
                     break;
                 }
@@ -146,25 +163,38 @@ public sealed class Lexer
         if (Current is '{' or '|')
         {
             var delimiter = Current;
+            var close = delimiter == '{' ? '}' : delimiter;
             _position++;
             var value = new System.Text.StringBuilder();
+            var closed = false;
             while (_position < _text.Length)
             {
-                if (delimiter == '|' && Current == '|' && Peek(1) == '|')
+                if (Current == close && Peek(1) == close)
                 {
-                    value.Append('|');
+                    value.Append(close);
                     _position += 2;
                     continue;
                 }
-                if (Current == (delimiter == '{' ? '}' : '|'))
+                if (Current == close)
                 {
                     _position++;
+                    closed = true;
                     break;
                 }
                 value.Append(Current);
                 _position++;
             }
-            return new SyntaxToken(SyntaxKind.StringToken, _text[start.._position], value.ToString(), Span(start, _position - start));
+            if (!closed)
+            {
+                _diagnostics.Add(new LexerDiagnostic("XPS1012",
+                    $"Unterminated multiline string literal opened with '{delimiter}'.",
+                    Span(start, 1),
+                    [new() { Name = "foundToken", Value = delimiter.ToString() }, new() { Name = "expectedConstruct", Value = close.ToString() }]));
+            }
+            var normalizedValue = value.ToString()
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Replace('\r', '\n');
+            return new SyntaxToken(SyntaxKind.StringToken, _text[start.._position], normalizedValue, Span(start, _position - start));
         }
 
         if (char.IsLetter(Current) || Current is '_' or '$')
@@ -232,6 +262,48 @@ public sealed class Lexer
         while (previous >= 0 && _text[previous] is ' ' or '\t')
             previous--;
         return previous >= 0 && _text[previous] == '.';
+    }
+
+    private bool LooksLikeUnescapedQuote(int closingQuoteIndex)
+    {
+        // Route attributes are consumed by the host metadata parser and retain
+        // their own quoting rules.
+        var lineStart = _text.LastIndexOf('\n', Math.Max(0, closingQuoteIndex - 1));
+        lineStart = lineStart < 0 ? 0 : lineStart + 1;
+        var first = lineStart;
+        while (first < _text.Length && _text[first] is ' ' or '\t') first++;
+        if (_text.AsSpan(first).StartsWith("[Route:", StringComparison.OrdinalIgnoreCase)) return false;
+
+        var i = closingQuoteIndex + 1;
+        while (i < _text.Length && _text[i] is ' ' or '\t') i++;
+        if (i >= _text.Length || _text[i] is '\r' or '\n') return false;
+        if (_text[i] is ')' or ']' or '}' or ',' or ';' or ':' or '&' or '+' or '=' or '<' or '>' or '\'') return false;
+
+        var lineEnd = i;
+        while (lineEnd < _text.Length && _text[lineEnd] is not '\r' and not '\n') lineEnd++;
+        if (!HasAnotherUnescapedQuote(i, lineEnd)) return false;
+        if (char.IsLetter(_text[i]) || _text[i] == '_')
+        {
+            var tokenEnd = i + 1;
+            while (tokenEnd < lineEnd && (char.IsLetterOrDigit(_text[tokenEnd]) || _text[tokenEnd] == '_')) tokenEnd++;
+            var followingWord = _text[i..tokenEnd];
+            if (SafeFollowingStringKeywords.Contains(followingWord) ||
+                followingWord.EndsWith("Lib", StringComparison.OrdinalIgnoreCase) ||
+                followingWord.EndsWith("Alias", StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    private bool HasAnotherUnescapedQuote(int start, int end)
+    {
+        for (var i = start; i < end; i++)
+        {
+            if (_text[i] == '\\' && i + 1 < end && _text[i + 1] == '"') { i++; continue; }
+            if (_text[i] != '"') continue;
+            if (i + 1 < end && _text[i + 1] == '"') { i++; continue; }
+            return true;
+        }
+        return false;
     }
 
     private bool IsRemCommentStart()

@@ -290,6 +290,16 @@ var backslashEscaped = Lex("\"hello \\\"XP\\\"\"")[0];
 Equal(SyntaxKind.StringToken, backslashEscaped.Kind, "backslash escaped string kind");
 Equal("hello \"XP\"", (string)backslashEscaped.Value!, "backslash escaped string value");
 
+var nativeDeclareLexer = new Lexer("Declare Function F Lib \"base\" WindowsX64Lib \"x64\" ()");
+nativeDeclareLexer.Lex();
+Equal(0, nativeDeclareLexer.Diagnostics.Count, "architecture-specific native library keyword after string");
+
+var multilineLf = Lex("|first\nsecond|")[0];
+var multilineCrlf = Lex("|first\r\nsecond|")[0];
+Equal("first\nsecond", (string)multilineLf.Value!, "multiline LF value");
+Equal((string)multilineLf.Value!, (string)multilineCrlf.Value!, "multiline CRLF normalization");
+Equal("|first\r\nsecond|", multilineCrlf.Text, "multiline CRLF source text remains unchanged");
+
 var operators = Lex("() , . + - * / & = < <= > >= <>");
 var expectedOperators = new[]
 {
