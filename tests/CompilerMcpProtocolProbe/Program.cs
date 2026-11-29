@@ -92,6 +92,9 @@ if (focusedFixture is not null)
         "gosub-on-error-goto" => new[] { "handled", "recovered", "after" },
         "gosub-loop" => new[] { "3" },
         "15-goto-loop" => new[] { "3", "done" },
+        "multiple-gosub" => new[] { "one", "two", "after" },
+        "nested-gosub" => new[] { "worker", "after" },
+        "nested-gosub-helper" => new[] { "outer", "inner", "after" },
         "list-byref-copyback" => new[] { "TAG_EVALUATED_ONCE", "11", "hello!" },
         "resume-handler-error" => new[] { "7001", "PROPAGATION_OK" },
         "file-io-portability" => Array.Empty<string>(),
@@ -401,7 +404,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK" }),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" }),
     (FileName: "gosub-parity-audit.xps", SourcePath: "tests/ast-compile-probe/gosub-parity-audit.xps", Expected: new[] { "worker", "2", "after" }),
-    (FileName: "gosub-loop.xps", SourcePath: "tests/ast-compile-probe/gosub-loop.xps", Expected: new[] { "3" })
+    (FileName: "gosub-loop.xps", SourcePath: "tests/ast-compile-probe/gosub-loop.xps", Expected: new[] { "3" }),     (FileName: "multiple-gosub.xps", SourcePath: "tests/ast-compile-probe/multiple-gosub.xps", Expected: new[] { "one", "two", "after" }),     (FileName: "nested-gosub.xps", SourcePath: "tests/ast-compile-probe/nested-gosub.xps", Expected: new[] { "worker", "after" }),     (FileName: "nested-gosub-helper.xps", SourcePath: "tests/ast-compile-probe/nested-gosub-helper.xps", Expected: new[] { "outer", "inner", "after" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)
 {

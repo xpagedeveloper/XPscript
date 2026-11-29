@@ -1686,3 +1686,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   pre-migration source `394720a6`, AST CLI and MCP all print `3` and `done`.
   The first focused run exposed that the selector resolved this fixture under
   the wrong directory; corrected its source path and reran it successfully.
+
+- [x] Compare sequential, nested-block and nested-helper GoSub forms. The
+  sequential (`multiple-gosub.xps`) and nested-helper forms match independent
+  pre-migration output; GoSub inside `If` (`nested-gosub.xps`) fails in the old
+  compiler with invalid labels/unreachable code and runs in AST. All three
+  execute through focused MCP probes with matching expected output.
