@@ -1601,7 +1601,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   incompatible array replacement preservation against published 0.9.3.
   `array-storage-bounds.xps` prints `ARRAY_STORAGE_BOUNDS_OK` through both
   Windows compilers; the focused MCP probe checks the same runtime output.
-  Linux and macOS verification is queued in the focused workflow.
+  The focused Linux/macOS workflow passed both jobs (run `46236298515`).
 
 - [ ] Continue the Definition of Done audit. The current deterministic
   published-0.9.3 compatibility set has been expanded from 16 to 32 programs,
