@@ -1609,16 +1609,21 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 
 - [x] Compare deterministic JSON object/array mutation, stringify/parse and stable runtime errors against published 0.9.3 using `json-runtime.xps`. Windows published-reference, AST CLI and MCP output match exactly; Ubuntu and macOS passed in run `46238603868`.
 
-- [x] Compare date overflow normalization through `DateNumber` and `DatePart` against published 0.9.3 using `date-runtime-api-next.xps`. Windows published-reference, AST CLI and MCP execution agree; Ubuntu passed in run `46238895559`; macOS is queued.
+- [x] Compare date overflow normalization through `DateNumber` and `DatePart` against published 0.9.3 using `date-runtime-api-next.xps`. Windows published-reference, AST CLI and MCP execution agree; Ubuntu and macOS passed in run `46238895559`.
 
-- [x] Compare `Application.Args` bounds and copy-on-read behavior against published 0.9.3 using `samples/application-runtime-args-copy.xps`, with explicit `--Args "alpha beta"`. The published and AST Windows CLI outputs match; the focused MCP-generated executable returns indexes 0–1, preserves the second copy and leaves runtime arguments unchanged. Linux/macOS checks are queued.
+- [x] Compare `Application.Args` bounds and copy-on-read behavior against published 0.9.3 using `samples/application-runtime-args-copy.xps`, with explicit `--Args "alpha beta"`. The published and AST Windows CLI outputs match; the focused MCP-generated executable returns indexes 0–1, preserves the second copy and leaves runtime arguments unchanged. Ubuntu passed in run `46239360119`; macOS is queued.
+
+- [x] Compare `ArraySort` typed-array ordering against published 0.9.3 using `samples/array-sort-regression.xps`. The sample covers case-insensitive string sorting plus Integer, Long, Double and Date arrays; Windows published-reference, AST CLI and MCP checks pass. Linux/macOS checks are queued.
 
 - [ ] Continue the Definition of Done audit. The current deterministic
-  published-0.9.3 compatibility runner has been expanded from 16 to 37 named cases,
+  published-0.9.3 compatibility runner has been expanded from 16 to 38 named cases,
   adding focused GoSub/error-flow, Resume, Static local, ForAll/List alias,
   List membership and List Erase cases, a GoTo loop, nested relative/bare
   Include cases, a harness-generated absolute Include, repeated `Resume Next`,
-  List-indexed `ByRef`, nested handler-error, portable file-I/O, array-bound, Application.Crypto, XML, JSON, date-runtime and Application.Args parity cases. On
+  List-indexed `ByRef`, nested handler-error, portable file-I/O, array-bound,
+  Application.Crypto, XML, JSON, date-runtime, Application.Args and ArraySort
+  parity cases. The permanent `CompilerMcpProtocolProbe` now executes the
+  Application.Args and ArraySort samples through MCP as part of Language FullTest. On
   2026-11-29, the previous 26 programs matched exact output against the
   preserved Windows 0.9.3 executable and AST; the added Resume fixtures were
   separately run through both and matched exactly. At that checkpoint the MCP
