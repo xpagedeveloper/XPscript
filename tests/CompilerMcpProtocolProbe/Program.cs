@@ -266,6 +266,47 @@ for (var index = 0; index < compatibilitySources.Length; index++)
     Mark($"cli-mcp-validated-{index + 1}-{Path.GetFileName(sourcePath)}");
 }
 Mark($"cli-mcp-compatibility-validation-ok-{compatibilitySources.Length}");
+var mcpRuntimeCompatibility = new[]
+{
+    (FileName: "12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK" }),
+    (FileName: "14-application-newline.xps", Expected: new[] { "NEWLINE_BEGIN", "A", "B", "NEWLINE_END" })
+};
+foreach (var fixture in mcpRuntimeCompatibility)
+{
+    var source = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compat", fixture.FileName));
+    var outputDirectory = Path.Combine(probeRoot, "mcp-runtime-compatibility-" + Path.GetFileNameWithoutExtension(fixture.FileName));
+    var compile = await CallAsync(new
+    {
+        jsonrpc = "2.0", id = "mcp-runtime-compatibility-" + fixture.FileName, method = "tools/call",
+        @params = new { name = "xpscript_compile", arguments = new { source, filename = fixture.FileName, outputDirectory } }
+    });
+    var compileResult = compile.GetProperty("result").GetProperty("structuredContent");
+    if (compileResult.GetProperty("result").GetString() != "ok" ||
+        !compileResult.TryGetProperty("output", out var artifact) || !File.Exists(artifact.GetString()))
+        throw new Exception($"MCP compile failed for runtime compatibility fixture {fixture.FileName}: {compile}");
+
+    var runtimePsi = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardOutput = true, RedirectStandardError = true,
+        UseShellExecute = false, WorkingDirectory = repo
+    };
+    runtimePsi.Environment["XPSCRIPT_TEMP_ROOT"] = probeRoot;
+    runtimePsi.ArgumentList.Add(artifact.GetString()!);
+    using var runtime = Process.Start(runtimePsi) ?? throw new Exception($"Could not start MCP-generated application for {fixture.FileName}.");
+    var stdoutTask = runtime.StandardOutput.ReadToEndAsync();
+    var stderrTask = runtime.StandardError.ReadToEndAsync();
+    try { await runtime.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+    catch (TimeoutException)
+    {
+        runtime.Kill(entireProcessTree: true);
+        throw new Exception($"MCP-generated application exceeded 30 seconds for {fixture.FileName}.");
+    }
+    await Task.WhenAll(stdoutTask, stderrTask);
+    var actual = (await stdoutTask).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (runtime.ExitCode != 0 || !actual.SequenceEqual(fixture.Expected))
+        throw new Exception($"MCP runtime output differed for {fixture.FileName}. Expected [{string.Join(", ", fixture.Expected)}], got [{string.Join(", ", actual)}]. stderr={await stderrTask}");
+    Mark($"mcp-runtime-compatibility-ok-{fixture.FileName}");
+}
 var mcpGoSubSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe/nested-gosub.xps"));
 var mcpGoSubOutput = Path.Combine(probeRoot, "mcp-nested-gosub-output");
 var mcpGoSubCompile = await CallAsync(new { jsonrpc="2.0", id="mcp-nested-gosub-compile", method="tools/call", @params=new { name="xpscript_compile", arguments=new { source=mcpGoSubSource, filename="nested-gosub.xps", outputDirectory=mcpGoSubOutput } } });

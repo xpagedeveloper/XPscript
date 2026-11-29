@@ -1525,13 +1525,20 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   AST migration blocker.
 
 - [x] Expand and run the bounded published-0.9.3 compatibility slice on
-  Windows. All 22 deterministic programs matched exact output through the
+  Windows. All 23 deterministic programs matched exact output through the
   published executable and AST. Rebuild and run `CompilerMcpProtocolProbe`;
-  CLI and AST-MCP validation agreed for all 22 fixtures, and the MCP-generated
+  CLI and AST-MCP validation agreed for all 22 checked-in fixtures, and the MCP-generated
   Include artifact executed with output `42`. The Include case covers two
   leading `../` segments followed by a nested bare same-directory Include.
   This is verified coverage for the selected slice, not the full documented
   language and runtime inventory.
+
+- [x] Verify the requested `Rem` comment and `Application.NewLine` behavior on
+  the MCP compile/runtime path as well as the CLI and published-reference
+  compatibility runner. The protocol probe compiles each existing fixture via
+  `xpscript_compile`, executes the generated artifact with a 30-second timeout,
+  and checks its exact output. The cases remain within the existing 23-program
+  corpus; this adds MCP runtime evidence without inflating that count.
 - [ ] Continue the Definition of Done audit. The current deterministic
   published-0.9.3 compatibility set has been expanded from 16 to 23 programs:
   five focused GoSub, Static local, ForAll/List alias, List membership and List
