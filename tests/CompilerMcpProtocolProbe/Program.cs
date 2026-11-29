@@ -40,6 +40,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     {
         "comments-and-rem" => Path.Combine("tests", "ast-compat", "12-comments-and-rem.xps"),
         "application-newline" => Path.Combine("tests", "ast-compat", "14-application-newline.xps"),
+        "15-goto-loop" => Path.Combine("tests", "ast-compat", "15-goto-loop.xps"),
         _ => Path.Combine("tests", "ast-compile-probe", fixtureFileName + ".xps")
     };
     var fixturePath = Path.Combine(repository, fixtureRelativePath);
@@ -90,6 +91,7 @@ if (focusedFixture is not null)
         "gosub-parity-audit" => new[] { "worker", "2", "after" },
         "gosub-on-error-goto" => new[] { "handled", "recovered", "after" },
         "gosub-loop" => new[] { "3" },
+        "15-goto-loop" => new[] { "3", "done" },
         "list-byref-copyback" => new[] { "TAG_EVALUATED_ONCE", "11", "hello!" },
         "resume-handler-error" => new[] { "7001", "PROPAGATION_OK" },
         "file-io-portability" => Array.Empty<string>(),

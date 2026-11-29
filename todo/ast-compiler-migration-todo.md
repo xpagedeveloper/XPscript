@@ -1681,3 +1681,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   pre-migration compiler fails with generated-label and unreachable-code
   diagnostics, while AST CLI and focused MCP execute the case and print `3`.
   Recorded this as an AST correction rather than claiming legacy parity.
+
+- [x] Add a focused MCP selector for `15-goto-loop.xps`. Independent
+  pre-migration source `394720a6`, AST CLI and MCP all print `3` and `done`.
+  The first focused run exposed that the selector resolved this fixture under
+  the wrong directory; corrected its source path and reran it successfully.
