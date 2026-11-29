@@ -270,6 +270,7 @@ var mcpRuntimeCompatibility = new[]
 {
     (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK" }),
     (FileName: "14-application-newline.xps", SourcePath: "tests/ast-compat/14-application-newline.xps", Expected: new[] { "NEWLINE_BEGIN", "A", "B", "NEWLINE_END" }),
+    (FileName: "15-goto-loop.xps", SourcePath: "tests/ast-compat/15-goto-loop.xps", Expected: new[] { "3", "done" }),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)
