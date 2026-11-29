@@ -1603,10 +1603,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Windows compilers; the focused MCP probe checks the same runtime output.
   The focused Linux/macOS workflow passed both jobs (run `46236298515`).
 
-- [x] Compare deterministic `Application.Crypto` runtime behavior against published 0.9.3. The focused `application-crypto.xps` case passes locally through the published and AST Windows compilers, with `APPLICATION_CRYPTO_OK`; the AST-MCP generated executable passes the same assertion. Linux/macOS comparison and MCP checks are queued in the focused workflow.
+- [x] Compare deterministic `Application.Crypto` runtime behavior against published 0.9.3. The focused `application-crypto.xps` case passes locally through the published and AST Windows compilers, with `APPLICATION_CRYPTO_OK`; the AST-MCP generated executable passes the same assertion. Ubuntu comparison and MCP checks passed in run `46237241755`; macOS remains queued.
+
+- [x] Compare deterministic XML document/node/attribute behavior and serialization against published 0.9.3 using `xml-parity.xps`. Published and AST Windows CLI output matches exactly; the focused AST-MCP generated executable matches the same output. Linux/macOS checks are queued in the focused workflow.
 
 - [ ] Continue the Definition of Done audit. The current deterministic
-  published-0.9.3 compatibility set has been expanded from 16 to 32 programs,
+  published-0.9.3 compatibility runner has been expanded from 16 to 34 named cases,
   adding focused GoSub/error-flow, Resume, Static local, ForAll/List alias,
   List membership and List Erase cases, a GoTo loop, nested relative/bare
   Include cases, a harness-generated absolute Include, repeated `Resume Next`,
@@ -1628,7 +1630,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   documented API family, and executable samples. Record for each case: whether
   0.9.3 supports it, exact CLI output/state or structured diagnostic, matching
   AST result, matching MCP result, target/runtime, and any documented
-  intentional difference. The current 32-case corpus and representative MCP
+  intentional difference. The current 34-case corpus and representative MCP
   probes are partial evidence, not a complete inventory. Continue with
   control-flow/error-flow and arrays/ByRef behavior, then runtime API families
   and target-specific behavior.

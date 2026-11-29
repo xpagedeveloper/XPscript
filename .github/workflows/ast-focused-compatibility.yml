@@ -7,6 +7,8 @@ on:
       - '.github/workflows/ast-focused-compatibility.yml'
       - 'src/XPScript.Compiler/**'
       - 'tests/ast-compile-probe/array-storage-bounds.xps'
+      - 'tests/ast-compile-probe/xml-parity.xps'
+      - 'src/XPScript.Compiler/AstXmlSupport.cs'
       - 'samples/application-crypto.xps'
       - 'src/XPScript.Compiler/ApplicationCryptoRuntimeSource.cs'
       - 'src/XPScript.Compiler/ApplicationObjectPreprocessor.cs'
@@ -50,7 +52,7 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: |
-          foreach ($fixture in @('array-storage-bounds', 'application-crypto')) {
+          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'xml-parity')) {
             ./tests/ast-compat/run-ast-compat.ps1 `
               -PublishedCompilerPath $env:XPSCRIPT_PUBLISHED_COMPILER `
               -OnlyName $fixture
@@ -62,7 +64,7 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: |
-          foreach ($fixture in @('array-storage-bounds', 'application-crypto')) {
+          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'xml-parity')) {
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for $fixture." }
           }
