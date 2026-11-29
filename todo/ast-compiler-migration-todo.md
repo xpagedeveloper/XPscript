@@ -1692,3 +1692,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   pre-migration output; GoSub inside `If` (`nested-gosub.xps`) fails in the old
   compiler with invalid labels/unreachable code and runs in AST. All three
   execute through focused MCP probes with matching expected output.
+
+- [x] Compare `On Error Resume Next` inside a GoSub helper using
+  `gosub-on-error.xps`. Independent pre-migration source, AST CLI and focused
+  MCP all produce `recovered`, `after`. Added the case to the compatibility
+  runner and fixed its focused MCP source mapping.

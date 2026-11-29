@@ -81,6 +81,7 @@ $tests = @(
     @{ Name = "multiple-gosub"; File = "../ast-compile-probe/multiple-gosub.xps"; Expected = @("one", "two", "after") },
     @{ Name = "nested-gosub"; File = "../ast-compile-probe/nested-gosub.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source generates invalid labels and unreachable-code diagnostics for GoSub inside If; AST supports the documented control flow"; Expected = @("worker", "after") },
     @{ Name = "nested-gosub-helper"; File = "../ast-compile-probe/nested-gosub-helper.xps"; Expected = @("outer", "inner", "after") },
+    @{ Name = "gosub-resume-next"; File = "../ast-compile-probe/gosub-on-error.xps"; Expected = @("recovered", "after") },
     @{ Name = "static-local-baseline"; File = "../ast-compile-probe/static-local-baseline.xps"; Expected = @("1", "2") },
     @{ Name = "forall-list-alias"; File = "../ast-compile-probe/forall-list-alias.xps"; Expected = @("a", "b", "11", "12", "one:BLUE", "two:GREEN", "a", "a", "b", "b", "12", "13", "5", "1", "2", "2") },
     @{ Name = "list-membership-baseline"; File = "../ast-compile-probe/list-membership-baseline.xps"; Expected = @("True", "False") },
