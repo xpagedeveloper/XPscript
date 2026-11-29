@@ -68,6 +68,7 @@ if (focusedFixture is not null)
     {
         "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
         "list-byref-copyback" => new[] { "TAG_EVALUATED_ONCE", "11", "hello!" },
+        "resume-handler-error" => new[] { "7001", "PROPAGATION_OK" },
         _ => throw new ArgumentException("Unknown focused runtime fixture: " + focusedFixture)
     };
     await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected);
@@ -263,7 +264,7 @@ foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_comp
 }
 Mark("absolute-include-validation-and-runtime-ok");
 var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-compat"), "*.xps")
-    .Concat(new[] { "gosub-parity-audit", "gosub-on-error-goto", "resume-current-next-runtime", "resume-next-rearm", "list-byref-copyback", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-erase" }
+    .Concat(new[] { "gosub-parity-audit", "gosub-on-error-goto", "resume-current-next-runtime", "resume-next-rearm", "resume-handler-error", "list-byref-copyback", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-erase" }
         .Select(name => Path.Combine(repo, "tests", "ast-compile-probe", name + ".xps")))
     .Append(Path.Combine(repo, "samples", "if-layouts.xps"))
     .Append(Path.Combine(repo, "samples", "nested-resume-targets.xps"))
@@ -348,6 +349,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "resume-current-next-runtime.xps", SourcePath: "tests/ast-compile-probe/resume-current-next-runtime.xps", Expected: new[] { "RESUME_NEXT_RUNTIME=OK" }),
     (FileName: "resume-next-rearm.xps", SourcePath: "tests/ast-compile-probe/resume-next-rearm.xps", Expected: new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" }),
     (FileName: "list-byref-copyback.xps", SourcePath: "tests/ast-compile-probe/list-byref-copyback.xps", Expected: new[] { "TAG_EVALUATED_ONCE", "11", "hello!" }),
+    (FileName: "resume-handler-error.xps", SourcePath: "tests/ast-compile-probe/resume-handler-error.xps", Expected: new[] { "7001", "PROPAGATION_OK" }),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)
