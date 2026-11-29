@@ -91,6 +91,7 @@ if (focusedFixture is not null)
         "date-runtime-api" => new[] { "DATE_RUNTIME_API_OK" },
         "application-runtime-args" => new[] { "LOW=0", "HIGH=1", "TYPE0=STRING", "FIRST0-BEFORE=alpha", "SECOND0-BEFORE=alpha", "TYPE0-AFTER=STRING", "FIRST0-AFTER=123", "SECOND0-AFTER=alpha", "RUNTIME0-AFTER=alpha" },
         "array-sort" => new[] { "ARRAY_SORT_OK" },
+        "operators-core" => new[] { "POW=8", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4" },
         _ => throw new ArgumentException("Unknown focused runtime fixture: " + focusedFixture)
     };
     await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected);
@@ -381,6 +382,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "date-runtime-api-next.xps", SourcePath: "tests/ast-compile-probe/date-runtime-api-next.xps", Expected: new[] { "DATE_RUNTIME_API_OK" }),
     (FileName: "application-runtime-args-copy.xps", SourcePath: "samples/application-runtime-args-copy.xps", Expected: new[] { "LOW=0", "HIGH=1", "TYPE0=STRING", "FIRST0-BEFORE=alpha", "SECOND0-BEFORE=alpha", "TYPE0-AFTER=STRING", "FIRST0-AFTER=123", "SECOND0-AFTER=alpha", "RUNTIME0-AFTER=alpha" }),
     (FileName: "array-sort-regression.xps", SourcePath: "samples/array-sort-regression.xps", Expected: new[] { "ARRAY_SORT_OK" }),
+    (FileName: "operators-core.xps", SourcePath: "tests/ast-compile-probe/operators-core.xps", Expected: new[] { "POW=8", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4" }),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)
