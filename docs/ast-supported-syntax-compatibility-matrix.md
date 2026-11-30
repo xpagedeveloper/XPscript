@@ -38,6 +38,18 @@ parameters in both a Sub and a Function call. AST CLI and MCP return `31, 62,
 argument temporaries. Linux/macOS coverage for this narrow runtime case is
 run by the focused ByRef workflow.
 
+Variant `ForAll` checks the contained runtime value: one-dimensional arrays
+iterate element by element, multidimensional arrays yield row arrays with the
+remaining dimensions flattened into columns in row-major order, and non-arrays
+are a single item; Variant-held JSON arrays remain iterable. The
+`variant-forall-array.xps` regression covers scalar, string, `Nothing`, JSON,
+one-dimensional, two-dimensional and three-dimensional cases through
+the CLI/MCP runtime probe.
+
+This runtime regression is also part of `CompilerMcpProtocolProbe`, which runs
+in the permanent Language FullTest. It verifies CLI and MCP validation and
+executes the fixture through MCP.
+
 The 2026-11-30 focused Linux run also caught a real exponentiation binding gap:
 the existing `operators-arrays.xps` case `2 ^ 3 ^ 2` produces a `Double` left
 operand and `Long` right operand for the outer power operation. Since the

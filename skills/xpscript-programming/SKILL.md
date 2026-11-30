@@ -68,6 +68,11 @@ Sub Main()
 End Sub
 ```
 
+An explicitly declared `Variant` can receive dynamic member calls such as
+`parsed.Stringify()` even with `Option Declare`; undeclared variable names
+remain subject to `Option Declare`. See `docs/language-reference.md` and
+`tests/ast-compile-probe/json-reference.xps`.
+
 Use `Sub ... End Sub` for procedures without a result and `Function ... End Function` for value-returning procedures.
 
 Procedure parameters default to `ByRef`. Passing writable storage aliases the caller's value; passing an expression uses temporary storage and does not copy changes back. Declare `ByVal` when the procedure should receive a value copy. See `docs/language-reference.md` and `samples/function-not-byref-regression.xps`.

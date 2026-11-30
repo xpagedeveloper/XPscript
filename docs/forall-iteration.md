@@ -63,7 +63,7 @@ Experimental AST compilation uses the shared List runtime for declared Lists: al
 
 ## Arrays
 
-Only one-dimensional arrays are iterable with `ForAll`.
+One-dimensional arrays yield one scalar item per element.
 
 ```xpscript
 Dim values(2) As Integer
@@ -72,18 +72,32 @@ ForAll value In values
 End ForAll
 ```
 
-A multidimensional array is not flattened implicitly. Attempting to use it with `ForAll` raises runtime error 13 with a one-dimensional-array diagnostic.
+A multidimensional array is treated like a spreadsheet: each iteration yields
+one row as an array, and the remaining dimensions are flattened into that
+row's columns in row-major order. Use a `Variant` loop variable to receive each
+row.
 
 ```xpscript
 Dim matrix(1, 1) As Integer
 
-' Runtime error: ForAll supports only one-dimensional arrays.
-ForAll value In matrix
-    Print value
+ForAll row In matrix
+    Print row(0), row(1)
 End ForAll
 ```
 
-Use explicit nested `For` loops when iterating dimensions of a multidimensional array.
+For higher-rank arrays, the first dimension selects the row and all remaining
+dimensions form that row's columns in row-major order.
+
+## Variant values
+
+When the collection expression has type `Variant`, `ForAll` checks its runtime
+value. A one-dimensional array is iterated element by element, regardless of
+its element type. A multidimensional array yields row arrays as described
+above. Any non-array value is treated as one item, including strings and
+`Nothing`. JSON array objects held in a Variant are also enumerated as arrays.
+The regression `tests/ast-compile-probe/variant-forall-array.xps` covers
+integer and string arrays, JSON arrays, scalar/string/`Nothing` values, and
+two- and three-dimensional row iteration.
 
 ## Filesystem collections
 

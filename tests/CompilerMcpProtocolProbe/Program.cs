@@ -478,6 +478,7 @@ if (focusedFixture is not null)
         "application-crypto" => new[] { "APPLICATION_CRYPTO_OK" },
         "xml-parity" => new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" },
         "json-runtime" => new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range." },
+        "json-reference" => new[] { "4", "8", "2", "1", "2", "true", "null", "null", "19", "names are ordinary variables" },
         "native-json-regression" => new[] { "DOCUMENT={\"name\":\"Alice\",\"active\":true}", "OBJCOUNT=2", "OBJNAME=Fredrik", "OBJHAS=True", "OBJCOUNT2=1", "ARRAYCOUNT=2", "ARRAYVALUE=TWO", "ARRAYCOUNT2=1", "ARRAYFIRST=TWO", "ELEMENTTYPE=Number", "ELEMENTVALUE=123", "STRINGIFY={\"name\":\"Fredrik\"}", "ENCODE=[\"TWO\"]", "CLASSJSON={\"name\":\"USER-ANNA\",\"id\":7}", "ALIASJSON={\"api-key\":\"secret\",\"end\":\"done\"}", "ALIASREAD=incoming|finished", "ALIASROUNDTRIP={\"api-key\":\"incoming\",\"end\":\"finished\"}", "DECODE={\"ok\":true}", "EMPTYJSON=null", "NULLJSON=null", "NOTHINGJSON=null" },
         "date-runtime-api" => new[] { "DATE_RUNTIME_API_OK" },
         "date-values" => new[] { "DATE_VALUES_OK" },
@@ -495,6 +496,7 @@ if (focusedFixture is not null)
         "colon-statements-next" => new[] { "1", "COLON:IN_STRING", "6", "15", "23", "24" },
         "multiline-string-literals" => new[] { "PIPE=first line<LF>second \"quoted\" line<LF>third | pipe", "BRACE=alpha<LF>beta \"quoted\" line<LF>gamma } brace", "SINGLE-PIPE=single \"pipe\" value", "SINGLE-BRACE=single \"brace\" value", "MULTILINE-STRING=OK" },
         "increment-compound-operators" => new[] { "INCREMENT-COMPOUND-OPERATORS=OK" },
+        "variant-forall-array" => new[] { "VARIANT_FORALL_OK" },
         "type-array-redim-option-base" => new[] { "1", "3" },
         "type-array-member-index" => new[] { "42" },
         "type-array-fixed-multidimensional" => new[] { "1", "2", "22", "33" },
@@ -802,6 +804,8 @@ var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-c
     .Append(Path.Combine(repo, "tests", "ast-compile-probe", "type-array-redim-option-base.xps"))
     .Append(Path.Combine(repo, "tests", "ast-compile-probe", "type-array-member-index.xps"))
     .Append(Path.Combine(repo, "tests", "ast-compile-probe", "type-array-fixed-multidimensional.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "variant-forall-array.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "json-reference.xps"))
     .Append(Path.Combine(repo, "samples", "type-nested-value-copy.xps"))
     .Append(Path.Combine(repo, "samples", "module-nested-type-value-copy.xps"))
     .Append(Path.Combine(repo, "samples", "type-byval-copy.xps"))
@@ -908,6 +912,8 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "type-array-redim-option-base.xps", SourcePath: "tests/ast-compile-probe/type-array-redim-option-base.xps", Expected: new[] { "1", "3" }),
     (FileName: "type-array-member-index.xps", SourcePath: "tests/ast-compile-probe/type-array-member-index.xps", Expected: new[] { "42" }),
     (FileName: "type-array-fixed-multidimensional.xps", SourcePath: "tests/ast-compile-probe/type-array-fixed-multidimensional.xps", Expected: new[] { "1", "2", "22", "33" }),
+    (FileName: "variant-forall-array.xps", SourcePath: "tests/ast-compile-probe/variant-forall-array.xps", Expected: new[] { "VARIANT_FORALL_OK" }),
+    (FileName: "json-reference.xps", SourcePath: "tests/ast-compile-probe/json-reference.xps", Expected: new[] { "4", "8", "2", "1", "2", "true", "null", "null", "19", "names are ordinary variables" }),
     (FileName: "type-nested-value-copy.xps", SourcePath: "samples/type-nested-value-copy.xps", Expected: new[] { "NAME=Fredrik", "CITY=Linkoping", "CODE=A", "VALUE=10" }),
     (FileName: "module-nested-type-value-copy.xps", SourcePath: "samples/module-nested-type-value-copy.xps", Expected: new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" }),
     (FileName: "type-byval-copy.xps", SourcePath: "samples/type-byval-copy.xps", Expected: new[] { "10" }),
@@ -923,6 +929,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "resume-next-rearm.xps", SourcePath: "tests/ast-compile-probe/resume-next-rearm.xps", Expected: new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" }),
     (FileName: "list-byref-copyback.xps", SourcePath: "tests/ast-compile-probe/list-byref-copyback.xps", Expected: new[] { "TAG_EVALUATED_ONCE", "11", "hello!" }),
     (FileName: "forall-list-alias.xps", SourcePath: "tests/ast-compile-probe/forall-list-alias.xps", Expected: new[] { "a", "b", "11", "12", "one:BLUE", "two:GREEN", "a", "a", "b", "b", "12", "13", "5", "1", "2", "2" }),
+    (FileName: "variant-forall-array.xps", SourcePath: "tests/ast-compile-probe/variant-forall-array.xps", Expected: new[] { "VARIANT_FORALL_OK" }),
     (FileName: "list-membership-baseline.xps", SourcePath: "tests/ast-compile-probe/list-membership-baseline.xps", Expected: new[] { "True", "False" }),
     (FileName: "list-membership.xps", SourcePath: "tests/ast-compile-probe/list-membership.xps", Expected: new[] { "True", "False", "TAG_EVALUATED", "True", "3" }),
     (FileName: "list-erase.xps", SourcePath: "tests/ast-compile-probe/list-erase.xps", Expected: new[] { "False", "True", "False", "first", "1", "False", "False", "LIST_ERASE_OK" }),
@@ -1606,7 +1613,7 @@ foreach (var sheetFixture in new[] { "spreadsheet-runtime", "spreadsheet-referen
     await Task.WhenAll(cliOutputTask, cliErrorTask);
     var cliOutput = await cliOutputTask;
     var cliError = await cliErrorTask;
-    if (cliValidation.ExitCode is not (0 or 1))
+    if (cliValidation.ExitCode is not (0 or 2))
         throw new Exception($"CLI validation failed unexpectedly for {sheetFixture}: {cliOutput}{Environment.NewLine}{cliError}");
     using var cliDocument = JsonDocument.Parse(cliOutput);
     var cliValidationResult = cliDocument.RootElement;
@@ -1614,6 +1621,9 @@ foreach (var sheetFixture in new[] { "spreadsheet-runtime", "spreadsheet-referen
     var mcpErrors = mcpValidation.TryGetProperty("errors", out var mcpErrorArray)
         ? mcpErrorArray.EnumerateArray().ToArray()
         : [];
+    if (sheetFixture == "spreadsheet-runtime"
+        && (mcpValidation.GetProperty("result").GetString() != "ok" || cliValidationResult.GetProperty("result").GetString() != "ok"))
+        throw new Exception($"Spreadsheet runtime must validate successfully through CLI and MCP: CLI={cliOutput}; MCP={mcpValidation}");
     if (mcpValidation.GetProperty("result").GetString() != cliValidationResult.GetProperty("result").GetString() ||
         mcpErrors.Length != cliErrors.Length)
         throw new Exception($"CLI/MCP spreadsheet validation result differs for {sheetFixture}: CLI={cliOutput}; MCP={mcpValidation}");

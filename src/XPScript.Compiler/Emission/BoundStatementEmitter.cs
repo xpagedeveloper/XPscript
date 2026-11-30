@@ -365,7 +365,7 @@ public sealed class BoundStatementEmitter
                     output.Write("}", indent);
                     break;
                 }
-                Line($"foreach (var {item} in LSForAllRuntime.Enumerate({_expressions.Emit(forAll.Collection)}))");
+                Line($"foreach (var {item} in LSForAllRuntime.Enumerate({_expressions.Emit(forAll.Collection)}, {forAll.Collection.SemanticType.IsVariant.ToString().ToLowerInvariant()}))");
                 output.Write("{", indent);
                 var itemValue = _expressions.IterationValue(forAll.Variable, item);
                 var variable = _expressions.Emit(forAll.Variable);
@@ -571,7 +571,7 @@ public sealed class BoundStatementEmitter
                 var itemDone = output.Temporary();
                 var collection = value.Collection.SemanticType.IsList
                     ? $"{_expressions.Emit(value.Collection)}.Aliases().ToArray()"
-                    : $"System.Linq.Enumerable.Cast<object?>(LSForAllRuntime.Enumerate({_expressions.Emit(value.Collection)})).ToArray()";
+                    : $"System.Linq.Enumerable.Cast<object?>(LSForAllRuntime.Enumerate({_expressions.Emit(value.Collection)}, {value.Collection.SemanticType.IsVariant.ToString().ToLowerInvariant()})).ToArray()";
                 Line($"var {items} = {collection};");
                 Line($"var {itemIndex} = 0;");
                 var itemType = value.Collection.SemanticType.IsList

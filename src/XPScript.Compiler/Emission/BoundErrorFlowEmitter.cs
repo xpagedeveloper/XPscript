@@ -173,7 +173,7 @@ internal sealed class BoundErrorFlowEmitter
                     _expressions.WithListAlias(loop.Variable.Symbol, $"{items}[{itemIndex} - 1].Value", $"{items}[{itemIndex} - 1].Tag",
                         () => allBody = Sequence(loop.Statements, allTest, next));
                 else allBody = Sequence(loop.Statements, allTest, next);
-                return Add(statement, next, indent => Write($"{items} = {(isList ? $"{E(loop.Collection)}.Aliases().ToArray()" : $"System.Linq.Enumerable.Cast<object?>(LSForAllRuntime.Enumerate({E(loop.Collection)})).ToArray()")}; {itemIndex} = 0; {_next} = {allTest};", indent, statement));
+                return Add(statement, next, indent => Write($"{items} = {(isList ? $"{E(loop.Collection)}.Aliases().ToArray()" : $"System.Linq.Enumerable.Cast<object?>(LSForAllRuntime.Enumerate({E(loop.Collection)}, {loop.Collection.SemanticType.IsVariant.ToString().ToLowerInvariant()})).ToArray()")}; {itemIndex} = 0; {_next} = {allTest};", indent, statement));
             case BoundExitForAllStatement:
                 return Add(statement, next, indent => Write($"{_next} = {exit};", indent, statement));
             case BoundSelectStatement select:

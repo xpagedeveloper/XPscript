@@ -631,7 +631,7 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
                 !memberSymbols.OfType<FunctionSymbol>().Any() &&
                 memberSymbols.OfType<PropertySymbol>().LastOrDefault() is { } scalarProperty)
                 return BindProperty(syntax, receiver, scalarProperty);
-            if (memberSymbols.Count == 0 && _allowDynamicMembers && receiver.SemanticType.IsVariant)
+            if (memberSymbols.Count == 0 && receiver.SemanticType.IsVariant)
             {
                 var arguments = syntax.Arguments.Select(Bind).ToArray();
                 var dynamicFunction = new FunctionSymbol(name, typeof(object), arguments.Select(argument => argument.Type).ToArray(), XpTypeSymbol.Variant);

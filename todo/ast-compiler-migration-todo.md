@@ -1742,16 +1742,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   complete focused fixture loop passes locally on Windows. Cross-platform
   workflow rerun is pending.
 
-- [ ] Fix explicit `Variant` member binding in strict mode. ShellExecute's
-  documented `XPShellResult.Output`/`ExitCode` accesses were rejected by AST
-  validation because unresolved members on an explicitly declared `Variant`
-  were incorrectly gated by the dynamic-members option. Variant member
-  accesses now bind dynamically while undeclared names remain subject to
-  `Option Declare`. Windows Release build, CLI validation and compile/runtime
-  pass for `shellexecute-shell-meta-next.xps`; the focused MCP CLI/MCP
-  compile/runtime probe also passes locally. The case already runs in the
-  Linux/macOS AST Focused Compatibility workflow; cross-platform result is
-  pending. Keep the compatibility audit open until that workflow is green.
+- [x] Fix explicit `Variant` member calls in strict mode. Although unresolved
+  Variant member access was already accepted, the callable-member path still
+  incorrectly required dynamic-members mode. This made
+  `parsed.Stringify()` fail on a declared Variant with `Option Declare`.
+  `json-reference.xps` now covers CLI/MCP validation and runtime; local Windows
+  Release build, CLI validation, and AST compile/runtime pass. The fixture is
+  registered in the permanent Language FullTest MCP validation/runtime probe.
+  Linux/macOS focused workflow verification remains pending.
 
 - [ ] Fix numeric comparison between native `Integer` results (`Int32`) and
   numeric literals (`Int64`). Linux Language FullTest run `46420560123` exposed
@@ -1789,6 +1787,20 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   probes are partial evidence, not a complete inventory. Continue with
   control-flow/error-flow and arrays/ByRef behavior, then runtime API families
   and target-specific behavior.
+
+- [x] Define multidimensional `ForAll` as spreadsheet rows. A rank-one array
+  still yields scalar elements. An array with rank two or higher now yields one
+  row array per first-dimension index; remaining dimensions are flattened into
+  columns in row-major order. Variant-held arrays follow the same rules, while
+  a non-array Variant is one item (including a string or `Nothing`); Variant-
+  held JSON arrays are enumerated as arrays. The new
+  `variant-forall-array.xps` fixture covers typed and Variant-held arrays,
+  JSON arrays, scalar/string/`Nothing` Variant values, and rank-two/rank-three
+  rows. Local Release
+  compiler build, CLI validation, and focused MCP compile/runtime passed on
+  Windows. The fixture is registered in the permanent Language FullTest MCP
+  validation/runtime probe and the active Linux/macOS focused workflow; those
+  workflow results are still required before closing cross-platform evidence.
 
 - [x] Reconcile and reverify AST debugger instrumentation. `BoundEmissionContext`
   emits source-line markers from bound statement spans; AST emission tracks

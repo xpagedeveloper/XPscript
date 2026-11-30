@@ -699,9 +699,9 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             _diagnostics.AddRange(binder.Diagnostics);
             return new BoundForAllStatement(new BoundNameExpression(alias), collection, body);
         }
-        if (!collection.SemanticType.IsList && !collection.Type.IsArray && collection.Type != typeof(string)
+        if (!collection.SemanticType.IsList && !collection.SemanticType.IsArray && !collection.Type.IsArray && collection.Type != typeof(string)
             && !string.Equals(collection.SemanticType.Name, "XPJsonArray", StringComparison.OrdinalIgnoreCase)
-            && !(_allowDynamicMembers && (collection.SemanticType.IsVariant || collection.Type == typeof(object))))
+            && !collection.SemanticType.IsVariant && !(_allowDynamicMembers && collection.Type == typeof(object)))
         {
             _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
                 $"ForAll requires an array collection, not {collection.SemanticType.Name}.", syntax.CollectionExpression.Span));
@@ -709,6 +709,8 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         }
 
         var bodyScope = _symbols.CreateChildScope();
+        var multiDimensionalArray = collection.SemanticType.IsArray && collection.SemanticType.ArrayRank > 1
+            || collection.Type.IsArray && collection.Type.GetArrayRank() > 1;
         BoundNameExpression variable;
         if (_symbols.TryLookup(syntax.IdentifierToken.Text, out var loopSymbol))
         {
@@ -719,7 +721,9 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         }
         else
         {
-            var aliasType = collection.Type.IsArray
+            var aliasType = multiDimensionalArray
+                ? XpTypeSymbol.Variant
+                : collection.Type.IsArray
                 ? collection.SemanticType.ElementType ?? XpTypeSymbol.FromClr(collection.Type.GetElementType()!)
                 : collection.Type == typeof(string)
                     ? XpTypeSymbol.FromClr(typeof(string))
@@ -729,7 +733,11 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             variable = new BoundNameExpression(alias);
         }
 
-        if (collection.Type.IsArray)
+        if (multiDimensionalArray && !variable.SemanticType.IsVariant)
+            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
+                "ForAll variable must be Variant when iterating rows of a multidimensional array.", syntax.IdentifierToken.Span));
+
+        if (!multiDimensionalArray && collection.Type.IsArray)
         {
             var elementType = collection.SemanticType.ElementType ?? XpTypeSymbol.FromClr(collection.Type.GetElementType()!);
             if (!variable.SemanticType.IsVariant && (variable.Type != elementType.RuntimeType ||
