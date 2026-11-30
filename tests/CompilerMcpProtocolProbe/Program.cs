@@ -423,6 +423,7 @@ if (focusedDiagnosticFixture is not null)
         "deftype-function-result-mismatch" => (Code: "XPS2001", Line: 4, Column: 14),
         "deftype-class-function-result-mismatch" => (Code: "XPS2001", Line: 5, Column: 18),
         "core-unsupported-parameter-error" => (Code: "XPS1012", Line: 1, Column: 10),
+        "json-name-outside-class-error" => (Code: "XPS1012", Line: 1, Column: 1),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
     var expectedConstruct = focusedDiagnosticFixture switch

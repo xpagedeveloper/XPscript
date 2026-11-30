@@ -807,6 +807,9 @@ Write-Host 'AST_COLON_STATEMENTS_OK'
 $emptyColonOutput = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'colon-empty-statement-error.xps') -o (Join-Path $output 'colon-empty-statement-error') --result-format json | ConvertFrom-Json
 if ($LASTEXITCODE -eq 0 -or $emptyColonOutput.errors.Count -ne 1 -or $emptyColonOutput.errors[0].diagnosticCode -ne 'XPS1012' -or $emptyColonOutput.errors[0].line -ne 2 -or $emptyColonOutput.errors[0].position -ne 13) { throw 'AST empty colon statement diagnostic location regression failed.' }
 Write-Host 'AST_COLON_EMPTY_DIAGNOSTIC_OK'
+$jsonNameOutsideClass = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'json-name-outside-class-error.xps') -o (Join-Path $output 'json-name-outside-class-error') --result-format json | ConvertFrom-Json
+if ($LASTEXITCODE -eq 0 -or $jsonNameOutsideClass.errors.Count -ne 1 -or $jsonNameOutsideClass.errors[0].diagnosticCode -ne 'XPS1012' -or $jsonNameOutsideClass.errors[0].line -ne 1 -or $jsonNameOutsideClass.errors[0].position -ne 1) { throw 'AST JsonName placement diagnostic regression failed.' }
+Write-Host 'AST_JSONNAME_PLACEMENT_DIAGNOSTIC_OK'
 $compoundTargetOutput = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'compound-invalid-target-error.xps') -o (Join-Path $output 'compound-invalid-target-error') --result-format json | ConvertFrom-Json
 if ($LASTEXITCODE -eq 0 -or $compoundTargetOutput.errors.Count -ne 1 -or $compoundTargetOutput.errors[0].diagnosticCode -ne 'XPS1004' -or $compoundTargetOutput.errors[0].line -ne 3 -or $compoundTargetOutput.errors[0].position -ne 15) { throw 'AST invalid compound target diagnostic location regression failed.' }
 Write-Host 'AST_COMPOUND_TARGET_DIAGNOSTIC_OK'

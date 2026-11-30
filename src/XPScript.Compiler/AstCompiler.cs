@@ -279,6 +279,10 @@ public static class AstCompiler
         source = managedReferences.Source;
         var declarationParser = new DeclarationParser(source, optionBase: optionBase);
         var parsedDeclarations = declarationParser.ParseCompilationUnit();
+        var jsonNameDiagnostic = declarationParser.Diagnostics.FirstOrDefault(diagnostic =>
+            diagnostic.Message.Contains("[JsonName]", StringComparison.OrdinalIgnoreCase));
+        if (jsonNameDiagnostic is not null)
+            throw SyntaxDiagnosticException(jsonNameDiagnostic, sourcePath, source, source);
         var defaultTypes = DefTypeMap.Build(parsedDeclarations.Declarations.OfType<DefTypeDeclarationSyntax>());
         var defTypeDiagnostic = declarationParser.Diagnostics.FirstOrDefault(diagnostic =>
             diagnostic.Message.StartsWith("Invalid Deftype range:", StringComparison.Ordinal));

@@ -2240,7 +2240,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   field emitter. `native-json-regression.xps` passes via Windows CLI and MCP,
   including serialization, `ToObject` readback and roundtrip. The MCP fixture
   is also in AST Focused Compatibility for Linux/macOS; workflow results are
-  pending this commit.
+  green on Linux. Misplaced attribute diagnostics are now forwarded from the
+  declaration parser and covered by CLI/MCP tests; the updated Linux/macOS run
+  is pending this follow-up.
 
 - [x] Reconcile the AST debugger-instrumentation gap. The existing
   `DebuggerCoreProbe` runs AST-generated applications and covers source mapping,
