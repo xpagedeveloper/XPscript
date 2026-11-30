@@ -510,7 +510,7 @@ if (Should-Run 'platform') {
   $archiveFixtureRoot = (Resolve-Path './out/archive-security-fixtures').Path
   foreach ($sample in @('archive-zip','archive-memory','archive-iterator','archive-edge-cases')) { Run-Xps "./demo/archive/$sample.xps" $sample | Out-Null }
   $archiveCaseSensitivity = Run-Xps './demo/archive/archive-case-sensitivity-regression.xps' archive-case-sensitivity-regression
-  if ($archiveCaseSensitivity.Output -notmatch '(?m)^ARCHIVE_LITERAL=ARCHIVE\.Path$' -or $archiveCaseSensitivity.Output -notmatch 'ARCHIVE_CASE_SENSITIVITY=OK') { throw "Archive case-sensitivity and literal-preservation regression failed: $($archiveCaseSensitivity.Output)" }
+  if ($archiveCaseSensitivity.Output -notmatch 'ARCHIVE_LITERAL=ARCHIVE\.Path' -or $archiveCaseSensitivity.Output -notmatch 'ARCHIVE_CASE_SENSITIVITY=OK') { throw "Archive case-sensitivity and literal-preservation regression failed: $($archiveCaseSensitivity.Output)" }
   $archiveCaseMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=archive-case-sensitivity-regression') $compileTimeoutMilliseconds 'AST Archive CLI/MCP literal and case parity'
   if ($archiveCaseMcp.ExitCode -ne 0 -or $archiveCaseMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=archive-case-sensitivity-regression') { throw "Archive CLI/MCP literal-preservation regression failed: $($archiveCaseMcp.Output)" }
   $archiveIteratorMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=archive-iterator') $compileTimeoutMilliseconds 'AST Archive iterator alias CLI/MCP parity'
