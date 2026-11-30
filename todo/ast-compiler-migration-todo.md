@@ -1757,6 +1757,17 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   sample is already part of the Language FullTest Native Declare CLI/MCP probe;
   Linux/macOS verification remains pending.
 
+- [ ] Preserve native runtime-object return types from AST class methods.
+  Linux AST Focused Compatibility run `46421450972` exposed that a class method
+  returning `Archive` was recorded as semantic `Object`, so assigning
+  `methods.Identity(value)` to an `Archive` local failed with XPS2001. Class
+  method symbols now derive their semantic return type from the declared type
+  through `AstClassMethodSupport.DeclaredType`. The existing
+  `class-method-archive-next.xps` regression passes local Release build, CLI
+  validation, AST runtime and focused MCP compile/runtime. Its MCP case already
+  runs in the Linux/macOS AST Focused Compatibility workflow; cross-platform
+  rerun is pending.
+
 - [ ] Finish the published-language compatibility inventory. Derive bounded
   cases from every syntax section in `docs/language-reference.md`, every
   documented API family, and executable samples. Record for each case: whether

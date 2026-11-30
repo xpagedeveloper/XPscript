@@ -534,8 +534,7 @@ public static class AstCompiler
                     var returnType = ResolveRuntimeType(returnName);
                     var parameterTypes = method.Parameters.Select(parameter => ResolveParameterType(parameter, symbols)).ToArray();
                     var qualifiedMethodName = $"{classDeclaration.Identifier.Text}.{method.Identifier.Text}";
-                    var semanticReturnType = returnName is not null && classes.ContainsKey(returnName)
-                        ? XpTypeSymbol.User(returnName) : XpTypeSymbol.FromClr(returnType);
+                    var semanticReturnType = AstClassMethodSupport.DeclaredType(method.ReturnType, symbols);
                     var alias = AstClassMethodSupport.MethodAlias(fieldsByClass[classDeclaration.Identifier.Text], method.Identifier.Text);
                     symbols.Declare(new FunctionSymbol(qualifiedMethodName, returnType, parameterTypes.Select(type => type.RuntimeType).ToArray(), semanticReturnType, parameterTypes, method.Parameters.Select(parameter => parameter.IsByRef).ToArray())
                     { EmittedMemberName = alias, IsUserDefined = true });
