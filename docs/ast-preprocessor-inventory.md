@@ -61,6 +61,13 @@ comparison, `Not`, `Is`, string-delimiter, and line-continuation rewrites were
 not part of the active AST pipeline; `Lexer`, `ExpressionParser`, and binder
 logic own those forms.
 
+A further source-tree audit found and removed 17 unreferenced `*Preprocessor`
+classes with no production or test callers. They were not registered with the
+configurable `SourcePreprocessorPipeline`; its built-in factory explicitly
+constructs only `identity` and `replace`. The compiler build is the dependency
+check for this dead-code cleanup. Active runtime surfaces and AST binders were
+left intact.
+
 Repeated `ByVal`/`ByRef` parameter modifiers are now rejected by
 `DeclarationParser.ParseParameters` from parsed header tokens. The former
 line-oriented regex check in `AstCompiler` was removed. The existing

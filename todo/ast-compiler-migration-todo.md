@@ -2218,6 +2218,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   logical forms and string tokenization remain owned by AST parsing and
   binding; no runtime behavior changed.
 
+- [x] Remove 17 additional unreferenced `*Preprocessor` classes after
+  confirming there are no production/test references and no reflective
+  preprocessor registry. Build the compiler to detect hidden dependencies;
+  this cleanup does not change active AST behavior.
+
 - [ ] Continue the Definition of Done compatibility audit. Keep the supported
   syntax/runtime inventory in `docs/ast-supported-syntax-compatibility-matrix.md`
   current, compare executable behavior against independent pre-migration
