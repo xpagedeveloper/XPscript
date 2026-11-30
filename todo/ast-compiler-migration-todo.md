@@ -2064,5 +2064,6 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   packaged executable labelled 0.9.3 is AST-routed, so it cannot establish
   legacy support. The language reference and XPscript programming skill now
   state that the current AST compiler supports the syntax and identify the
-  baseline limitation. The focused MCP fixture passed locally; CI for this
-  workflow-list update is pending.
+  baseline limitation. The focused MCP fixture passed locally and in both
+  Linux/macOS jobs in run `46411475509`; Linux also passed the independent
+  published-compiler comparison set.
