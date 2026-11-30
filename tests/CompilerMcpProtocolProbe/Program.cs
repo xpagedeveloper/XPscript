@@ -116,7 +116,8 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     Console.WriteLine("MCP_FOCUSED_RUNTIME_OK fixture=" + fixtureName);
 }
 
-async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath, string fixtureName, string expectedCode, int expectedLine, int expectedColumn)
+async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath, string fixtureName, string expectedCode, int expectedLine, int expectedColumn,
+    string? expectedConstruct = null, string? foundToken = null)
 {
     var root = Path.Combine(repository, "out", "mcp-focused-diagnostic-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(root);
@@ -156,6 +157,16 @@ async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath
         });
         var structured = response.GetProperty("result").GetProperty("structuredContent");
         var mcpError = structured.GetProperty("errors")[0];
+        if (expectedConstruct is not null)
+        {
+            var mcpProperties = mcpError.GetProperty("properties").EnumerateArray().ToArray();
+            if (!mcpProperties.Any(property => property.GetProperty("name").GetString() == "expectedConstruct" &&
+                property.GetProperty("value").GetString() == expectedConstruct))
+                throw new Exception($"MCP {fixtureName} expectedConstruct mismatch: {mcpError}");
+            if (foundToken is not null && !mcpProperties.Any(property => property.GetProperty("name").GetString() == "foundToken" &&
+                property.GetProperty("value").GetString() == foundToken))
+                throw new Exception($"MCP {fixtureName} foundToken mismatch: {mcpError}");
+        }
 
         var cliStart = new ProcessStartInfo("dotnet")
         {
@@ -178,6 +189,16 @@ async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath
             cliErrors.GetArrayLength() != 1 || cliErrors[0].GetProperty("diagnosticCode").GetString() != expectedCode ||
             cliErrors[0].GetProperty("line").GetInt32() != expectedLine || cliErrors[0].GetProperty("position").GetInt32() != expectedColumn)
             throw new Exception($"CLI/MCP focused diagnostic mismatch. CLI={await stdoutTask}; MCP={structured}");
+        if (expectedConstruct is not null)
+        {
+            var cliProperties = cliErrors[0].GetProperty("properties").EnumerateArray().ToArray();
+            if (!cliProperties.Any(property => property.GetProperty("name").GetString() == "expectedConstruct" &&
+                property.GetProperty("value").GetString() == expectedConstruct))
+                throw new Exception($"CLI {fixtureName} expectedConstruct mismatch: {cliErrors[0]}");
+            if (foundToken is not null && !cliProperties.Any(property => property.GetProperty("name").GetString() == "foundToken" &&
+                property.GetProperty("value").GetString() == foundToken))
+                throw new Exception($"CLI {fixtureName} foundToken mismatch: {cliErrors[0]}");
+        }
         Console.WriteLine("MCP_FOCUSED_DIAGNOSTIC_OK fixture=" + fixtureName);
     }
     finally
@@ -292,10 +313,19 @@ if (focusedDiagnosticFixture is not null)
         "increment-invalid-prefix" => (Code: "XPS1003", Line: 3, Column: 5),
         "compound-invalid-target-error" => (Code: "XPS1004", Line: 3, Column: 15),
         "compound-invalid-string-numeric" => (Code: "XPS1004", Line: 4, Column: 10),
+        "type-array-nonconstant-bound-error" => (Code: "XPS1012", Line: 2, Column: 5),
+        "dangling-line-continuation-error" => (Code: "XPS1012", Line: 2, Column: 19),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
+    var expectedConstruct = focusedDiagnosticFixture switch
+    {
+        "type-array-nonconstant-bound-error" => "integer constant array bound",
+        "dangling-line-continuation-error" => "following source line",
+        _ => null
+    };
+    var foundToken = focusedDiagnosticFixture == "dangling-line-continuation-error" ? "_" : null;
     await RunFocusedDiagnosticProbeAsync(focusedRepo, focusedCompiler, focusedDiagnosticFixture,
-        diagnostic.Code, diagnostic.Line, diagnostic.Column);
+        diagnostic.Code, diagnostic.Line, diagnostic.Column, expectedConstruct, foundToken);
     return;
 }
 

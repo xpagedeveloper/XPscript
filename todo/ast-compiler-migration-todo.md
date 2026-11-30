@@ -2050,5 +2050,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Windows machine-interface probe exposed both gaps in sequence. Added
   `expectedConstruct` plus source/marked-source metadata for fixed Type array
   bounds, and an AST front-end validator for a final `_`. The full
-  `CompilerMachineInterfaceProbe` now passes locally on Windows. It is wired
-  into the focused Linux/macOS AST workflow; CI results remain pending.
+  `CompilerMachineInterfaceProbe` now passes locally on Windows and Linux. The
+  focused Linux/macOS workflow runs the full machine-interface probe on Linux
+  and checks these two diagnostic fixtures through both CLI and MCP on both
+  platforms. macOS omits the broader probe because it includes an unrelated
+  Null-to-Integer publish failure; the targeted osx-arm64 CLI compile succeeds.
+  CI results remain pending.

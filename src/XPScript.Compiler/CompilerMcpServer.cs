@@ -142,9 +142,10 @@ public static class CompilerMcpServer
                     diagnosticCode = string.IsNullOrWhiteSpace(diagnostic.DiagnosticCode) ? exception.DiagnosticCode : diagnostic.DiagnosticCode,
                     severity = diagnostic.Severity,
                     category = diagnostic.Category,
+                    properties = diagnostic.Properties,
                     includeTrace = diagnostic.IncludeTrace
                 }).ToArray()
-                : [new { file = filename, line = 0, position = 0, endLine = 0, endColumn = 0, description = exception.Message, diagnosticCode = exception.DiagnosticCode, severity = "error", category = exception.Category, includeTrace = (List<CompileIncludeFrame>?)null }];
+                : [new { file = filename, line = 0, position = 0, endLine = 0, endColumn = 0, description = exception.Message, diagnosticCode = exception.DiagnosticCode, severity = "error", category = exception.Category, properties = (List<CompileDiagnosticProperty>?)null, includeTrace = (List<CompileIncludeFrame>?)null }];
             return new { result = "error", source = new { entryPoint = filename }, compiler = "ast", errors = diagnostics };
         }
         catch (Exception exception)

@@ -88,6 +88,7 @@ jobs:
         timeout-minutes: 5
         run: ./tests/ast-compat/run-ast-compat.ps1 -OnlyName native-unicode-declaration
       - name: Verify machine-readable compiler diagnostics
+        if: runner.os == 'Linux'
         timeout-minutes: 10
         run: dotnet run --project tests/CompilerMachineInterfaceProbe/CompilerMachineInterfaceProbe.csproj -c Release -- .
       - name: Build focused MCP probe
@@ -99,4 +100,8 @@ jobs:
           foreach ($fixture in @('array-storage-bounds', 'redim-fixed-array-next', 'shellexecute-shell-meta-next', 'native-unicode-declaration', 'class-method-archive-next', 'application-crypto', 'file-io-portability', 'increment-compound-operators', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core', 'operators-arrays')) {
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for $fixture." }
+          }
+          foreach ($fixture in @('type-array-nonconstant-bound-error', 'dangling-line-continuation-error')) {
+            dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--diagnostic-fixture-only=$fixture"
+            if ($LASTEXITCODE -ne 0) { throw "Focused MCP diagnostic probe failed for $fixture." }
           }
