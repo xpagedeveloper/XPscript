@@ -1988,6 +1988,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   in a separate section, each with a five-minute bound and start/completion
   checkpoints. The Archive capability CLI/MCP check remains an earlier
   dedicated step on both Linux and macOS.
+
+- [x] Verify the focused AST migration regressions on Linux and macOS. Both
+  jobs passed on commit `1213ea97`, including exponentiation and operator-array
+  compatibility, `XPJsonArray` ForAll, the Archive local-scope CLI/MCP check,
+  and every bounded MCP runtime and diagnostic section. The Linux job also
+  passed its selected comparison with the independent pre-migration compiler.
+  This closes only these focused cases; the full syntax/runtime matrix and
+  legacy-path audit remain open.
 ## Build checkpoint — 2026-11-30
 
 - [x] Correct the stale AST emission probe for List `ByRef` calls exposed by
