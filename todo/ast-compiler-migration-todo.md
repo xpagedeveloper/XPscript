@@ -2273,9 +2273,16 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   structured nodes with source spans. `AstCompileProbe` verifies these forms,
   and `rest-parameter-attributes.xps` is registered for focused CLI/MCP
   validation, compilation and execution on Linux/macOS.
+- [x] Move expression-form `New NotesSession(...)` lowering from
+  `NotesRuntimePreprocessor` into `ExpressionBinder.BindNew`. The existing
+  constructor-form fixture passes Windows CLI AST compilation and focused CLI
+  validation plus MCP validation/compilation. AST Focused Compatibility now
+  runs it as a compile-only case on Linux/macOS because Notes initialization
+  needs a configured host. `Dim variable As New NotesSession` still takes the
+  preprocessor path and remains in the legacy/source-transform audit.
 - [ ] Keep the overall compatibility audit open. The syntax/runtime matrix is
-  still partial across language forms and runtime families; this focused change
-  only closes the REST-attribute representation gap.
+  still partial across language forms and runtime families; the REST-attribute
+  and Archive/Notes constructor slices close only their recorded cases.
 - [ ] Keep the legacy-path audit open. Active object/API source preparation and
   selected compatibility transforms remain in `AstCompiler`; document and
   migrate each remaining pass independently before declaring rollout complete.

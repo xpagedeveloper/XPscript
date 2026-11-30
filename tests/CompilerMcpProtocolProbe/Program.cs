@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Runtime.InteropServices;
 
-async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, string fixtureName, string[] expected)
+async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, string fixtureName, string[] expected, bool execute = true)
 {
     var root = Path.Combine(repository, "out", "mcp-focused-runtime-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(root);
@@ -58,6 +58,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         "archive-case-sensitivity-regression" => Path.Combine("demo", "archive", "archive-case-sensitivity-regression.xps"),
         "archive-extended-memory-write" => Path.Combine("demo", "archive", "archive-extended-memory-write.xps"),
         "archive-iterator" => Path.Combine("demo", "archive", "archive-iterator.xps"),
+        "notes-session-constructor-forms" => Path.Combine("tests", "ast-compile-probe", "notes-session-constructor-forms.xps"),
         "networktools-local-safe" => Path.Combine("tests", "ast-compile-probe", "networktools-local-safe.xps"),
         "systeminventory-local-smoke" => Path.Combine("samples", "systeminventory-local-smoke.xps"),
         "type-array-member-index" => Path.Combine("tests", "ast-compile-probe", "type-array-member-index.xps"),
@@ -112,6 +113,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         if (tool == "xpscript_compile")
         {
             var artifact = content.GetProperty("output").GetString()!;
+            if (!execute) continue;
             var runtimeWorkingDirectory = fixtureName switch
             {
                 "file-copy-name-next" => root,
@@ -142,7 +144,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     server.StandardInput.Close();
     if (!server.WaitForExit(5000)) { server.Kill(true); throw new Exception("Focused MCP server did not stop after stdin closed."); }
     if (server.ExitCode != 0) throw new Exception("Focused MCP server exit code " + server.ExitCode + ": " + await stderrTask);
-    Console.WriteLine("MCP_FOCUSED_RUNTIME_OK fixture=" + fixtureName);
+    Console.WriteLine((execute ? "MCP_FOCUSED_RUNTIME_OK fixture=" : "MCP_FOCUSED_COMPILE_OK fixture=") + fixtureName);
 }
 
 async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath, string fixtureName, string expectedCode, int expectedLine, int expectedColumn,
@@ -389,10 +391,12 @@ if (focusedFixture is not null)
         "operators-arrays" => new[] { "LIKE-DIGITS=OK", "LIKE-QUESTION=OK", "LIKE-RANGE=OK", "LIKE-NEGATE=OK", "BRACE=Hello \"Fredrik\"", "BAR=Hello | Fredrik", "LINE-CONTINUE", "POW=64", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4", "TYPEDARRAY=1:4:One|Two|Three|Four", "REDIM=One|Two|Three|Four|Five", "APPEND=1:6:One|Two|Three|Four|Five|Six", "GETINDEX=5", "GETINDEX-MISS-NULL=OK", "EXPLODE=A|a|B|b|B", "UNIQUE=A|B", "SLICE=a|B|b", "SPLICE-REMOVED=a|B", "SPLICE-ARRAY=A|X|Y|b|B" },
         "comments-and-rem" => new[] { "COMMENTS_OK", "REM_SEPARATOR_OK", "REMEMBER_OK" },
         "rest-parameter-attributes" => Array.Empty<string>(),
+        "notes-session-constructor-forms" => Array.Empty<string>(),
         "application-newline" => new[] { "NEWLINE_BEGIN", "A", "B", "NEWLINE_END" },
         _ => throw new ArgumentException("Unknown focused runtime fixture: " + focusedFixture)
     };
-    await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected);
+    var execute = !focusedFixture.Equals("notes-session-constructor-forms", StringComparison.OrdinalIgnoreCase);
+    await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected, execute);
     return;
 }
 var focusedDiagnosticFixture = args.FirstOrDefault(arg => arg.StartsWith("--diagnostic-fixture-only=", StringComparison.Ordinal))?.Substring("--diagnostic-fixture-only=".Length);

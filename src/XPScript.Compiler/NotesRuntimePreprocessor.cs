@@ -79,10 +79,6 @@ internal sealed class NotesRuntimePreprocessor
                 rewritten = Regex.Replace(rewritten, @"(?<![\w.])SEARCH_DEPTH\b", "XPScriptNotesConst.SEARCH_DEPTH", RegexOptions.IgnoreCase);
                 rewritten = Regex.Replace(rewritten, @"(?<![\w.])SEARCH_BREADTH\b", "XPScriptNotesConst.SEARCH_BREADTH", RegexOptions.IgnoreCase);
             }
-            rewritten = Regex.Replace(rewritten, @"\bNew\s+NotesSession\b(?:\s*\(([^()]*)\))?", match =>
-                $"XPScriptNotes.CreateSession({(match.Groups[1].Success ? match.Groups[1].Value : string.Empty)})",
-                RegexOptions.IgnoreCase);
-
             var convertMimeAssignment = Regex.Match(rewritten, @"^([A-Za-z_]\w*)\.ConvertMIME\s*=\s*(.+)$", RegexOptions.IgnoreCase);
             if (convertMimeAssignment.Success && notesVariables.Contains(convertMimeAssignment.Groups[1].Value) &&
                 notesVariableTypes.TryGetValue(convertMimeAssignment.Groups[1].Value, out var convertMimeType) &&

@@ -135,6 +135,16 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
             IReadOnlyList<ExpressionSyntax> factoryArguments = archiveExtendedSupport ? [syntax.Arguments[0]] : syntax.Arguments;
             return Bind(new CallExpressionSyntax(factory, open, factoryArguments, archiveExtendedSupport ? [] : syntax.CommaTokens, close));
         }
+        if (typeName.Equals("NotesSession", StringComparison.OrdinalIgnoreCase))
+        {
+            var notes = new NameExpressionSyntax(new SyntaxToken(SyntaxKind.IdentifierToken, "XPScriptNotes", null, syntax.TypeName.Span));
+            var factory = new MemberAccessExpressionSyntax(notes,
+                new SyntaxToken(SyntaxKind.DotToken, ".", null, syntax.TypeName.Span),
+                new SyntaxToken(SyntaxKind.IdentifierToken, "CreateSession", null, syntax.TypeName.Span));
+            var open = syntax.OpenParenToken ?? new SyntaxToken(SyntaxKind.OpenParenToken, "(", null, syntax.TypeName.Span);
+            var close = syntax.CloseParenToken ?? new SyntaxToken(SyntaxKind.CloseParenToken, ")", null, syntax.TypeName.Span);
+            return Bind(new CallExpressionSyntax(factory, open, syntax.Arguments, syntax.CommaTokens, close));
+        }
         if (AstApplicationSupport.OwnsSymbol(typeName))
             return Error(syntax.TypeName, CompilerDiagnosticCodes.InvalidNativeConstructor, "Application is runtime state and cannot be created with New.");
         if (typeName.Equals("NetworkTools", StringComparison.OrdinalIgnoreCase))
