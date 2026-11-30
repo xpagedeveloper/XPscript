@@ -1808,3 +1808,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   passes on Windows against the independently built `394720a6` compiler and
   reports `LEGACY_COMPAT=OK` for `application-crypto`. The macOS workflow must
   rerun this focused case before the cross-platform comparison gate is closed.
+
+- [x] Ensure locally checked AST compatibility cases run in Linux and macOS CI.
+  Add `file-io-portability` and `increment-compound-operators` to the focused
+  Ubuntu/macOS compatibility workflow for both independent pre-migration CLI
+  comparison and MCP validation/compile/runtime coverage. Both focused CLI
+  comparisons pass locally against `394720a6`, and both MCP runtime probes pass.
+  `application-crypto` was already in that workflow. The List `ByRef` emission
+  probe runs in `run-fulltests.ps1`'s Language suite on Ubuntu and macOS, while
+  its shared-alias runtime case is also in `byref-linux-macos.yml`.

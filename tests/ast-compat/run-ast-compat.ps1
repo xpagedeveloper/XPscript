@@ -72,6 +72,7 @@ $tests = @(
     @{ Name = "array-parameter-runtime-next"; File = "../ast-compile-probe/array-parameter-runtime-next.xps"; Expected = @("41:-2:0") },
     @{ Name = "resume-handler-error"; File = "../ast-compile-probe/resume-handler-error.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source emits missing __ls_stmt_after_* labels and unreachable-code diagnostics; AST supports handler-error propagation"; Expected = @("7001", "PROPAGATION_OK") },
     @{ Name = "file-io-portability"; File = "../../samples/file-io-portability.xps"; Expected = @() },
+    @{ Name = "increment-compound-operators"; File = "../../samples/increment-compound-operators.xps"; Expected = @("INCREMENT-COMPOUND-OPERATORS=OK") },
     @{ Name = "array-storage-bounds"; File = "../ast-compile-probe/array-storage-bounds.xps"; LegacyCompatible = $false; Expected = @("ARRAY_STORAGE_BOUNDS_OK") },
     @{ Name = "application-crypto"; File = "../../samples/application-crypto.xps"; Expected = @("APPLICATION_CRYPTO_OK") },
     @{ Name = "xml-parity"; File = "../ast-compile-probe/xml-parity.xps"; Expected = @("root", "Åsa & Anna", "43", "False", '<root id="43"><child>Åsa &amp; Anna</child></root>', "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK") },
