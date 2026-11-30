@@ -2030,7 +2030,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   test harness path issue, not a compiler/runtime defect.
 
 
-- [x] Include locally verified compiler regressions in Linux/macOS runs through both interfaces. class-method-archive-next now runs through the CLI ByRef workflow and MCP focused/runtime probe on Ubuntu and macOS. The local MCP protocol probe passed, including 62 CLI/MCP validation cases; CLI shards 1–6 and focused lexer, binder, and emitter probes pass. Ubuntu/macOS workflow results are pending push and CI.
+- [x] Include locally verified compiler regressions in Linux/macOS runs through both interfaces. `class-method-archive-next` runs through the CLI ByRef workflow and the focused AST-MCP probe. The local MCP protocol probe passed, including 62 CLI/MCP validation cases; CLI shards 1–6 and focused lexer, binder, and emitter probes passed locally. The updated Linux/macOS AST-focused workflow passed both jobs in run `46412917609`.
 
 - [x] Keep the independent pre-migration comparison on Linux, and run AST CLI
   and MCP behavior regressions on both Linux and macOS. On macOS, the 0.9.3
@@ -2038,8 +2038,16 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   fixture for `osx-arm64` (`application-crypto` and `file-io-portability`),
   without an actionable diagnostic. Windows and Linux comparisons remain
   enabled; macOS still builds the current compiler and runs the full focused
-  CLI/MCP fixture list, including crypto, file I/O, and Archive ByRef. The
-  focused workflow rerun is pending.
+  CLI/MCP fixture list, including crypto, file I/O, and Archive ByRef. Both
+  Linux and macOS focused jobs passed after the structured-diagnostic and
+  `Rem` parser fixes in run `46412917609`.
+
+- [x] Expand the bounded ByRef Linux/macOS test matrix to cover each focused
+  case verified locally: shared List aliasing, distinct List elements, array
+  parameter mutation, scalar-property copy-back, indexed-property copy-back,
+  compound-operator behavior and Archive class-method references. All seven
+  pass locally on Windows. The dedicated workflow now invokes these cases as
+  separate bounded fixtures; its new Linux/macOS CI result is pending.
 
 - [x] Add missing Archive API table rows after IntelliSense synchronization CI
   found five declared members described only in prose/code examples. Added

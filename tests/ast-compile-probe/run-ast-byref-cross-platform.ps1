@@ -36,12 +36,20 @@ function Invoke-Fixture([string]$name, [string]$expected, [switch]$Debug) {
 }
 
 if ($FixtureName) {
-    if ($FixtureName -notin @('list-byref-shared-alias-runtime', 'increment-compound-operators', 'class-method-archive-next')) {
+    if ($FixtureName -notin @('list-byref-shared-alias-runtime', 'list-byref-multiple', 'array-parameter-runtime-next', 'byref-property-next', 'byref-indexed-property-next', 'increment-compound-operators', 'class-method-archive-next')) {
         throw "Unknown focused ByRef fixture: $FixtureName"
     }
     Write-Host 'AST_CLI_CHECKPOINT=focused-byref-start'
     if ($FixtureName -eq 'list-byref-shared-alias-runtime') {
         Invoke-Fixture $FixtureName "31`n62`n31"
+    } elseif ($FixtureName -eq 'list-byref-multiple') {
+        Invoke-Fixture $FixtureName "11`n22"
+    } elseif ($FixtureName -eq 'array-parameter-runtime-next') {
+        Invoke-Fixture $FixtureName '41:-2:0'
+    } elseif ($FixtureName -eq 'byref-property-next') {
+        Invoke-Fixture $FixtureName 'AST_BYREF_PROPERTY_COPYBACK_OK' -Debug
+    } elseif ($FixtureName -eq 'byref-indexed-property-next') {
+        Invoke-Fixture $FixtureName 'AST_BYREF_INDEXED_PROPERTY_OK' -Debug
     } elseif ($FixtureName -eq 'class-method-archive-next') {
         Invoke-Fixture $FixtureName 'AST_ARCHIVE_CLASS_METHOD_OK' -Debug
     } else {
