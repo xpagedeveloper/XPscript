@@ -36,6 +36,17 @@ function Invoke-Fixture([string]$name, [string]$expected, [switch]$Debug) {
 }
 
 if ($FixtureName) {
+    if ($FixtureName -eq 'byref-readonly-property-error') {
+        $fixture = Join-Path $PSScriptRoot "$FixtureName.xps"
+        Write-Host "AST_BYREF_FIXTURE_START=$fixture"
+        $result = dotnet $compiler validate $fixture --result-format json 2>&1
+        if ($LASTEXITCODE -ne 2) { throw "Expected readonly-property ByRef diagnostic from CLI: $fixture`n$($result -join "`n")" }
+        $diagnostics = ($result -join "`n") | ConvertFrom-Json
+        $error = $diagnostics.errors | Where-Object { $_.diagnosticCode -eq 'XPS2004' -and $_.line -eq 13 -and $_.position -eq 10 }
+        if (-not $error) { throw "Readonly-property ByRef diagnostic mismatch: $fixture`n$($result -join "`n")" }
+        Write-Host "AST_BYREF_FIXTURE_OK=$fixture"
+        return
+    }
     if ($FixtureName -notin @('list-byref-shared-alias-runtime', 'list-byref-multiple', 'array-parameter-runtime-next', 'byref-property-next', 'byref-indexed-property-next', 'increment-compound-operators', 'class-method-archive-next')) {
         throw "Unknown focused ByRef fixture: $FixtureName"
     }

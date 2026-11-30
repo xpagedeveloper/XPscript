@@ -1730,6 +1730,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   and its runtime/diagnostic sections. Full published-reference parity remains
   incomplete; continue with the inventory below.
 
+- [x] Add the locally verified readonly-property `ByRef` rejection to Linux
+  and macOS coverage. The focused CLI fixture checks `XPS2004` at line 13,
+  column 10; the AST-MCP probe also checks the same structured diagnostic and
+  compares it with CLI JSON validation. Both probes pass locally on Windows.
+  The cases are now included in the dedicated ByRef workflow and AST focused
+  compatibility workflow; cross-platform results are pending.
+
 - [ ] Finish the published-language compatibility inventory. Derive bounded
   cases from every syntax section in `docs/language-reference.md`, every
   documented API family, and executable samples. Record for each case: whether

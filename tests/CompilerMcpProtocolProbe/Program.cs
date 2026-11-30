@@ -344,6 +344,7 @@ if (focusedDiagnosticFixture is not null)
         "compound-invalid-string-numeric" => (Code: "XPS1004", Line: 4, Column: 10),
         "type-array-nonconstant-bound-error" => (Code: "XPS1012", Line: 2, Column: 5),
         "dangling-line-continuation-error" => (Code: "XPS1012", Line: 2, Column: 19),
+        "byref-readonly-property-error" => (Code: "XPS2004", Line: 13, Column: 10),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
     var expectedConstruct = focusedDiagnosticFixture switch

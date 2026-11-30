@@ -101,7 +101,7 @@ jobs:
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for $fixture." }
           }
-          foreach ($fixture in @('type-array-nonconstant-bound-error', 'dangling-line-continuation-error')) {
+          foreach ($fixture in @('type-array-nonconstant-bound-error', 'dangling-line-continuation-error', 'byref-readonly-property-error')) {
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--diagnostic-fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP diagnostic probe failed for $fixture." }
           }

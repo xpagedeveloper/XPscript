@@ -25,7 +25,7 @@ jobs:
       - name: Run focused AST compiler regressions
         shell: pwsh
         run: |
-          foreach ($fixture in @('list-byref-shared-alias-runtime', 'list-byref-multiple', 'array-parameter-runtime-next', 'byref-property-next', 'byref-indexed-property-next', 'increment-compound-operators', 'class-method-archive-next')) {
+          foreach ($fixture in @('list-byref-shared-alias-runtime', 'list-byref-multiple', 'array-parameter-runtime-next', 'byref-property-next', 'byref-indexed-property-next', 'byref-readonly-property-error', 'increment-compound-operators', 'class-method-archive-next')) {
             ./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1 -FixtureName $fixture
             if ($LASTEXITCODE -ne 0) { throw "Focused AST ByRef regression failed: $fixture" }
           }
