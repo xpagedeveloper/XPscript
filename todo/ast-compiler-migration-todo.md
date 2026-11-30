@@ -1748,6 +1748,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Linux/macOS AST Focused Compatibility workflow; cross-platform result is
   pending. Keep the compatibility audit open until that workflow is green.
 
+- [ ] Fix numeric comparison between native `Integer` results (`Int32`) and
+  numeric literals (`Int64`). Linux Language FullTest run `46420560123` exposed
+  this in `samples/native-scalar-abi.xps`: the CLI rejected `NativeAbs(...) <>`
+  literal comparisons before the MCP runtime probe could run. The AST numeric
+  comparison binder now accepts `Int32`; the local Release build and focused
+  Native Declare CLI/MCP diagnostic plus runtime probe pass on Windows. The
+  sample is already part of the Language FullTest Native Declare CLI/MCP probe;
+  Linux/macOS verification remains pending.
+
 - [ ] Finish the published-language compatibility inventory. Derive bounded
   cases from every syntax section in `docs/language-reference.md`, every
   documented API family, and executable samples. Record for each case: whether
