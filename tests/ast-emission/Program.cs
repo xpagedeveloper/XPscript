@@ -183,7 +183,7 @@ var listCall = new BoundCallExpression(null,
     [listElement, new BoundNameExpression(new ParameterSymbol("other", typeof(long), true, listValueType))]);
 var listCallCode = expressions.Emit(listCall);
 if (!listCallCode.Contains("__xpsListCall_", StringComparison.Ordinal) ||
-    !listCallCode.Contains("new LSListByRef<long>(values, \"item\")", StringComparison.Ordinal) ||
+    !listCallCode.Contains("ref values.Reference(\"item\")", StringComparison.Ordinal) ||
     !listCallCode.Contains("ref other", StringComparison.Ordinal) ||
     listCallCode.Contains("() =>", StringComparison.Ordinal))
     throw new Exception($"List ByRef expression call captured a ByRef parameter instead of using its named wrapper: {listCallCode}");
@@ -361,11 +361,12 @@ public static class Probe
     {
         private long value = 1;
         public long this[object tag] { get => value; set => this.value = value; }
+        public ref long Reference(object tag) => ref value;
         public CopybackAlias[] Aliases() => [new CopybackAlias(this)];
     }
     private sealed class CopybackAlias(CopybackList list)
     {
-        public long Value { get => list["item"]; set => list["item"] = value; }
+        public ref long Value { get => ref list.Reference("item"); }
         public string Tag => "item";
     }
     private static void MutateThenThrow(ref long value)

@@ -1763,6 +1763,16 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 
 ## Build checkpoint — 2026-11-30
 
+- [x] Correct the stale AST emission probe for List `ByRef` calls exposed by
+  Linux Language FullTest. `BoundListCallLowering` emits a named wrapper call
+  with direct `ref values.Reference("item")` storage; its `ForAll` alias path
+  depends on the ref-returning `LSListAlias.Value` contract. The probe had
+  expected the older `LSListByRef` temporary and modeled both accessors as
+  ordinary properties, so the generated C# fixture could not compile. Updated
+  the expected expression and fixture accessors to match the runtime contract.
+  The focused `AstEmissionProbe` passes on Windows (`AST_EMISSION_OK`); this was
+  a test-harness mismatch, not a compiler defect.
+
 - [x] Fix `increment-compound-operators.xps` failing on Linux with ambiguous
   `XPScriptIncrementRuntime.Increment/Decrement` diagnostics. The AST symbol
   table now exposes only the object overload; runtime dispatch still preserves
