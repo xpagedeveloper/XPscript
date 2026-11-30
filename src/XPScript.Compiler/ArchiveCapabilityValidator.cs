@@ -73,7 +73,7 @@ internal sealed class ArchiveCapabilityValidator
                 modes = new Dictionary<string, ArchiveMode>(moduleModes, StringComparer.OrdinalIgnoreCase);
                 passwordConfigured = new HashSet<string>(modulePasswordConfigured, StringComparer.OrdinalIgnoreCase);
                 procedureLocals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var name in ProcedureParameterNames(original))
+                foreach (var name in ProcedureParameterNames(JoinContinuedLines(lines, index)))
                 {
                     procedureLocals.Add(name);
                     modes.Remove(name);

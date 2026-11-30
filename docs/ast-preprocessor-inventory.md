@@ -291,6 +291,9 @@ Capability state is isolated per procedure while module-level Archive state
 remains shared. Procedure parameters and local declarations shadow matching
 module names, preventing a parameter from inheriting a module Archive's format
 mode or a local Archive from inheriting another procedure's password state.
+Procedure parameter names are read from the complete logical header, including
+explicit `_` continuation lines, so multiline signatures receive the same
+scope treatment.
 `ArchiveCapabilityProbe` verifies the compile result through both CLI and MCP,
 and AST Focused Compatibility runs that probe on Linux and macOS. The validator
 still performs source scanning before parsing; moving its analysis onto parsed

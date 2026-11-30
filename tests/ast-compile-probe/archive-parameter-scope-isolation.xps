@@ -5,6 +5,11 @@ Sub UseArchive(archive As Archive)
     archive.Create("rar")
 End Sub
 
+Sub UseArchiveWithContinuedHeader( _
+    ByRef archive As Archive)
+    archive.Create("rar")
+End Sub
+
 Sub Main()
     Print "ARCHIVE_PARAMETER_SCOPE_OK"
 End Sub

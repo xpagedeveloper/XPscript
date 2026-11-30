@@ -2332,5 +2332,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 - [ ] Keep the legacy-path audit open. Active object/API source preparation and
   selected compatibility transforms remain in `AstCompiler`; document and
   migrate each remaining pass independently before declaring rollout complete.
+- [x] Extend Archive scope isolation to continued procedure headers. The
+  validator previously read parameter names only from the physical declaration
+  line, so a parameter introduced after `_` could inherit a same-named module
+  Archive's ZIP-only mode. Parameter extraction now uses the joined logical
+  header. `archive-parameter-scope-isolation.xps` covers both single-line and
+  continued signatures through CLI generation and MCP validation in
+  `ArchiveCapabilityProbe`, which runs in AST Focused Compatibility on
+  Linux/macOS and the Platform FullTest Archive section on Windows. The source
+  scanner itself remains an open syntax-owned migration item.
 - [x] AST debugger instrumentation is no longer a blocker; `DebuggerCoreProbe`
   remains in Language FullTest as regression coverage.
