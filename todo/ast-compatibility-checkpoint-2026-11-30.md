@@ -18,15 +18,22 @@
   the MCP runtime compatibility probe passes it as well.
 - The full 61-fixture CLI/MCP validation comparison passed. The complete
   `CompilerMcpProtocolProbe` also passed its runtime and diagnostic sections.
+- Dynamic nonzero-bound ReDim checks expression-derived bounds and indexed
+  writes. It matches independent source 394720a6, AST CLI runtime, and the
+  focused MCP validation/compile/runtime probe. The fixture is part of the
+  permanent MCP runtime set and focused compatibility baseline.
 
 ## Next compatibility work
 
 The current compatibility probe set is green. Continue reviewing the supported
 syntax/runtime inventory in `docs/ast-supported-syntax-compatibility-matrix.md`
 and `docs/ast-test-coverage-map.md`, especially entries that are marked
-supported without an executable FullTest regression. Then audit remaining
-preprocessing and compatibility paths to determine which are still required by
-AST and which can be removed.
+supported without an executable FullTest regression. The latest bounded array
+check found no compiler behavior bug; it added independent-reference and
+CLI/MCP regression evidence for expression-derived nonzero `ReDim` bounds.
+Next compare array/List mutation, aliasing, copy-back, and rank/bounds failures.
+Then audit remaining preprocessing and compatibility paths to determine which
+are still required by AST and which can be removed.
 
 ## Definition of Done status
 
