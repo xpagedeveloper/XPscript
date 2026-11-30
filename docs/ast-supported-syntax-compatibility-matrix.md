@@ -7,10 +7,10 @@ its topic references. The normal CLI and source-oriented MCP compilation route
 through `AstCompiler`, but shared routing alone does not prove equal observable
 behavior.
 
-The deterministic AST compatibility runner defines 78 named
+The deterministic AST compatibility runner defines 79 named
 cases, including general language cases, focused historical parity fixtures,
 samples and harness-generated Include input. Every case runs through the AST
-CLI; 58 are eligible for comparison against main's pre-migration compiler at
+CLI; 59 are eligible for comparison against main's pre-migration compiler at
 `394720a6`, while 20 are explicitly excluded by `LegacyCompatible = $false`.
 Selected cases also have AST-MCP runtime assertions. Eligibility is not proof
 that every reference comparison has already been run on every target.
@@ -24,6 +24,13 @@ legacy parity. The
 including Resume and Include, and selected MCP compile/runtime flows, including
 a separately generated absolute Include case; it does not execute every
 documented syntax form through every interface.
+
+On 2026-11-30, the complete Windows run compiled and executed all 79 cases;
+all 59 reference-eligible cases matched the pre-migration compiler exactly.
+The remaining 20 were excluded individually with recorded reasons and still
+compiled/executed through AST. The run did not produce an AST mismatch. This is
+Windows evidence only; Linux/macOS coverage and the broader syntax/runtime and
+CLI/MCP audit remain open.
 
 The focused List `ByRef` alias regression uses the same List element for two
 parameters in both a Sub and a Function call. AST CLI and MCP return `31, 62,

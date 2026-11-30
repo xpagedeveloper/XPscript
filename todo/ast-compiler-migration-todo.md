@@ -1703,7 +1703,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 - [x] Compare core operator behavior against pre-migration main using `tests/ast-compile-probe/operators-core.xps`. The fixture checks exponentiation, integer division, `Mod`, boolean and bitwise `And`/`Or`/`Xor`/`Not`, `Eqv`, `Imp`, and Like case behavior through AST CLI/MCP. Corrected Windows checks pass; corrected Linux/macOS comparison remains pending.
 
 - [ ] Continue the Definition of Done audit. The deterministic compatibility
-  runner defines 78 named AST cases: 58 are eligible for independent
+  runner now defines 79 named AST cases: 59 are eligible for independent
   pre-migration comparison, and 20 are explicitly excluded by
   `LegacyCompatible = $false`. The corpus includes focused GoSub/error-flow,
   Resume, Static local, ForAll/List alias, List membership and List Erase cases,
@@ -2359,3 +2359,17 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   classified as unsupported or incorrect in that compiler. This fixes a test
   harness issue; it does not close the overall compatibility or legacy-path
   audit.
+- [x] Give every excluded compatibility fixture a concrete reference reason.
+  The full-run output exposed two entries without `LegacyNote`: the old
+  compiler rejects Variant-to-Long-array replacement with XPS2001 in
+  `array-storage-bounds`, and cannot enumerate `XPJsonArray` with `ForAll` in
+  `json-runtime`. Both notes now report the observed failure. Focused AST
+  execution passed for both fixtures, and the runner now fails if a future
+  excluded fixture has no recorded reason.
+- [x] Correct the inline `Rem` lexer regression assertion found by Linux
+  Language FullTest. The lexer consumes `:` plus the trailing `Rem` comment, so
+  the newline is token 2 and `next` is token 3; the old test expected token 3
+  and 4, respectively. This was an off-by-one in the test, not a compiler
+  regression. The focused Windows `AstLexerProbe` now passes. The Windows
+  compile job had not exposed it because it compiles XPscript programs; lexer
+  unit assertions run in Language FullTest.

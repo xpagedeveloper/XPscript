@@ -121,10 +121,10 @@ $tests = @(
     @{ Name = "inline-kill"; File = "../ast-compile-probe/inline-kill-next.xps"; Expected = @("INLINE_KILL_AST_OK") },
     @{ Name = "file-delete-open"; File = "../../samples/file-delete-open-semantics.xps"; Expected = $deleteOpenExpected },
     @{ Name = "file-runtime"; File = "../ast-compile-probe/file-runtime-next.xps"; Expected = @("FILE_RUNTIME_OK") },
-    @{ Name = "array-storage-bounds"; File = "../ast-compile-probe/array-storage-bounds.xps"; LegacyCompatible = $false; Expected = @("ARRAY_STORAGE_BOUNDS_OK") },
+    @{ Name = "array-storage-bounds"; File = "../ast-compile-probe/array-storage-bounds.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects Variant-to-Long-array replacement with XPS2001; AST supports compatible array replacement and preserves bounds"; Expected = @("ARRAY_STORAGE_BOUNDS_OK") },
     @{ Name = "application-crypto"; File = "../../samples/application-crypto.xps"; Expected = @("APPLICATION_CRYPTO_OK") },
     @{ Name = "xml-parity"; File = "../ast-compile-probe/xml-parity.xps"; Expected = @("root", "Åsa & Anna", "43", "False", '<root id="43"><child>Åsa &amp; Anna</child></root>', "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK") },
-    @{ Name = "json-runtime"; File = "../ast-compile-probe/json-runtime.xps"; LegacyCompatible = $false; Expected = @('{"name":"\u00C5sa","values":[7],"active":true}', "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range.") },
+    @{ Name = "json-runtime"; File = "../ast-compile-probe/json-runtime.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source cannot enumerate XPJsonArray with ForAll and exits with 'ForAll requires a list, array, or enumerable value.'; AST supports the documented enumerable runtime behavior"; Expected = @('{"name":"\u00C5sa","values":[7],"active":true}', "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range.") },
     @{ Name = "date-runtime-api"; File = "../ast-compile-probe/date-runtime-api-next.xps"; Expected = @("DATE_RUNTIME_API_OK") },
     @{ Name = "date-builtins"; File = "../ast-compile-probe/date-builtins-next.xps"; Expected = @("DATE_BUILTINS_OK") },
     @{ Name = "date-parts"; File = "../ast-compile-probe/date-parts-next.xps"; Expected = @("DATE_PARTS_OK") },
@@ -166,6 +166,13 @@ $tests = @(
     @{ Name = "module-nested-type-value-copy"; File = "../../samples/module-nested-type-value-copy.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects indexing Type-array members; AST supports module-level deep value copies"; Expected = @("Original", "Stockholm", "11122", "10", "20", "Stockholm") },
     @{ Name = "type-byval-copy"; File = "../../samples/type-byval-copy.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source passes Type ByVal parameters by reference, contrary to language-reference.md copy semantics"; Expected = @("10") }
 )
+
+$missingLegacyNotes = @($tests | Where-Object {
+    $_.LegacyCompatible -eq $false -and [string]::IsNullOrWhiteSpace($_.LegacyNote)
+})
+if ($missingLegacyNotes.Count -gt 0) {
+    throw "Every AST-only compatibility fixture must explain its pre-migration exclusion: $($missingLegacyNotes.Name -join ', ')"
+}
 
 if (-not [string]::IsNullOrWhiteSpace($OnlyName)) {
     $tests = @($tests | Where-Object { $_.Name -eq $OnlyName })

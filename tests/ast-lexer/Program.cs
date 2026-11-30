@@ -349,8 +349,8 @@ Equal(0, remLexer.Diagnostics.Count, "valid Rem comment diagnostics");
 
 var inlineRemLexer = new Lexer("Print value : Rem trailing comment\nnext");
 var inlineRemTokens = inlineRemLexer.Lex().ToArray();
-Equal(SyntaxKind.NewLineToken, inlineRemTokens[3].Kind, "inline Rem comment preserves newline");
-Equal("next", inlineRemTokens[4].Text, "token after inline Rem comment");
+Equal(SyntaxKind.NewLineToken, inlineRemTokens[2].Kind, "inline Rem comment preserves newline");
+Equal("next", inlineRemTokens[3].Text, "token after inline Rem comment");
 Equal(0, inlineRemLexer.Diagnostics.Count, "valid inline Rem comment diagnostics");
 
 const string continuationSource = "value = 1 _\n + 2";
