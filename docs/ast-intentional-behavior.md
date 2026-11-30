@@ -4,17 +4,18 @@ This document records compatibility boundaries that are deliberate while the
 AST compiler is being migrated. They are diagnostics or routing decisions, not
 silent changes to XPscript semantics.
 
-## Explicit legacy fallback
+## Object routes and unsupported objects
 
-- XPImage uses the shared native runtime through AST-bound nodes and no longer
-  causes legacy fallback. Other registry entries not yet migrated still route
-  the complete source file through the legacy compiler.
+- `AstObjectSupportRegistry` assigns every registered object either the AST
+  route or an explicit unsupported route. The `AstCompileProbe
+  --audit-object-routes` check requires every registered object to use AST;
+  unsupported names receive a compiler diagnostic and are never sent to a
+  legacy transpiler.
+- XPImage uses the shared native runtime through AST-bound nodes.
 - The legacy `NotesSAXParser`, `NotesSAXAttributeList` and `NotesSAXException`
   compatibility surface has been removed. XML parsing must use the native
   `XPXmlDocument`/`XPXmlNode` API; AST compilation reports `XPS1012` for the
-  removed SAX types instead of routing the program through the legacy compiler.
-- The fallback is owned by `AstObjectSupportRegistry` and is exercised by the
-  AST CLI and MCP probes.
+  removed SAX types.
 
 ## Explicit AST diagnostics
 

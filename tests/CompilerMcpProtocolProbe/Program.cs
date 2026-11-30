@@ -508,6 +508,7 @@ if (focusedFixture is not null)
         "module-nested-type-value-copy" => new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" },
         "type-byval-copy" => new[] { "10" },
         "module-array-default-private" => new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" },
+        "ai-tool-callback-lexical-next" => new[] { ".AddFunction(\"fake\", \"description\", \"MissingStringCallback\")", "AI_TOOL_CALLBACK_LEXICAL_OK" },
         "operators-core" => new[] { "POW=8", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "LIKE_BINARY=OK", "LIKE_DIGITS=OK", "NOTBITS=-4" },
         "operators-arrays" => new[] { "LIKE-DIGITS=OK", "LIKE-QUESTION=OK", "LIKE-RANGE=OK", "LIKE-NEGATE=OK", "BRACE=Hello \"Fredrik\"", "BAR=Hello | Fredrik", "LINE-CONTINUE", "POW=64", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4", "TYPEDARRAY=1:4:One|Two|Three|Four", "REDIM=One|Two|Three|Four|Five", "APPEND=1:6:One|Two|Three|Four|Five|Six", "GETINDEX=5", "GETINDEX-MISS-NULL=OK", "EXPLODE=A|a|B|b|B", "UNIQUE=A|B", "SLICE=a|B|b", "SPLICE-REMOVED=a|B", "SPLICE-ARRAY=A|X|Y|b|B" },
         "comments-and-rem" => new[] { "COMMENTS_OK", "REM_SEPARATOR_OK", "REMEMBER_OK" },
@@ -550,6 +551,7 @@ if (focusedDiagnosticFixture is not null)
         "deftype-class-function-result-mismatch" => (Code: "XPS2001", Line: 5, Column: 18),
         "core-unsupported-parameter-error" => (Code: "XPS1012", Line: 1, Column: 10),
         "json-name-outside-class-error" => (Code: "XPS1012", Line: 1, Column: 1),
+        "ai-tool-callback-arity-error-next" => (Code: "XPS2012", Line: 6, Column: 61),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
     var expectedConstruct = focusedDiagnosticFixture switch

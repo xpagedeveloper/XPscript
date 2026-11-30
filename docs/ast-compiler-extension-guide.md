@@ -29,8 +29,10 @@ semantic type; never infer an object's behavior from a variable name or a shared
 CLR representation. Record which families were executed and retain the permanent
 FullTest coverage; one object's passing test does not establish cross-object safety.
 
-1. Register the object in `AstObjectSupportRegistry`. If the object is not
-   ready for AST lowering, return the documented legacy fallback decision.
+1. Register the object in `AstObjectSupportRegistry`. Implement AST lowering
+   before marking it supported. If it is not ready, classify it as unsupported
+   so the compiler reports a diagnostic; production compilation has no legacy
+   fallback route.
 2. If the object is allowed as a class-method parameter or result, add its
    capability to `AstObjectSupportRegistry.ClassMethodNativeTypeNames`. Do
    not add a second type list inside `AstClassMethodSupport`; that binder

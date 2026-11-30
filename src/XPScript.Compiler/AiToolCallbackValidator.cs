@@ -1,40 +1,40 @@
-using System.Text;
-using System.Text.RegularExpressions;
+using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
 internal sealed class AiToolCallbackValidator
 {
-    private static readonly Regex ProcedureHeader = new(
-        @"^\s*(?:(?:Public|Private)\s+)?(?:Sub|Function)\s+(?<name>[A-Za-z_]\w*)\s*\((?<parameters>.*)\)\s*(?:As\s+.+)?$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    public void Validate(string source, string sourceName)
+    public void Validate(string source, string sourceName, CompilationUnitSyntax syntax)
     {
         ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(syntax);
         sourceName ??= "input.xps";
 
-        var procedures = CollectModuleProcedures(source);
-        foreach (var registration in FindRegistrations(source, sourceName))
+        var procedures = CollectModuleProcedures(syntax);
+        foreach (var registration in FindRegistrations(source))
         {
             if (!TryReadStringLiteral(registration.Arguments[2], out var callbackName))
                 continue;
 
+            var callbackArgument = registration.Arguments[2][0];
             if (!IsIdentifier(callbackName))
-                throw CallbackDiagnostic(sourceName, CompilerDiagnosticCodes.InvalidCallbackName,
+                throw CallbackDiagnostic(source, sourceName, callbackArgument.Span,
+                    CompilerDiagnosticCodes.InvalidCallbackName,
                     $"XPAITool callback name '{callbackName}' is invalid.",
                     ("symbol", callbackName), ("symbolKind", "callback"));
 
             var expectedArity = 1 + registration.Arguments.Count - 3;
             if (!procedures.TryGetValue(callbackName, out var arities))
-                throw CallbackDiagnostic(sourceName, CompilerDiagnosticCodes.CallbackNotFound,
+                throw CallbackDiagnostic(source, sourceName, callbackArgument.Span,
+                    CompilerDiagnosticCodes.CallbackNotFound,
                     $"XPAITool callback '{callbackName}' was not found as a module Sub or Function.",
                     ("symbol", callbackName), ("symbolKind", "callback"), ("containingScope", "module"));
 
             if (!arities.Contains(expectedArity))
             {
                 var available = string.Join(", ", arities.OrderBy(value => value));
-                throw CallbackDiagnostic(sourceName, CompilerDiagnosticCodes.CallbackArityMismatch,
+                throw CallbackDiagnostic(source, sourceName, callbackArgument.Span,
+                    CompilerDiagnosticCodes.CallbackArityMismatch,
                     $"XPAITool callback '{callbackName}' must accept {expectedArity} parameter(s) " +
                     $"(XPAIToolCall plus {expectedArity - 1} callback context parameter(s)); declared arity: {available}.",
                     ("symbol", callbackName), ("symbolKind", "callback"),
@@ -45,51 +45,35 @@ internal sealed class AiToolCallbackValidator
     }
 
     private static CompilerException CallbackDiagnostic(
+        string source,
         string sourceName,
+        TextSpan span,
         string diagnosticCode,
         string message,
         params (string Name, string Value)[] properties)
     {
-        var diagnostic = new CompileDiagnostic
+        var diagnosticProperties = properties.Select(property => new CompileDiagnosticProperty
         {
-            File = sourceName,
-            Description = message,
-            DiagnosticCode = diagnosticCode,
-            Category = "symbol-resolution",
-            Properties = properties.Select(property => new CompileDiagnosticProperty
-            {
-                Name = property.Name,
-                Value = property.Value
-            }).ToList()
-        };
-        return new CompilerException(message, diagnosticCode, "symbol-resolution", [diagnostic]);
+            Name = property.Name,
+            Value = property.Value
+        }).ToList();
+        return AstCompiler.MappedDiagnostic(span, sourceName, source, message, diagnosticCode,
+            "symbol-resolution", diagnosticProperties);
     }
 
-    private static Dictionary<string, HashSet<int>> CollectModuleProcedures(string source)
+    private static Dictionary<string, HashSet<int>> CollectModuleProcedures(CompilationUnitSyntax syntax)
     {
         var result = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);
-        var classDepth = 0;
-        foreach (var rawLine in source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        foreach (var declaration in syntax.Declarations)
         {
-            var line = StripComment(rawLine).Trim();
-            if (line.Length == 0) continue;
-
-            if (Regex.IsMatch(line, @"^(?:Public\s+|Private\s+)?Class\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            var (name, arity) = declaration switch
             {
-                classDepth++;
-                continue;
-            }
-            if (Regex.IsMatch(line, @"^End\s+Class\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            {
-                if (classDepth > 0) classDepth--;
-                continue;
-            }
-            if (classDepth != 0) continue;
+                SubDeclarationSyntax procedure => (procedure.Identifier.Text, procedure.Parameters.Count),
+                FunctionDeclarationSyntax function => (function.Identifier.Text, function.Parameters.Count),
+                _ => (null, 0)
+            };
+            if (name is null) continue;
 
-            var match = ProcedureHeader.Match(line);
-            if (!match.Success) continue;
-            var name = match.Groups["name"].Value;
-            var arity = CountParameters(match.Groups["parameters"].Value);
             if (!result.TryGetValue(name, out var arities))
             {
                 arities = [];
@@ -100,152 +84,79 @@ internal sealed class AiToolCallbackValidator
         return result;
     }
 
-    private static IEnumerable<Registration> FindRegistrations(string source, string sourceName)
+    private static IEnumerable<Registration> FindRegistrations(string source)
     {
-        const string marker = ".AddFunction";
-        var index = 0;
-        while (index < source.Length)
+        var tokens = new Lexer(source).Lex();
+        for (var index = 1; index + 2 < tokens.Count; index++)
         {
-            var found = source.IndexOf(marker, index, StringComparison.OrdinalIgnoreCase);
-            if (found < 0) yield break;
-
-            var open = found + marker.Length;
-            while (open < source.Length && char.IsWhiteSpace(source[open])) open++;
-            if (open >= source.Length || source[open] != '(')
-            {
-                index = found + marker.Length;
+            if (tokens[index].Kind != SyntaxKind.IdentifierToken ||
+                !tokens[index].Text.Equals("AddFunction", StringComparison.OrdinalIgnoreCase) ||
+                tokens[index - 1].Kind != SyntaxKind.DotToken ||
+                tokens[index + 1].Kind != SyntaxKind.OpenParenToken)
                 continue;
-            }
 
-            var close = FindClosingParenthesis(source, open);
-            if (close < 0)
-            {
-                var prefix = source[..open];
-                var line = 1 + prefix.Count(ch => ch == '\n');
-                var lineStart = Math.Max(prefix.LastIndexOf('\n') + 1, 0);
-                var column = open - lineStart + 1;
-                var lineEnd = source.IndexOf('\n', open);
-                if (lineEnd < 0) lineEnd = source.Length;
-                var sourceLine = source[lineStart..lineEnd].TrimEnd('\r');
-                var diagnostic = new CompileDiagnostic
-                {
-                    File = Path.GetFileName(sourceName), Line = line, Position = column, EndLine = line,
-                    EndColumn = column + 1, Description = "Unterminated XPAITool.AddFunction call.",
-                    DiagnosticCode = CompilerDiagnosticCodes.InvalidSyntax, Category = "syntax",
-                    Properties =
-                    [
-                        new() { Name = "foundToken", Value = "(" },
-                        new() { Name = "expectedConstruct", Value = "closing parenthesis" }
-                    ],
-                    SourceCode = sourceLine,
-                    MarkedCode = sourceLine + Environment.NewLine + new string(' ', Math.Max(0, column - 1)) + "^"
-                };
-                throw new CompilerException(diagnostic.Description, diagnostic.DiagnosticCode, diagnostic.Category, [diagnostic]);
-            }
+            var closeIndex = FindClosingParenthesis(tokens, index + 1);
+            if (closeIndex < 0) yield break;
 
-            var arguments = SplitArguments(source[(open + 1)..close]);
+            var arguments = SplitArguments(tokens, index + 2, closeIndex);
             if (arguments.Count >= 3)
                 yield return new Registration(arguments);
-            index = close + 1;
+            index = closeIndex;
         }
     }
 
-    private static int FindClosingParenthesis(string source, int open)
+    private static int FindClosingParenthesis(IReadOnlyList<SyntaxToken> tokens, int openIndex)
     {
         var depth = 0;
-        var inString = false;
-        for (var i = open; i < source.Length; i++)
+        for (var index = openIndex; index < tokens.Count; index++)
         {
-            var c = source[i];
-            if (inString)
-            {
-                if (c != '"') continue;
-                if (i + 1 < source.Length && source[i + 1] == '"') { i++; continue; }
-                inString = false;
-                continue;
-            }
-            if (c == '"') { inString = true; continue; }
-            if (c == '(') depth++;
-            else if (c == ')' && --depth == 0) return i;
+            if (tokens[index].Kind == SyntaxKind.OpenParenToken) depth++;
+            else if (tokens[index].Kind == SyntaxKind.CloseParenToken && --depth == 0) return index;
         }
         return -1;
     }
 
-    private static List<string> SplitArguments(string text)
+    private static List<IReadOnlyList<SyntaxToken>> SplitArguments(IReadOnlyList<SyntaxToken> tokens, int start, int end)
     {
-        var result = new List<string>();
-        var current = new StringBuilder();
+        var result = new List<IReadOnlyList<SyntaxToken>>();
+        var current = new List<SyntaxToken>();
         var depth = 0;
-        var inString = false;
-        for (var i = 0; i < text.Length; i++)
+        for (var index = start; index < end; index++)
         {
-            var c = text[i];
-            if (inString)
+            var token = tokens[index];
+            if (token.Kind == SyntaxKind.CommaToken && depth == 0)
             {
-                current.Append(c);
-                if (c == '"')
-                {
-                    if (i + 1 < text.Length && text[i + 1] == '"') current.Append(text[++i]);
-                    else inString = false;
-                }
+                result.Add(current);
+                current = [];
                 continue;
             }
-            if (c == '"') { inString = true; current.Append(c); continue; }
-            if (c is '(' or '[' or '{') depth++;
-            else if (c is ')' or ']' or '}') depth--;
-            if (c == ',' && depth == 0)
-            {
-                result.Add(current.ToString().Trim());
-                current.Clear();
-                continue;
-            }
-            current.Append(c);
+
+            if (token.Kind is SyntaxKind.OpenParenToken or SyntaxKind.OpenBracketToken) depth++;
+            else if (token.Kind is SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken) depth--;
+            current.Add(token);
         }
-        result.Add(current.ToString().Trim());
+        result.Add(current);
         return result;
     }
 
-    private static int CountParameters(string text)
+    private static bool TryReadStringLiteral(IReadOnlyList<SyntaxToken> argument, out string value)
     {
-        if (string.IsNullOrWhiteSpace(text)) return 0;
-        return SplitArguments(text).Count;
-    }
-
-    private static bool TryReadStringLiteral(string expression, out string value)
-    {
-        var text = expression.Trim();
-        if (text.Length < 2 || text[0] != '"' || text[^1] != '"')
+        if (argument.Count == 1 && argument[0].Kind == SyntaxKind.StringToken && argument[0].Value is string literal)
         {
-            value = string.Empty;
-            return false;
+            value = literal;
+            return true;
         }
-        value = text[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
-        return true;
-    }
-
-    private static string StripComment(string line)
-    {
-        var inString = false;
-        for (var i = 0; i < line.Length; i++)
-        {
-            if (line[i] == '"')
-            {
-                if (inString && i + 1 < line.Length && line[i + 1] == '"') { i++; continue; }
-                inString = !inString;
-                continue;
-            }
-            if (!inString && line[i] == '\'') return line[..i];
-        }
-        return line;
+        value = string.Empty;
+        return false;
     }
 
     private static bool IsIdentifier(string value)
     {
         if (value.Length == 0 || !(char.IsLetter(value[0]) || value[0] == '_')) return false;
-        for (var i = 1; i < value.Length; i++)
-            if (!(char.IsLetterOrDigit(value[i]) || value[i] == '_')) return false;
+        for (var index = 1; index < value.Length; index++)
+            if (!(char.IsLetterOrDigit(value[index]) || value[index] == '_')) return false;
         return true;
     }
 
-    private sealed record Registration(List<string> Arguments);
+    private sealed record Registration(List<IReadOnlyList<SyntaxToken>> Arguments);
 }

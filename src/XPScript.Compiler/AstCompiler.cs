@@ -348,7 +348,6 @@ public static class AstCompiler
             source = new NotesRuntimePreprocessor().Transform(source, preserveAstConstants: true);
             fullSource = source;
         }
-        new AiToolCallbackValidator().Validate(fullSource, sourcePath);
         var runtimeFeatures = RuntimeFeatures.Detect(fullSource);
         if (usesNetworkTools)
             runtimeFeatures = runtimeFeatures with { NetworkTools = true };
@@ -376,6 +375,7 @@ public static class AstCompiler
         phaseTiming.Mark("lexing_parsing");
         if (parser.Diagnostics.Count > 0)
             throw SyntaxDiagnosticException(parser.Diagnostics[0], sourcePath, source, fullSource);
+        new AiToolCallbackValidator().Validate(source, sourcePath, unit);
         var loweredTypes = AstTypeDeclarationLowering.Lower(unit, optionBase, sourcePath, fullSource);
         unit = loweredTypes.Unit;
         typeArrayFields = loweredTypes.ArrayFields;

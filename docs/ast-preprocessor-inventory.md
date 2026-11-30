@@ -50,6 +50,16 @@ only required behavior was the empty-`Dim` diagnostic, now owned by
 `StatementParser`. `ReservedIdentifierPreprocessor` is now a validator and no
 longer returns or rewrites source.
 
+`AiToolCallbackValidator` now runs after declaration and statement parsing.
+It gets module procedure names and parameter counts from the compilation unit
+and finds `.AddFunction(...)` invocations from lexer tokens, so matching text
+inside comments and string literals is ignored. Callback diagnostics point to
+the callback-name literal. The `ai-tool-callback-lexical-next.xps` regression
+checks CLI and MCP compilation/runtime with misleading string/comment examples;
+the callback-arity diagnostic fixture checks matching CLI/MCP source spans.
+This removes the callback validator's raw-source procedure and invocation
+scanners; other source validators and compatibility transforms remain open.
+
 The unreferenced `TextIoCompatibilityPreprocessor` was deleted after searching
 the production tree for callers. Its file-I/O, console-I/O, and text-helper
 rewrites were not part of the AST pipeline; parsed file statements and normal
@@ -350,10 +360,9 @@ compatibility/hash runtime sources were deleted after verifying there were no
 production callers. AST Print formatting remains in the AST parser/emitter;
 its runtime helper is now named `AstPrintFormattingRuntimeSource` and emits
 `XPScriptPrintFormattingRuntime`, making clear that this is AST runtime support,
-not a legacy compilation route. The old callback validator's side effect was
-preserved by calling `AiToolCallbackValidator` directly from the AST pipeline;
-that validator still scans source text and remains a candidate for syntax-tree
-validation.
+not a legacy compilation route. Callback validation is driven by the parsed
+compilation unit and lexer tokens, so comments and string literals cannot be
+mistaken for registrations.
 
 ## Generated-source postprocessing
 

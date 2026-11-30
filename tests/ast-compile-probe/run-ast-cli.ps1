@@ -636,6 +636,21 @@ Write-Host 'AST_AI_TOOL_CALLBACK_DIAGNOSTIC_OK'
 $aiToolCallbackArityErrorText = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'ai-tool-callback-arity-error-next.xps') -o (Join-Path $output 'ai-tool-callback-arity-error-next') 2>&1
 if ($LASTEXITCODE -ne 2 -or ($aiToolCallbackArityErrorText -join "`n") -notmatch 'XPS2012' -or ($aiToolCallbackArityErrorText -join "`n") -notmatch 'must accept 2 parameter') { throw 'AST XPAITool callback arity diagnostic failed.' }
 Write-Host 'AST_AI_TOOL_CALLBACK_ARITY_DIAGNOSTIC_OK'
+$aiToolCallbackLexicalFixture = Join-Path $PSScriptRoot 'ai-tool-callback-lexical-next.xps'
+$aiToolCallbackLexicalOutput = Join-Path $output 'ai-tool-callback-lexical-next'
+Write-AstCliCheckpoint 'ai-tool-callback-lexical-start'
+$aiToolCallbackLexicalCompile = Invoke-BoundedDotnetRun @($compiler, 'compile', $aiToolCallbackLexicalFixture, '-o', $aiToolCallbackLexicalOutput, '--target', 'console', '--single-file', 'false')
+if ($aiToolCallbackLexicalCompile.TimedOut -or $aiToolCallbackLexicalCompile.ExitCode -ne 0) {
+    throw "AST XPAITool callback lexical fixture failed to compile: $aiToolCallbackLexicalFixture`n$($aiToolCallbackLexicalCompile.Output)"
+}
+$aiToolCallbackLexicalRun = Invoke-BoundedDotnetRun @((Join-Path $aiToolCallbackLexicalOutput 'Generated.dll'))
+$aiToolCallbackLexicalLines = $aiToolCallbackLexicalRun.Output -split "`r?`n" | Where-Object { $_.Length -gt 0 }
+if ($aiToolCallbackLexicalRun.TimedOut -or $aiToolCallbackLexicalRun.ExitCode -ne 0 -or
+    ($aiToolCallbackLexicalLines -join "`n") -ne ".AddFunction(`"fake`", `"description`", `"MissingStringCallback`")`nAI_TOOL_CALLBACK_LEXICAL_OK") {
+    throw "AST XPAITool callback lexical fixture failed at runtime: $aiToolCallbackLexicalFixture`n$($aiToolCallbackLexicalRun.Output)"
+}
+Write-AstCliCheckpoint 'ai-tool-callback-lexical-complete'
+Write-Host 'AST_AI_TOOL_CALLBACK_LEXICAL_OK'
 $aiToolLifecycleOutput = Join-Path $output 'ai-tool-lifecycle-next'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'ai-tool-lifecycle-next.xps') -o $aiToolLifecycleOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST XPAITool lifecycle compilation failed.' }

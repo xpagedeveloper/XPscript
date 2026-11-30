@@ -871,7 +871,7 @@ Initial implementation: expression conversions and a method-body emitter for ass
   - [x] Re-ran `TargetMatrixProbe` and `AndroidCliProbe` on Windows on 2026-10-25; both passed (`TARGET_MATRIX_OK`, `ANDROID-CLI-PROBE=OK`) for all desktop, browser-WASM and Android identifiers and Android device/diagnostic argument handling.
   - [x] Re-ran browser-WASM dispatcher coverage on 2026-10-25. The attachment-download fixture now compiles through the browser backend without pulling native SQLite/MSSQL providers into the WASM bundle, and the multi-window smoke test passes.
 - [x] Add explicit compatibility fixtures for LotusScript-like edge cases. The AST compatibility suite now has permanent executable fixtures for `Rem`/apostrophe comments, `_` line continuation and `Application.NewLine`.
-- [x] Record intentional behavior changes instead of silently changing semantics. `docs/ast-intentional-behavior.md` documents explicit legacy fallback, mapped unsupported-feature diagnostics and deferred runtime semantics.
+- [x] Record intentional behavior changes instead of silently changing semantics. `docs/ast-intentional-behavior.md` documents AST/unsupported object routing, mapped unsupported-feature diagnostics and deferred runtime semantics; registered-object route coverage rejects any non-AST route.
 
 ## Post-migration performance investigation
 
@@ -1227,6 +1227,7 @@ Current migration checkpoint (2026-10-22, branch `investigate-ast-compiler`):
 - [x] Move application dependency inspection off `XPScriptTranspiler`. `ApplicationDependencyInspector` now asks `AstCompiler` for generated source before detecting package markers. `GeneratedDependencyProbe` verifies an AST-generated `XPImage` selects Magick.NET; the full probe passed on Windows with `GENERATED_DEPENDENCIES_OK`.
 - [x] Correct the emitter notes: the normal `xpscript_compile` MCP tool uses AST compilation. `xpscript_ast_validate` remains available as the explicit AST validation tool; the stale statement that production MCP still uses legacy `CompilerDriver` was removed.
 - [x] Resolve the target-specific generated-source FullTest failure on Windows/Linux/macOS. The AstCompileProbe now compiles its executable UIList event fixture for `RuntimeInformation.RuntimeIdentifier` before loading the assembly. Full Language FullTest run `45956338657` passed on Windows, Linux and macOS at commit `4aa67a49`.
+- [x] Move XPAITool callback checks off raw source scanning. `AiToolCallbackValidator` now reads module procedure signatures from the parsed compilation unit and `.AddFunction` calls from lexer tokens; false registrations in comments and strings no longer produce callback errors. `ai-tool-callback-lexical-next.xps` passes focused CLI/MCP validation, compilation and execution, and the callback-arity regression now asserts matching diagnostic source spans.
 - [ ] Continue the Definition of Done audit in bounded slices: expand legacy-vs-AST compatibility coverage for supported syntax/runtime behavior and CLI/MCP behavior, then remove or explicitly justify each remaining legacy route. Do not close the rollout/default and legacy-cleanup gates until the relevant FullTest evidence is green.
 
 - [x] Run the complete Language FullTest locally on Windows on 2026-11-28
