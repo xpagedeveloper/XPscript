@@ -2213,6 +2213,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   were not in the `AstCompiler` pipeline; AST parsed statements and bound
   calls remain active. No runtime behavior changed.
 
+- [x] Delete the unreferenced `OperatorArrayCompatibilityPreprocessor` after
+  confirming it has no production or test callers. Operator precedence,
+  logical forms and string tokenization remain owned by AST parsing and
+  binding; no runtime behavior changed.
+
 - [ ] Continue the Definition of Done compatibility audit. Keep the supported
   syntax/runtime inventory in `docs/ast-supported-syntax-compatibility-matrix.md`
   current, compare executable behavior against independent pre-migration

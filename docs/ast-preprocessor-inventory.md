@@ -55,6 +55,12 @@ the production tree for callers. Its file-I/O, console-I/O, and text-helper
 rewrites were not part of the AST pipeline; parsed file statements and normal
 bound calls remain the active implementation.
 
+The unreferenced `OperatorArrayCompatibilityPreprocessor` was also deleted
+after confirming it had no callers outside its own file. Its logical,
+comparison, `Not`, `Is`, string-delimiter, and line-continuation rewrites were
+not part of the active AST pipeline; `Lexer`, `ExpressionParser`, and binder
+logic own those forms.
+
 Repeated `ByVal`/`ByRef` parameter modifiers are now rejected by
 `DeclarationParser.ParseParameters` from parsed header tokens. The former
 line-oriented regex check in `AstCompiler` was removed. The existing
