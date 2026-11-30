@@ -1737,6 +1737,17 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   The cases are now included in the dedicated ByRef workflow and AST focused
   compatibility workflow; cross-platform results are pending.
 
+- [ ] Fix explicit `Variant` member binding in strict mode. ShellExecute's
+  documented `XPShellResult.Output`/`ExitCode` accesses were rejected by AST
+  validation because unresolved members on an explicitly declared `Variant`
+  were incorrectly gated by the dynamic-members option. Variant member
+  accesses now bind dynamically while undeclared names remain subject to
+  `Option Declare`. Windows Release build, CLI validation and compile/runtime
+  pass for `shellexecute-shell-meta-next.xps`; the focused MCP CLI/MCP
+  compile/runtime probe also passes locally. The case already runs in the
+  Linux/macOS AST Focused Compatibility workflow; cross-platform result is
+  pending. Keep the compatibility audit open until that workflow is green.
+
 - [ ] Finish the published-language compatibility inventory. Derive bounded
   cases from every syntax section in `docs/language-reference.md`, every
   documented API family, and executable samples. Record for each case: whether
