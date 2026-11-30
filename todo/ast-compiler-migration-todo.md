@@ -2173,9 +2173,38 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   the former scanner skipped). The fixture is in Language FullTest and the
   Linux/macOS focused diagnostic job; its cross-platform rerun remains pending.
 
-- [x] Move `DefType` range syntax validation into `DeclarationParser` and
-  represent valid directives with `DefTypeDeclarationSyntax`. The focused
-  malformed-range fixture is included in the Linux/macOS CLI/MCP diagnostic
-  parity job. Applying the declared default type to untyped locals, parameters,
-  function results, fields, and globals is still an open compatibility gap;
-  do not mark `DefType` semantics migrated based on parser validation alone.
+- [x] Migrate the supported `DefType` behavior from the pre-migration 0.9.3
+  compiler into AST syntax and binding. `DeclarationParser` retains directives
+  as `DefTypeDeclarationSyntax` and reports invalid ranges; `DefTypeMap` handles
+  all nine type keywords, inclusive/reversed letter ranges and later overrides.
+  It applies defaults to local `Dim`/`Static`, module and class procedure
+  parameters/results, and native declaration parameters/results. Focused
+  fixtures assert CLI/MCP diagnostic identity for each declaration path and the
+  Linux/macOS AST workflow runs them. The pinned baseline call sites apply
+  defaults to these procedure/native declaration sites, not module/class data
+  fields; those field forms require explicit `As Type` and need no `DefType`
+  migration. The local `DefInt` regression exposed that `xpscript_ast_validate`
+  accepted dynamic conversions rejected by CLI `validate`; MCP validation now
+  uses the strict AST source-generation path. The Language FullTest now runs a
+  DefType/native-signature fixture and the native scalar ABI fixture through
+  both CLI and MCP, checking identical executable output. Windows focused
+  checks pass; Linux/macOS results are pending.
+
+- [ ] Continue the Definition of Done compatibility audit. Keep the supported
+  syntax/runtime inventory in `docs/ast-supported-syntax-compatibility-matrix.md`
+  current, compare executable behavior against independent pre-migration
+  source where it supports the syntax, and run the locally verified focused
+  CLI/MCP cases on Linux and macOS. Compatibility exclusions must name the
+  intended AST correction or unsupported legacy behavior; do not count the
+  AST-routed `0.9.3` binary as an independent reference.
+
+- [x] Reconcile the AST debugger-instrumentation gap. The existing
+  `DebuggerCoreProbe` runs AST-generated applications and covers source mapping,
+  breakpoints, stepping, scalar history, completion and runtime errors. The
+  original gap is no longer a blocker; keep the probe in Language FullTest.
+
+- [ ] Finish the legacy-path audit before declaring the AST rollout complete.
+  Inspect remaining compatibility/parser/transpiler code individually, remove
+  paths that are unreachable or superseded, and document an explicit reason
+  plus regression evidence for each retained path. Keep the AST-default and
+  legacy-cleanup release gates open until compatibility results justify them.

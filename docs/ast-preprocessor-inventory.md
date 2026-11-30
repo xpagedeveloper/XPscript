@@ -19,9 +19,9 @@ operations before `DeclarationParser`:
 - diagnoses selected invalid declarations; `Type` declarations are lowered
   from parsed `TypeDeclarationSyntax` nodes after parsing, and empty `Dim`
   declarations are diagnosed from `StatementParser` token spans. `DefType`
-  range syntax is represented by `DefTypeDeclarationSyntax` and invalid ranges
-  are reported by `DeclarationParser`; default type application to untyped
-  declarations remains an open compatibility item;
+  syntax is represented by `DefTypeDeclarationSyntax`; `DefTypeMap` supplies
+  defaults to local declarations, procedure parameters/results and native
+  declaration signatures. Range errors are reported by `DeclarationParser`;
 - collects managed/native references and JSON metadata; native `Declare`
   declarations are parsed into `NativeDeclareDeclarationSyntax`, their target
   library/alias options are selected from the syntax nodes, and the nodes are

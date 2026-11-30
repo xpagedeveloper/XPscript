@@ -45,6 +45,8 @@ Use apostrophe comments or a line-start `Rem` comment (followed by whitespace or
 
 Integer size literals support case-insensitive `kb`, `mb`, and `gb` suffixes. They use powers of 1024 and produce a `Long` (`100mb` is `104857600`); decimal values and overflowing results are invalid. Use the documented language reference as the source of truth.
 
+`DefBool`, `DefByte`, `DefCur`, `DefDbl`, `DefInt`, `DefLng`, `DefSng`, `DefStr` and `DefVar` set the default type for matching local declarations, procedure parameters, function results and native declarations when `As` is omitted. For example, `DefInt A-C` makes an untyped `Dim Amount` an Integer. Explicit `As Type` declarations take precedence. Compiler regression fixtures cover module and class procedures, locals and native declarations.
+
 Exponentiation (`^`) accepts `Integer`/`Long` and floating-point operand combinations and returns `Double`.
 
 Multiline string literals use `{...}` or `|...|`. Double the closing delimiter to include it in the value. Embedded line breaks are always LF (`Chr(10)`), independent of whether the `.xps` file uses CRLF or LF. See `samples/multiline-string-literals.xps`.

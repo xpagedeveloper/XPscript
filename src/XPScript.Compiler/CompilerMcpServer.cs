@@ -123,7 +123,7 @@ public static class CompilerMcpServer
             await WriteSourcePackageAsync(root, sourcePath, source, includeFiles).ConfigureAwait(false);
             var warnings = new List<string>();
             using var diagnosticMode = CompilerDiagnosticMode.Push(debug, warningSink: warnings.Add);
-            await AstCompiler.CompileAsync(sourcePath, outputPath).ConfigureAwait(false);
+            await AstCompiler.GenerateSourceAsync(sourcePath, outputPath, allowDynamicMembers: false).ConfigureAwait(false);
             return new { result = "ok", source = new { entryPoint = filename }, compiler = "ast",
                 warnings = warnings.Select(description => new { file = filename, severity = "warning", description }).ToArray() };
         }

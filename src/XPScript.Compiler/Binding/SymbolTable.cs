@@ -9,6 +9,15 @@ public sealed class SymbolTable
 
     public SymbolTable? Parent { get; }
 
+    public IReadOnlyDictionary<char, string>? DefaultTypes { get; set; }
+
+    public string ResolveDefaultType(string name)
+    {
+        if (name.Length > 0 && DefaultTypes?.TryGetValue(char.ToUpperInvariant(name[0]), out var type) == true)
+            return type;
+        return Parent?.ResolveDefaultType(name) ?? "Variant";
+    }
+
     public SymbolTable CreateChildScope() => new(this);
 
     private readonly Dictionary<string, string?> _userClassBases = new(StringComparer.OrdinalIgnoreCase);

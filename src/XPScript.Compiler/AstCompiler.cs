@@ -10,11 +10,15 @@ namespace XPScript.Compiler;
 /// <summary>Compiler entry point for XPscript parsing, binding and AST-based code generation.</summary>
 public static class AstCompiler
 {
-    private sealed record NativeDeclareBinding(NativeDeclareDeclarationSyntax Syntax, string Library, string Alias)
+    private sealed record NativeDeclareBinding(NativeDeclareDeclarationSyntax Syntax, string Library, string Alias,
+        IReadOnlyDictionary<char, string> DefaultTypes)
     {
         public string Kind => Syntax.ProcedureKind.Text;
         public string Name => Syntax.Identifier.Text;
-        public string ReturnType => Syntax.ProcedureKind.Kind == SyntaxKind.SubKeyword ? "Void" : Syntax.ReturnType?.Text ?? "Variant";
+        public string ReturnType => Syntax.ProcedureKind.Kind == SyntaxKind.SubKeyword ? "Void" :
+            Syntax.ReturnType?.Text ?? DefTypeMap.Resolve(DefaultTypes, Syntax.Identifier.Text);
+        public string ParameterType(NativeDeclareParameterSyntax parameter) =>
+            parameter.TypeIdentifier?.Text ?? DefTypeMap.Resolve(DefaultTypes, parameter.Identifier.Text);
         public bool Unicode => Syntax.IsUnicode;
         public IReadOnlyList<NativeDeclareParameterSyntax> Parameters => Syntax.Parameters;
     }
@@ -275,6 +279,7 @@ public static class AstCompiler
         source = managedReferences.Source;
         var declarationParser = new DeclarationParser(source, optionBase: optionBase);
         var parsedDeclarations = declarationParser.ParseCompilationUnit();
+        var defaultTypes = DefTypeMap.Build(parsedDeclarations.Declarations.OfType<DefTypeDeclarationSyntax>());
         var defTypeDiagnostic = declarationParser.Diagnostics.FirstOrDefault(diagnostic =>
             diagnostic.Message.StartsWith("Invalid Deftype range:", StringComparison.Ordinal));
         if (defTypeDiagnostic is not null)
@@ -298,7 +303,7 @@ public static class AstCompiler
                     "Declare requires a native library for the selected target runtime.",
                     CompilerDiagnosticCodes.TargetApiUnavailable, "target");
             nativeDeclarations.Add(new NativeDeclareBinding(nativeDeclaration, selectedLibrary,
-                NativeDeclareTargetSelection.Alias(nativeDeclaration, activeTarget)));
+                NativeDeclareTargetSelection.Alias(nativeDeclaration, activeTarget), defaultTypes));
         }
         var nativeDependencies = new NativeDependencyPackager(activeTarget)
             .Collect(nativeSyntaxDeclarations, source, expandedSourceMap, sourcePath);
@@ -454,6 +459,7 @@ public static class AstCompiler
                 "AST experimental compilation currently requires a Sub declaration.", "XPS3001", "ast");
 
         var symbols = SymbolTable.CreateWithCompilerCatalog();
+        symbols.DefaultTypes = defaultTypes;
         if (userDefinedValueTypes.Count > 0)
         {
             symbols.Declare(new TypeSymbol("XPTypeArrayRuntime", typeof(object), XpTypeSymbol.User("XPTypeArrayRuntime")));
@@ -473,7 +479,7 @@ public static class AstCompiler
             var nativeIsSub = native.Kind.Equals("Sub", StringComparison.OrdinalIgnoreCase);
             var nativeRuntimeReturn = nativeIsSub ? typeof(void) : NativeClrType(native.ReturnType);
             symbols.Declare(new FunctionSymbol(native.Name, nativeRuntimeReturn, parameterTypes,
-                nativeIsSub ? null : XpTypeSymbol.FromClr(nativeRuntimeReturn), parameterTypes.Select(_ => XpTypeSymbol.Variant).ToArray())
+                nativeIsSub ? null : XpTypeSymbol.FromClr(nativeRuntimeReturn), native.Parameters.Select(_ => XpTypeSymbol.Variant).ToArray())
             { NativeTargetName = $"XPNativeDeclarations.{native.Name}" });
         }
         symbols.Declare(new TypeSymbol("Object", typeof(object), XpTypeSymbol.Object));
@@ -532,11 +538,10 @@ public static class AstCompiler
                     if (method.Visibility?.Kind == SyntaxKind.PrivateKeyword) continue;
                     if (current != classDeclaration && classDeclaration.Members.OfType<FunctionDeclarationSyntax>().Any(own => SameClassMethodSignature(own, method)))
                         continue;
-                    var returnName = method.ReturnType?.Identifier.Text;
-                    var returnType = ResolveRuntimeType(returnName);
+                    var semanticReturnType = AstClassMethodSupport.DeclaredType(method.ReturnType, symbols, method.Identifier.Text);
+                    var returnType = semanticReturnType.RuntimeType;
                     var parameterTypes = method.Parameters.Select(parameter => ResolveParameterType(parameter, symbols)).ToArray();
                     var qualifiedMethodName = $"{classDeclaration.Identifier.Text}.{method.Identifier.Text}";
-                    var semanticReturnType = AstClassMethodSupport.DeclaredType(method.ReturnType, symbols);
                     var alias = AstClassMethodSupport.MethodAlias(fieldsByClass[classDeclaration.Identifier.Text], method.Identifier.Text);
                     symbols.Declare(new FunctionSymbol(qualifiedMethodName, returnType, parameterTypes.Select(type => type.RuntimeType).ToArray(), semanticReturnType, parameterTypes, method.Parameters.Select(parameter => parameter.IsByRef).ToArray())
                     { EmittedMemberName = alias, IsUserDefined = true });
@@ -559,8 +564,9 @@ public static class AstCompiler
         {
             var parameterTypes = procedure.Parameters.Select(parameter => ResolveParameterType(parameter, symbols)).ToArray();
             var types = parameterTypes.Select(type => type.RuntimeType).ToArray();
-            var resultType = ResolveRuntimeType(procedure.ReturnType?.Identifier.Text);
-            symbols.Declare(new FunctionSymbol(procedure.Identifier.Text, resultType, types, AstClassMethodSupport.DeclaredType(procedure.ReturnType, symbols), parameterTypes, procedure.Parameters.Select(p => p.IsByRef).ToArray())
+            var semanticReturnType = AstClassMethodSupport.DeclaredType(procedure.ReturnType, symbols, procedure.Identifier.Text);
+            var resultType = semanticReturnType.RuntimeType;
+            symbols.Declare(new FunctionSymbol(procedure.Identifier.Text, resultType, types, semanticReturnType, parameterTypes, procedure.Parameters.Select(p => p.IsByRef).ToArray())
             { IsUserDefined = true });
             DeclareOptionalSignatures(symbols, procedure.Identifier.Text, resultType, procedure.Parameters, isUserDefined: true);
         }
@@ -953,7 +959,7 @@ public static class AstCompiler
                 };
             }).ToArray();
             foreach (var parameter in parameters) scope.Declare(parameter);
-            var semanticReturnType = procedureFunction is null ? null : AstClassMethodSupport.DeclaredType(procedureFunction.ReturnType, symbols);
+            var semanticReturnType = procedureFunction is null ? null : AstClassMethodSupport.DeclaredType(procedureFunction.ReturnType, symbols, procedureFunction.Identifier.Text);
             var returnType = semanticReturnType?.RuntimeType ?? typeof(void);
             var result = procedureFunction is null ? null : new LocalSymbol(resultName, returnType, semanticReturnType);
             var procedureStatements = procedureSub?.Statements ?? procedureFunction!.Statements;
@@ -1131,10 +1137,10 @@ public static class AstCompiler
         {
             var nativeReturn = NativeCSharpType(native.ReturnType);
             var rawParameters = string.Join(", ", native.Parameters.Select((parameter, index) =>
-                $"{NativeCSharpType(parameter.TypeIdentifier?.Text ?? "Variant")} p{index}"));
+                $"{NativeCSharpType(native.ParameterType(parameter))} p{index}"));
             var wrapperParameters = string.Join(", ", native.Parameters.Select((parameter, index) => $"object? p{index}"));
             var rawArguments = string.Join(", ", native.Parameters.Select((parameter, index) =>
-                NativeConversion(parameter.TypeIdentifier?.Text ?? "Variant", $"p{index}")));
+                NativeConversion(native.ParameterType(parameter), $"p{index}")));
             var applicationLocal = NativeDependencyPackager.IsApplicationLocalPath(native.Library);
             var libraryName = applicationLocal ? NativeDependencyPackager.PortableFileName(native.Library) : native.Library;
             var library = libraryName.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
@@ -2359,7 +2365,7 @@ internal static class Program
         // Explicit empty argument slots require separate call-syntax lowering.
         for (var count = parameters.Count - 1; count >= 0 && parameters[count].IsOptional; count--)
         {
-            var shortenedTypes = parameters.Take(count).Select(ResolveParameterType).ToArray();
+            var shortenedTypes = parameters.Take(count).Select(parameter => ResolveParameterType(parameter, symbols)).ToArray();
             var shortenedModes = parameters.Take(count).Select(p => p.IsByRef).ToArray();
             if (symbols.LookupAll(name).OfType<FunctionSymbol>().Any(existing =>
                 existing.ParameterTypes.SequenceEqual(shortenedTypes.Select(type => type.RuntimeType)) &&
@@ -2383,11 +2389,9 @@ internal static class Program
         left.Parameters.Zip(right.Parameters, (a, b) => a.IsByRef == b.IsByRef &&
             string.Equals(a.Type?.Identifier.Text, b.Type?.Identifier.Text, StringComparison.OrdinalIgnoreCase)).All(match => match);
 
-    private static XpTypeSymbol ResolveParameterType(ParameterSyntax parameter) => ResolveParameterType(parameter, null);
-
     internal static XpTypeSymbol ResolveParameterType(ParameterSyntax parameter, SymbolTable? symbols)
     {
-        var element = symbols is null ? ResolveValueType(parameter.Type) : AstClassMethodSupport.DeclaredType(parameter.Type, symbols);
+        var element = symbols is null ? ResolveValueType(parameter.Type) : AstClassMethodSupport.DeclaredType(parameter.Type, symbols, parameter.Identifier.Text);
         if (parameter.IsList) return XpTypeSymbol.ListOf(element);
         return parameter.IsArray ? XpTypeSymbol.ArrayOf(element, parameter.ArrayRank) : element;
     }

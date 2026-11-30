@@ -238,7 +238,77 @@ async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath
     }
 }
 
+async Task RunFocusedDeftypeProbeAsync(string repository, string compilerPath)
+{
+    var sourcePath = Path.Combine(repository, "tests", "ast-compile-probe", "deftype-native-defaults.xps");
+    var source = await File.ReadAllTextAsync(sourcePath);
+    var cli = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = repository };
+    foreach (var argument in new[] { compilerPath, "compile", sourcePath, "--result-format", "json" }) cli.ArgumentList.Add(argument);
+    using var cliProcess = Process.Start(cli) ?? throw new Exception("Could not start DefType CLI compilation.");
+    var cliOutput = await cliProcess.StandardOutput.ReadToEndAsync();
+    var cliError = await cliProcess.StandardError.ReadToEndAsync();
+    await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+    if (cliProcess.ExitCode != 0) throw new Exception($"DefType CLI compilation failed: {cliOutput}{Environment.NewLine}{cliError}");
+    using var cliJson = JsonDocument.Parse(cliOutput);
+    var cliArtifact = cliJson.RootElement.GetProperty("output").GetString()!;
+    var cliRun = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = repository };
+    cliRun.ArgumentList.Add(cliArtifact);
+    using var cliApp = Process.Start(cliRun) ?? throw new Exception("Could not start DefType CLI application.");
+    var cliStdout = await cliApp.StandardOutput.ReadToEndAsync();
+    var cliStderr = await cliApp.StandardError.ReadToEndAsync();
+    await cliApp.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+    if (cliApp.ExitCode != 0 || !cliStdout.Contains("DEFTYPE_NATIVE_SIGNATURE=OK", StringComparison.Ordinal))
+        throw new Exception($"DefType CLI runtime mismatch: exit={cliApp.ExitCode}, output={cliStdout}, stderr={cliStderr}");
+
+    var root = Path.Combine(Path.GetTempPath(), "mcp-deftype-runtime-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    var serverStart = new ProcessStartInfo("dotnet") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = repository };
+    serverStart.Environment["XPSCRIPT_TEMP_ROOT"] = root;
+    serverStart.ArgumentList.Add(compilerPath);
+    serverStart.ArgumentList.Add("mcp");
+    using var server = Process.Start(serverStart) ?? throw new Exception("Could not start DefType MCP server.");
+    var stderrTask = server.StandardError.ReadToEndAsync();
+    async Task<JsonElement> CallAsync(object request)
+    {
+        await server.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request));
+        await server.StandardInput.FlushAsync();
+        var line = await server.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30)) ?? throw new Exception("DefType MCP server closed stdout.");
+        using var response = JsonDocument.Parse(line);
+        return response.RootElement.Clone();
+    }
+    await CallAsync(new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "deftype-parity", version = "1" } } });
+    await server.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+    await server.StandardInput.FlushAsync();
+    var response = await CallAsync(new { jsonrpc = "2.0", id = 2, method = "tools/call", @params = new { name = "xpscript_compile", arguments = new { source, filename = "deftype-native-defaults.xps", outputDirectory = Path.Combine(root, "generated") } } });
+    var content = response.GetProperty("result").GetProperty("structuredContent");
+    if (content.GetProperty("result").GetString() != "ok") throw new Exception("DefType MCP compilation failed: " + response);
+    var mcpArtifact = content.GetProperty("output").GetString()!;
+    var mcpRun = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = repository };
+    mcpRun.ArgumentList.Add(mcpArtifact);
+    using var mcpApp = Process.Start(mcpRun) ?? throw new Exception("Could not start DefType MCP application.");
+    var mcpStdout = await mcpApp.StandardOutput.ReadToEndAsync();
+    var mcpStderr = await mcpApp.StandardError.ReadToEndAsync();
+    await mcpApp.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+    if (mcpApp.ExitCode != 0 || !mcpStdout.Contains("DEFTYPE_NATIVE_SIGNATURE=OK", StringComparison.Ordinal))
+        throw new Exception($"DefType MCP runtime mismatch: exit={mcpApp.ExitCode}, output={mcpStdout}, stderr={mcpStderr}");
+
+    server.StandardInput.Close();
+    if (!server.WaitForExit(5000)) { server.Kill(true); throw new Exception("DefType MCP server did not stop."); }
+    if (server.ExitCode != 0) throw new Exception("DefType MCP server exit code " + server.ExitCode + ": " + await stderrTask);
+    Console.WriteLine("DEFTYPE_CLI_MCP_RUNTIME_OK");
+}
+
 var focusedFixture = args.FirstOrDefault(arg => arg.StartsWith("--fixture-only=", StringComparison.Ordinal))?.Substring("--fixture-only=".Length);
+var focusedDeftypeRuntime = args.Contains("--deftype-runtime-only", StringComparer.Ordinal);
+if (focusedDeftypeRuntime)
+{
+    var focusedRepo = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal) && Directory.Exists(arg)) ?? ".");
+    var focusedCompiler = args.FirstOrDefault(arg => arg.StartsWith("--compiler=", StringComparison.Ordinal)) is { } compilerOverride
+        ? Path.GetFullPath(compilerOverride["--compiler=".Length..])
+        : Path.Combine(focusedRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
+    await RunFocusedDeftypeProbeAsync(focusedRepo, focusedCompiler);
+    return;
+}
 if (focusedFixture is not null)
 {
     var focusedRepo = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal)) ?? ".");
@@ -347,6 +417,11 @@ if (focusedDiagnosticFixture is not null)
         "byref-readonly-property-error" => (Code: "XPS2004", Line: 13, Column: 10),
         "date-comparison-invalid-next" => (Code: "XPS1007", Line: 4, Column: 26),
         "deftype-invalid-range" => (Code: "XPS1012", Line: 1, Column: 8),
+        "deftype-local-mismatch" => (Code: "XPS2001", Line: 5, Column: 14),
+        "deftype-parameter-mismatch" => (Code: "XPS2001", Line: 4, Column: 13),
+        "deftype-function-result-mismatch" => (Code: "XPS2001", Line: 4, Column: 14),
+        "deftype-class-parameter-mismatch" => (Code: "XPS2001", Line: 5, Column: 17),
+        "deftype-class-function-result-mismatch" => (Code: "XPS2001", Line: 5, Column: 18),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
     var expectedConstruct = focusedDiagnosticFixture switch
@@ -1809,6 +1884,12 @@ var nonzeroRedimResult=nonzeroRedimValidation.GetProperty("result");
 if (nonzeroRedimResult.GetProperty("isError").GetBoolean() || nonzeroRedimResult.GetProperty("structuredContent").GetProperty("result").GetString() != "ok")
     throw new Exception("AST MCP rejected implemented dynamic non-zero ReDim bounds.");
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "date-comparison-invalid-next", "XPS1007", 4, 26);
+await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-invalid-range", "XPS1012", 1, 8);
+await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-local-mismatch", "XPS2001", 5, 14);
+await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-parameter-mismatch", "XPS2001", 4, 13);
+await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-function-result-mismatch", "XPS2001", 4, 14);
+await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-class-parameter-mismatch", "XPS2001", 5, 17);
+await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-class-function-result-mismatch", "XPS2001", 5, 18);
 var tool = list.GetProperty("result").GetProperty("tools").EnumerateArray().Single(x=>x.GetProperty("name").GetString()=="xpscript_ast_validate");
 var properties = tool.GetProperty("inputSchema").GetProperty("properties");
 if (!properties.TryGetProperty("debug", out var debugProperty) || debugProperty.GetProperty("type").GetString()!="boolean") throw new Exception("MCP validate must expose boolean debug mode.");

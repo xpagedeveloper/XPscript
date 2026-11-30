@@ -29,9 +29,9 @@ internal static class AstClassMethodSupport
         // (for example UIForm/UIListView); do not maintain a second allow-list.
         name is not null && BoundExpressionEmitter.RuntimeObjectType(name) is not null;
 
-    internal static XpTypeSymbol DeclaredType(TypeSyntax? syntax, SymbolTable symbols)
+    internal static XpTypeSymbol DeclaredType(TypeSyntax? syntax, SymbolTable symbols, string? defaultName = null)
     {
-        var name = syntax?.Identifier.Text;
+        var name = syntax?.Identifier.Text ?? (defaultName is null ? null : symbols.ResolveDefaultType(defaultName));
         if (string.IsNullOrEmpty(name) || name.Equals("Variant", StringComparison.OrdinalIgnoreCase)) return XpTypeSymbol.Variant;
         if (name.Equals("XPNotesHTTPRequest", StringComparison.OrdinalIgnoreCase)) return XpTypeSymbol.User("NotesHTTPRequest");
         if (AstNotesJsonSupport.IsCompatibilityType(name)) return XpTypeSymbol.User(name);
@@ -200,14 +200,18 @@ internal static class AstClassMethodSupport
             if (property?.IsSetter == true && syntaxParameters.Count == 0)
                 syntaxParameters = new[] { new ParameterSyntax(new SyntaxToken(SyntaxKind.ByValKeyword, "ByVal", null, property.Identifier.Span),
                     property.Identifier, property.AsKeyword, property.Type) };
-            var resultTypeName = function?.ReturnType?.Identifier.Text ?? (property?.IsGetter == true ? property.Type?.Identifier.Text : null);
+            var resultTypeName = function?.ReturnType?.Identifier.Text ??
+                (function is not null ? globals.ResolveDefaultType(function.Identifier.Text) : property?.IsGetter == true ? property.Type?.Identifier.Text : null);
             if (isObjectSetter && DeclaredType(property!.Type ?? syntaxParameters.Last().Type, globals).RuntimeType != typeof(object))
                 throw AstCompiler.MappedDiagnostic(member.Span, sourcePath, source,
                     "Property Set requires an object/reference value type.", "XPS2001", "semantic");
             var hasUnsupportedObjectParameter = constructor is null && syntaxParameters.Where((p, i) => !isObjectSetter || i < syntaxParameters.Count - 1)
-                .Any(p => !p.IsArray && AstCompiler.ResolveRuntimeType(p.Type?.Identifier.Text) == typeof(object) &&
-                    !SupportedNativeClassMethodType(p.Type?.Identifier.Text) &&
-                    !classes.ContainsKey(p.Type?.Identifier.Text ?? ""));
+                .Any(p =>
+                {
+                    var parameterType = p.Type?.Identifier.Text ?? globals.ResolveDefaultType(p.Identifier.Text);
+                    return !p.IsArray && AstCompiler.ResolveRuntimeType(parameterType) == typeof(object) &&
+                        !SupportedNativeClassMethodType(parameterType) && !classes.ContainsKey(parameterType);
+                });
             var hasUnsupportedObjectResult = function is not null && AstCompiler.ResolveRuntimeType(resultTypeName) == typeof(object) &&
                 !SupportedNativeClassMethodType(resultTypeName) && !classes.ContainsKey(resultTypeName ?? "");
             if (hasUnsupportedObjectParameter || hasUnsupportedObjectResult ||
@@ -269,10 +273,10 @@ internal static class AstClassMethodSupport
                                     string.Equals(left.Type?.Identifier.Text, right.Type?.Identifier.Text, StringComparison.OrdinalIgnoreCase)).All(match => match);
                         }))
                         continue;
-                    var rt = ownFunction is null ? typeof(void) : AstCompiler.ResolveRuntimeType(ownFunction.ReturnType?.Identifier.Text);
+                    var rt = ownFunction is null ? typeof(void) : DeclaredType(ownFunction.ReturnType, globals, ownFunction.Identifier.Text).RuntimeType;
                     var semanticReturnType = ownFunction is null
                         ? XpTypeSymbol.FromClr(typeof(void))
-                        : DeclaredType(ownFunction.ReturnType, globals);
+                        : DeclaredType(ownFunction.ReturnType, globals, ownFunction.Identifier.Text);
                     var parameterTypes = ps.Select(p => AstCompiler.ResolveParameterType(p, globals)).ToArray();
                     var symbol = new FunctionSymbol(methodName, rt, parameterTypes.Select((p, i) => ps[i].IsArray ? typeof(Array) : p.RuntimeType).ToArray(),
                         semanticReturnType, parameterTypes, ps.Select(p => p.IsByRef).ToArray())

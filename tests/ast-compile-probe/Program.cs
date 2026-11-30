@@ -50,7 +50,41 @@ void VerifyDefTypeDeclarationParser()
     if (invalidParser.Diagnostics.SingleOrDefault() is not { Code: "XPS1012", Span.Start: 7, Span.Length: 3 } diagnostic ||
         diagnostic.Properties?.SingleOrDefault(property => property.Name == "foundToken")?.Value != "A-1")
         throw new InvalidOperationException("Invalid DefType range did not retain its diagnostic and source span.");
+
+    const string mapSource = "DefBool A\nDefByte B\nDefCur C\nDefDbl D\nDefInt E\nDefLng F\nDefSng G\nDefStr H\nDefVar I\nDefInt C-A\n";
+    var mapParser = new DeclarationParser(mapSource);
+    var mapSyntax = mapParser.ParseCompilationUnit();
+    var mapBuilder = typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.DefTypeMap", true)!
+        .GetMethod("Build", BindingFlags.Static | BindingFlags.NonPublic)!;
+    var types = (IReadOnlyDictionary<char, string>)mapBuilder.Invoke(null,
+        [mapSyntax.Declarations.OfType<DefTypeDeclarationSyntax>()])!;
+    var expectedTypes = new Dictionary<char, string>
+    {
+        ['A'] = "Integer", ['B'] = "Integer", ['C'] = "Integer", ['D'] = "Double",
+        ['E'] = "Integer", ['F'] = "Long", ['G'] = "Single", ['H'] = "String", ['I'] = "Variant"
+    };
+    if (mapParser.Diagnostics.Count != 0 || expectedTypes.Any(pair => types.GetValueOrDefault(pair.Key) != pair.Value))
+        throw new InvalidOperationException("DefType did not map all type keywords, reverse ranges, or later overrides correctly.");
     Console.WriteLine("AST_DEFTYPE_DECLARATION_PARSE_OK");
+}
+
+async Task VerifyDefTypeNativeEmissionAsync()
+{
+    var directory = new DirectoryInfo(AppContext.BaseDirectory);
+    while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AstCompileProbe.csproj"))) directory = directory.Parent;
+    var repo = directory!.Parent!.Parent!.FullName;
+    var output = Path.Combine(Path.GetTempPath(), "xpscript-deftype-native-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var generated = await AstCompiler.GenerateSourceAsync(Path.Combine(repo, "tests", "ast-compile-probe", "deftype-native-defaults.xps"), output);
+        if (!generated.Contains("private static extern int __NativeAnswer(int p0);", StringComparison.Ordinal))
+            throw new InvalidOperationException("DefType defaults were not applied to untyped native parameters and function results.");
+        Console.WriteLine("AST_DEFTYPE_NATIVE_EMISSION_OK");
+    }
+    finally
+    {
+        try { Directory.Delete(output, true); } catch { }
+    }
 }
 
 void VerifyNativeDeclareParser()
@@ -130,6 +164,7 @@ if (args.Contains("--type-declaration-parser-only"))
 {
     VerifyTypeDeclarationParser();
     VerifyDefTypeDeclarationParser();
+    await VerifyDefTypeNativeEmissionAsync();
     return;
 }
 if (args.Contains("--native-declare-parser-only"))

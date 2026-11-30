@@ -83,6 +83,11 @@ jobs:
             dotnet restore $_.FullName
             if ($LASTEXITCODE -ne 0) { throw "Restore failed: $($_.FullName)" }
           }
+      - name: Verify DefType CLI and MCP runtime parity
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.skip_language_fulltest || inputs.webiis_only || inputs.ast_lexer_only)) }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . --deftype-runtime-only
       - name: Run Language FullTest, including field and method name coexistence
         if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.skip_language_fulltest || inputs.webiis_only || inputs.ast_lexer_only)) }}
         shell: pwsh
