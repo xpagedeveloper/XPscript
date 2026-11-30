@@ -12,10 +12,16 @@ internal static class AstArchiveSupport
 
     internal static bool IsEntryCollection(BoundExpression expression) => expression switch
     {
-        BoundMemberAccessExpression { Receiver.SemanticType.Name: "Archive", Name: "Entries" } => true,
-        BoundCallExpression { Target: BoundMemberAccessExpression { Receiver.SemanticType.Name: "Archive", Name: "Files" or "Folders" } } => true,
+        BoundMemberAccessExpression access => IsArchiveType(access.Receiver.SemanticType.Name) &&
+            access.Name.Equals("Entries", StringComparison.OrdinalIgnoreCase),
+        BoundCallExpression { Target: BoundMemberAccessExpression access } => IsArchiveType(access.Receiver.SemanticType.Name) &&
+            (access.Name.Equals("Files", StringComparison.OrdinalIgnoreCase) || access.Name.Equals("Folders", StringComparison.OrdinalIgnoreCase)),
         _ => false
     };
+
+    private static bool IsArchiveType(string name) =>
+        name.Equals("Archive", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("XPScriptArchive", StringComparison.OrdinalIgnoreCase);
 
     internal static void Import(SymbolTable symbols)
     {
