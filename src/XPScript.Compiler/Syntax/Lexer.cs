@@ -54,6 +54,14 @@ public sealed class Lexer
                 continue;
             }
 
+            if (Current == ':' && IsRemCommentAfterSeparator())
+            {
+                _position++;
+                while (Current is ' ' or '\t') _position++;
+                while (_position < _text.Length && Current is not '\r' and not '\n') _position++;
+                continue;
+            }
+
             if (Current != '\'')
             {
                 if (IsRemCommentStart())
@@ -313,6 +321,15 @@ public sealed class Lexer
         if (before >= 0 && _text[before] is not '\r' and not '\n' and not ':') return false;
         if (!_text.AsSpan(_position, Math.Min(3, _text.Length - _position)).Equals("Rem", StringComparison.OrdinalIgnoreCase)) return false;
         var after = _position + 3;
+        return after >= _text.Length || char.IsWhiteSpace(_text[after]);
+    }
+
+    private bool IsRemCommentAfterSeparator()
+    {
+        var position = _position + 1;
+        while (position < _text.Length && _text[position] is ' ' or '\t') position++;
+        if (position + 3 > _text.Length || !_text.AsSpan(position, 3).Equals("Rem", StringComparison.OrdinalIgnoreCase)) return false;
+        var after = position + 3;
         return after >= _text.Length || char.IsWhiteSpace(_text[after]);
     }
 

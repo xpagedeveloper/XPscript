@@ -2067,3 +2067,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   baseline limitation. The focused MCP fixture passed locally and in both
   Linux/macOS jobs in run `46411475509`; Linux also passed the independent
   published-compiler comparison set.
+
+- [x] Close the documented `Rem`-after-separator parser gap. The expanded
+  `comments-and-rem` fixture first reproduced XPS1012 for
+  `Print value: Rem comment`. The lexer now consumes that trailing separator
+  with the comment, and the fixture also checks line-start `Rem`, apostrophe
+  comments, and that `Remember` remains an identifier. MCP runtime and the
+  independent AST compatibility runner both pass locally. The updated fixture
+  is already in the Linux/macOS focused MCP test list; rerun CI after this
+  parser change before recording cross-platform completion.
