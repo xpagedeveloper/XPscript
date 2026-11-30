@@ -2142,3 +2142,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   requires successful JSON CLI validation before its MCP checks. The expanded
   `comments-and-rem` fixture passes locally through this path; cross-platform
   CI for the CLI-validation assertion is pending.
+
+- [x] Fix JSON-array `ForAll` validation found by the Linux AST/MCP run on
+  2026-11-30. `XPJsonArray` implements `IEnumerable`, and the runtime `ForAll`
+  emitter already uses the common enumerable helper, but the binder rejected
+  this known static type before execution. The existing `json-runtime.xps`
+  fixture exposed the bug through CLI validation and is already included in
+  both Linux/macOS focused compatibility jobs and Language FullTest CLI/MCP
+  coverage. The compiler builds cleanly on Windows and the focused local
+  `CompilerMcpProtocolProbe --fixture-only=json-runtime` passes CLI validation,
+  CLI execution and MCP validation/execution. Linux/macOS rerun results remain
+  pending.

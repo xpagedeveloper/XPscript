@@ -694,7 +694,9 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             _diagnostics.AddRange(binder.Diagnostics);
             return new BoundForAllStatement(new BoundNameExpression(alias), collection, body);
         }
-        if (!collection.SemanticType.IsList && !collection.Type.IsArray && collection.Type != typeof(string) && !(_allowDynamicMembers && (collection.SemanticType.IsVariant || collection.Type == typeof(object))))
+        if (!collection.SemanticType.IsList && !collection.Type.IsArray && collection.Type != typeof(string)
+            && !string.Equals(collection.SemanticType.Name, "XPJsonArray", StringComparison.OrdinalIgnoreCase)
+            && !(_allowDynamicMembers && (collection.SemanticType.IsVariant || collection.Type == typeof(object))))
         {
             _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
                 $"ForAll requires an array collection, not {collection.SemanticType.Name}.", syntax.CollectionExpression.Span));

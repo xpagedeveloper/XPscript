@@ -74,7 +74,7 @@ Procedure parameters default to `ByRef`. A writable argument aliases its caller 
 | `Select Case` | `Select Case value ... End Select` | expression to match. | Multi-branch selection. | [core-language.xps](../samples/core-language.xps) |
 | `Case` | `Case value` or `Case Else` | match expression/range or fallback. | Defines one Select Case branch. | [core-language.xps](../samples/core-language.xps) |
 | `For` / `Next` | `For i = start To finish [Step step] ... Next` | loop variable, start, finish, optional step. | Numeric loop. | [hello.xps](../demo/console/hello.xps) |
-| `ForAll` | `ForAll item In collection ... End ForAll` | item variable and collection/list. | Iterates a collection/list. | [lists-classes.xps](../samples/lists-classes.xps) |
+| `ForAll` | `ForAll item In collection ... End ForAll` | item variable and supported iterable. | Iterates arrays, Lists, and runtime values with enumerable semantics, including `XPJsonArray`. | [lists-classes.xps](../samples/lists-classes.xps) |
 | `Do` / `Loop` | `Do ... Loop` | none. | Repeats until exited/condition form ends. | [statement-layout-audit.xps](../samples/statement-layout-audit.xps) |
 | `Do While` | `Do While condition ... Loop` | loop condition. | Repeats while condition is true. | [statement-layout-audit.xps](../samples/statement-layout-audit.xps) |
 | `Do Until` | `Do Until condition ... Loop` | loop condition. | Repeats until condition becomes true. | [statement-layout-audit.xps](../samples/statement-layout-audit.xps) |

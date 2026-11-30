@@ -91,6 +91,8 @@ Use block control flow unless a repository sample proves a shorter form is suppo
 
 `GoTo label` targets a case-insensitive label in the same Sub or Function. The AST compiler supports top-level `GoSub label` / `Return` blocks, sequential GoSubs, nested control-flow calls, loop calls and error handling inside extracted helpers, including `On Error GoTo` with `Resume label`. Prefer a Sub or Function for new code. See `docs/ast-gosub-lowering.md` and the executable GoSub fixtures in `tests/ast-compile-probe`.
 
+`ForAll` supports XPJsonArray values as well as XPscript arrays, Lists, filesystem/database collections and classes with an `Iterator()` function. The JSON runtime regression verifies JSON-array iteration; see `docs/forall-iteration.md`.
+
 For a declared List, `ForAll alias In values` exposes a writable element alias: assignment to the alias updates the List, and `ListTag(alias)` returns its tag. Prefer different alias names in nested loops for compatibility with published 0.9.3. The current compiler covers typed List declarations without initializers, alias reads/writes, tags, iteration snapshots and ByRef copy-back through supported procedure/method calls. The complete List API remains tracked separately. See `docs/forall-iteration.md` and `tests/ast-compile-probe/forall-list-alias.xps`.
 
 Use `IsElement(values(tag))` to test for a List tag before reading its value. The current compiler supports declared and dynamically supplied Lists, returns False for a missing tag, and evaluates the tag expression once. See the executable List membership regressions for argument validation behavior.
