@@ -463,6 +463,16 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
                 _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
                     $"ForAll variable {variable.SemanticType.Name} is incompatible with collection element type {elementType.Name}.",
                     syntax.IdentifierToken.Span));
+
+        }
+
+        var bodyBinder = new StatementBinder(bodyScope, _returnType, _allowsReturnValue, _allowDynamicMembers,
+            functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions);
+        var statements = syntax.Statements.Select(bodyBinder.Bind).OfType<BoundStatement>().ToArray();
+        _diagnostics.AddRange(bodyBinder.Diagnostics);
+        return new BoundForAllStatement(variable, collection, statements);
+    }
+
     private BoundStatement? BindSeek(SeekStatementSyntax syntax)
     {
         var fileNumber = BindExpression(syntax.FileNumber);
@@ -572,16 +582,6 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             new SyntaxToken(SyntaxKind.CloseParenToken, ")", null, new TextSpan(syntax.FileNumber.Span.End, 0)));
         return BindAssignment(syntax.Targets[0], call);
     }
-
-        }
-
-        var bodyBinder = new StatementBinder(bodyScope, _returnType, _allowsReturnValue, _allowDynamicMembers,
-            functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions);
-        var statements = syntax.Statements.Select(bodyBinder.Bind).OfType<BoundStatement>().ToArray();
-        _diagnostics.AddRange(bodyBinder.Diagnostics);
-        return new BoundForAllStatement(variable, collection, statements);
-    }
-
     private BoundStatement? BindSelect(SelectStatementSyntax syntax)
     {
         var selector = BindExpression(syntax.Expression);

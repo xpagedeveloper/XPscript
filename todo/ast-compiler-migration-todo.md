@@ -1760,3 +1760,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   validation because the method and format were scanned on separate physical
   lines. The focused Archive probe now verifies matching CLI/MCP diagnostics
   at the call's source line; the Archive analyzer remains a source scan.
+
+## Build checkpoint — 2026-11-30
+
+- [x] Repair the focused ByRef Linux/macOS workflow's compiler build failure. StatementBinder had file-I/O binding methods embedded inside BindForAll; move them back to class scope. ExpressionBinder also referenced VariableSymbol.IsDynamicArray, so add that missing symbol property. A clean NuGet-restored compiler build passes with 0 warnings/errors; focused List ByRef AST CLI output is 31, 62, 31, and the focused MCP runtime probe passes. The Linux/macOS workflow must be rerun on this fix commit; cross-platform status is still pending.
