@@ -38,6 +38,12 @@ internal sealed class StatementSeparatorPreprocessor
                 pendingSourceLine = 0;
             }
 
+            if (Regex.IsMatch(raw, @"^\s*Rem\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            {
+                output.Add(raw);
+                continue;
+            }
+
             // A source marker is inserted immediately before the original statement.
             // If another preprocessor inserted lines between them, sourceLine remains
             // valid. Otherwise the marker value is authoritative and must not be

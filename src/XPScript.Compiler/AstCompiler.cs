@@ -183,9 +183,6 @@ public static class AstCompiler
         // AST compiler has the same multi-file source contract as the legacy path.
         var includeResult = new IncludeSourcePreprocessor().Transform(source, sourcePath);
         source = includeResult.Source;
-        var usesArchive = PreprocessorFeatureGate.ContainsTypeReference(source, "Archive", "ArchiveEntry");
-        if (usesArchive)
-            new ArchiveCapabilityValidator().Validate(source, sourcePath);
         phaseTiming.Mark("preprocessing");
         source = new MultilineStringPreprocessor().Transform(source, sourcePath);
         source = new SourceLineContinuationPreprocessor().Transform(source, sourcePath);
@@ -228,6 +225,9 @@ public static class AstCompiler
         var nativeSource = source;
         var jsonNameMetadata = new JsonNameMetadataPreprocessor();
         source = jsonNameMetadata.Transform(source);
+        var usesArchive = PreprocessorFeatureGate.ContainsTypeReference(source, "Archive", "ArchiveEntry");
+        if (usesArchive)
+            new ArchiveCapabilityValidator().Validate(source, sourcePath);
         var nativeDeclarations = new List<(string Kind, string Name, string Library, string Alias, string ReturnType, string[] Parameters, bool Unicode)>();
         var nativeDependencies = new NativeDependencyPackager(runtimeIdentifier ?? CompilerDriver.CurrentRuntimeIdentifier()).Collect(nativeSource, sourceName: sourcePath);
         source = Regex.Replace(source,
