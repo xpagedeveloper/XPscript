@@ -735,6 +735,7 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("AstGet", typeof(object), [typeof(object), typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("AstSeek", typeof(void), [typeof(object), typeof(object)], null, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("AstReset", typeof(void), []));
+        symbols.Declare(new FunctionSymbol("AstOpenText", typeof(void), [typeof(object), typeof(object), typeof(object), typeof(object), typeof(object)], null, [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("AstChDrive", typeof(void), [typeof(object)], null, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("AstChDir", typeof(void), [typeof(object)], null, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("AstLockBytes", typeof(void), [typeof(object), typeof(object), typeof(object)], null, [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
@@ -1199,6 +1200,7 @@ using XpJsonElement = XPScriptJsonElement;
 {{AstFileRuntimeCode()}}
 {{AstCallbackRuntimeCode()}}
 {{((runtimeFeatures.Http || usesAi) && !AstHttpSupport.RuntimeCode(fullSource).Contains("XPScriptTlsValidationState", StringComparison.Ordinal) ? AstTlsRuntimeCode() : "")}}
+{{TextIoCompatibilityRuntimeSource.Code}}
 {{AstErrorRuntimeCode()}}
 {{nativeCode}}
 internal static class LSCoreCompare
@@ -1786,9 +1788,10 @@ internal static class Program
     public static void AstLockBytes(object? file, object? start, object? end) => LSFileRuntime.LockBytes(checked((int)XPScriptRuntime.CLng(file)), XPScriptRuntime.CLng(start), XPScriptRuntime.CLng(end));
     public static void AstUnlockBytes(object? file, object? start, object? end) => LSFileRuntime.UnlockBytes(checked((int)XPScriptRuntime.CLng(file)), XPScriptRuntime.CLng(start), XPScriptRuntime.CLng(end));
     public static void AstOpen(object? path, object? mode, object? file) => LSFileRuntime.Open(path, mode, checked((int)XPScriptRuntime.CLng(file)));
-    public static void AstClose(object? file) => LSFileRuntime.Close(checked((int)XPScriptRuntime.CLng(file)));
-    public static void AstClose() => LSFileRuntime.Close();
-    public static void AstPrintFile(object? file, object? value = null) => LSFileRuntime.PrintFile(checked((int)XPScriptRuntime.CLng(file)), value);
+    public static void AstOpenText(object? path, object? mode, object? file, object? charset, object? encoding) => XPScriptTextIO.OpenText(path, mode, file, charset, encoding);
+    public static void AstClose(object? file) { var number = checked((int)XPScriptRuntime.CLng(file)); if (XPScriptTextIO.IsTextOpen(number)) XPScriptTextIO.CloseFile(number); else LSFileRuntime.Close(number); }
+    public static void AstClose() { LSFileRuntime.Close(); XPScriptTextIO.CloseAll(); }
+    public static void AstPrintFile(object? file, object? value = null) { var number = checked((int)XPScriptRuntime.CLng(file)); if (XPScriptTextIO.IsTextOpen(number)) XPScriptTextIO.PrintFile(number, value); else LSFileRuntime.PrintFile(number, value); }
     public static object? GetObject(object? value) => GetObjectCore(value, null);
     public static object? GetObject(object? value, object? context) => GetObjectCore(value, context);
     private static object? GetObjectCore(object? pathname, object? className)
@@ -1814,11 +1817,11 @@ internal static class Program
             throw new XPScriptRuntimeException(5, "COM GetObject activation failed.");
         }
     }
-    public static string AstLineInput(object? file) => LSFileRuntime.LineInput(checked((int)XPScriptRuntime.CLng(file)));
+    public static string AstLineInput(object? file) { var number = checked((int)XPScriptRuntime.CLng(file)); return XPScriptTextIO.IsTextOpen(number) ? XPScriptTextIO.LineInput(number) : LSFileRuntime.LineInput(number); }
     public static void AstKill(object? path) => File.Delete(CStr(path));
     public static void AstFileCopy(object? source, object? destination) => File.Copy(CStr(source), CStr(destination), true);
     public static void AstNameFile(object? source, object? destination) => XPScriptFileSystemRuntime.MoveFile(source, destination);
-    public static string AstInputChars(object? count, object? file) => LSFileRuntime.InputChars(checked((int)XPScriptRuntime.CLng(file)), checked((int)XPScriptRuntime.CLng(count)));
+    public static string AstInputChars(object? count, object? file) { var number = checked((int)XPScriptRuntime.CLng(file)); return XPScriptTextIO.IsTextOpen(number) ? XPScriptTextIO.InputChars(number, checked((int)XPScriptRuntime.CLng(count))) : LSFileRuntime.InputChars(number, checked((int)XPScriptRuntime.CLng(count))); }
     public static void AstStop() => throw new XPScriptRuntimeException(5, "Stop statement reached.");
     public sealed class XpDate : IComparable<XpDate> {
         public DateTime Value { get; }

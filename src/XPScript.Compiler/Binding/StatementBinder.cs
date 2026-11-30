@@ -463,6 +463,116 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
                 _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
                     $"ForAll variable {variable.SemanticType.Name} is incompatible with collection element type {elementType.Name}.",
                     syntax.IdentifierToken.Span));
+    private BoundStatement? BindSeek(SeekStatementSyntax syntax)
+    {
+        var fileNumber = BindExpression(syntax.FileNumber);
+        var position = BindExpression(syntax.Position);
+        if (fileNumber is null || position is null)
+            return null;
+        var function = new FunctionSymbol("AstSeek", typeof(void), [typeof(object), typeof(object)], null,
+            [XpTypeSymbol.Variant, XpTypeSymbol.Variant]);
+        return new BoundExpressionStatement(new BoundCallExpression(null, function, [fileNumber, position]));
+    }
+
+    private BoundStatement? BindBinaryGet(RuntimeFileStatementSyntax syntax)
+    {
+        if (syntax.Arguments.Count != 3 || syntax.Arguments[2] is not NameExpressionSyntax)
+            return BindUnsupported(syntax);
+        var helperPosition = new TextSpan(syntax.Arguments[0].Span.Start, 0);
+        var helper = new NameExpressionSyntax(new SyntaxToken(SyntaxKind.IdentifierToken, "AstGet", null, helperPosition));
+        var call = new CallExpressionSyntax(helper,
+            new SyntaxToken(SyntaxKind.OpenParenToken, "(", null, helperPosition), syntax.Arguments, [],
+            new SyntaxToken(SyntaxKind.CloseParenToken, ")", null, new TextSpan(syntax.Arguments[^1].Span.End, 0)));
+        return BindAssignment(syntax.Arguments[2], call);
+    }
+
+    private BoundStatement? BindFileLock(RuntimeFileStatementSyntax syntax)
+    {
+        if (syntax.Arguments.Count != 3)
+            return BindUnsupported(syntax);
+        var arguments = syntax.Arguments.Select(argument => BindExpression(argument)).ToArray();
+        if (arguments.Any(argument => argument is null))
+            return null;
+        var helper = syntax.Command.Text.Equals("Lock", StringComparison.OrdinalIgnoreCase) ? "AstLockBytes" : "AstUnlockBytes";
+        var function = new FunctionSymbol(helper, typeof(void), [typeof(object), typeof(object), typeof(object)], null,
+            [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]);
+        return new BoundExpressionStatement(new BoundCallExpression(null, function, arguments.Select(argument => argument!).ToArray()));
+    }
+
+    private BoundStatement? BindRenameFile(RenameFileStatementSyntax syntax)
+    {
+        var oldPath = BindExpression(syntax.OldPath);
+        var newPath = BindExpression(syntax.NewPath);
+        if (oldPath is null || newPath is null)
+            return null;
+        var function = new FunctionSymbol("AstNameFile", typeof(void), [typeof(object), typeof(object)], null,
+            [XpTypeSymbol.Variant, XpTypeSymbol.Variant]);
+        return new BoundExpressionStatement(new BoundCallExpression(null, function, [oldPath, newPath]));
+    }
+
+    private BoundStatement? BindOpen(OpenStatementSyntax syntax)
+    {
+        var path = BindExpression(syntax.PathExpression);
+        var fileNumber = BindExpression(syntax.FileNumberExpression);
+        if (path is null || fileNumber is null)
+            return null;
+        var mode = new BoundLiteralExpression(syntax.ModeKeyword.Text, typeof(string));
+        if (syntax.CharsetExpression is not null || syntax.TransferEncodingExpression is not null)
+        {
+            var charset = syntax.CharsetExpression is null
+                ? new BoundLiteralExpression("default", typeof(string))
+                : BindExpression(syntax.CharsetExpression);
+            var transferEncoding = syntax.TransferEncodingExpression is null
+                ? new BoundLiteralExpression("none", typeof(string))
+                : BindExpression(syntax.TransferEncodingExpression);
+            if (charset is null || transferEncoding is null) return null;
+            var textFunction = new FunctionSymbol("AstOpenText", typeof(void), [typeof(object), typeof(object), typeof(object), typeof(object), typeof(object)], null,
+                [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]);
+            return new BoundExpressionStatement(new BoundCallExpression(null, textFunction, [path, mode, fileNumber, charset, transferEncoding]));
+        }
+        var function = new FunctionSymbol("AstOpen", typeof(void), [typeof(object), typeof(object), typeof(object)], null,
+            [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]);
+        return new BoundExpressionStatement(new BoundCallExpression(null, function, [path, mode, fileNumber]));
+    }
+
+    private BoundStatement? BindClose(CloseStatementSyntax syntax)
+    {
+        if (syntax.FileNumbers.Count > 1)
+            return BindUnsupported(syntax);
+        var arguments = syntax.FileNumbers.Select(expression => BindExpression(expression)).ToArray();
+        if (arguments.Any(argument => argument is null))
+            return null;
+        var boundArguments = arguments.Select(argument => argument!).ToArray();
+        var function = new FunctionSymbol("AstClose", typeof(void), boundArguments.Length == 0 ? [] : [typeof(object)], null,
+            boundArguments.Length == 0 ? [] : [XpTypeSymbol.Variant]);
+        return new BoundExpressionStatement(new BoundCallExpression(null, function, boundArguments));
+    }
+
+    private BoundStatement? BindFileOutput(FileOutputStatementSyntax syntax)
+    {
+        if (!syntax.Keyword.Text.Equals("Print", StringComparison.OrdinalIgnoreCase) || syntax.Values.Count != 1)
+            return BindUnsupported(syntax);
+        var fileNumber = BindExpression(syntax.FileNumber);
+        var value = BindExpression(syntax.Values[0]);
+        if (fileNumber is null || value is null)
+            return null;
+        var function = new FunctionSymbol("AstPrintFile", typeof(void), [typeof(object), typeof(object)], null,
+            [XpTypeSymbol.Variant, XpTypeSymbol.Variant]);
+        return new BoundExpressionStatement(new BoundCallExpression(null, function, [fileNumber, value]));
+    }
+
+    private BoundStatement? BindLineInput(FileInputStatementSyntax syntax)
+    {
+        if (syntax.LineKeyword is null || syntax.Targets.Count != 1 || syntax.Targets[0] is not NameExpressionSyntax)
+            return BindUnsupported(syntax);
+        var helperPosition = new TextSpan(syntax.FileNumber.Span.Start, 0);
+        var helper = new NameExpressionSyntax(new SyntaxToken(SyntaxKind.IdentifierToken, "AstLineInput", null, helperPosition));
+        var call = new CallExpressionSyntax(helper,
+            new SyntaxToken(SyntaxKind.OpenParenToken, "(", null, helperPosition), [syntax.FileNumber], [],
+            new SyntaxToken(SyntaxKind.CloseParenToken, ")", null, new TextSpan(syntax.FileNumber.Span.End, 0)));
+        return BindAssignment(syntax.Targets[0], call);
+    }
+
         }
 
         var bodyBinder = new StatementBinder(bodyScope, _returnType, _allowsReturnValue, _allowDynamicMembers,

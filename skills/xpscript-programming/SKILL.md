@@ -475,6 +475,8 @@ Reads and file metadata/hash/equality operations raise a runtime error when thei
 
 Supported charset names include `utf-8`, UTF-16 variants, ISO encodings, and code-page names supported by the runtime encoding provider. UTF-8 is the normal default.
 
+For sequential text files that need an explicit encoding, use `Open path For Input|Output|Append As #file Charset "utf-8"`; optional `Encoding "base64"` enables base64 transfer encoding. See `docs/file-io-reference.md` and `samples/file-io-extensions.xps`.
+
 ### Lines
 
 ```xpscript

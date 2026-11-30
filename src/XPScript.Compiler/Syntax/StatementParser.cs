@@ -1146,22 +1146,56 @@ public sealed class StatementParser
 
         var lenIndex = FindTokenOnCurrentLine(SyntaxKind.LenKeyword);
         var lineEnd = FindLineEndIndex(_position);
-        var fileEnd = lenIndex >= 0 ? lenIndex : lineEnd;
+        var firstOptionIndex = FindOpenOptionIndex(_position);
+        var fileEnd = firstOptionIndex >= 0 ? firstOptionIndex : lineEnd;
         var fileNumber = ParseExpressionRange(_position, fileEnd, _tokens[fileEnd].Span.Start);
         _position = fileEnd;
 
         SyntaxToken? lenKeyword = null;
         SyntaxToken? equalsToken = null;
         ExpressionSyntax? recordLength = null;
-        if (Current.Kind == SyntaxKind.LenKeyword)
+        ExpressionSyntax? charset = null;
+        ExpressionSyntax? transferEncoding = null;
+        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.EndOfFileToken)
         {
-            lenKeyword = NextToken();
-            equalsToken = Match(SyntaxKind.EqualsToken);
-            recordLength = ParseExpressionUntilLineEnd();
+            if (Current.Kind == SyntaxKind.LenKeyword)
+            {
+                lenKeyword = NextToken();
+                equalsToken = Match(SyntaxKind.EqualsToken);
+                var optionEnd = FindOpenOptionIndex(_position);
+                if (optionEnd < 0) optionEnd = FindLineEndIndex(_position);
+                recordLength = ParseExpressionRange(_position, optionEnd, _tokens[optionEnd].Span.Start);
+                _position = optionEnd;
+                continue;
+            }
+
+            if (!IsIdentifier("Charset") && !IsIdentifier("Encoding")) break;
+            var isCharset = IsIdentifier("Charset");
+            NextToken();
+            var valueEnd = FindOpenOptionIndex(_position);
+            if (valueEnd < 0) valueEnd = FindLineEndIndex(_position);
+            var value = ParseExpressionRange(_position, valueEnd, _tokens[valueEnd].Span.Start);
+            if (isCharset) charset = value;
+            else transferEncoding = value;
+            _position = valueEnd;
         }
 
         return new OpenStatementSyntax(openKeyword, pathExpression, forKeyword, modeKeyword,
-            asKeyword, hashToken, fileNumber, lenKeyword, equalsToken, recordLength);
+            asKeyword, hashToken, fileNumber, lenKeyword, equalsToken, recordLength, charset, transferEncoding);
+    }
+
+    private int FindOpenOptionIndex(int start)
+    {
+        for (var i = start; i < _tokens.Length; i++)
+        {
+            var token = _tokens[i];
+            if (token.Kind is SyntaxKind.NewLineToken or SyntaxKind.ColonToken or SyntaxKind.EndOfFileToken)
+                return -1;
+            if (token.Kind == SyntaxKind.LenKeyword ||
+                token.Kind == SyntaxKind.IdentifierToken && (token.Text.Equals("Charset", StringComparison.OrdinalIgnoreCase) || token.Text.Equals("Encoding", StringComparison.OrdinalIgnoreCase)))
+                return i;
+        }
+        return -1;
     }
 
     private StatementSyntax ParseCloseStatement()

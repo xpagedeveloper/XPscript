@@ -15,6 +15,19 @@ internal static class XPScriptTextIO
     private static readonly Dictionary<int, TextState> Files = new();
     private static readonly object FileLock = new();
 
+    public static bool IsTextOpen(object? fileNumberValue)
+    {
+        var fileNumber = XPScriptRuntime.CInt(fileNumberValue);
+        lock (FileLock) return Files.ContainsKey(fileNumber);
+    }
+
+    public static void CloseAll()
+    {
+        int[] numbers;
+        lock (FileLock) numbers = Files.Keys.ToArray();
+        foreach (var number in numbers) CloseFile(number);
+    }
+
     public static string ToBase64(object? value) => ToBase64(value, "utf-8");
 
     public static string ToBase64(object? value, object? charset)
@@ -209,6 +222,23 @@ internal static class XPScriptTextIO
             if (c != '\r') sb.Append(c);
         }
         return sb.ToString().Trim();
+    }
+
+    public static string InputChars(object? fileNumberValue, int count)
+    {
+        if (count < 0) throw new XPScriptRuntimeException(5, "Input$ count must be zero or greater.");
+        var reader = GetFile(XPScriptRuntime.CInt(fileNumberValue)).Reader
+            ?? throw new IOException("File is not open for input.");
+        if (count == 0) return string.Empty;
+        var buffer = new char[count];
+        var total = 0;
+        while (total < count)
+        {
+            var read = reader.Read(buffer, total, count - total);
+            if (read <= 0) throw new EndOfStreamException("Input$ requested more characters than remain in the file.");
+            total += read;
+        }
+        return new string(buffer);
     }
 
     public static bool EOF(object? fileNumberValue)

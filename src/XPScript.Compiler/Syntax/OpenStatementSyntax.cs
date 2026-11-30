@@ -10,7 +10,9 @@ public sealed class OpenStatementSyntax(
     ExpressionSyntax fileNumberExpression,
     SyntaxToken? lenKeyword = null,
     SyntaxToken? equalsToken = null,
-    ExpressionSyntax? recordLengthExpression = null) : StatementSyntax
+    ExpressionSyntax? recordLengthExpression = null,
+    ExpressionSyntax? charsetExpression = null,
+    ExpressionSyntax? transferEncodingExpression = null) : StatementSyntax
 {
     public SyntaxToken OpenKeyword { get; } = openKeyword;
     public ExpressionSyntax PathExpression { get; } = pathExpression;
@@ -22,6 +24,9 @@ public sealed class OpenStatementSyntax(
     public SyntaxToken? LenKeyword { get; } = lenKeyword;
     public SyntaxToken? EqualsToken { get; } = equalsToken;
     public ExpressionSyntax? RecordLengthExpression { get; } = recordLengthExpression;
+    public ExpressionSyntax? CharsetExpression { get; } = charsetExpression;
+    public ExpressionSyntax? TransferEncodingExpression { get; } = transferEncodingExpression;
     public override SyntaxKind Kind => SyntaxKind.OpenStatement;
-    public override TextSpan Span => TextSpan.FromBounds(OpenKeyword.Span.Start, RecordLengthExpression?.Span.End ?? FileNumberExpression.Span.End);
+    public override TextSpan Span => TextSpan.FromBounds(OpenKeyword.Span.Start,
+        new[] { RecordLengthExpression?.Span.End, CharsetExpression?.Span.End, TransferEncodingExpression?.Span.End, FileNumberExpression.Span.End }.Max() ?? FileNumberExpression.Span.End);
 }
