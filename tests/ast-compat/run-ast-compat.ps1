@@ -44,10 +44,11 @@ function Invoke-BoundedReferenceCompiler([string]$compilerPath, [string[]]$argum
     foreach ($argument in $arguments) { [void]$start.ArgumentList.Add($argument) }
     $start.WorkingDirectory = $workingDirectory
     $start.UseShellExecute = $false
-    $start.CreateNoWindow = $true
     $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $start.StandardErrorEncoding = [System.Text.Encoding]::UTF8
     $process = [System.Diagnostics.Process]::new()
     $process.StartInfo = $start
     [void]$process.Start()

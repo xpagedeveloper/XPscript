@@ -2349,3 +2349,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   emitted by `DesktopUIFormLifecycleSmoke`. Equivalent AST desktop interaction
   coverage remains in FullTest and Platform FullTest; no legacy desktop path is
   restored or retained.
+- [x] Correct Windows output decoding in the compatibility runner. With
+  `ProcessStartInfo.CreateNoWindow = $true`, the independent reference process
+  emitted locale-encoded non-ASCII stdout on this host, while the harness
+  decoded it as UTF-8 and produced a false XML parity failure. The runner now
+  uses normal process creation and explicit UTF-8 stdout/stderr decoding.
+  The focused `xml-parity` case and full 79-program Windows corpus pass; 59
+  match the independent pre-migration compiler, while 20 are explicitly
+  classified as unsupported or incorrect in that compiler. This fixes a test
+  harness issue; it does not close the overall compatibility or legacy-path
+  audit.

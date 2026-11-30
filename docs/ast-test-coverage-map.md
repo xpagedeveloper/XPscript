@@ -1,5 +1,23 @@
 # AST test coverage map
 
+## Full Windows compatibility corpus — 2026-11-30
+
+The full `tests/ast-compat/run-ast-compat.ps1` run compiled and executed 79
+deterministic programs through the AST compiler. 59 fixtures matched the
+independent pre-migration compiler exactly. The other 20 were explicitly
+reported as not applicable to that reference because it rejects supported AST
+syntax, has incorrect behavior relative to the language reference, or cannot
+compile the fixture correctly. The corpus completed without an AST mismatch.
+
+The first rerun had a false `xml-parity` mismatch: on Windows,
+`CreateNoWindow = $true` caused the reference child process to emit non-ASCII
+stdout in the active code page, while the compatibility harness decoded it as
+UTF-8. Removing that process option and explicitly selecting UTF-8 for stdout
+and stderr fixed the harness. Both the focused XML case and the complete corpus
+then passed. This remains Windows evidence; Linux/macOS parity jobs are still
+needed, and a 79-program corpus does not sign off every documented syntax or
+runtime behavior, nor prove all CLI/MCP result combinations.
+
 ## Local compatibility verification — 2026-11-29
 
 The previous Windows compatibility runs against the preserved 2026-11-26
