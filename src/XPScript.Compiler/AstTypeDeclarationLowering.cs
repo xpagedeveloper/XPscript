@@ -140,7 +140,8 @@ internal static class AstTypeDeclarationLowering
             !long.TryParse(values[index].Text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ||
             number * sign is < int.MinValue or > int.MaxValue)
             throw AstCompiler.MappedDiagnostic(field.Span, sourcePath, source,
-                "Fixed Type array bounds must be integer constants.", CompilerDiagnosticCodes.InvalidSyntax, "syntax");
+                "Fixed Type array bounds must be integer constants.", CompilerDiagnosticCodes.InvalidSyntax, "syntax",
+                [new CompileDiagnosticProperty { Name = "expectedConstruct", Value = "integer constant array bound" }]);
         return (int)(number * sign);
     }
 

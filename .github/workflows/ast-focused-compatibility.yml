@@ -9,6 +9,7 @@ on:
       - 'tests/ast-compile-probe/**'
       - 'tests/ast-compat/run-ast-compat.ps1'
       - 'tests/CompilerMcpProtocolProbe/**'
+      - 'tests/CompilerMachineInterfaceProbe/**'
       - 'samples/native-unicode-declaration.xps'
   pull_request:
     branches: [main]
@@ -18,6 +19,9 @@ on:
       - 'tests/ast-compile-probe/array-storage-bounds.xps'
       - 'tests/ast-compile-probe/redim-fixed-array-next.xps'
       - 'tests/ast-compile-probe/shellexecute-shell-meta-next.xps'
+      - 'tests/CompilerMachineInterfaceProbe/**'
+      - 'samples/type-array-nonconstant-bound-error.xps'
+      - 'samples/dangling-line-continuation-error.xps'
       - 'samples/native-unicode-declaration.xps'
       - 'tests/ast-compile-probe/xml-parity.xps'
       - 'tests/ast-compile-probe/json-runtime.xps'
@@ -83,6 +87,9 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: ./tests/ast-compat/run-ast-compat.ps1 -OnlyName native-unicode-declaration
+      - name: Verify machine-readable compiler diagnostics
+        timeout-minutes: 10
+        run: dotnet run --project tests/CompilerMachineInterfaceProbe/CompilerMachineInterfaceProbe.csproj -c Release -- .
       - name: Build focused MCP probe
         run: dotnet build --configuration Release tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj
       - name: Validate and execute focused cases through AST MCP

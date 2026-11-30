@@ -2039,8 +2039,16 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   CLI/MCP fixture list, including crypto, file I/O, and Archive ByRef. The
   focused workflow rerun is pending.
 
-- [ ] Add missing Archive API table rows after IntelliSense synchronization CI
+- [x] Add missing Archive API table rows after IntelliSense synchronization CI
   found five declared members described only in prose/code examples. Added
   table entries for iterator methods on Archive and MemoryArchive and for
   ArchiveEntry.IsFolder. Run the runtime API documentation sync check locally
-  and wait for its workflow result.
+  validation now passes locally (`RUNTIME-API-DOC-SYNC=OK`).
+
+- [x] Restore structured source metadata for fixed Type-array bound errors and
+  diagnose a dangling final line continuation before parser recovery. The
+  Windows machine-interface probe exposed both gaps in sequence. Added
+  `expectedConstruct` plus source/marked-source metadata for fixed Type array
+  bounds, and an AST front-end validator for a final `_`. The full
+  `CompilerMachineInterfaceProbe` now passes locally on Windows. It is wired
+  into the focused Linux/macOS AST workflow; CI results remain pending.

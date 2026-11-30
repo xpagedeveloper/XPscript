@@ -233,6 +233,8 @@ public static class AstCompiler
         // AST compiler has the same multi-file source contract as the legacy path.
         var includeResult = new IncludeSourcePreprocessor().Transform(source, sourcePath);
         source = includeResult.Source;
+        if (DanglingLineContinuationValidator.Find(source) is { } continuationDiagnostic)
+            throw SyntaxDiagnosticException(continuationDiagnostic, sourcePath, source, source);
         var usesArchive = PreprocessorFeatureGate.ContainsTypeReference(source, "Archive", "ArchiveEntry");
         if (usesArchive)
             new ArchiveCapabilityValidator().Validate(source, sourcePath);
@@ -2495,11 +2497,13 @@ internal static class Program
     }
 
     internal static CompilerException MappedDiagnostic(TextSpan span, string sourcePath, string source, string message,
-        string code = CompilerDiagnosticCodes.InvalidSyntax, string category = "semantic")
-        => MappedDiagnosticFromTransformed(span, sourcePath, source, source, message, code, category);
+        string code = CompilerDiagnosticCodes.InvalidSyntax, string category = "semantic",
+        IReadOnlyList<CompileDiagnosticProperty>? properties = null)
+        => MappedDiagnosticFromTransformed(span, sourcePath, source, source, message, code, category, properties);
 
     internal static CompilerException MappedDiagnosticFromTransformed(TextSpan span, string sourcePath, string transformedSource, string fullSource, string message,
-        string code = CompilerDiagnosticCodes.InvalidSyntax, string category = "semantic")
+        string code = CompilerDiagnosticCodes.InvalidSyntax, string category = "semantic",
+        IReadOnlyList<CompileDiagnosticProperty>? properties = null)
     {
         var mappedSpan = MapTransformedSpan(span, transformedSource, fullSource);
         var start = SourceTextMap.GetPosition(fullSource, mappedSpan.Start);
@@ -2508,8 +2512,11 @@ internal static class Program
         {
             File = Path.GetFileName(sourcePath), Line = start.Line, Position = start.Column,
             EndLine = end.Line, EndColumn = end.Column, Description = message,
-            DiagnosticCode = code, Severity = "error", Category = category
+            DiagnosticCode = code, Severity = "error", Category = category,
+            Properties = properties?.ToList(),
+            SourceCode = CompilerDiagnosticRedaction.MaskStringLiterals(GetSourceLine(fullSource, mappedSpan.Start))
         };
+        mapped.MarkedCode = mapped.SourceCode + Environment.NewLine + new string(' ', Math.Max(0, start.Column - 1)) + "^";
         return new CompilerException(message, code, category, [mapped]);
     }
 
