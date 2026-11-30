@@ -2257,6 +2257,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 
 ## Focused migration progress — 2026-11-30
 
+- [x] Ensure AST compatibility fixture changes always trigger the Linux/macOS
+  focused workflow. Its push and pull-request path filters now include the full
+  `tests/ast-compile-probe/`, `tests/ast-compat/`, MCP probe, `samples/**/*.xps`,
+  and the Archive demo fixture. This closes the gap where
+  a fixture-only compatibility change could be committed without running the
+  focused platform checks. Workflow execution for the latest change is pending.
+
 - [x] Fix a case-insensitive Archive `ForAll` binding gap found by the Windows
   Platform FullTest. `AstArchiveSupport.IsEntryCollection` now recognizes
   `Archive.Entries`, `Archive.Files` and `Archive.Folders` regardless of source
