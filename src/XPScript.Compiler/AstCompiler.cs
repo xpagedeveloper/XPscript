@@ -616,8 +616,6 @@ public static class AstCompiler
         symbols.Declare(new VariableSymbol("XPScriptIncrementRuntime", typeof(object), XpTypeSymbol.User("XPScriptIncrementRuntime")));
         DeclareNativeStatic(symbols, "XPScriptIncrementRuntime.Increment", [typeof(object)], "XPScriptIncrementRuntime.Increment");
         DeclareNativeStatic(symbols, "XPScriptIncrementRuntime.Decrement", [typeof(object)], "XPScriptIncrementRuntime.Decrement");
-        DeclareNativeStatic(symbols, "XPScriptIncrementRuntime.Increment", [typeof(byte)], "XPScriptIncrementRuntime.Increment");
-        DeclareNativeStatic(symbols, "XPScriptIncrementRuntime.Decrement", [typeof(byte)], "XPScriptIncrementRuntime.Decrement");
         if (usesArchive)
         {
             AstArchiveSupport.Import(symbols);

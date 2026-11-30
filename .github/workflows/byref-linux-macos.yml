@@ -22,6 +22,8 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build compiler
         run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
-      - name: Run focused ByRef regressions
+      - name: Run focused AST compiler regressions
         shell: pwsh
-        run: ./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1 -FixtureName list-byref-shared-alias-runtime
+        run: |
+          ./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1 -FixtureName list-byref-shared-alias-runtime
+          ./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1 -FixtureName increment-compound-operators

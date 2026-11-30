@@ -1763,4 +1763,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 
 ## Build checkpoint — 2026-11-30
 
+- [x] Fix `increment-compound-operators.xps` failing on Linux with ambiguous
+  `XPScriptIncrementRuntime.Increment/Decrement` diagnostics. The AST symbol
+  table now exposes only the object overload; runtime dispatch still preserves
+  numeric types, including Byte. Verified the sample through AST CLI, focused
+  MCP compile/runtime, and the cross-platform focused runner on Windows. Added
+  this case to the permanent MCP probe and Linux/macOS focused workflow. The
+  full Language FullTest had exposed this failure; it must pass on a later
+  workflow run to close the broader suite check.
+
 - [x] Repair the focused ByRef Linux/macOS workflow's compiler build failure. StatementBinder had file-I/O binding methods embedded inside BindForAll; move them back to class scope. ExpressionBinder also referenced VariableSymbol.IsDynamicArray, so add that missing symbol property. A clean NuGet-restored compiler build passes with 0 warnings/errors; focused List ByRef AST CLI output is 31, 62, 31, and the focused MCP runtime probe passes. The Linux/macOS workflow must be rerun on this fix commit; cross-platform status is still pending.

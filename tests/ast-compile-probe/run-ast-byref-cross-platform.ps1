@@ -15,7 +15,11 @@ $output = Join-Path $root ('out/ast-byref-cross-platform/' + [Guid]::NewGuid().T
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 
 function Invoke-Fixture([string]$name, [string]$expected, [switch]$Debug) {
-    $fixture = Join-Path $PSScriptRoot "$name.xps"
+    $fixture = if ($name -eq 'increment-compound-operators') {
+        Join-Path $root "samples/$name.xps"
+    } else {
+        Join-Path $PSScriptRoot "$name.xps"
+    }
     $target = Join-Path $output $name
     Write-Host "AST_BYREF_FIXTURE_START=$fixture"
     $args = @($compiler, 'ast-compile', $fixture, '-o', $target)
@@ -32,11 +36,15 @@ function Invoke-Fixture([string]$name, [string]$expected, [switch]$Debug) {
 }
 
 if ($FixtureName) {
-    if ($FixtureName -ne 'list-byref-shared-alias-runtime') {
+    if ($FixtureName -notin @('list-byref-shared-alias-runtime', 'increment-compound-operators')) {
         throw "Unknown focused ByRef fixture: $FixtureName"
     }
     Write-Host 'AST_CLI_CHECKPOINT=focused-byref-start'
-    Invoke-Fixture $FixtureName "31`n62`n31"
+    if ($FixtureName -eq 'list-byref-shared-alias-runtime') {
+        Invoke-Fixture $FixtureName "31`n62`n31"
+    } else {
+        Invoke-Fixture $FixtureName 'INCREMENT-COMPOUND-OPERATORS=OK' -Debug
+    }
     Write-Host 'AST_CLI_CHECKPOINT=focused-byref-complete'
     return
 }
