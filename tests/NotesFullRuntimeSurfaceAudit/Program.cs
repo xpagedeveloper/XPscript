@@ -67,6 +67,14 @@ foreach (var ast in new[] { false, true })
 }
 Console.WriteLine("NotesView key lookup preprocessing contract: OK");
 
+const string notesSessionConstructors = "Dim session As New NotesSession()\nSet session = New NotesSession(\"notes-runtime\", \"notes.ini\")";
+var constructorsAfterPreprocessing = (string)transformNotes.Invoke(
+    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [notesSessionConstructors, true])!;
+if (!constructorsAfterPreprocessing.Contains("Dim session As New NotesSession()", StringComparison.OrdinalIgnoreCase) ||
+    !constructorsAfterPreprocessing.Contains("New NotesSession(\"notes-runtime\", \"notes.ini\")", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("NotesSession constructor syntax must be retained for AST binding.");
+Console.WriteLine("NotesSession constructor syntax preservation: OK");
+
 // DXL log properties return caller-owned MEMHANDLE copies, not DHANDLEs.
 // Mixing the two memory APIs can panic inside Notes instead of returning an error.
 foreach (var method in new[] { "GetDxlImporterLog", "GetDxlExporterLog" })

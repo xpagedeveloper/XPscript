@@ -127,15 +127,16 @@ compares the CLI and MCP code, line and column. This removes that discarded
 pre-parse validation path, but does not complete the broader compatibility
 inventory for HTTP/JSON runtime behavior.
 
-Expression-form `New NotesSession(...)` is now lowered by
-`ExpressionBinder.BindNew` to the already-declared `XPScriptNotes.CreateSession`
-overloads. `NotesRuntimePreprocessor` no longer rewrites that expression before
-parsing. The existing `notes-session-constructor-forms.xps` case is checked by
+Expression-form `New NotesSession(...)` and declaration-form
+`Dim session As New NotesSession(...)` are lowered by the AST binder to the
+already-declared `XPScriptNotes.CreateSession` overloads.
+`NotesRuntimePreprocessor` no longer rewrites either constructor form, and
+`NotesFullRuntimeSurfaceAudit` asserts that preprocessing retains them for the
+parser. The existing `notes-session-constructor-forms.xps` case is checked by
 CLI validation/compilation and MCP validation/compilation in the focused
 Linux/macOS workflow. It is intentionally compile-only there because executing
-NotesSession initialization requires a configured Notes/Domino host. The
-separate `Dim session As New NotesSession` declaration form is still handled by
-the Notes preprocessor and remains an open source-to-AST migration item.
+NotesSession initialization requires a configured Notes/Domino host. Other
+Notes-specific source transformations remain open audit work.
 
 Line continuation is no longer one of those text rewrites. `Lexer` consumes the
 continuation marker and following newline directly, and `DeclarationParser`

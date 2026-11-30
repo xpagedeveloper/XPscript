@@ -47,17 +47,6 @@ internal sealed class NotesRuntimePreprocessor
             var indent = raw[..(raw.Length - raw.TrimStart().Length)];
             var line = raw.Trim();
 
-            var dimNew = Regex.Match(line, $@"^Dim\s+([A-Za-z_]\w*)\s+As\s+New\s+({NotesTypePattern})\s*(?:\((.*)\))?\s*$", RegexOptions.IgnoreCase);
-            if (dimNew.Success)
-            {
-                var name = dimNew.Groups[1].Value;
-                var type = dimNew.Groups[2].Value;
-                RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocumentCollections, notesDocuments, notesItems);
-                output.Add(indent + $"Dim {name} As Variant");
-                output.Add(indent + $"{name} = {CreateExpression(type, dimNew.Groups[3].Value)}");
-                continue;
-            }
-
             var dim = Regex.Match(line, $@"^Dim\s+([A-Za-z_]\w*)\s+As\s+({NotesTypePattern})\s*$", RegexOptions.IgnoreCase);
             if (dim.Success)
             {
@@ -224,16 +213,4 @@ internal sealed class NotesRuntimePreprocessor
         return -1;
     }
 
-    private static string CreateExpression(string type, string rawArguments)
-    {
-        var args = rawArguments.Trim();
-        if (!type.Equals("NotesSession", StringComparison.OrdinalIgnoreCase)) throw new CompilerException($"{type} objects must be created from NotesSession, NotesDatabase, NotesView, or NotesDocument.");
-        // A parameterless NotesSession follows the legacy runtime contract: the
-        // generated runtime resolves Notes/Domino from the registry and notes.ini.
-        // Keep explicit runtime/ini arguments supported for callers that need to
-        // override autodetection.
-        return string.IsNullOrWhiteSpace(args)
-            ? "XPScriptNotes.CreateSession()"
-            : $"XPScriptNotes.CreateSession({args})";
-    }
 }

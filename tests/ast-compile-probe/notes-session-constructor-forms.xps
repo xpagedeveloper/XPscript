@@ -4,6 +4,7 @@ Const NOTES_RUNTIME = "."
 Const NOTES_INI = "notes.ini"
 
 Sub Main()
+    Dim directSession As New NotesSession
     Dim session As NotesSession
     Set session = New NotesSession
     Set session = New NotesSession(NOTES_RUNTIME)
