@@ -4,7 +4,7 @@ using XPScript.Compiler.Binding;
 
 namespace XPScript.Compiler.Emission;
 
-/// <summary>Named wrappers allow expression calls to copy back without capturing ref parameters in lambdas.</summary>
+/// <summary>Named wrappers preserve List element references for expression calls with ByRef parameters.</summary>
 internal static class BoundListCallLowering
 {
     internal static bool IsElement(BoundExpression argument) => argument is BoundIndexExpression { Expression.SemanticType.IsList: true };
@@ -24,7 +24,6 @@ internal static class BoundListCallLowering
     internal static string EmitWrapper(BoundCallExpression call)
     {
         var parameters = new List<string>(); var arguments = new List<string>();
-        var after = new List<string>();
         var receiver = (call.Target as BoundMemberAccessExpression)?.Receiver;
         var memberName = (call.Target as BoundMemberAccessExpression)?.Name ?? call.Function.Name;
         if (receiver is not null)
@@ -46,9 +45,8 @@ internal static class BoundListCallLowering
             var name = "a" + i;
             if (byRef && (IsElement(argument) || IsAlias(argument)))
             {
-                parameters.Add($"LSListByRef<{type}> {name}");
-                after.Add($"{name}.CopyBack();");
-                arguments.Add($"ref {name}.Value");
+                parameters.Add($"ref {type} {name}");
+                arguments.Add($"ref {name}");
             }
             else
             {
@@ -59,7 +57,7 @@ internal static class BoundListCallLowering
         var invocation = receiver is null
             ? $"{call.Function.EmittedMemberName ?? call.Function.Name}({string.Join(", ", arguments)})"
             : $"receiver.{memberName}({string.Join(", ", arguments)})";
-        return $"private static {BoundMethodEmitter.CSharpType(call.Function.ReturnType)} {Name(call)}({string.Join(", ", parameters)})\n{{\ntry {{ return {invocation}; }}\nfinally {{ {string.Join(" ", after)} }}\n}}\n";
+        return $"private static {BoundMethodEmitter.CSharpType(call.Function.ReturnType)} {Name(call)}({string.Join(", ", parameters)})\n{{\nreturn {invocation};\n}}\n";
     }
 
     internal static IEnumerable<BoundCallExpression> Calls(BoundNode node)

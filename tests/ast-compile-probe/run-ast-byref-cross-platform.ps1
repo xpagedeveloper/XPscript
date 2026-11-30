@@ -1,4 +1,4 @@
-param([string]$CompilerPath)
+param([string]$CompilerPath, [string]$FixtureName)
 
 . (Join-Path $PSScriptRoot 'cli-common.ps1')
 $ErrorActionPreference = 'Stop'
@@ -29,6 +29,16 @@ function Invoke-Fixture([string]$name, [string]$expected, [switch]$Debug) {
         throw "AST ByRef runtime failed: $fixture`n$($run.Output)"
     }
     Write-Host "AST_BYREF_FIXTURE_OK=$fixture"
+}
+
+if ($FixtureName) {
+    if ($FixtureName -ne 'list-byref-shared-alias-runtime') {
+        throw "Unknown focused ByRef fixture: $FixtureName"
+    }
+    Write-Host 'AST_CLI_CHECKPOINT=focused-byref-start'
+    Invoke-Fixture $FixtureName "31`n62`n31"
+    Write-Host 'AST_CLI_CHECKPOINT=focused-byref-complete'
+    return
 }
 
 Write-Host 'AST_CLI_CHECKPOINT=byref-cross-platform-start'

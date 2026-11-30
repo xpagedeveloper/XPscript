@@ -297,10 +297,10 @@ public sealed class BoundExpressionEmitter
                 var parameterType = BoundMethodEmitter.CSharpType(call.Function.ParameterTypes[i]);
                 if (byRef && argument is BoundIndexExpression { Expression.SemanticType.IsList: true } element)
                 {
-                    wrapperArguments.Add($"new LSListByRef<{parameterType}>({Emit(element.Expression)}, {Emit(element.Index)})");
+                    wrapperArguments.Add($"ref {Emit(element.Expression)}.Reference({Emit(element.Index)})");
                 }
                 else if (byRef && argument is BoundNameExpression listAlias && _aliases.TryGetValue(listAlias.Symbol, out var location))
-                    wrapperArguments.Add($"new LSListByRef<{parameterType}>({location.Value[..^".Value".Length]})");
+                    wrapperArguments.Add($"ref {location.Value}");
                 else wrapperArguments.Add((byRef ? "ref " : "") + Emit(argument));
             }
             if (call.Target is BoundMemberAccessExpression member)

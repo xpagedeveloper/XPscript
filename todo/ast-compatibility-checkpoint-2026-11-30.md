@@ -23,6 +23,12 @@
   focused MCP validation/compile/runtime probe. The fixture is part of the
   permanent MCP runtime set and focused compatibility baseline.
 
+- Fixed and covered same-element List `ByRef` aliasing for Sub and Function
+  calls: two arguments that refer to one slot now mutate that slot directly
+  (`31, 62, 31`). The executable fixture passes AST CLI runtime, focused MCP
+  runtime and the bounded Windows ByRef script. The independent pre-migration
+  compiler emits `1, 32, 1` due to separate argument temporaries.
+
 ## Next compatibility work
 
 The current compatibility probe set is green. Continue reviewing the supported

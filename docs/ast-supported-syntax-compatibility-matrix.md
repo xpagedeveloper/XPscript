@@ -22,6 +22,12 @@ and selected
 MCP compile/runtime flows, including a separately generated absolute Include
 case; it does not execute every documented syntax form through every interface.
 
+The focused List `ByRef` alias regression uses the same List element for two
+parameters in both a Sub and a Function call. AST CLI and MCP return `31, 62,
+31`; the pre-migration compiler returns `1, 32, 1` because it creates separate
+argument temporaries. Linux/macOS coverage for this narrow runtime case is
+run by the focused ByRef workflow.
+
 | Language-reference area | AST implementation path | Permanent regression evidence | Published 0.9.3 comparison | CLI/MCP evidence | Status / next audit |
 | --- | --- | --- | --- | --- | --- |
 | Source structure, comments, continuation, `Include` | `SyntaxLexer`, `DeclarationParser`, `IncludeSourcePreprocessor` | `tests/ast-lexer`; `tests/ast-compat/12-comments-and-rem.xps`, `13-line-continuation.xps`; `mcp-include-case` plus MCP package cases | The packaged 0.9.3 Windows binary accepts `Rem` and the fixture prints `COMMENTS_OK`; pre-migration source revision `394720a6` rejects a `Rem` comment before a statement. The fixture remains AST/MCP covered and is skipped only for this source-baseline comparison. | CLI and all three MCP source tools compile the absolute Include when its directory is supplied through `sourceRoots`; generated MCP runtime prints `84`. The MCP runtime probe executes the `Rem` and `Application.NewLine` fixtures. `includeFiles` package entries remain relative virtual paths. | Partial. Compare included-file diagnostic variants and continue the full source-structure inventory. |

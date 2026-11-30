@@ -185,37 +185,7 @@ public sealed class BoundStatementEmitter
                 Line($"{targetText} = {expressionText};");
                 break;
             case BoundExpressionStatement expression:
-                if (expression.Expression is BoundCallExpression listCall && listCall.Target is null &&
-                    listCall.Function.ReturnType == typeof(void) && listCall.Arguments.Count == 1 &&
-                    listCall.Function.ByRefParameters?[0] == true &&
-                    (listCall.Arguments[0] is BoundIndexExpression { Expression.SemanticType.IsList: true } ||
-                     listCall.Arguments[0] is BoundNameExpression aliasArgument && _expressions.IsListAlias(aliasArgument.Symbol)))
-                {
-                    var value = output.Temporary();
-                    Line("{");
-                    string location;
-                    var argument = listCall.Arguments[0];
-                    if (argument is BoundIndexExpression listElement)
-                    {
-                        var receiver = output.Temporary();
-                        var tag = output.Temporary();
-                        output.Write($"var {receiver} = {_expressions.Emit(listElement.Expression)};", indent + 1, listElement.Expression.Span);
-                        output.Write($"var {tag} = {_expressions.Emit(listElement.Index)};", indent + 1, listElement.Index.Span);
-                        location = $"{receiver}[{tag}]";
-                    }
-                    else location = _expressions.Emit(argument);
-                    output.Write($"var {value} = {location};", indent + 1, argument.Span);
-                    output.Write("try", indent + 1, statement.Span);
-                    output.Write("{", indent + 1, statement.Span);
-                    output.Write($"{listCall.Function.Name}(ref {value});", indent + 2, statement.Span);
-                    output.Write("}", indent + 1, statement.Span);
-                    output.Write("finally", indent + 1, statement.Span);
-                    output.Write("{", indent + 1, statement.Span);
-                    output.Write($"{location} = {value};", indent + 2, argument.Span);
-                    output.Write("}", indent + 1, statement.Span);
-                    Line("}");
-                }
-                else if (expression.Expression is BoundCallExpression multiListCall &&
+                if (expression.Expression is BoundCallExpression multiListCall &&
                     (multiListCall.Target is null or BoundMemberAccessExpression) &&
                     multiListCall.Function.ReturnType == typeof(void) &&
                     multiListCall.Function.ByRefParameters is not null &&
@@ -225,7 +195,6 @@ public sealed class BoundStatementEmitter
                 {
                     Line("{");
                     var callArguments = new List<string>();
-                    var copyBacks = new List<(string Location, string Value, TextSpan? Span)>();
                     var receiverName = output.Temporary();
                     var memberTarget = multiListCall.Target as BoundMemberAccessExpression;
                     if (memberTarget is not null)
@@ -236,37 +205,15 @@ public sealed class BoundStatementEmitter
                         var byRef = multiListCall.Function.ByRefParameters[i];
                         if (byRef && argument is BoundIndexExpression listElement && listElement.Expression.SemanticType.IsList)
                         {
-                            var receiver = output.Temporary();
-                            var tag = output.Temporary();
-                            var value = output.Temporary();
-                            output.Write($"var {receiver} = {_expressions.Emit(listElement.Expression)};", indent + 1, listElement.Expression.Span);
-                            output.Write($"var {tag} = {_expressions.Emit(listElement.Index)};", indent + 1, listElement.Index.Span);
-                            var location = $"{receiver}[{tag}]";
-                            output.Write($"var {value} = {location};", indent + 1, argument.Span);
-                            callArguments.Add($"ref {value}");
-                            copyBacks.Add((location, value, argument.Span));
+                            callArguments.Add($"ref {_expressions.Emit(listElement.Expression)}.Reference({_expressions.Emit(listElement.Index)})");
                         }
                         else if (byRef && argument is BoundNameExpression alias && _expressions.IsListAlias(alias.Symbol))
-                        {
-                            var value = output.Temporary();
-                            var location = _expressions.Emit(argument);
-                            output.Write($"var {value} = {location};", indent + 1, argument.Span);
-                            callArguments.Add($"ref {value}");
-                            copyBacks.Add((location, value, argument.Span));
-                        }
+                            callArguments.Add($"ref {_expressions.Emit(argument)}");
                         else
                             callArguments.Add((byRef ? "ref " : string.Empty) + _expressions.Emit(argument));
                     }
-                    output.Write("try", indent + 1, statement.Span);
-                    output.Write("{", indent + 1, statement.Span);
                     var invocationTarget = memberTarget is null ? multiListCall.Function.Name : $"{receiverName}.{memberTarget.Name}";
-                    output.Write($"{invocationTarget}({string.Join(", ", callArguments)});", indent + 2, statement.Span);
-                    output.Write("}", indent + 1, statement.Span);
-                    output.Write("finally", indent + 1, statement.Span);
-                    output.Write("{", indent + 1, statement.Span);
-                    foreach (var copyBack in copyBacks)
-                        output.Write($"{copyBack.Location} = {copyBack.Value};", indent + 2, copyBack.Span);
-                    output.Write("}", indent + 1, statement.Span);
+                    output.Write($"{invocationTarget}({string.Join(", ", callArguments)});", indent + 1, statement.Span);
                     Line("}");
                 }
                 else if (expression.Expression is BoundCallExpression { Function.Name: "Delete" } delete && delete.Arguments.Count == 1)
