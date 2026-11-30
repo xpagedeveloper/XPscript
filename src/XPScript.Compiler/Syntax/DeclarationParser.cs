@@ -4,6 +4,8 @@ namespace XPScript.Compiler.Syntax;
 
 public sealed class DeclarationParser
 {
+    private static readonly HashSet<string> ParameterBindingAttributeNames = new(StringComparer.OrdinalIgnoreCase)
+        { "FromBody", "FromQuery", "FromRoute", "FromHeader", "FromCookie" };
     private readonly string _text;
     private readonly int _baseOffset;
     private readonly List<SyntaxDiagnostic> _diagnostics = [];
@@ -547,6 +549,8 @@ public sealed class DeclarationParser
             {
                 var openBracket = tokens[position++];
                 var name = Take(tokens, ref position, SyntaxKind.IdentifierToken);
+                if (!ParameterBindingAttributeNames.Contains(name.Text))
+                    _diagnostics.Add(new SyntaxDiagnostic("XPS1012", $"Unsupported parameter attribute '{name.Text}'.", name.Span));
                 SyntaxToken? colon = null;
                 SyntaxToken? value = null;
                 if (Peek(tokens, position).Kind == SyntaxKind.ColonToken)

@@ -49,6 +49,11 @@ void VerifyRestParameterAttributeParser()
         parameters[4].Attributes.SingleOrDefault() is not { Name.Text: "FromBody", Value: null } ||
         parameters[0].Span.Start != source.IndexOf("[FromRoute]", StringComparison.Ordinal))
         throw new InvalidOperationException("REST parameter attributes were not retained as parameter syntax with source spans.");
+    var unsupported = new DeclarationParser("Sub Main([Unknown] ByVal value As String)\nEnd Sub\n");
+    _ = unsupported.ParseCompilationUnit();
+    if (unsupported.Diagnostics.SingleOrDefault() is not { Code: "XPS1012", Span.Start: 10 } diagnostic ||
+        diagnostic.Message != "Unsupported parameter attribute 'Unknown'.")
+        throw new InvalidOperationException("Unknown parameter attributes were accepted instead of receiving a source diagnostic.");
     Console.WriteLine("AST_REST_PARAMETER_ATTRIBUTES_PARSE_OK");
 }
 
