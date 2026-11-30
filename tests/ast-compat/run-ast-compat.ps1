@@ -68,6 +68,7 @@ $tests = @(
     @{ Name = "resume-next-rearm"; File = "../ast-compile-probe/resume-next-rearm.xps"; Expected = @("AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK") },
     @{ Name = "list-byref-copyback"; File = "../ast-compile-probe/list-byref-copyback.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects List element access in this fixture; packaged 0.9.3 Windows binary supports it"; Expected = @("TAG_EVALUATED_ONCE", "11", "hello!") },
     @{ Name = "list-byref-multiple"; File = "../ast-compile-probe/list-byref-multiple.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source compiles but leaves List values unchanged (1, 2); AST ByRef copy-back updates them (11, 22)"; Expected = @("11", "22") },
+    @{ Name = "array-parameter-runtime-next"; File = "../ast-compile-probe/array-parameter-runtime-next.xps"; Expected = @("41:-2:0") },
     @{ Name = "resume-handler-error"; File = "../ast-compile-probe/resume-handler-error.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source emits missing __ls_stmt_after_* labels and unreachable-code diagnostics; AST supports handler-error propagation"; Expected = @("7001", "PROPAGATION_OK") },
     @{ Name = "file-io-portability"; File = "../../samples/file-io-portability.xps"; Expected = @() },
     @{ Name = "array-storage-bounds"; File = "../ast-compile-probe/array-storage-bounds.xps"; LegacyCompatible = $false; Expected = @("ARRAY_STORAGE_BOUNDS_OK") },
