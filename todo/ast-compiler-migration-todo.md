@@ -1701,14 +1701,16 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 
 - [x] Compare core operator behavior against pre-migration main using `tests/ast-compile-probe/operators-core.xps`. The fixture checks exponentiation, integer division, `Mod`, boolean and bitwise `And`/`Or`/`Xor`/`Not`, `Eqv`, `Imp`, and Like case behavior through AST CLI/MCP. Corrected Windows checks pass; corrected Linux/macOS comparison remains pending.
 
-- [ ] Continue the Definition of Done audit. The current deterministic
-  published-0.9.3 compatibility runner has been expanded from 16 to 39 named cases,
-  adding focused GoSub/error-flow, Resume, Static local, ForAll/List alias,
-  List membership and List Erase cases, a GoTo loop, nested relative/bare
-  Include cases, a harness-generated absolute Include, repeated `Resume Next`,
-  List-indexed `ByRef`, nested handler-error, portable file-I/O, array-bound,
-  Application.Crypto, XML, JSON, date-runtime, Application.Args, ArraySort and
-  core operator parity cases. The permanent `CompilerMcpProtocolProbe` executes
+- [ ] Continue the Definition of Done audit. The deterministic compatibility
+  runner defines 78 named AST cases: 58 are eligible for independent
+  pre-migration comparison, and 20 are explicitly excluded by
+  `LegacyCompatible = $false`. The corpus includes focused GoSub/error-flow,
+  Resume, Static local, ForAll/List alias, List membership and List Erase cases,
+  a GoTo loop, nested relative/bare Include cases, a harness-generated absolute
+  Include, repeated `Resume Next`, List-indexed `ByRef`, nested handler-error,
+  portable file-I/O, array-bound, Application.Crypto, XML, JSON, date-runtime,
+  Application.Args, ArraySort and core operator parity cases. The permanent
+  `CompilerMcpProtocolProbe` executes
   these samples through MCP as part of Language FullTest. On
   2026-11-29, the previous 26 programs matched exact output against the
   preserved Windows 0.9.3 executable and AST; the added Resume fixtures were
@@ -1733,7 +1735,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   documented API family, and executable samples. Record for each case: whether
   0.9.3 supports it, exact CLI output/state or structured diagnostic, matching
   AST result, matching MCP result, target/runtime, and any documented
-  intentional difference. The current 39-case corpus and representative MCP
+  intentional difference. The current 78-case AST corpus and representative MCP
   probes are partial evidence, not a complete inventory. Continue with
   control-flow/error-flow and arrays/ByRef behavior, then runtime API families
   and target-specific behavior.
@@ -2074,5 +2076,5 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   with the comment, and the fixture also checks line-start `Rem`, apostrophe
   comments, and that `Remember` remains an identifier. MCP runtime and the
   independent AST compatibility runner both pass locally. The updated fixture
-  is already in the Linux/macOS focused MCP test list; rerun CI after this
-  parser change before recording cross-platform completion.
+  is in the Linux/macOS focused MCP test list; both jobs passed after the
+  parser change in run `46412917609`.

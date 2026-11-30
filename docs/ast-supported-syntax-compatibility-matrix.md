@@ -7,20 +7,23 @@ its topic references. The normal CLI and source-oriented MCP compilation route
 through `AstCompiler`, but shared routing alone does not prove equal observable
 behavior.
 
-The deterministic AST compatibility runner contains 40 named
+The deterministic AST compatibility runner defines 78 named
 cases, including general language cases, focused historical parity fixtures,
 samples and harness-generated Include input. Every case runs through the AST
-CLI; legacy-compatible fixtures are also compared against main's pre-migration
-compiler at `394720a6`, and selected cases have AST-MCP runtime assertions.
+CLI; 58 are eligible for comparison against main's pre-migration compiler at
+`394720a6`, while 20 are explicitly excluded by `LegacyCompatible = $false`.
+Selected cases also have AST-MCP runtime assertions. Eligibility is not proof
+that every reference comparison has already been run on every target.
 The previous source baseline `d56b84b9` routed its CLI through AST and was not
 an independent reference. Earlier parity claims from that source-based run are
-not counted until revalidated. Two current cases, array-storage replacement
-and JSON-array `ForAll`, are explicit AST-only extensions because the
-pre-migration compiler rejects those constructs. The
-`CompilerMcpProtocolProbe` checks CLI/MCP validation for the corpus source cases, including Resume and Include,
-and selected
-MCP compile/runtime flows, including a separately generated absolute Include
-case; it does not execute every documented syntax form through every interface.
+not counted until revalidated. The 20 explicitly excluded fixtures include
+AST corrections, language-contract corrections and syntax/runtime extensions;
+record the reason per fixture and do not treat an exclusion as completed
+legacy parity. The
+`CompilerMcpProtocolProbe` checks CLI/MCP validation for corpus source cases,
+including Resume and Include, and selected MCP compile/runtime flows, including
+a separately generated absolute Include case; it does not execute every
+documented syntax form through every interface.
 
 The focused List `ByRef` alias regression uses the same List element for two
 parameters in both a Sub and a Function call. AST CLI and MCP return `31, 62,
