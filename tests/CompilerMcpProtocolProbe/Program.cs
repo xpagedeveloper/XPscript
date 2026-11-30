@@ -345,6 +345,7 @@ if (focusedDiagnosticFixture is not null)
         "type-array-nonconstant-bound-error" => (Code: "XPS1012", Line: 2, Column: 5),
         "dangling-line-continuation-error" => (Code: "XPS1012", Line: 2, Column: 19),
         "byref-readonly-property-error" => (Code: "XPS2004", Line: 13, Column: 10),
+        "date-comparison-invalid-next" => (Code: "XPS1007", Line: 4, Column: 26),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
     var expectedConstruct = focusedDiagnosticFixture switch
@@ -1806,6 +1807,7 @@ var nonzeroRedimValidation=await CallAsync(new {jsonrpc="2.0",id=43,method="tool
 var nonzeroRedimResult=nonzeroRedimValidation.GetProperty("result");
 if (nonzeroRedimResult.GetProperty("isError").GetBoolean() || nonzeroRedimResult.GetProperty("structuredContent").GetProperty("result").GetString() != "ok")
     throw new Exception("AST MCP rejected implemented dynamic non-zero ReDim bounds.");
+await RunFocusedDiagnosticProbeAsync(repo, compiler, "date-comparison-invalid-next", "XPS1007", 4, 26);
 var tool = list.GetProperty("result").GetProperty("tools").EnumerateArray().Single(x=>x.GetProperty("name").GetString()=="xpscript_ast_validate");
 var properties = tool.GetProperty("inputSchema").GetProperty("properties");
 if (!properties.TryGetProperty("debug", out var debugProperty) || debugProperty.GetProperty("type").GetString()!="boolean") throw new Exception("MCP validate must expose boolean debug mode.");

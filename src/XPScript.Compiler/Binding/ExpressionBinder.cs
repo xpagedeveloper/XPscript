@@ -977,6 +977,22 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         var right = Bind(syntax.Right);
         var op = syntax.OperatorToken.Kind;
 
+        if (op is SyntaxKind.EqualsToken or SyntaxKind.LessGreaterToken or SyntaxKind.LessToken or
+            SyntaxKind.LessOrEqualsToken or SyntaxKind.GreaterToken or SyntaxKind.GreaterOrEqualsToken &&
+            (IsDateComparisonType(left) || IsDateComparisonType(right)) &&
+            (!IsSupportedDateComparisonOperand(left) || !IsSupportedDateComparisonOperand(right)))
+        {
+            var offending = IsSupportedDateComparisonOperand(left) ? right : left;
+            var displayType = offending.Type.IsArray ? offending.SemanticType.Name + "()" : offending.SemanticType.Name;
+            return Error(syntax.OperatorToken, CompilerDiagnosticCodes.InvalidDateComparison,
+                $"Date cannot be compared with {displayType} using '{syntax.OperatorToken.Text}'. Convert the value explicitly to Date or a supported scalar type first.",
+                [
+                    new() { Name = "foundOperator", Value = syntax.OperatorToken.Text },
+                    new() { Name = "expectedType", Value = "Date or supported scalar type" },
+                    new() { Name = "actualType", Value = displayType }
+                ]);
+        }
+
         if (op is SyntaxKind.AndKeyword or SyntaxKind.OrKeyword or SyntaxKind.XorKeyword or SyntaxKind.EqvKeyword or SyntaxKind.ImpKeyword && left.Type == typeof(bool) && right.Type == typeof(bool))
             return new BoundBinaryExpression(left, op, right, typeof(bool));
         if (op is SyntaxKind.AndKeyword or SyntaxKind.OrKeyword or SyntaxKind.XorKeyword or SyntaxKind.EqvKeyword or SyntaxKind.ImpKeyword && left.Type == typeof(long) && right.Type == typeof(long))
@@ -1023,6 +1039,16 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
             return new BoundBinaryExpression(left, op, right, typeof(object));
 
         return Error(syntax, CompilerDiagnosticCodes.TypeMismatch, $"Binary operator {syntax.OperatorToken.Text} is not defined for {left.SemanticType.Name} and {right.SemanticType.Name}.");
+    }
+
+    private static bool IsDateComparisonType(BoundExpression expression) =>
+        expression.SemanticType.Name.Equals("Date", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSupportedDateComparisonOperand(BoundExpression expression)
+    {
+        if (expression.Type.IsArray) return false;
+        return expression.SemanticType.Name.ToUpperInvariant() is
+            "DATE" or "STRING" or "VARIANT" or "BYTE" or "INTEGER" or "LONG" or "SINGLE" or "DOUBLE" or "CURRENCY";
     }
 
     private BoundExpression Error(SyntaxNode syntax, string message) =>

@@ -2164,3 +2164,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Linux/macOS AST-focused workflow. The binder now accepts integer/floating
   combinations; targeted Windows CLI/MCP verification and a new Linux/macOS
   rerun are pending.
+
+- [x] Move Date comparison validation from the pre-parser source scanner into
+  `ExpressionBinder`. Bound types now produce the existing XPS1007 diagnostic
+  on the comparison operator; the existing four-error sample retains XPS1007
+  metadata, and a small single-error fixture passes focused Windows CLI/MCP
+  validation at line 4, column 26 from inside a class method (a context that
+  the former scanner skipped). The fixture is in Language FullTest and the
+  Linux/macOS focused diagnostic job; its cross-platform rerun remains pending.

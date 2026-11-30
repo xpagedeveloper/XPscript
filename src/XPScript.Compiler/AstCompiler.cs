@@ -246,7 +246,6 @@ public static class AstCompiler
         IReadOnlySet<string> userDefinedValueTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (Regex.IsMatch(source, @"(?im)^\s*.*\b(?:Dim|Static|Sub|Function|Class|Type|Enum|Property)\b.*(?:\b__\w+|\bApplication\b|\bBody\b)"))
             new ReservedIdentifierPreprocessor().Validate(source, sourcePath);
-        new DateComparisonValidator().Validate(source, sourcePath);
         new DefTypeValidator().Validate(source, sourcePath);
         var cachedArtifact = PersistentAstCompilationCache.TryGet(outputDirectory, sourcePath, source, includeResult,
             runtimeIdentifier, securityMode, restricted, sourceRoots, sourcePreprocessors, embedAssets, emitSourceOnly,

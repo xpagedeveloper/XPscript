@@ -311,6 +311,15 @@ completion and runtime-error locations. Member/index mutation history is not
 part of the previous debugger contract and is an explicit exclusion, not an
 open migration blocker.
 
+`DateComparisonValidator` no longer scans procedure lines before parsing.
+`ExpressionBinder` now validates comparisons from bound operand types and
+reports XPS1007 at the comparison operator, including arrays and user types.
+The new `date-comparison-invalid-next.xps` diagnostic regression checks CLI/MCP
+identity in Language FullTest and the focused Linux/macOS compatibility
+workflow; `samples/date-comparisons-invalid.xps` remains covered by the machine
+interface probe. This removes one source-text validation pass; cross-platform
+results for the focused fixture are pending.
+
 The legacy parser/transpiler entry points and aliases are removed from the
 current product tree. A pinned pre-migration source revision may still be
 built in an isolated compatibility test; it is not shipped or selected by
