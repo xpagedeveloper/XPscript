@@ -9,10 +9,20 @@ Sub Main()
     Dim countFromEntries As Integer
     Dim fileCountFromEntries As Integer
     Dim folderCountFromEntries As Integer
+    Dim fileCountFromMethod As Integer
+    Dim folderCountFromMethod As Integer
     ForAll item In archive.eNtRiEs
         countFromEntries = countFromEntries + 1
         If item.IsFile Then fileCountFromEntries = fileCountFromEntries + 1
         If item.IsFolder Then folderCountFromEntries = folderCountFromEntries + 1
+    End ForAll
+    ForAll fileItem In archive.fIlEs()
+        If Not fileItem.IsFile Then Error 5, "Archive.Files returned a non-file entry"
+        fileCountFromMethod = fileCountFromMethod + 1
+    End ForAll
+    ForAll folderItem In archive.fOlDeRs()
+        If Not folderItem.IsFolder Then Error 5, "Archive.Folders returned a non-folder entry"
+        folderCountFromMethod = folderCountFromMethod + 1
     End ForAll
 
     Dim entry As aRcHiVeEnTrY
@@ -28,6 +38,6 @@ Sub Main()
         Set entry = archive.GETNEXTENTRY(entry)
     Wend
 
-    If countFromIterator <> countFromEntries Or fileCountFromEntries <> countFromEntries Or folderCountFromEntries <> 0 Then Error 5, "Archive iterator count mismatch"
+    If countFromIterator <> countFromEntries Or fileCountFromEntries <> countFromEntries Or folderCountFromEntries <> 0 Or fileCountFromMethod <> fileCountFromEntries Or folderCountFromMethod <> folderCountFromEntries Then Error 5, "Archive iterator count mismatch"
     Print "ARCHIVE_ITERATOR=OK"
 End Sub

@@ -2261,10 +2261,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Platform FullTest. `AstArchiveSupport.IsEntryCollection` now recognizes
   `Archive.Entries`, `Archive.Files` and `Archive.Folders` regardless of source
   casing (and both runtime/compiler Archive type names). The existing
-  `demo/archive/archive-iterator.xps` deliberately varies casing and is already
-  part of Platform FullTest; it is now also run by the Linux/macOS focused
-  AST-MCP workflow. Windows CLI validation and the focused MCP runtime probe
-  pass locally. This closes one compatibility case, not the broader audit.
+  `demo/archive/archive-iterator.xps` deliberately varies casing for all three
+  collection forms and verifies each returned entry; it is part of Platform
+  FullTest and the Linux/macOS focused AST-MCP workflow. Windows CLI validation
+  and the focused MCP runtime probe pass locally. This closes one compatibility
+  case, not the broader audit.
 - [x] Retain REST parameter binding annotations in the syntax tree. The AST
   compiler no longer removes `[FromBody]`, `[FromQuery]`, `[FromRoute]` or
   `[FromHeader]` before parsing and also retains `[FromCookie]`;
