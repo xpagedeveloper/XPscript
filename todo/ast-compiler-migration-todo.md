@@ -2223,6 +2223,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   preprocessor registry. Build the compiler to detect hidden dependencies;
   this cleanup does not change active AST behavior.
 
+- [x] Remove six further unreferenced preprocessors for Attachment collections,
+  indexed properties, Native CSV, and Notes embedded objects/MIME/session
+  detection. Their features remain implemented by separate AST/runtime paths;
+  no source or test callers were present.
+
 - [ ] Continue the Definition of Done compatibility audit. Keep the supported
   syntax/runtime inventory in `docs/ast-supported-syntax-compatibility-matrix.md`
   current, compare executable behavior against independent pre-migration

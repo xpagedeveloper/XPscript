@@ -68,6 +68,12 @@ constructs only `identity` and `replace`. The compiler build is the dependency
 check for this dead-code cleanup. Active runtime surfaces and AST binders were
 left intact.
 
+The same audit removed six more unreferenced preprocessors for Attachment
+collections, indexed properties, Native CSV and Notes embedded objects, MIME
+types and session detection. Graphify and source-reference checks found no
+callers; active CSV and Notes runtime implementation remains in its own AST
+support/runtime files.
+
 Repeated `ByVal`/`ByRef` parameter modifiers are now rejected by
 `DeclarationParser.ParseParameters` from parsed header tokens. The former
 line-oriented regex check in `AstCompiler` was removed. The existing
