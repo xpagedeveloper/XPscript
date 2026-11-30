@@ -194,7 +194,7 @@ if (Should-Run 'language') {
   if ($functionNotByRef.Output -notmatch 'FUNCTION-NOT-BYREF=OK') { throw 'Boolean default-ByRef function under Not regression failed.' }
   $byrefCrossPlatform = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1') 600000 'AST ByRef cross-platform regression'
   if ($byrefCrossPlatform.ExitCode -ne 0 -or $byrefCrossPlatform.Output -notmatch 'AST_CLI_CHECKPOINT=byref-cross-platform-complete') { throw "AST ByRef cross-platform regression failed: $($byrefCrossPlatform.Output)" }
-  $arraySignatures = Invoke-Bounded 'pwsh' @('-File','./tests/ast-compile-probe/run-ast-array-signature.ps1') $compileTimeoutMilliseconds 'AST array parameter syntax and explicit migration guards'
+  $arraySignatures = Invoke-Bounded 'pwsh' @('-File','./tests/ast-compile-probe/run-ast-array-signature.ps1') 180000 'AST array parameter syntax and explicit migration guards'
   if ($arraySignatures.ExitCode -ne 0 -or $arraySignatures.Output -notmatch 'AST_ARRAY_SIGNATURES_OK') { throw 'AST array signature regression failed.' }
   $astCliShards = @(
     @{ Name = 'shard-1'; Script = 'run-ast-cli.ps1'; Arguments = @('-Shard', '1'); Completion = 'AST_CLI_CHECKPOINT=shard-1-complete' },

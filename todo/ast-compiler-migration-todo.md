@@ -1817,3 +1817,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `application-crypto` was already in that workflow. The List `ByRef` emission
   probe runs in `run-fulltests.ps1`'s Language suite on Ubuntu and macOS, while
   its shared-alias runtime case is also in `byref-linux-macos.yml`.
+
+- [x] Give the AST array-signature probe enough outer timeout on slower CI
+  hosts. macOS FullTest hit the generic 60-second parent timeout after the
+  array probe had emitted its XPImage and class-field checkpoints; the probe
+  itself completed locally with `AST_ARRAY_SIGNATURES_OK`. Raise only this
+  invocation's bounded outer timeout to 180 seconds. The macOS FullTest must
+  pass on the next run to confirm the CI timeout issue is closed.
