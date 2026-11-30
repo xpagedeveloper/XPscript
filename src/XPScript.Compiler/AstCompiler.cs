@@ -690,7 +690,10 @@ public static class AstCompiler
             symbols.Declare(new FunctionSymbol("Dir", typeof(string), Enumerable.Repeat(typeof(object), dirArgumentCount).ToArray(), XpTypeSymbol.FromClr(typeof(string)), Enumerable.Repeat(XpTypeSymbol.Variant, dirArgumentCount).ToArray()));
         foreach (var fileFunction in new[] { "ReadFile", "ReadLines", "ReadBytes", "FileHash", "Files", "Directories", "CopyFile", "MoveFile", "FileExists", "DirExists", "IsFile", "IsDir", "FileEquals", "WriteFile", "AppendFile", "WriteLines", "WriteBytes", "FileInfo", "MkDir", "RmDir" })
             for (var parameterCount = 1; parameterCount <= 4; parameterCount++)
-                symbols.Declare(new FunctionSymbol(fileFunction, typeof(object), Enumerable.Repeat(typeof(object), parameterCount).ToArray(), XpTypeSymbol.Variant, Enumerable.Repeat(XpTypeSymbol.Variant, parameterCount).ToArray()));
+            {
+                var returnsBoolean = fileFunction is "CopyFile" or "MoveFile" or "FileExists" or "DirExists" or "IsFile" or "IsDir" or "FileEquals" or "WriteFile" or "AppendFile" or "WriteLines" or "WriteBytes" or "MkDir" or "RmDir";
+                symbols.Declare(new FunctionSymbol(fileFunction, returnsBoolean ? typeof(bool) : typeof(object), Enumerable.Repeat(typeof(object), parameterCount).ToArray(), returnsBoolean ? XpTypeSymbol.FromClr(typeof(bool)) : XpTypeSymbol.Variant, Enumerable.Repeat(XpTypeSymbol.Variant, parameterCount).ToArray()));
+            }
         symbols.Declare(new FunctionSymbol("FreeFile", typeof(long), []));
         symbols.Declare(new FunctionSymbol("Seek", typeof(long), [typeof(object)], XpTypeSymbol.FromClr(typeof(long)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("CInt", typeof(long), [typeof(object)], XpTypeSymbol.FromClr(typeof(long)), [XpTypeSymbol.Variant]));
@@ -1384,29 +1387,29 @@ internal static class Program
     public static object HMACSHA512(object? value, object? key) => Hmac("SHA512", value, key);
     public static object Files(params object?[] a) => System.IO.Directory.GetFiles(CStr(a[0]), a.Length > 1 ? CStr(a[1]) : "*", a.Length > 2 && Convert.ToBoolean(a[2]) ? System.IO.SearchOption.AllDirectories : System.IO.SearchOption.TopDirectoryOnly);
     public static object Directories(params object?[] a) => System.IO.Directory.GetDirectories(CStr(a[0]));
-    public static object IsFile(params object?[] a) => System.IO.File.Exists(CStr(a[0]));
-    public static object IsDir(params object?[] a) => System.IO.Directory.Exists(NormalizeDirectoryProbe(CStr(a[0])));
-    public static object FileExists(params object?[] a) => System.IO.File.Exists(CStr(a[0]));
-    public static object DirExists(params object?[] a) => System.IO.Directory.Exists(NormalizeDirectoryProbe(CStr(a[0])));
+    public static bool IsFile(params object?[] a) => System.IO.File.Exists(CStr(a[0]));
+    public static bool IsDir(params object?[] a) => System.IO.Directory.Exists(NormalizeDirectoryProbe(CStr(a[0])));
+    public static bool FileExists(params object?[] a) => System.IO.File.Exists(CStr(a[0]));
+    public static bool DirExists(params object?[] a) => System.IO.Directory.Exists(NormalizeDirectoryProbe(CStr(a[0])));
     private static string NormalizeDirectoryProbe(string path) =>
         OperatingSystem.IsWindows() && path.Length == 2 && char.IsLetter(path[0]) && path[1] == ':'
             ? path + System.IO.Path.DirectorySeparatorChar
             : path;
-    public static object FileEquals(params object?[] a) => System.Linq.Enumerable.SequenceEqual(System.IO.File.ReadAllBytes(RequireExistingFilePath(a[0])), System.IO.File.ReadAllBytes(RequireExistingFilePath(a[1])));
-    public static object CopyFile(params object?[] a) {
+    public static bool FileEquals(params object?[] a) => System.Linq.Enumerable.SequenceEqual(System.IO.File.ReadAllBytes(RequireExistingFilePath(a[0])), System.IO.File.ReadAllBytes(RequireExistingFilePath(a[1])));
+    public static bool CopyFile(params object?[] a) {
         var source = RequireExistingFilePath(a[0]); var target = RequireWritableFilePath(a[1]); var action = a.Length > 2 ? Convert.ToInt32(a[2]) : 1;
         if (System.IO.File.Exists(target)) { if (action == 3) return false; if (action != 2) return false; }
         System.IO.File.Copy(source, target, action == 2); return true;
     }
-    public static object MoveFile(params object?[] a) {
+    public static bool MoveFile(params object?[] a) {
         var source = RequireExistingFilePath(a[0]); var target = RequireWritableFilePath(a[1]); var action = a.Length > 2 ? Convert.ToInt32(a[2]) : 1;
         if (System.IO.File.Exists(target)) { if (action == 3) return false; if (action != 2) return false; }
         System.IO.File.Move(source, target, action == 2); return true;
     }
-    public static object WriteFile(params object?[] a) { System.IO.File.WriteAllText(RequireWritableFilePath(a[0]), CStr(a[1])); return true; }
-    public static object AppendFile(params object?[] a) { System.IO.File.AppendAllText(RequireWritableFilePath(a[0]), CStr(a[1])); return true; }
-    public static object WriteLines(params object?[] a) { System.IO.File.WriteAllLines(RequireWritableFilePath(a[0]), ((System.Collections.IEnumerable)a[1]!).Cast<object?>().Select(CStr)); return true; }
-    public static object WriteBytes(params object?[] a) { System.IO.File.WriteAllBytes(RequireWritableFilePath(a[0]), (byte[])a[1]!); return true; }
+    public static bool WriteFile(params object?[] a) { System.IO.File.WriteAllText(RequireWritableFilePath(a[0]), CStr(a[1])); return true; }
+    public static bool AppendFile(params object?[] a) { System.IO.File.AppendAllText(RequireWritableFilePath(a[0]), CStr(a[1])); return true; }
+    public static bool WriteLines(params object?[] a) { System.IO.File.WriteAllLines(RequireWritableFilePath(a[0]), ((System.Collections.IEnumerable)a[1]!).Cast<object?>().Select(CStr)); return true; }
+    public static bool WriteBytes(params object?[] a) { System.IO.File.WriteAllBytes(RequireWritableFilePath(a[0]), (byte[])a[1]!); return true; }
     private static string RequireExistingFilePath(object? value) { var p = System.IO.Path.GetFullPath(CStr(value)); if (!System.IO.File.Exists(p)) throw new FileNotFoundException("File not found.", p); return p; }
     private static string RequireWritableFilePath(object? value) { var p = System.IO.Path.GetFullPath(CStr(value)); var parent = System.IO.Path.GetDirectoryName(p); if (string.IsNullOrWhiteSpace(parent) || !System.IO.Directory.Exists(parent)) throw new DirectoryNotFoundException("Destination directory does not exist."); return p; }
     public sealed class XpFileInfo {
@@ -1455,8 +1458,8 @@ internal static class Program
             IsLink = info.LinkTarget is not null, Attributes = (long)info.Attributes,
             Created = info.CreationTime, Modified = info.LastWriteTime, Accessed = info.LastAccessTime };
     }
-    public static object MkDir(params object?[] a) { System.IO.Directory.CreateDirectory(CStr(a[0])); return true; }
-    public static object RmDir(params object?[] a) { System.IO.Directory.Delete(CStr(a[0]), true); return true; }
+    public static bool MkDir(params object?[] a) { System.IO.Directory.CreateDirectory(CStr(a[0])); return true; }
+    public static bool RmDir(params object?[] a) { System.IO.Directory.Delete(CStr(a[0]), true); return true; }
     public static long FreeFile() => LSFileRuntime.FreeFile();
     public static long Seek(object? file) => LSFileRuntime.Seek(checked((int)XPScriptRuntime.CLng(file)));
     public static long CInt(object value) => XPScriptRuntime.CInt(value);

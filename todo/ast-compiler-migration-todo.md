@@ -1635,7 +1635,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   directory; runtime output matched (`84`). The complete MCP protocol probe
   passed. This closes the Include absolute-path parity item for the tested
   contract; source-mapping/error variants and the broad syntax/runtime
-  inventory remain open.
+  inventory remain open. On 2026-11-30, the expanded 61-fixture CLI/MCP probe
+  exposed a file API typing gap: AST registered `IsFile`/`IsDir` and related
+  Boolean file operations as Variant. Their AST symbols and runtime signatures
+  now return Boolean; the `file-copy-name-next.xps` fixture passes CLI
+  validation and the focused MCP runtime probe. The broad run then progressed
+  through this fixture and stopped at `samples/file-io-portability.xps:11`
+  because the AST parser rejects the documented `Open ... Charset` form
+  (`XPS1012`). Continue the compatibility inventory from that first remaining
+  failure; this does not complete the overall audit.
 
 - [ ] Finish the published-language compatibility inventory. Derive bounded
   cases from every syntax section in `docs/language-reference.md`, every
