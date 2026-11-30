@@ -12,5 +12,9 @@ Sub Main()
     If LBound(values) <> 5 Or UBound(values) <> 7 Or values(5) <> 42 Then
         Error 9901, "Dynamic non-zero ReDim bounds failed"
     End If
-    Print "REDIM_DYNAMIC_NONZERO_RUNTIME=OK"
+    ReDim Preserve values(first To last + 2)
+    If LBound(values) <> 5 Or UBound(values) <> 9 Or values(5) <> 42 Then
+        Error 9901, "Preserve changed dynamic non-zero bounds or existing values"
+    End If
+    Print "REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK"
 End Sub

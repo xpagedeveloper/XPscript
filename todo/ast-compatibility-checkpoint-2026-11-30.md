@@ -18,8 +18,8 @@
   the MCP runtime compatibility probe passes it as well.
 - The full 61-fixture CLI/MCP validation comparison passed. The complete
   `CompilerMcpProtocolProbe` also passed its runtime and diagnostic sections.
-- Dynamic nonzero-bound ReDim checks expression-derived bounds and indexed
-  writes. It matches independent source 394720a6, AST CLI runtime, and the
+- Dynamic nonzero-bound `ReDim Preserve` checks expression-derived bounds and indexed
+  writes and retained values after resizing. It matches independent source 394720a6, AST CLI runtime, and the
   focused MCP validation/compile/runtime probe. The fixture is part of the
   permanent MCP runtime set and focused compatibility baseline.
 
