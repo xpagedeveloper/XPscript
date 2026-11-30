@@ -73,6 +73,35 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     var fixturePath = Path.Combine(repository, fixtureRelativePath);
     if (!File.Exists(fixturePath)) fixturePath = Path.Combine(repository, "samples", fixtureFileName + ".xps");
     var source = await File.ReadAllTextAsync(fixturePath);
+    var cliValidationStart = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        UseShellExecute = false, WorkingDirectory = repository
+    };
+    cliValidationStart.Environment["XPSCRIPT_TEMP_ROOT"] = root;
+    foreach (var argument in new[] { compilerPath, "validate", fixturePath, "--result-format", "json" })
+        cliValidationStart.ArgumentList.Add(argument);
+    using (var cliValidation = Process.Start(cliValidationStart) ?? throw new Exception("Could not start focused CLI validation."))
+    {
+        var validationOutputTask = cliValidation.StandardOutput.ReadToEndAsync();
+        var validationErrorTask = cliValidation.StandardError.ReadToEndAsync();
+        try { await cliValidation.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+        catch (TimeoutException)
+        {
+            cliValidation.Kill(entireProcessTree: true);
+            throw new Exception($"Focused CLI validation exceeded 30 seconds for {fixtureName}.");
+        }
+        await Task.WhenAll(validationOutputTask, validationErrorTask);
+        var validationOutput = await validationOutputTask;
+        var validationError = await validationErrorTask;
+        if (cliValidation.ExitCode != 0)
+            throw new Exception($"Focused CLI validation rejected {fixtureName}: {validationOutput}{Environment.NewLine}{validationError}");
+        using var validationDocument = JsonDocument.Parse(validationOutput);
+        var validationResult = validationDocument.RootElement;
+        if (validationResult.GetProperty("result").GetString() != "ok" ||
+            validationResult.GetProperty("errors").GetArrayLength() != 0)
+            throw new Exception($"Focused CLI validation returned an unexpected result for {fixtureName}: {validationOutput}");
+    }
     foreach (var tool in new[] { "xpscript_ast_validate", "xpscript_compile" })
     {
         var arguments = new Dictionary<string, object?> { ["source"] = source, ["filename"] = fixtureName + ".xps" };

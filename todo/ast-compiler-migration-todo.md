@@ -2086,3 +2086,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   independent AST compatibility runner both pass locally. The updated fixture
   is in the Linux/macOS focused MCP test list; both jobs passed after the
   parser change in run `46412917609`.
+
+- [x] Assert direct CLI validation in the focused Linux/macOS runtime probes.
+  Previously they checked AST-MCP validation plus CLI compile/runtime, without
+  invoking `xpscriptc validate` for those focused fixtures. The probe now
+  requires successful JSON CLI validation before its MCP checks. The expanded
+  `comments-and-rem` fixture passes locally through this path; cross-platform
+  CI for the CLI-validation assertion is pending.
