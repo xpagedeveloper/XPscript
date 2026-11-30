@@ -55,8 +55,11 @@ internal sealed class ArchiveCapabilityValidator
             .Select(token => token.Span)
             .ToArray();
         var lines = normalizedSource.Split('\n');
-        var modes = new Dictionary<string, ArchiveMode>(StringComparer.OrdinalIgnoreCase);
-        var passwordConfigured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var moduleModes = new Dictionary<string, ArchiveMode>(StringComparer.OrdinalIgnoreCase);
+        var modulePasswordConfigured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var modes = moduleModes;
+        var passwordConfigured = modulePasswordConfigured;
+        HashSet<string>? procedureLocals = null;
         var lineStart = 0;
 
         for (var index = 0; index < lines.Length; index++)
@@ -64,6 +67,32 @@ internal sealed class ArchiveCapabilityValidator
             var original = lines[index];
             var currentLineStart = lineStart;
             lineStart += original.Length + 1;
+
+            if (IsProcedureStart(original))
+            {
+                modes = new Dictionary<string, ArchiveMode>(moduleModes, StringComparer.OrdinalIgnoreCase);
+                passwordConfigured = new HashSet<string>(modulePasswordConfigured, StringComparer.OrdinalIgnoreCase);
+                procedureLocals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                continue;
+            }
+
+            if (procedureLocals is not null && IsProcedureEnd(original))
+            {
+                foreach (var name in moduleModes.Keys.ToArray())
+                {
+                    if (procedureLocals.Contains(name)) continue;
+                    if (modes.TryGetValue(name, out var mode)) moduleModes[name] = mode;
+                    else moduleModes.Remove(name);
+                    modulePasswordConfigured.Remove(name);
+                    if (passwordConfigured.Contains(name)) modulePasswordConfigured.Add(name);
+                }
+
+                modes = moduleModes;
+                passwordConfigured = modulePasswordConfigured;
+                procedureLocals = null;
+                continue;
+            }
+
             var logicalLine = JoinContinuedLines(lines, index);
             var line = StripComment(logicalLine).Trim();
             if (line.Length == 0) continue;
@@ -78,6 +107,7 @@ internal sealed class ArchiveCapabilityValidator
                 if (dimNew.Success)
                 {
                     var name = dimNew.Groups["name"].Value;
+                    procedureLocals?.Add(name);
                     modes[name] = DetermineMode(dimNew.Groups["args"].Value, sourceName, index + 1, original);
                     passwordConfigured.Remove(name);
                     continue;
@@ -88,7 +118,21 @@ internal sealed class ArchiveCapabilityValidator
                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
                 if (dim.Success)
                 {
-                    modes[dim.Groups["name"].Value] = ArchiveMode.Unknown;
+                    var name = dim.Groups["name"].Value;
+                    procedureLocals?.Add(name);
+                    modes[name] = ArchiveMode.Unknown;
+                    continue;
+                }
+
+                var otherDim = Regex.Match(statement,
+                    @"^(?:Dim|Static)\s+(?<name>[A-Za-z_]\w*)\b",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                if (otherDim.Success)
+                {
+                    var name = otherDim.Groups["name"].Value;
+                    procedureLocals?.Add(name);
+                    modes.Remove(name);
+                    passwordConfigured.Remove(name);
                     continue;
                 }
 
@@ -124,6 +168,14 @@ internal sealed class ArchiveCapabilityValidator
             }
         }
     }
+
+    private static bool IsProcedureStart(string line) => Regex.IsMatch(line,
+        @"^\s*(?:(?:Public|Private|Protected|Static|Default)\s+)*(?:Sub|Function|Property\s+(?:Get|Let|Set))\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static bool IsProcedureEnd(string line) => Regex.IsMatch(line,
+        @"^\s*End\s+(?:Sub|Function|Property)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static ArchiveMode DetermineMode(string rawArguments, string sourceName, int lineNumber, string original)
     {

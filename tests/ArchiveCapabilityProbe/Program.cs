@@ -93,6 +93,21 @@ Sub Main()
 End Sub
 """);
 
+const string archiveLocalScopeIsolation = """
+Option Declare
+Sub First()
+    Dim archive As New Archive("secure.zip", True)
+    archive.Password = "secret"
+End Sub
+
+Sub Second()
+    Dim archive As Archive
+    archive.Create("rar")
+End Sub
+""";
+await ExpectCompilationSuccess("archive-local-scope-isolation", archiveLocalScopeIsolation);
+await ExpectMcpSuccess(archiveLocalScopeIsolation);
+
 await ExpectIteratorSuccess();
 await ExpectChainedEntryAliases();
 await ExpectRemovedIsDirectory();
@@ -362,4 +377,38 @@ End Sub
         || !generated.Contains("message.Contains(\"SharpCompress\"", StringComparison.Ordinal)
         || !generated.Contains("Unable to process the extended archive.", StringComparison.Ordinal))
         throw new Exception("Extended Archive diagnostic normalization is not wired through the public factory.");
+}
+
+async Task ExpectMcpSuccess(string source)
+{
+    var request = JsonSerializer.Serialize(new
+    {
+        jsonrpc = "2.0",
+        id = 2,
+        method = "tools/call",
+        @params = new
+        {
+            name = "xpscript_ast_validate",
+            arguments = new { source, filename = "archive-local-scope-isolation.xps" }
+        }
+    });
+    var originalInput = Console.In;
+    var originalOutput = Console.Out;
+    using var capturedOutput = new StringWriter();
+    try
+    {
+        Console.SetIn(new StringReader(request + Environment.NewLine));
+        Console.SetOut(capturedOutput);
+        await CompilerMcpServer.RunAsync([]);
+    }
+    finally
+    {
+        Console.SetIn(originalInput);
+        Console.SetOut(originalOutput);
+    }
+
+    using var response = JsonDocument.Parse(capturedOutput.ToString());
+    var result = response.RootElement.GetProperty("result").GetProperty("structuredContent");
+    if (result.GetProperty("result").GetString() != "ok")
+        throw new Exception("MCP rejected the Archive local-scope fixture: " + result.GetProperty("errors").GetRawText());
 }

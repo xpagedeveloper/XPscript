@@ -287,6 +287,13 @@ the intended unsupported-write diagnostic instead of misclassifying the
 constructor argument.
 Archive API calls now use the same joined logical line, so an explicitly
 continued `archive.Create( _` call cannot bypass the unsupported-format check.
+Capability state is isolated per procedure while module-level Archive state
+remains shared. This prevents a local Archive with the same name in a later
+procedure from inheriting a previous procedure's password or format state.
+`ArchiveCapabilityProbe` verifies the compile result through both CLI and MCP,
+and AST Focused Compatibility runs that probe on Linux and macOS. The validator
+still performs source scanning before parsing; moving its analysis onto parsed
+Archive expressions remains open migration work.
 
 `NetworkToolsObjectPreprocessor` has also been removed. `AstNetworkToolsSupport`
 imports members from the base and Phase 2 runtime surface, including generated

@@ -1971,6 +1971,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   validation because the method and format were scanned on separate physical
   lines. The focused Archive probe now verifies matching CLI/MCP diagnostics
   at the call's source line; the Archive analyzer remains a source scan.
+
+- [x] Isolate Archive capability state by procedure. A local `Archive` named
+  `archive` in a later procedure inherited the prior procedure's Password and
+  format state, so valid source could be rejected. The validator now tracks
+  procedure-local declarations separately from module-level Archive state.
+  `ArchiveCapabilityProbe` verifies the valid source through CLI generation
+  and MCP validation; the probe is part of the Linux/macOS AST Focused
+  Compatibility workflow. The analyzer's source scan before parsing remains
+  an open AST migration item.
 ## Build checkpoint — 2026-11-30
 
 - [x] Correct the stale AST emission probe for List `ByRef` calls exposed by
