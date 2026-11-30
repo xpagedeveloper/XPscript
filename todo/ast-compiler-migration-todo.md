@@ -2292,11 +2292,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   constructor syntax while still registering metadata used by downstream Notes
   lifecycle/member compatibility transforms; `StatementBinder` keeps the local
   Variant-compatible. `NotesFullRuntimeSurfaceAudit` checks constructor
-  preservation and Recycle rewriting; the shared CLI/MCP fixture compiles both
-  forms. The NotesSession FullTest audit is now included in Linux/macOS focused
-  CI. Typed Notes member and lifecycle binding remain open; only constructor
-  source expansion is removed. Strict validation still rejects dynamic Notes
-  method calls, so this migration does not claim complete Notes CLI/MCP parity.
+  preservation and Recycle rewriting; a paired CLI/MCP probe verifies that both
+  strict validators return XPS2009 for dynamic `GetDatabase` calls and that both
+  full compilation routes succeed. The NotesSession FullTest audit and compile
+  parity probe run in Linux/macOS focused CI. Typed Notes member and lifecycle
+  binding remain open; only constructor source expansion is removed.
 - [ ] Keep the overall compatibility audit open. The syntax/runtime matrix is
   still partial across language forms and runtime families; the REST-attribute
   and Archive/Notes constructor slices close only their recorded cases.

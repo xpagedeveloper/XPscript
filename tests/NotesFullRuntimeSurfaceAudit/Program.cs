@@ -67,12 +67,13 @@ foreach (var ast in new[] { false, true })
 }
 Console.WriteLine("NotesView key lookup preprocessing contract: OK");
 
-const string notesSessionConstructors = "Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")\nCall directSession.Recycle()\nNew NotesSession()\nSet session = New NotesSession(\"notes-runtime\", \"notes.ini\")";
+const string notesSessionConstructors = "Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")\nCall directSession.GetDatabase(\"\", \"names.nsf\")\nCall directSession.Recycle()\nNew NotesSession()\nSet session = New NotesSession(\"notes-runtime\", \"notes.ini\")";
 var constructorsAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [notesSessionConstructors, true])!;
 if (!constructorsAfterPreprocessing.Contains("Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")", StringComparison.OrdinalIgnoreCase) ||
     !constructorsAfterPreprocessing.Contains("New NotesSession()", StringComparison.OrdinalIgnoreCase) ||
     !constructorsAfterPreprocessing.Contains("New NotesSession(\"notes-runtime\", \"notes.ini\")", StringComparison.OrdinalIgnoreCase) ||
+    !constructorsAfterPreprocessing.Contains("Call directSession.GetDatabase(\"\", \"names.nsf\")", StringComparison.Ordinal) ||
     !constructorsAfterPreprocessing.Contains("Call XPScriptNotes.RecycleValue(directSession)", StringComparison.Ordinal))
     throw new InvalidOperationException("NotesSession constructor syntax and following lifecycle calls must be retained for AST binding.");
 Console.WriteLine("NotesSession constructor and lifecycle syntax preservation: OK");

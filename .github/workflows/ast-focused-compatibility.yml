@@ -85,6 +85,10 @@ jobs:
       - name: Run focused NotesSession surface audit
         timeout-minutes: 5
         run: dotnet run --project tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj -c Release -- NotesSession
+      - name: Compare strict validation and compile routes for NotesSession
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . --notes-session-compile-parity
       - name: Validate and execute focused cases through AST MCP
         timeout-minutes: 5
         shell: pwsh

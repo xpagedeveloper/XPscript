@@ -135,8 +135,11 @@ parser. Declaration-form `Dim session As New NotesSession(...)` is now retained
 for the parser as well. `StatementBinder` gives that NotesSession construction
 the same Variant local semantics as before, while the preprocessor still scans
 the declaration to register lifecycle and member-rewrite metadata for following
-statements. `NotesFullRuntimeSurfaceAudit` asserts that both constructor forms
-survive preprocessing. This removes the constructor source expansion only;
+statements. `NotesFullRuntimeSurfaceAudit` asserts that the declaration,
+following `GetDatabase` call and `Recycle` call survive or are normalized as
+expected. A focused parity probe compares strict CLI/MCP validation diagnostics
+and successful CLI/MCP compilation for a source containing the dynamic call.
+This removes the constructor source expansion only;
 Notes lifecycle, member and other source transformations remain open audit
 work. The existing
 `notes-session-constructor-forms.xps` case is checked by CLI validation and MCP
