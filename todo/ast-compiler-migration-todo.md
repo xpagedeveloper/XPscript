@@ -2373,3 +2373,21 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   regression. The focused Windows `AstLexerProbe` now passes. The Windows
   compile job had not exposed it because it compiles XPscript programs; lexer
   unit assertions run in Language FullTest.
+- [ ] Fix the macOS XP Runtime FullTest timeout in the image ownership section.
+  The compiler build and earlier runtime sections pass, but the 20-case image
+  probe exceeded its five-minute outer bound while still compiling constructor
+  fixtures on the macOS 26 ARM runner. This is a test-harness time limit, not a
+  compiler diagnostic or failing image assertion. Raise the bounded section to
+  fifteen minutes and add explicit start/completion checkpoints. The focused
+  image ownership/accessor probe passes locally; wait for the automatically
+  triggered cross-platform result before closing this item.
+- [ ] Preserve AST validation warnings when strict binding also fails. The
+  Linux Language FullTest caught that `xpscript_ast_validate` discarded a
+  previously collected `NotesDocument.Send` compatibility warning when the
+  same Notes fixture correctly produced strict `XPS2009` member diagnostics.
+  The intended response now carries both `errors` and `warnings`, and the MCP
+  probe checks that contract. The local protocol probe passed this check and
+  later exposed stale spreadsheet-validation expectations; those now compare
+  CLI and MCP results and diagnostic details. The six focused spreadsheet
+  validation cases pass locally with matching CLI/MCP results. Close this item
+  only after the Language FullTest passes on Linux.

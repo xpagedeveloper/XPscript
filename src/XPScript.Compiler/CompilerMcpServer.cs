@@ -116,12 +116,12 @@ public static class CompilerMcpServer
         var includeFiles = ReadIncludeFiles(arguments, source.Length, filename);
         var root = CompilerPathSecurity.CreateOwnedTemporaryDirectory("mcp-ast-");
         var debug = GetOptionalBoolean(arguments, "debug");
+        var warnings = new List<string>();
         try
         {
             var sourcePath = Path.Combine(root, filename);
             var outputPath = Path.Combine(root, "output");
             await WriteSourcePackageAsync(root, sourcePath, source, includeFiles).ConfigureAwait(false);
-            var warnings = new List<string>();
             using var diagnosticMode = CompilerDiagnosticMode.Push(debug, warningSink: warnings.Add);
             await AstCompiler.GenerateSourceAsync(sourcePath, outputPath, allowDynamicMembers: false).ConfigureAwait(false);
             return new { result = "ok", source = new { entryPoint = filename }, compiler = "ast",
@@ -146,11 +146,14 @@ public static class CompilerMcpServer
                     includeTrace = diagnostic.IncludeTrace
                 }).ToArray()
                 : [new { file = filename, line = 0, position = 0, endLine = 0, endColumn = 0, description = exception.Message, diagnosticCode = exception.DiagnosticCode, severity = "error", category = exception.Category, properties = (List<CompileDiagnosticProperty>?)null, includeTrace = (List<CompileIncludeFrame>?)null }];
-            return new { result = "error", source = new { entryPoint = filename }, compiler = "ast", errors = diagnostics };
+            return new { result = "error", source = new { entryPoint = filename }, compiler = "ast", errors = diagnostics,
+                warnings = warnings.Select(description => new { file = filename, severity = "warning", description }).ToArray() };
         }
         catch (Exception exception)
         {
-            return new { result = "error", source = new { entryPoint = filename }, compiler = "ast", errors = new[] { new { file = filename, line = 0, position = 0, endLine = 0, endColumn = 0, description = exception.Message, diagnosticCode = CompilerDiagnosticCodes.InternalCompilationFailed, severity = "error", category = "compiler" } } };
+            return new { result = "error", source = new { entryPoint = filename }, compiler = "ast",
+                errors = new[] { new { file = filename, line = 0, position = 0, endLine = 0, endColumn = 0, description = exception.Message, diagnosticCode = CompilerDiagnosticCodes.InternalCompilationFailed, severity = "error", category = "compiler" } },
+                warnings = warnings.Select(description => new { file = filename, severity = "warning", description }).ToArray() };
         }
         finally { try { CompilerPathSecurity.DeleteOwnedTemporaryDirectory(root); } catch { } }
     }

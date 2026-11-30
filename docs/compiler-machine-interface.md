@@ -189,7 +189,7 @@ xpscript mcp
 
 It communicates over stdin/stdout using JSON-RPC/MCP and exposes `xpscript_ast_validate`, `xpscript_virtual_compile`, `xpscript_compile`, `xpscript_symbols`, `xpscript_describe` and `xpscript_explain`. AST validation is the sole validation MCP tool; the legacy `xpscript_validate` tool has been removed. The CLI `validate` command remains available. MCP does not execute the compiled application.
 
-The AST validation tool accepts `source`, an optional safe relative `filename`, optional `includeFiles` and optional `debug`. Virtual compilation additionally accepts `runtimeIdentifier` and compilation options. A real compilation accepts the output and compiler options described above. Example validation arguments with an included file:
+The AST validation tool accepts `source`, an optional safe relative `filename`, optional `includeFiles` and optional `debug`. AST validation is strict about statically resolvable members and collection types. A program that relies on Variant or other dynamic member behavior can therefore receive validation diagnostics even when normal compilation accepts it; use `xpscript_compile` to request actual compilation. The CLI `validate` command and MCP AST validation use the same strict validation behavior. Virtual compilation additionally accepts `runtimeIdentifier` and compilation options. A real compilation accepts the output and compiler options described above. Example validation arguments with an included file:
 
 ```json
 {
@@ -203,7 +203,7 @@ The AST validation tool accepts `source`, an optional safe relative `filename`, 
 
 MCP does not infer or scan directories for source files; send each included file's text explicitly in `includeFiles`.
 
-MCP exposes structured diagnostics and extended compiler information suitable for machine consumers and source-level repair. `debug` on a real compile enables compiler diagnostic reporting; generated `Program.cs` troubleshooting details, raw exceptions and stack traces are not exposed as an unstructured protocol surface. MCP transport/parser/internal server exceptions remain standardized JSON-RPC errors.
+MCP exposes structured diagnostics and extended compiler information suitable for machine consumers and source-level repair. The `xpscript_ast_validate` response includes a `warnings` array on both success and failure, so an independent warning remains available when strict validation also reports errors. `debug` on a real compile enables compiler diagnostic reporting; generated `Program.cs` troubleshooting details, raw exceptions and stack traces are not exposed as an unstructured protocol surface. MCP transport/parser/internal server exceptions remain standardized JSON-RPC errors.
 
 Recommended integration flow:
 

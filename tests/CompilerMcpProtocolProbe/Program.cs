@@ -1072,11 +1072,12 @@ var notesSendSource = await File.ReadAllTextAsync(Path.Combine(repo, "samples/no
 var notesSendResponse = await CallAsync(new { jsonrpc = "2.0", id = "notes-send-warning", method = "tools/call",
     @params = new { name = "xpscript_ast_validate", arguments = new { source = notesSendSource, filename = "notes-document-send-surface.xps" } } });
 var notesSendContent = notesSendResponse.GetProperty("result").GetProperty("structuredContent");
-if (notesSendContent.GetProperty("result").GetString() != "ok" ||
+if (notesSendContent.GetProperty("result").GetString() != "error" ||
+    !notesSendContent.GetProperty("errors").EnumerateArray().Any(error => error.GetProperty("diagnosticCode").GetString() == "XPS2009") ||
     !notesSendContent.GetProperty("warnings").EnumerateArray().Any(warning =>
         warning.GetProperty("severity").GetString() == "warning" &&
         warning.GetProperty("description").GetString()!.StartsWith("NotesDocument.Send attachForm=True is not supported.", StringComparison.Ordinal)))
-    throw new Exception("MCP AST validation lost the NotesDocument.Send warning: " + notesSendResponse);
+    throw new Exception("MCP AST validation did not preserve the NotesDocument.Send warning alongside its strict member diagnostics: " + notesSendResponse);
 var classMethodsSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe/class-methods-native.xps"));
 var arrayBytesSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe/image-array-byte-interop.xps"));
 var arrayBytesResult = await CallAsync(new { jsonrpc="2.0",id="image-array-byte-interop",method="tools/call",@params=new { name="xpscript_ast_validate",arguments=new { source=arrayBytesSource,filename="image-array-byte-interop.xps" } } });
@@ -1581,9 +1582,45 @@ foreach (var (appFixture, code) in new[] { ("application-member-error", "XPS2009
 }
 foreach (var sheetFixture in new[] { "spreadsheet-runtime", "spreadsheet-reference", "spreadsheet-unused", "spreadsheet-csv-inferred", "spreadsheet-tocsv-inferred", "spreadsheet-fromworksheet" })
 {
-    var source = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", sheetFixture + ".xps"));
+    var sourcePath = Path.Combine(repo, "tests", "ast-compile-probe", sheetFixture + ".xps");
+    var source = await File.ReadAllTextAsync(sourcePath);
     var result = await CallAsync(new {jsonrpc="2.0",id=sheetFixture,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source,filename=sheetFixture+".xps"}}});
-    if (result.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("AST MCP rejected spreadsheet fixture: " + sheetFixture);
+    var mcpValidation = result.GetProperty("result").GetProperty("structuredContent");
+    var cliValidationStart = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardOutput = true, RedirectStandardError = true,
+        UseShellExecute = false, WorkingDirectory = repo
+    };
+    cliValidationStart.Environment["XPSCRIPT_TEMP_ROOT"] = probeRoot;
+    foreach (var argument in new[] { compiler, "validate", sourcePath, "--result-format", "json" })
+        cliValidationStart.ArgumentList.Add(argument);
+    using var cliValidation = Process.Start(cliValidationStart) ?? throw new Exception($"Could not start CLI validation for {sheetFixture}.");
+    var cliOutputTask = cliValidation.StandardOutput.ReadToEndAsync();
+    var cliErrorTask = cliValidation.StandardError.ReadToEndAsync();
+    try { await cliValidation.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+    catch (TimeoutException)
+    {
+        cliValidation.Kill(entireProcessTree: true);
+        throw new Exception($"CLI validation exceeded 30 seconds for {sheetFixture}.");
+    }
+    await Task.WhenAll(cliOutputTask, cliErrorTask);
+    var cliOutput = await cliOutputTask;
+    var cliError = await cliErrorTask;
+    if (cliValidation.ExitCode is not (0 or 1))
+        throw new Exception($"CLI validation failed unexpectedly for {sheetFixture}: {cliOutput}{Environment.NewLine}{cliError}");
+    using var cliDocument = JsonDocument.Parse(cliOutput);
+    var cliValidationResult = cliDocument.RootElement;
+    var cliErrors = cliValidationResult.GetProperty("errors").EnumerateArray().ToArray();
+    var mcpErrors = mcpValidation.TryGetProperty("errors", out var mcpErrorArray)
+        ? mcpErrorArray.EnumerateArray().ToArray()
+        : [];
+    if (mcpValidation.GetProperty("result").GetString() != cliValidationResult.GetProperty("result").GetString() ||
+        mcpErrors.Length != cliErrors.Length)
+        throw new Exception($"CLI/MCP spreadsheet validation result differs for {sheetFixture}: CLI={cliOutput}; MCP={mcpValidation}");
+    for (var index = 0; index < cliErrors.Length; index++)
+        foreach (var field in new[] { "diagnosticCode", "line", "position", "description" })
+            if (mcpErrors[index].GetProperty(field).ToString() != cliErrors[index].GetProperty(field).ToString())
+                throw new Exception($"CLI/MCP spreadsheet diagnostic differs for {sheetFixture} at {field}: CLI={cliOutput}; MCP={mcpValidation}");
 }
 foreach (var sheetFixture in new[] { ("spreadsheet-member-error", "XPS2009", 3), ("spreadsheet-constructor-error", "XPS1009", 2),
     ("spreadsheet-readonly-error", "XPS2001", 3), ("spreadsheet-private-setter-error", "XPS2001", 3), ("spreadsheet-arity-error", "XPS2004", 3) })
