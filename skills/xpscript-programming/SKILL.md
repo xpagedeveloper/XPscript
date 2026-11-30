@@ -327,6 +327,8 @@ Do not enable `AllowPrivateNetwork` merely to make a user-supplied URL work. Req
 
 XPscript arrays use XPscript array semantics and support helpers such as `Array`, `ReDim`, `LBound`, `UBound`, `Join`, `Explode`, and array helper functions documented in the language reference.
 
+At module scope, `Dim values() As Long` declares a private dynamic array; allocate its bounds with `ReDim values(...)`. See the executable [module-array regression](../../tests/ast-compile-probe/module-array-default-private-next.xps).
+
 The compiler supports ranked whole-array parameters (`values()` / `values(,)`) in procedures, class methods and constructors. Ranks 1–8 preserve element type, bounds and ByRef replacement; ranks above eight and combined array/List declarations are rejected. See `array-parameter-runtime-next.xps`, `method-array-runtime-next.xps`, constructor array regressions and `docs/ast-csharp-emitter.md#array-parameter-signatures`.
 
 AST fixed bounds accept signed constants (`Dim values(-3 To -1) As Long`). Variant sharing and matching typed-array assignments preserve physical bounds and shared element mutations; ask LBound/UBound after replacement rather than assuming the original declaration's bounds. Typed Variant array conversion requires exact element type/rank and leaves an old target unchanged on error. String arrays and Erase retain empty-string defaults, including nonzero/multidimensional bounds. These storage rules do not enable whole-array constructor parameters.

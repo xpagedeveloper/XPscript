@@ -9,19 +9,29 @@
   `OpenStatementSyntax` fields and routes encoded text file reads/writes through
   the existing text-I/O runtime. The file portability sample passes the CLI
   runtime, focused MCP runtime, and CLI/MCP validation checks.
+- The increment/compound-operator fixture now binds Byte literal conversions,
+  Byte comparisons, and String-plus-number concatenation consistently. Its
+  CLI run and MCP runtime check pass.
+- Module-level arrays are now recognized by parenthesized indexing during
+  strict binding. This fixes the default-private `Values()` declaration in
+  `module-array-default-private-next.xps`; CLI validation and runtime pass, and
+  the MCP runtime compatibility probe passes it as well.
+- The full 61-fixture CLI/MCP validation comparison passed. The complete
+  `CompilerMcpProtocolProbe` also passed its runtime and diagnostic sections.
 
-## Next compatibility gap
+## Next compatibility work
 
-The 61-fixture CLI/MCP probe passed the Charset fixture (case 30) and continued
-through case 38. It then stopped at
-`samples/increment-compound-operators.xps`: AST binding rejects Byte assignments
-from integer literals and String-plus-number concatenation. Reproduce those
-specific expressions, compare the published behavior, add a focused regression,
-and resume the broader probe after the fix.
+The current compatibility probe set is green. Continue reviewing the supported
+syntax/runtime inventory in `docs/ast-supported-syntax-compatibility-matrix.md`
+and `docs/ast-test-coverage-map.md`, especially entries that are marked
+supported without an executable FullTest regression. Then audit remaining
+preprocessing and compatibility paths to determine which are still required by
+AST and which can be removed.
 
 ## Definition of Done status
 
-The full supported-syntax/runtime inventory and target-specific behavior remain
-open. CLI/MCP parity is only verified for the fixtures reached by the current
-probe. Do not mark AST rollout or compatibility review complete until the
+The full supported-syntax/runtime inventory, target-specific behavior, and
+remaining legacy-route disposition are still open. CLI/MCP parity is verified
+for the current probe fixtures, not for every supported language/runtime
+capability. Do not mark AST rollout or compatibility review complete until the
 remaining inventory and legacy-route disposition have supporting test evidence.

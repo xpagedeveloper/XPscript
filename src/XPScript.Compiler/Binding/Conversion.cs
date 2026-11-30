@@ -5,6 +5,7 @@ public enum ConversionKind
     None,
     Identity,
     NumericWidening,
+    NumericNarrowing,
     ToVariant,
     FromVariant,
     ToObject,
@@ -64,6 +65,9 @@ public readonly record struct Conversion(ConversionKind Kind)
 
         if (source.RuntimeType == typeof(long) && target.RuntimeType == typeof(double))
             return new Conversion(ConversionKind.NumericWidening);
+        if (target.RuntimeType == typeof(byte) && source.RuntimeType is { } numericType &&
+            (numericType == typeof(long) || numericType == typeof(double)))
+            return new Conversion(ConversionKind.NumericNarrowing);
 
         return new Conversion(ConversionKind.None);
     }
