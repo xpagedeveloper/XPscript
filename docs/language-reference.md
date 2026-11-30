@@ -35,7 +35,7 @@ This distinction also applies to properties, methods, parameters, locals, enum m
 
 Use `Include "path.xps"` on its own line to combine another XPscript source file with the current source. An absolute path is accepted. Otherwise, the path is resolved from the directory containing the file with the `Include` directive: a bare filename means that same directory, and one or more leading `../` segments move up from it. Included files can include other files, and a file is expanded only once per compilation. Prefer relative paths when the same project should build on multiple platforms. `[Compile:folder]` is not supported; use `Include` to compose a multi-file program.
 
-An apostrophe starts a comment outside a string literal. A line-start `Rem` (optionally after whitespace or a statement separator) also starts a comment. Both forms are accepted by the published 0.9.3 compiler; `Rem` must be followed by whitespace or the end of the line so it remains distinct from identifiers such as `Remember`.
+An apostrophe starts a comment outside a string literal. A line-start `Rem` (optionally after whitespace or a statement separator) also starts a comment. `Rem` must be followed by whitespace or the end of the line so it remains distinct from identifiers such as `Remember`. The current AST compiler supports this form. The independent pre-migration 0.9.3 source baseline rejects it; the packaged executable labelled 0.9.3 is AST-routed and is not evidence of legacy support.
 
 ## Numeric literals
 

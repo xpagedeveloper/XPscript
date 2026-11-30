@@ -41,7 +41,7 @@ Combine source files with `Include "path.xps"`. Absolute paths are accepted; oth
 
 XPscript identifiers are case-insensitive and the language is VB/LotusScript-like, but it has its own runtime and compatibility rules. String matching with `Like` is case-sensitive by default; `Option Compare NoCase` switches it to case-insensitive matching. `Like` patterns support `*`, `?`, `#`, and bracket character classes, including negated classes such as `[!0-9]`.
 
-Use apostrophe comments or a line-start `Rem` comment (followed by whitespace or end-of-line); both are supported by the published 0.9.3 compiler. See the comments section in `docs/language-reference.md`.
+Use apostrophe comments or a line-start `Rem` comment (followed by whitespace or end-of-line). The current AST compiler supports both. The independent pre-migration 0.9.3 source baseline rejects `Rem`; the packaged executable labelled 0.9.3 is AST-routed and does not prove legacy support. See the comments section in `docs/language-reference.md`.
 
 Integer size literals support case-insensitive `kb`, `mb`, and `gb` suffixes. They use powers of 1024 and produce a `Long` (`100mb` is `104857600`); decimal values and overflowing results are invalid. Use the documented language reference as the source of truth.
 

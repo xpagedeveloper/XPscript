@@ -2055,4 +2055,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   and checks these two diagnostic fixtures through both CLI and MCP on both
   platforms. macOS omits the broader probe because it includes an unrelated
   Null-to-Integer publish failure; the targeted osx-arm64 CLI compile succeeds.
-  CI results remain pending.
+  Linux and macOS focused CI passed in run
+  `46410106876` (including both new CLI/MCP diagnostic fixture checks).
+
+- [x] Correct the documented `Rem` comment compatibility evidence and include
+  its locally verified MCP runtime fixture in both Linux and macOS focused CI.
+  The independent pre-migration 0.9.3 source baseline rejects `Rem`; the
+  packaged executable labelled 0.9.3 is AST-routed, so it cannot establish
+  legacy support. The language reference and XPscript programming skill now
+  state that the current AST compiler supports the syntax and identify the
+  baseline limitation. The focused MCP fixture passed locally; CI for this
+  workflow-list update is pending.
