@@ -37,7 +37,7 @@ End Function
             File.WriteAllText(rootPath, rootSource);
             File.WriteAllText(helperPath, helperSource);
 
-            var compilerAssembly = typeof(XPScriptTranspiler).Assembly;
+            var compilerAssembly = typeof(AstCompiler).Assembly;
             var includeType = compilerAssembly.GetType("XPScript.Compiler.IncludeSourcePreprocessor", throwOnError: true)!;
             var include = Activator.CreateInstance(includeType, nonPublic: true)!;
             var includeTransform = includeType.GetMethod("Transform", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)

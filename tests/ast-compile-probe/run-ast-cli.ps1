@@ -398,6 +398,8 @@ $nativeUnicodeOutput = Join-Path $output 'native-unicode-declaration'
 dotnet $compiler ast-compile (Join-Path $root 'samples/native-unicode-declaration.xps') -o $nativeUnicodeOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST native Unicode declaration regression failed.' }
 $nativeUnicodeResult = dotnet (Join-Path $nativeUnicodeOutput 'Generated.dll')
+if ($LASTEXITCODE -ne 0 -or ($nativeUnicodeResult -join "`n") -ne 'NATIVE-UNICODE-COMPILE-OK') { throw 'AST native Unicode declaration runtime regression failed.' }
+$nativeUnicodeResult = dotnet (Join-Path $nativeUnicodeOutput 'Generated.dll')
 if ($LASTEXITCODE -ne 0 -or ($nativeUnicodeResult -join "`n") -notmatch 'NATIVE-UNICODE-COMPILE-OK') { throw 'AST native Unicode declaration regression failed.' }
 Write-Host 'AST_NATIVE_UNICODE_OK'
 $nativeMissingOutput = Join-Path $output 'native-missing-dependency'
@@ -526,6 +528,20 @@ if ($LASTEXITCODE -ne 0) { throw 'AST initialized module Nothing-reference compi
 $initializedNothingResult = dotnet (Join-Path $initializedNothingOutput 'Generated.dll')
 if ($LASTEXITCODE -ne 0 -or ($initializedNothingResult -join "`n") -ne "True`nTrue") { throw 'AST initialized module Nothing/Boolean-reference regression failed.' }
 Write-Host 'AST_INITIALIZED_MODULE_NOTHING_REFERENCE_OK'
+$multilineOutput = Join-Path $output 'multiline-string-literals'
+dotnet $compiler ast-compile (Join-Path $root 'samples/multiline-string-literals.xps') -o $multilineOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST multiline string fixture compilation failed.' }
+$multilineResult = dotnet (Join-Path $multilineOutput 'Generated.dll')
+$expectedMultiline = @(
+    'PIPE=first line<CR><LF>second "quoted" line<CR><LF>third | pipe',
+    'BRACE=alpha<CR><LF>beta "quoted" line<CR><LF>gamma } brace',
+    'SINGLE-PIPE=single "pipe" value',
+    'SINGLE-BRACE=single "brace" value',
+    'MULTILINE-STRING=OK'
+)
+if ($LASTEXITCODE -ne 0 -or ($multilineResult -join "`n") -ne ($expectedMultiline -join "`n")) { throw 'AST multiline string runtime regression failed.' }
+Write-Host 'AST_MULTILINE_STRINGS_OK'
+
 $constOutput = Join-Path $output 'const-statements'
 dotnet $compiler ast-compile (Join-Path $root 'samples/const-statements.xps') -o $constOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST Const fixture compilation failed.' }
@@ -617,6 +633,9 @@ $aiToolCallbackErrorOutput = Join-Path $output 'ai-tool-callback-error-next'
 $aiToolCallbackErrorText = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'ai-tool-callback-error-next.xps') -o $aiToolCallbackErrorOutput 2>&1
 if ($LASTEXITCODE -ne 2 -or ($aiToolCallbackErrorText -join "`n") -notmatch 'MissingCallback') { throw 'AST missing XPAITool callback diagnostic failed.' }
 Write-Host 'AST_AI_TOOL_CALLBACK_DIAGNOSTIC_OK'
+$aiToolCallbackArityErrorText = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'ai-tool-callback-arity-error-next.xps') -o (Join-Path $output 'ai-tool-callback-arity-error-next') 2>&1
+if ($LASTEXITCODE -ne 2 -or ($aiToolCallbackArityErrorText -join "`n") -notmatch 'XPS2012' -or ($aiToolCallbackArityErrorText -join "`n") -notmatch 'must accept 2 parameter') { throw 'AST XPAITool callback arity diagnostic failed.' }
+Write-Host 'AST_AI_TOOL_CALLBACK_ARITY_DIAGNOSTIC_OK'
 $aiToolLifecycleOutput = Join-Path $output 'ai-tool-lifecycle-next'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'ai-tool-lifecycle-next.xps') -o $aiToolLifecycleOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST XPAITool lifecycle compilation failed.' }
@@ -773,6 +792,24 @@ if ($LASTEXITCODE -ne 0) { throw 'AST FileCopy/Name compilation failed.' }
 $fileCopyNameResult = dotnet (Join-Path $fileCopyNameOutput 'Generated.dll')
 if ($LASTEXITCODE -ne 0 -or ($fileCopyNameResult -join "`n") -ne 'FILE_COPY_NAME_AST_OK') { throw 'AST FileCopy/Name regression failed.' }
 Write-Host 'AST_FILE_COPY_NAME_OK'
+$inlineKillOutput = Join-Path $output 'inline-kill-next'
+dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'inline-kill-next.xps') -o $inlineKillOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST inline Kill compilation failed.' }
+$inlineKillResult = dotnet (Join-Path $inlineKillOutput 'Generated.dll')
+if ($LASTEXITCODE -ne 0 -or ($inlineKillResult -join "`n") -ne 'INLINE_KILL_AST_OK') { throw 'AST inline Kill regression failed.' }
+Write-Host 'AST_INLINE_KILL_OK'
+$colonStatementsOutput = Join-Path $output 'colon-statements-next'
+dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'colon-statements-next.xps') -o $colonStatementsOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST colon-separated statement compilation failed.' }
+$colonStatementsResult = dotnet (Join-Path $colonStatementsOutput 'Generated.dll')
+if ($LASTEXITCODE -ne 0 -or ($colonStatementsResult -join "`n") -ne "1`nCOLON:IN_STRING`n6`n15`n23`n24") { throw 'AST colon-separated statements or inline If/Else behavior differed.' }
+Write-Host 'AST_COLON_STATEMENTS_OK'
+$emptyColonOutput = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'colon-empty-statement-error.xps') -o (Join-Path $output 'colon-empty-statement-error') --result-format json | ConvertFrom-Json
+if ($LASTEXITCODE -eq 0 -or $emptyColonOutput.errors.Count -ne 1 -or $emptyColonOutput.errors[0].diagnosticCode -ne 'XPS1012' -or $emptyColonOutput.errors[0].line -ne 2 -or $emptyColonOutput.errors[0].position -ne 13) { throw 'AST empty colon statement diagnostic location regression failed.' }
+Write-Host 'AST_COLON_EMPTY_DIAGNOSTIC_OK'
+$compoundTargetOutput = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'compound-invalid-target-error.xps') -o (Join-Path $output 'compound-invalid-target-error') --result-format json | ConvertFrom-Json
+if ($LASTEXITCODE -eq 0 -or $compoundTargetOutput.errors.Count -ne 1 -or $compoundTargetOutput.errors[0].diagnosticCode -ne 'XPS1004' -or $compoundTargetOutput.errors[0].line -ne 3 -or $compoundTargetOutput.errors[0].position -ne 15) { throw 'AST invalid compound target diagnostic location regression failed.' }
+Write-Host 'AST_COMPOUND_TARGET_DIAGNOSTIC_OK'
 $chDirOutput = Join-Path $output 'chdir-next'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'chdir-next.xps') -o $chDirOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST ChDir compilation failed.' }
@@ -817,6 +854,13 @@ $chDriveResult = dotnet (Join-Path $chDriveOutput 'Generated.dll')
 if ($LASTEXITCODE -ne 0 -or ($chDriveResult -join "`n") -ne 'CHDRIVE_GUARD_OK') { throw 'AST ChDrive guard regression failed.' }
 Write-Host 'AST_CHDRIVE_OK'
 
+$runtimeCommandsOutput = Join-Path $output 'runtime-command-binding-next'
+dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'runtime-command-binding-next.xps') -o $runtimeCommandsOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST runtime command binding fixture compilation failed.' }
+$runtimeCommandsResult = dotnet (Join-Path $runtimeCommandsOutput 'Generated.dll')
+if ($LASTEXITCODE -ne 0 -or ($runtimeCommandsResult -join "`n") -ne 'RUNTIME_COMMAND_BINDING_OK') { throw 'AST runtime command binding regression failed.' }
+Write-Host 'AST_RUNTIME_COMMAND_BINDING_OK'
+
 $enumOutput = Join-Path $output 'language-extensions'
 dotnet $compiler ast-compile (Join-Path $root 'samples/language-extensions.xps') -o $enumOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST enum/Type language extensions fixture compilation failed.' }
@@ -846,6 +890,12 @@ Write-Host 'AST_MKDIR_COLUMN_MAPPING_OK'
 $putColumnOutput = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'preprocessor-column-put-error.xps') -o (Join-Path $output 'preprocessor-column-put-error') 2>&1
 if ($LASTEXITCODE -eq 0 -or ($putColumnOutput -join "`n") -notmatch 'preprocessor-column-put-error\.xps:2:10:') { throw 'AST Put source column mapping regression failed.' }
 Write-Host 'AST_PUT_COLUMN_MAPPING_OK'
+$getColumnOutput = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'preprocessor-column-get-error.xps') -o (Join-Path $output 'preprocessor-column-get-error') 2>&1
+if ($LASTEXITCODE -eq 0 -or ($getColumnOutput -join "`n") -notmatch 'preprocessor-column-get-error\.xps:3:10:') { throw 'AST Get source column mapping regression failed.' }
+Write-Host 'AST_GET_COLUMN_MAPPING_OK'
+$seekColumnOutput = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'preprocessor-column-seek-error.xps') -o (Join-Path $output 'preprocessor-column-seek-error') 2>&1
+if ($LASTEXITCODE -eq 0 -or ($seekColumnOutput -join "`n") -notmatch 'preprocessor-column-seek-error\.xps:2:11:') { throw 'AST Seek source column mapping regression failed.' }
+Write-Host 'AST_SEEK_COLUMN_MAPPING_OK'
 $openColumnOutput = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'preprocessor-column-open-error.xps') -o (Join-Path $output 'preprocessor-column-open-error') 2>&1
 if ($LASTEXITCODE -eq 0 -or ($openColumnOutput -join "`n") -notmatch 'preprocessor-column-open-error\.xps:2:10:') { throw 'AST Open source column mapping regression failed.' }
 Write-Host 'AST_OPEN_COLUMN_MAPPING_OK'
@@ -875,6 +925,12 @@ if ($LASTEXITCODE -eq 0 -or ($lineInputColumnOutput -join "`n") -notmatch 'prepr
 Write-Host 'AST_LINE_INPUT_COLUMN_MAPPING_OK'
 $errorValueColumnOutput = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'preprocessor-column-error-value.xps') -o (Join-Path $output 'preprocessor-column-error-value') 2>&1
 if ($LASTEXITCODE -eq 0 -or ($errorValueColumnOutput -join "`n") -notmatch 'preprocessor-column-error-value\.xps:2:20:') { throw 'AST Error$ source column mapping regression failed.' }
+$dollarAliasesOutput = Join-Path $output 'dollar-function-aliases-next'
+dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'dollar-function-aliases-next.xps') -o $dollarAliasesOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST dollar-suffixed function alias compilation failed.' }
+$dollarAliasesResult = dotnet (Join-Path $dollarAliasesOutput 'Generated.dll')
+if ($LASTEXITCODE -ne 0 -or $dollarAliasesResult[0] -ne 'Error$ Format$' -or ($dollarAliasesResult[1] -notmatch '^\d{4}$')) { throw 'AST dollar-suffixed aliases rewrote string content or failed function binding.' }
+Write-Host 'AST_DOLLAR_FUNCTION_ALIASES_OK'
 Write-Host 'AST_ERROR_VALUE_COLUMN_MAPPING_OK'
 $imageParameterOutput = Join-Path $output 'xpimage-parameter-runtime-next'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'xpimage-parameter-runtime-next.xps') -o $imageParameterOutput
@@ -2265,6 +2321,11 @@ dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'redim-array.xps') -o $red
 if ($LASTEXITCODE -ne 0) { throw 'AST dynamic array ReDim compilation failed.' }
 $redimResult = dotnet (Join-Path $redimOutput 'Generated.dll')
 if ($LASTEXITCODE -ne 0 -or ($redimResult -join "`n") -ne "2`n9`n9") { throw 'AST ReDim type preservation or Preserve semantics differ from published main.' }
+$fixedRedimOutput = Join-Path $output 'redim-fixed-array-next'
+dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'redim-fixed-array-next.xps') -o $fixedRedimOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST fixed array ReDim compilation failed.' }
+$fixedRedimResult = dotnet (Join-Path $fixedRedimOutput 'Generated.dll')
+if ($LASTEXITCODE -ne 0 -or ($fixedRedimResult -join "`n") -ne "0`n3`n7`nREDIM_FIXED_ARRAY=OK") { throw 'AST fixed array ReDim/Preserve behavior mismatch.' }
 $redimError = Join-Path $output 'redim-array-error'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'redim-array-error.xps') -o $redimError
 if ($LASTEXITCODE -ne 0) { throw 'AST dynamic Erase regression did not compile.' }
@@ -2276,6 +2337,30 @@ $multiDimensionalRedimOptionBaseOutput = Join-Path $output 'multidimensional-red
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'multidimensional-redim-option-base.xps') -o $multiDimensionalRedimOptionBaseOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST dynamic multidimensional Option Base compilation failed.' }
 if ((@(& dotnet (Join-Path $multiDimensionalRedimOptionBaseOutput 'Generated.dll')) -join "`n") -ne "7`n1`n1`n2`n3") { throw 'AST dynamic multidimensional Option Base bounds mismatch.' }
+$typeArrayOptionBaseOutput = Join-Path $output 'type-array-redim-option-base'
+dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'type-array-redim-option-base.xps') -o $typeArrayOptionBaseOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST Type-array Option Base compilation failed.' }
+if ((@(& dotnet (Join-Path $typeArrayOptionBaseOutput 'Generated.dll')) -join "`n") -ne "1`n3") { throw 'AST Type-array Option Base bounds mismatch.' }
+$typeArrayMemberOutput = Join-Path $output 'type-array-member-index'
+dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'type-array-member-index.xps') -o $typeArrayMemberOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST Type-array member indexing compilation failed.' }
+if ((@(& dotnet (Join-Path $typeArrayMemberOutput 'Generated.dll')) -join "`n") -ne '42') { throw 'AST Type-array member indexing behavior changed.' }
+$fixedMultidimensionalTypeArrayOutput = Join-Path $output 'type-array-fixed-multidimensional'
+dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'type-array-fixed-multidimensional.xps') -o $fixedMultidimensionalTypeArrayOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST fixed/multidimensional Type-array compilation failed.' }
+if ((@(& dotnet (Join-Path $fixedMultidimensionalTypeArrayOutput 'Generated.dll')) -join "`n") -ne "1`n2`n22`n33") { throw 'AST fixed/multidimensional Type-array behavior changed.' }
+$nestedTypeValueCopyOutput = Join-Path $output 'type-nested-value-copy'
+dotnet $compiler ast-compile (Join-Path $root 'samples/type-nested-value-copy.xps') -o $nestedTypeValueCopyOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST nested Type value-copy compilation failed.' }
+if ((@(& dotnet (Join-Path $nestedTypeValueCopyOutput 'Generated.dll')) -join "`n") -ne "NAME=Fredrik`nCITY=Linkoping`nCODE=A`nVALUE=10") { throw 'AST nested Type value-copy behavior changed.' }
+$moduleNestedTypeValueCopyOutput = Join-Path $output 'module-nested-type-value-copy'
+dotnet $compiler ast-compile (Join-Path $root 'samples/module-nested-type-value-copy.xps') -o $moduleNestedTypeValueCopyOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST module-level nested Type value-copy compilation failed.' }
+if ((@(& dotnet (Join-Path $moduleNestedTypeValueCopyOutput 'Generated.dll')) -join "`n") -ne "Original`nStockholm`n11122`n10`n20`nStockholm") { throw 'AST module-level nested Type value-copy behavior changed.' }
+$typeByValCopyOutput = Join-Path $output 'type-byval-copy'
+dotnet $compiler ast-compile (Join-Path $root 'samples/type-byval-copy.xps') -o $typeByValCopyOutput
+if ($LASTEXITCODE -ne 0) { throw 'AST ByVal Type-copy compilation failed.' }
+if ((@(& dotnet (Join-Path $typeByValCopyOutput 'Generated.dll')) -join "`n") -ne '10') { throw 'AST ByVal Type-copy behavior changed.' }
 $multiDimensionalOutput = Join-Path $output 'multidimensional-array'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'multidimensional-array.xps') -o $multiDimensionalOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST multidimensional array compilation failed.' }

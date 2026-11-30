@@ -1,12 +1,24 @@
 name: AST Focused Compatibility
 
 on:
+  push:
+    branches: [investigate-ast-compiler]
+    paths:
+      - '.github/workflows/ast-focused-compatibility.yml'
+      - 'src/XPScript.Compiler/**'
+      - 'tests/ast-compile-probe/**'
+      - 'tests/ast-compat/run-ast-compat.ps1'
+      - 'tests/CompilerMcpProtocolProbe/**'
+      - 'samples/native-unicode-declaration.xps'
   pull_request:
     branches: [main]
     paths:
       - '.github/workflows/ast-focused-compatibility.yml'
       - 'src/XPScript.Compiler/**'
       - 'tests/ast-compile-probe/array-storage-bounds.xps'
+      - 'tests/ast-compile-probe/redim-fixed-array-next.xps'
+      - 'tests/ast-compile-probe/shellexecute-shell-meta-next.xps'
+      - 'samples/native-unicode-declaration.xps'
       - 'tests/ast-compile-probe/xml-parity.xps'
       - 'tests/ast-compile-probe/json-runtime.xps'
       - 'tests/ast-compile-probe/date-runtime-api-next.xps'
@@ -60,19 +72,23 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: |
-          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'file-io-portability', 'increment-compound-operators', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core', 'operators-arrays')) {
+          foreach ($fixture in @('array-storage-bounds', 'redim-fixed-array-next', 'application-crypto', 'file-io-portability', 'increment-compound-operators', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core', 'operators-arrays')) {
             ./tests/ast-compat/run-ast-compat.ps1 `
               -PublishedCompilerPath $env:XPSCRIPT_PUBLISHED_COMPILER `
               -OnlyName $fixture
             if ($LASTEXITCODE -ne 0) { throw "Published/AST comparison failed for $fixture." }
           }
+      - name: Run AST-only Native Unicode CLI regression
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./tests/ast-compat/run-ast-compat.ps1 -OnlyName native-unicode-declaration
       - name: Build focused MCP probe
         run: dotnet build --configuration Release tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj
       - name: Validate and execute focused cases through AST MCP
         timeout-minutes: 5
         shell: pwsh
         run: |
-          foreach ($fixture in @('array-storage-bounds', 'application-crypto', 'file-io-portability', 'increment-compound-operators', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core', 'operators-arrays')) {
+          foreach ($fixture in @('array-storage-bounds', 'redim-fixed-array-next', 'shellexecute-shell-meta-next', 'native-unicode-declaration', 'class-method-archive-next', 'application-crypto', 'file-io-portability', 'increment-compound-operators', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core', 'operators-arrays')) {
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for $fixture." }
           }

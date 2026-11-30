@@ -1,10 +1,15 @@
-Option Explicit
-
 Sub Main()
-    MkDir "out/ast-filecopy-test"
-    FileCopy "tests/ast-compile-probe/file-attributes-next.xps", "out/ast-filecopy-test/copied.txt"
-    If Not IsFile("out/ast-filecopy-test/copied.txt") Then Error 9857, "FileCopy did not create the destination"
-    Name "out/ast-filecopy-test/copied.txt" As "out/ast-filecopy-test/renamed.txt"
-    If Not IsFile("out/ast-filecopy-test/renamed.txt") Then Error 9858, "Name did not move the file"
+    Dim fileNumber As Integer
+    If IsFile("file-copy-name-source.tmp") Then Kill "file-copy-name-source.tmp"
+    If IsFile("file-copy-name-copy.tmp") Then Kill "file-copy-name-copy.tmp"
+    If IsFile("file-copy-name-renamed.tmp") Then Kill "file-copy-name-renamed.tmp"
+    fileNumber = FreeFile
+    Open "file-copy-name-source.tmp" For Output As #fileNumber
+    Print #fileNumber, "copy source"
+    Close #fileNumber
+    FileCopy "file-copy-name-source.tmp", "file-copy-name-copy.tmp"
+    If Not IsFile("file-copy-name-copy.tmp") Then Error 9857, "FileCopy did not create the destination"
+    Name "file-copy-name-copy.tmp" As "file-copy-name-renamed.tmp"
+    If Not IsFile("file-copy-name-renamed.tmp") Then Error 9858, "Name did not move the file"
     Print "FILE_COPY_NAME_AST_OK"
 End Sub

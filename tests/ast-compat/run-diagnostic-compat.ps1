@@ -64,6 +64,40 @@ if ($referenceCompiler) {
     }
     Write-Host "LEGACY_DIAGNOSTIC=OK code=$($referenceError.diagnosticCode) line=$($referenceError.line) column=$($referenceError.position) category=$($referenceError.category)"
 }
+
+$includeSource = Join-Path $root 'tests/ast-compile-probe/mcp-include-error-case/app/main.xps'
+$includeAstText = (& dotnet $compiler validate $includeSource --result-format json 2>&1 | Out-String)
+$includeAstExit = $LASTEXITCODE
+if ($includeAstExit -ne 2) { throw "Expected AST validation to reject the included-file fixture. ast=$includeAstExit`n$includeAstText" }
+$includeAstError = Get-StructuredDiagnostic $includeAstText 'AST included-file'
+if ([System.IO.Path]::GetFileName($includeAstError.file) -ne 'helper.xps' -or
+    $includeAstError.line -ne 2 -or $includeAstError.position -ne 11 -or
+    $includeAstError.diagnosticCode -ne 'XPS2008' -or $includeAstError.category -ne 'symbol-resolution' -or
+    $includeAstError.sourceText -ne '    Print unknownIncludedValue' -or
+    $includeAstError.includeTrace.Count -ne 1 -or $includeAstError.includeTrace[0].file -ne 'main.xps' -or
+    $includeAstError.includeTrace[0].line -ne 1 -or $includeAstError.includeTrace[0].includedFile -ne 'helper.xps') {
+    throw "AST included-file source map changed: $($includeAstError | ConvertTo-Json -Depth 8)"
+}
+Write-Host 'AST_INCLUDE_DIAGNOSTIC=OK file=helper.xps line=2 column=11 code=XPS2008 trace=main.xps:1'
+
+if ($referenceCompiler) {
+    $referenceIncludeText = if ($referenceCompiler.EndsWith('.dll', [StringComparison]::OrdinalIgnoreCase)) {
+        (& dotnet $referenceCompiler compile $includeSource -o (Join-Path $root 'out/diagnostic-include-reference') --result-format json 2>&1 | Out-String)
+    } else {
+        (& $referenceCompiler compile $includeSource -o (Join-Path $root 'out/diagnostic-include-reference') --result-format json 2>&1 | Out-String)
+    }
+    $referenceIncludeExit = $LASTEXITCODE
+    if ($referenceIncludeExit -ne 2) { throw "Expected pre-migration compiler to reject the included-file fixture. reference=$referenceIncludeExit`n$referenceIncludeText" }
+    $referenceIncludeError = Get-StructuredDiagnostic $referenceIncludeText 'pre-migration included-file'
+    if ([System.IO.Path]::GetFileName($referenceIncludeError.file) -ne 'helper.xps' -or
+        $referenceIncludeError.line -ne 3 -or $referenceIncludeError.position -ne 53 -or
+        $referenceIncludeError.diagnosticCode -ne 'XPS2008' -or $referenceIncludeError.category -ne 'symbol-resolution' -or
+        -not [string]::IsNullOrEmpty($referenceIncludeError.sourceText) -or $referenceIncludeError.includeTrace) {
+        throw "Pre-migration included-file diagnostic changed from its known source-map limitation: $($referenceIncludeError | ConvertTo-Json -Depth 8)"
+    }
+    Write-Host 'LEGACY_INCLUDE_DIAGNOSTIC=KNOWN_SOURCE_MAP_LIMITATION reference=helper.xps:3:53 ast=helper.xps:2:11'
+}
+
 $validationText = (& dotnet $compiler validate $source --result-format json 2>&1 | Out-String)
 $validation = $validationText.Substring($validationText.IndexOf('{')) | ConvertFrom-Json
 if ($validation.result -ne 'error' -or $validation.errors[0].diagnosticCode -ne 'XPS1012' -or

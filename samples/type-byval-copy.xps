@@ -1,0 +1,14 @@
+Type Counter
+    Value As Integer
+End Type
+
+Sub Increment(ByVal counter As Counter)
+    counter.Value = counter.Value + 1
+End Sub
+
+Sub Main()
+    Dim counter As Counter
+    counter.Value = 10
+    Call Increment(counter)
+    Print counter.Value
+End Sub

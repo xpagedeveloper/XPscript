@@ -76,6 +76,9 @@ internal sealed class XPScriptMemoryArchive
     public long UncompressedSize => Snapshots().Sum(x => x.Size);
     public LSArray Entries => Pack(Snapshots().Cast<object?>());
 
+    public XPScriptArchiveEntry? GetFirstEntry() => XPScriptArchiveIteratorRuntime.GetFirstEntry(this) as XPScriptArchiveEntry;
+    public XPScriptArchiveEntry? GetNextEntry(object? previousEntry) => XPScriptArchiveIteratorRuntime.GetNextEntry(this, previousEntry) as XPScriptArchiveEntry;
+
     public void Create(object? format = null)
     {
         var requested = format is null ? "ZIP" : XPScriptRuntime.CStr(format).Trim().TrimStart('.').ToUpperInvariant();

@@ -7,7 +7,7 @@ on:
       - 'src/XPScript.Compiler/ApplicationCryptoRuntimeSource.cs'
       - 'src/XPScript.Compiler/ApplicationObjectPreprocessor.cs'
       - 'src/XPScript.Compiler/ApplicationSystemLogRuntimeSource.cs'
-      - 'src/XPScript.Compiler/XPScriptTranspiler.cs'
+      - 'src/XPScript.Compiler/AstCompiler.cs'
       - 'samples/application-crypto.xps'
       - '.github/workflows/application-crypto-runtime.yml'
   workflow_dispatch:

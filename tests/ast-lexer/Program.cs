@@ -86,7 +86,7 @@ var applicationUnit = applicationDeclarationParser.ParseCompilationUnit();
 Equal(4, applicationUnit.Declarations.Count, "application-level declarations are retained");
 Equal(SyntaxKind.ApplicationOptionDeclaration, applicationUnit.Declarations[0].Kind, "Option declaration kind");
 Equal(SyntaxKind.ApplicationConstDeclaration, applicationUnit.Declarations[1].Kind, "Const declaration kind");
-Equal(SyntaxKind.ApplicationDeclareDeclaration, applicationUnit.Declarations[2].Kind, "Declare declaration kind");
+Equal(SyntaxKind.NativeDeclareDeclaration, applicationUnit.Declarations[2].Kind, "Declare declaration kind");
 Equal("Option Declare", ((ApplicationDeclarationSyntax)applicationUnit.Declarations[0]).Text, "Option declaration text");
 Equal(0, applicationDeclarationParser.Diagnostics.Count, "application-level declaration diagnostics");
 var optionalSub = (SubDeclarationSyntax)optionalParser.ParseDeclaration();
@@ -353,9 +353,11 @@ Equal(SyntaxKind.NewLineToken, inlineRemTokens[3].Kind, "inline Rem comment pres
 Equal("next", inlineRemTokens[4].Text, "token after inline Rem comment");
 Equal(0, inlineRemLexer.Diagnostics.Count, "valid inline Rem comment diagnostics");
 
-var continuationLexer = new Lexer("value = 1 _\n + 2");
+const string continuationSource = "value = 1 _\n + 2";
+var continuationLexer = new Lexer(continuationSource);
 var continuationTokens = continuationLexer.Lex().ToArray();
 Equal("value,=,1,+,2", string.Join(',', continuationTokens.Where(t => t.Kind != SyntaxKind.EndOfFileToken).Select(t => t.Text)), "line continuation tokens");
+Equal(continuationSource.IndexOf('+'), continuationTokens.Single(t => t.Text == "+").Span.Start, "line continuation retains physical token span");
 Equal(0, continuationLexer.Diagnostics.Count, "valid line continuation diagnostics");
 
 var badLexer = new Lexer("@");
@@ -1413,55 +1415,26 @@ Equal(BoundNodeKind.BinaryExpression, boundRunCommandFalse.Kind, "bound RunComma
 Equal(typeof(bool), boundRunCommandFalse.Type, "bound RunCommand equals false type");
 Equal(0, callBinder.Diagnostics.Count, "bound RunCommand equals false diagnostics");
 Equal("(RunCommand(\"where.exe\", (System.String[])(LSArrayRuntime.RequireArray<string>(Array(\"winget\"), 1))) == false)", emitter.Emit(boundRunCommandFalse), "bound RunCommand equals false C# emission");
-var legacyRunCommand = ExpressionCompatibilityProbe.EmitLegacy("Not RunCommand(\"where.exe\", Array(\"winget\"))");
-var astRunCommand = emitter.Emit(boundRunCommand);
-string CanonicalizeCSharpExpression(string value)
-{
-    CSharpExpressionSyntax RemoveRedundantParentheses(CSharpExpressionSyntax expression)
-    {
-        while (expression is CSharpParenthesizedExpressionSyntax parenthesized)
-            expression = parenthesized.Expression;
-        return expression switch
-        {
-            CSharpPrefixUnaryExpressionSyntax unary => unary.WithOperand(RemoveRedundantParentheses(unary.Operand)),
-            CSharpBinaryExpressionSyntax binary => binary
-                .WithLeft(RemoveRedundantParentheses(binary.Left))
-                .WithRight(RemoveRedundantParentheses(binary.Right)),
-            CSharpInvocationExpressionSyntax invocation => invocation
-                .WithExpression(RemoveRedundantParentheses(invocation.Expression))
-                .WithArgumentList(invocation.ArgumentList.WithArguments(
-                    CSharpSyntaxFactory.SeparatedList(
-                        invocation.ArgumentList.Arguments.Select(a => a.WithExpression(RemoveRedundantParentheses(a.Expression)))))),
-            Microsoft.CodeAnalysis.CSharp.Syntax.LiteralExpressionSyntax literal when literal.Token.Value is long or double =>
-                CSharpSyntaxFactory.ParseExpression(Convert.ToString(literal.Token.Value, System.Globalization.CultureInfo.InvariantCulture)!),
-            _ => expression
-        };
-    }
+Equal("(!RunCommand(\"where.exe\", (System.String[])(LSArrayRuntime.RequireArray<string>(Array(\"winget\"), 1))))", emitter.Emit(boundRunCommand), "AST RunCommand semantic emission");
+Equal("(RunCommand(\"where.exe\", (System.String[])(LSArrayRuntime.RequireArray<string>(Array(\"winget\"), 1))) == false)", emitter.Emit(boundRunCommandFalse), "AST RunCommand equals false semantic emission");
 
-    var parsed = CSharpSyntaxFactory.ParseExpression(value);
-    return RemoveRedundantParentheses(parsed).ToFullString().Replace(" ", string.Empty);
-}
-// The bound path makes the String[] argument conversion explicit. Keep the
-// exact conversion assertion above; compare the remaining expression shape.
-Equal(CanonicalizeCSharpExpression(legacyRunCommand), CanonicalizeCSharpExpression(astRunCommand.Replace("(System.String[])(LSArrayRuntime.RequireArray<string>(Array(\"winget\"), 1))", "Array(\"winget\")", StringComparison.Ordinal)), "legacy vs AST RunCommand semantic emission");
-
-void EqualLegacyAst(string source, string label)
+void AssertAstExpression(string source, BoundNodeKind expectedKind, Type expectedType, string expectedEmission, string label)
 {
     var binder = new ExpressionBinder(callSymbols);
     var bound = binder.Bind(new ExpressionParser(source).ParseExpression());
-    Equal(0, binder.Diagnostics.Count, label + " AST diagnostics");
-    var legacy = ExpressionCompatibilityProbe.EmitLegacy(source);
-    var ast = emitter.Emit(bound);
-    Equal(CanonicalizeCSharpExpression(legacy), CanonicalizeCSharpExpression(ast), label + " legacy vs AST emission");
+    Equal(0, binder.Diagnostics.Count, label + " diagnostics");
+    Equal(expectedKind, bound.Kind, label + " AST kind");
+    Equal(expectedType, bound.Type, label + " AST type");
+    Equal(expectedEmission, emitter.Emit(bound), label + " AST emission");
 }
 
-EqualLegacyAst("Not False Or True", "boolean precedence");
-EqualLegacyAst("1 + 2 * 3", "arithmetic precedence");
-EqualLegacyAst("10.5 + 2.25", "decimal arithmetic");
-EqualLegacyAst("10.5 >= 2.25", "numeric comparison");
-EqualLegacyAst("\"XP\" & \"Script\"", "string concatenation");
-EqualLegacyAst("1 + 2 = 3", "comparison precedence");
-EqualLegacyAst("True And False Or True", "boolean associativity");
+AssertAstExpression("Not False Or True", BoundNodeKind.BinaryExpression, typeof(bool), "((!false) || true)", "boolean precedence");
+AssertAstExpression("1 + 2 * 3", BoundNodeKind.BinaryExpression, typeof(long), "(1L + (2L * 3L))", "arithmetic precedence");
+AssertAstExpression("10.5 + 2.25", BoundNodeKind.BinaryExpression, typeof(double), "(10.5D + 2.25D)", "decimal arithmetic");
+AssertAstExpression("10.5 >= 2.25", BoundNodeKind.BinaryExpression, typeof(bool), "(10.5D >= 2.25D)", "numeric comparison");
+AssertAstExpression("\"XP\" & \"Script\"", BoundNodeKind.BinaryExpression, typeof(string), "(\"XP\" + \"Script\")", "string concatenation");
+AssertAstExpression("1 + 2 = 3", BoundNodeKind.BinaryExpression, typeof(bool), "((1L + 2L) == 3L)", "comparison precedence");
+AssertAstExpression("True And False Or True", BoundNodeKind.BinaryExpression, typeof(bool), "((true && false) || true)", "boolean associativity");
 
 var recoveryParser = new StatementParser("If True Then\nvalue = 1 extra junk\nnextValue = 2\nEnd If");
 var recoveryIf = (IfStatementSyntax)recoveryParser.ParseStatement();

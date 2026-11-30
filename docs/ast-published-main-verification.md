@@ -19,42 +19,62 @@ routes through the legacy transpiler. Comparisons against this source-built
 compiler establish parity with that source revision, not with the packaged
 Windows executable above.
 
-The packaged 2026-11-26 Windows executable and pre-migration source revision
-also differ for `Like`: the package emits none of the `LIKE-*` markers in
+The packaged executable is also not an independent legacy baseline. Its
+structured result reports compiler version `d56b84b9` and operation
+`ast-compile`, confirming that its normal compile route uses AST. Keep it as a
+historical artifact snapshot only; use source revision `394720a6` for legacy
+comparisons.
+
+The packaged AST build at `d56b84b9` and pre-migration source revision also
+differ for `Like`: that package emits none of the `LIKE-*` markers in
 `samples/operators-arrays.xps`, while pre-migration source emits the expected
 wildcard results. The AST `Like` implementation now matches the documented
 semantics and pre-migration source behavior. This package/source difference is
-recorded as a baseline limitation, not as package parity evidence.
+not evidence of published legacy behavior.
 
-They also differ for `Rem`: the package runs
+The AST package runs
 `tests/ast-compat/12-comments-and-rem.xps` and prints `COMMENTS_OK`, while
 pre-migration source rejects a `Rem` comment before a statement. The AST and
-MCP still cover the supported `Rem` behavior; that fixture is excluded from
-source-baseline parity and remains directly checked against the packaged
-Windows binary.
+MCP cover the `Rem` behavior; that fixture is excluded from source-baseline
+parity. The package result is an AST snapshot, not independent legacy
+evidence.
 
-The package also accepts `Application.NewLine` in
+The AST package also accepts `Application.NewLine` in
 `tests/ast-compat/14-application-newline.xps` and prints the expected lines
 `NEWLINE_BEGIN`, `A`, `B`, `NEWLINE_END`. Pre-migration source `394720a6`
 does not expose `Application.NewLine`; the AST/MCP fixture remains covered but
 is excluded from that source-baseline comparison.
 
-The package also runs `tests/ast-compile-probe/list-byref-copyback.xps` and
+The AST package also runs `tests/ast-compile-probe/list-byref-copyback.xps` and
 prints `TAG_EVALUATED_ONCE`, `11`, `hello!`. Pre-migration source rejects the
 List element access in this fixture, so its AST/MCP checks are retained while
 the source-baseline comparison is excluded.
 
-The package executes `tests/ast-compile-probe/resume-handler-error.xps` with
+The AST package executes `tests/ast-compile-probe/resume-handler-error.xps` with
 output `7001`, `PROPAGATION_OK`. Pre-migration source emits invalid handler
 labels for this fixture. AST/MCP behavior remains covered and this case is
 excluded from the source comparison.
 
+For `constructor-array-rank-error.xps`, both pre-migration source and AST report
+XPS1012 on line 2. The source transpiler points to column 1 and reports a
+generated `__xps_byval_values` parameter; AST points to the invalid array
+parenthesis at column 25 and reports the source-level rule. This is an explicit
+diagnostic precision difference. AST CLI, `validate` and MCP retain column 25.
+
+For the included-file undefined-name fixture, AST CLI and all three MCP source
+tools report `helper.xps:2:11` with an include trace from `main.xps:1`. The
+pre-migration source reports the same physical file but generated location
+`helper.xps:3:53`, with no mapped source text or include trace. The AST location
+is the correct physical source location; the reference output is retained in
+the diagnostic compatibility probe as a known source-map limitation.
+
 All 24 deterministic programs (15 general cases under `tests/ast-compat`,
 seven checked-in focused parity fixtures, a harness-generated absolute Include
 fixture, and `samples/if-layouts.xps`) were compiled and executed through this
-binary and AST on Windows. Their output
-matched, including a new Date–Date fixture covering all six comparison
-operators. `validate` had separately rejected that valid Date–Date program
+binary and branch AST on Windows. Their output matched, including a new
+Date–Date fixture covering all six comparison operators. This was a comparison
+between AST-routed package versions, not an independent legacy comparison.
+`validate` had separately rejected that valid Date–Date program
 with XPS2001 even though both compilers executed it. The AST binder and emitter
 now keep Date–Date validation consistent with runtime compilation; the focused
 fixture is first in the MCP/CLI validation matrix.
@@ -144,7 +164,7 @@ A separate ByRef alias audit remains open: calling a Long ByRef Sub with the ali
 
 ## List membership
 
-Published main and corrected AST output `True`, `False` for `list-membership-baseline.xps`. Before correction AST read the missing entry first and threw KeyNotFoundException. The expanded `list-membership.xps` verifies that a function-valued tag prints its side-effect marker once and that the stored value remains 3. AST passes that expanded fixture; published main rejects its nested tag function call with unresolved IsElement/method-name diagnostics. Baseline parity therefore applies to the saved minimal fixture, with stronger expression evaluation covered in AST.
+Published main and corrected AST output `True`, `False` for `list-membership-baseline.xps`. Before correction AST read the missing entry first and threw KeyNotFoundException. The expanded `list-membership.xps` verifies that a function-valued tag prints its side-effect marker once and that the stored value remains 3. AST CLI and MCP both print `True`, `False`, `TAG_EVALUATED`, `True`, `3`; independent pre-migration source rejects `IsElement(values(NextTag()))` with XPS2008 and a follow-on method-name diagnostic. Baseline parity therefore applies to the saved minimal fixture, with expression-valued tags classified as an AST extension.
 
 ## List Erase
 

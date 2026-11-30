@@ -1,0 +1,9 @@
+Sub Main()
+    Dim values(1) As Long
+    values(0) = 7
+    ReDim Preserve values(3)
+    Print LBound(values)
+    Print UBound(values)
+    Print values(0)
+    Print "REDIM_FIXED_ARRAY=OK"
+End Sub

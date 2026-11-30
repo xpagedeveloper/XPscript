@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using XPScript.Compiler.Binding;
 using Member = XPScript.Compiler.AstNativeObjectSurface.Member;
 
@@ -6,6 +7,10 @@ namespace XPScript.Compiler;
 /// <summary>Typed AST metadata for the existing SystemInventory runtime.</summary>
 internal static class AstSystemInventorySupport
 {
+    private static readonly Regex WebExecutionMarker = new(
+        @"(?im)^\s*\[(?:Platform\s*:\s*browser-wasm|Route(?:Prefix)?\s*:|Anonymous\s*\]|Authenticated\s*\]|Role\s*:|GET\s*\]|HEAD\s*\]|POST\s*\]|PUT\s*\]|DELETE\s*\]|PATCH\s*\]|OPTIONS\s*\])",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     internal static readonly string[] Names =
     [
         "SystemInventory", "SystemInventorySnapshot", "SystemInventorySystemInfo", "SystemInventoryCpuInfo",
@@ -51,6 +56,13 @@ internal static class AstSystemInventorySupport
     };
 
     internal static bool Uses(string source) => Names.Any(name => AstObjectSupportRegistry.UsesObject(source, name));
+    internal static void WarnForWebExecution(string source)
+    {
+        if (Uses(source) && WebExecutionMarker.IsMatch(source))
+            Console.Error.WriteLine(
+                "warning: SystemInventory executes on the server for this web target. " +
+                "The returned inventory describes the server host, not the client device.");
+    }
     internal static string? RuntimeType(string name) => Names.FirstOrDefault(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } canonical
         ? "XPScript" + canonical : null;
     internal static IEnumerable<CompilerSymbolDefinition> Catalog => AstNativeObjectSurface.Catalog(Names, Members, LanguageType);

@@ -7,4 +7,5 @@ Sub Main()
     Dim values List As Long
     values("item") = 1
     Call TouchPair(values("item"), values("item"))
+    Print values("item")
 End Sub

@@ -4,10 +4,13 @@ namespace XPScript.Compiler.Binding;
 
 public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDynamicMembers = false,
     string? functionName = null, LocalSymbol? functionResult = null, ExpressionSyntax? listByRefStatementCall = null,
-    BoundExpression? implicitReceiver = null, ExpressionSyntax? assignmentTarget = null)
+    BoundExpression? implicitReceiver = null, ExpressionSyntax? assignmentTarget = null,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>>? typeArrayFields = null)
 {
     private readonly SymbolTable _symbols = symbols ?? new SymbolTable();
     private readonly bool _allowDynamicMembers = allowDynamicMembers;
+    private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>> _typeArrayFields = typeArrayFields ??
+        new Dictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>>(StringComparer.OrdinalIgnoreCase);
     private readonly List<SyntaxDiagnostic> _diagnostics = [];
     public IReadOnlyList<SyntaxDiagnostic> Diagnostics => _diagnostics;
 
@@ -27,6 +30,7 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         ParenthesizedExpressionSyntax parenthesized => Bind(parenthesized.Expression),
         ImplicitMemberAccessExpressionSyntax implicitMember => BindImplicitMemberAccess(implicitMember),
         EmptyArgumentExpressionSyntax empty => new BoundLiteralExpression(null, typeof(object), XpTypeSymbol.Nothing),
+        FileNumberExpressionSyntax fileNumber => Bind(fileNumber.Expression),
         _ => Error(syntax, $"Binding is not implemented for {syntax.Kind}.")
         };
         bound.Span = syntax.Span;
@@ -75,7 +79,7 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
     private BoundExpression BindName(NameExpressionSyntax syntax)
     {
         var name = syntax.IdentifierToken.Text;
-        if (_symbols.TryLookup(name, out var nativeType) && nativeType is TypeSymbol && (AstSpreadsheetSupport.IsSpreadsheet(name) || AstHttpSupport.IsHttp(name) || AstImageSupport.IsImage(name) || AstCsvSupport.IsCsv(name) || AstXmlSupport.IsXml(name) || name.Equals("XPScriptArchiveFactory", StringComparison.OrdinalIgnoreCase) || name.Equals("XPScriptExtendedArchiveWriterFactory", StringComparison.OrdinalIgnoreCase) || name.Equals("XPScriptArchiveIteratorRuntime", StringComparison.OrdinalIgnoreCase)))
+        if (_symbols.TryLookup(name, out var nativeType) && nativeType is TypeSymbol && (AstSpreadsheetSupport.IsSpreadsheet(name) || AstHttpSupport.IsHttp(name) || AstImageSupport.IsImage(name) || AstCsvSupport.IsCsv(name) || AstXmlSupport.IsXml(name) || name.Equals("XPScriptArchiveFactory", StringComparison.OrdinalIgnoreCase) || name.Equals("XPScriptExtendedArchiveWriterFactory", StringComparison.OrdinalIgnoreCase)))
             return new BoundNameExpression(nativeType);
         // A bare function name denotes its result slot; a call still resolves
         // the procedure signature, so recursion is unaffected.
@@ -96,7 +100,7 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         if (_symbols.TryLookup(name, out symbol) &&
             symbol is VariableSymbol or LocalSymbol or ParameterSymbol or FieldSymbol)
             return new BoundNameExpression(symbol);
-        if (_symbols.LookupAll(name).OfType<FunctionSymbol>().FirstOrDefault(function => function.ParameterTypes.Count == 0) is { } zeroArgumentFunction)
+        if (_symbols.LookupAll(CanonicalFunctionName(name)).OfType<FunctionSymbol>().FirstOrDefault(function => function.ParameterTypes.Count == 0) is { } zeroArgumentFunction)
             return new BoundCallExpression(null, zeroArgumentFunction, []);
         if (_allowDynamicMembers && name.Equals("Object", StringComparison.OrdinalIgnoreCase))
             return new BoundLiteralExpression(null, typeof(object));
@@ -106,6 +110,31 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
     private BoundExpression BindNew(NewExpressionSyntax syntax)
     {
         var typeName = syntax.TypeName.Text;
+        if (syntax.Arguments.Count == 0 && NativeConstructorArgument(typeName) is { } requiredArgument)
+        {
+            return Error(syntax.TypeName, CompilerDiagnosticCodes.InvalidSyntax,
+                requiredArgument.Message,
+                [
+                    new() { Name = "foundToken", Value = typeName },
+                    new() { Name = "expectedConstruct", Value = requiredArgument.Expected }
+                ]);
+        }
+        var archiveExtendedSupport = syntax.Arguments.Count == 2 &&
+            syntax.Arguments[1] is LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.TrueKeyword };
+        var archiveStandardConstructor = syntax.Arguments.Count <= 1 ||
+            syntax.Arguments.Count == 2 && syntax.Arguments[1] is LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.FalseKeyword };
+        if (typeName.Equals("Archive", StringComparison.OrdinalIgnoreCase) && (archiveStandardConstructor || archiveExtendedSupport))
+        {
+            var factoryClass = archiveExtendedSupport ? "XPScriptExtendedArchiveWriterFactory" : "XPScriptArchiveFactory";
+            var factoryName = new NameExpressionSyntax(new SyntaxToken(SyntaxKind.IdentifierToken, factoryClass, null, syntax.TypeName.Span));
+            var factory = new MemberAccessExpressionSyntax(factoryName,
+                new SyntaxToken(SyntaxKind.DotToken, ".", null, syntax.TypeName.Span),
+                new SyntaxToken(SyntaxKind.IdentifierToken, "Create", null, syntax.TypeName.Span));
+            var open = syntax.OpenParenToken ?? new SyntaxToken(SyntaxKind.OpenParenToken, "(", null, syntax.TypeName.Span);
+            var close = syntax.CloseParenToken ?? new SyntaxToken(SyntaxKind.CloseParenToken, ")", null, syntax.TypeName.Span);
+            IReadOnlyList<ExpressionSyntax> factoryArguments = archiveExtendedSupport ? [syntax.Arguments[0]] : syntax.Arguments;
+            return Bind(new CallExpressionSyntax(factory, open, factoryArguments, archiveExtendedSupport ? [] : syntax.CommaTokens, close));
+        }
         if (AstApplicationSupport.OwnsSymbol(typeName))
             return Error(syntax.TypeName, CompilerDiagnosticCodes.InvalidNativeConstructor, "Application is runtime state and cannot be created with New.");
         if (typeName.Equals("NetworkTools", StringComparison.OrdinalIgnoreCase))
@@ -197,9 +226,15 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         if (AstXmlSupport.IsXml(typeName))
         {
             if (!typeName.Equals("XPXmlDocument", StringComparison.OrdinalIgnoreCase) && !typeName.Equals("XPXmlElement", StringComparison.OrdinalIgnoreCase))
-                return Error(syntax.TypeName, CompilerDiagnosticCodes.InvalidNativeConstructor, "Only XPXmlDocument and XPXmlElement can be created with New.");
+                return Error(syntax.TypeName, CompilerDiagnosticCodes.InvalidNativeConstructor,
+                    "Only XPXmlDocument and XPXmlElement can be created with New.",
+                    [new() { Name = "symbol", Value = typeName }, new() { Name = "symbolKind", Value = "type" },
+                     new() { Name = "expectedConstruct", Value = "New XPXmlDocument or New XPXmlElement" }]);
             if (typeName.Equals("XPXmlElement", StringComparison.OrdinalIgnoreCase) && syntax.Arguments.Count == 0)
-                return Error(syntax.TypeName, CompilerDiagnosticCodes.MissingConstructorArgument, "XPXmlElement requires an element name argument.");
+                return Error(syntax.TypeName, CompilerDiagnosticCodes.MissingConstructorArgument,
+                    "XPXmlElement requires an element name argument.",
+                    [new() { Name = "symbol", Value = "XPXmlElement" }, new() { Name = "symbolKind", Value = "type" },
+                     new() { Name = "expectedArgument", Value = "element name" }]);
             if (syntax.Arguments.Count > 1)
                 return Error(syntax, CompilerDiagnosticCodes.NoMatchingOverload, $"No matching constructor for '{typeName}'.");
             return new BoundNewExpression(typeof(object), syntax.Arguments.Select(Bind).ToArray(),
@@ -302,6 +337,19 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         return new BoundNewExpression(type, arguments, typeEntry.SemanticType ?? new XpTypeSymbol(typeEntry.Name, type));
     }
 
+    private static (string Message, string Expected)? NativeConstructorArgument(string typeName) => typeName.ToUpperInvariant() switch
+    {
+        "XPHTTPDBSUPABASE" => ("XPHttpDbSupabase requires baseUrl and apiKey arguments.", "baseUrl and apiKey arguments"),
+        "XPDBSUPABASE" => ("XPDbSupabase requires either a PostgreSQL connection string or REST baseUrl and API key arguments.", "PostgreSQL connection string or REST baseUrl and apiKey arguments"),
+        "XPHTTPDBDOMINOREST" => ("XPHttpDbDominoRest requires baseUrl, bearerToken and dataSource arguments.", "baseUrl, bearerToken and dataSource arguments"),
+        "XPDBSQLITE" => ("XPDBSQLite requires a database path argument.", "database path argument"),
+        "XPDBMSSQL" => ("XPDbMsSql requires a connection string argument.", "connection string argument"),
+        "XPDBMYSQL" => ("XPDbMySql requires a connection string argument.", "connection string argument"),
+        "XPAI" => ("XPAi requires an endpoint argument.", "endpoint argument"),
+        "XPAITOOL" => ("XPAITool requires a name argument.", "name argument"),
+        _ => null
+    };
+
     private static bool IsConstructorReference(BoundExpression value) => value is
         BoundNameExpression { Symbol: LocalSymbol or ParameterSymbol or FieldSymbol } or
         BoundNameExpression { Symbol: VariableSymbol { HasTypedStorage: true } } or
@@ -361,6 +409,10 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
     private BoundExpression BindMemberAccess(MemberAccessExpressionSyntax syntax)
     {
         var receiver = Bind(syntax.Expression);
+        if (receiver.SemanticType.Name.Equals("ArchiveEntry", StringComparison.OrdinalIgnoreCase) &&
+            syntax.NameToken.Text.Equals("IsDirectory", StringComparison.OrdinalIgnoreCase))
+            return Error(syntax.NameToken, CompilerDiagnosticCodes.RemovedNativeApi,
+                "ArchiveEntry.IsDirectory is not available. Use ArchiveEntry.IsFile or ArchiveEntry.IsFolder.");
         if (_symbols.TryLookupMember(receiver.SemanticType, syntax.NameToken.Text, out var symbol))
         {
             if (symbol is PropertySymbol property)
@@ -460,6 +512,15 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         {
             target = null;
             name = nameSyntax.IdentifierToken.Text;
+            if (name.Equals("Input$", StringComparison.OrdinalIgnoreCase) && syntax.Arguments.Count == 2 &&
+                syntax.Arguments[1] is FileNumberExpressionSyntax fileNumberArgument)
+            {
+                var count = Bind(syntax.Arguments[0]);
+                var fileNumber = Bind(fileNumberArgument.Expression);
+                var function = new FunctionSymbol("AstInputChars", typeof(string), [typeof(object), typeof(object)],
+                    XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]);
+                return new BoundCallExpression(null, function, [count, fileNumber]);
+            }
             if (name.Equals("Spc", StringComparison.OrdinalIgnoreCase) || name.Equals("Tab", StringComparison.OrdinalIgnoreCase))
             {
                 var printArguments = syntax.Arguments.Select(Bind).ToArray();
@@ -534,6 +595,21 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
                 return Error(syntax, CompilerDiagnosticCodes.InvalidNativeArgumentList, "XPCsvDocument.FromBytes requires bytes and an optional encoding argument.",
                     NativeArgumentProperties("XPCsvDocument.FromBytes", "1..2", syntax.Arguments.Count));
             var memberKey = receiver.SemanticType.Name + "." + name;
+            if (_typeArrayFields.TryGetValue(receiver.SemanticType.Name, out var typeArrays) &&
+                typeArrays.TryGetValue(name, out var arrayMetadata) && syntax.Arguments.Count > 0)
+            {
+                if (syntax.Arguments.Count > 8 || !arrayMetadata.IsDynamic && syntax.Arguments.Count != arrayMetadata.Rank)
+                    return Error(syntax, CompilerDiagnosticCodes.ArgumentCountMismatch,
+                        $"Type array member '{name}' requires {(arrayMetadata.IsDynamic ? "between one and eight" : arrayMetadata.Rank.ToString(System.Globalization.CultureInfo.InvariantCulture))} indices.");
+                var indexes = syntax.Arguments.Select(Bind).ToArray();
+                for (var index = 0; index < indexes.Length; index++)
+                    if (indexes[index].Type != typeof(long))
+                        return Error(syntax.Arguments[index], CompilerDiagnosticCodes.ArgumentTypeMismatch, "Array index must be an integer.");
+                var elementType = XpTypeSymbol.FromClr(AstCompiler.ResolveRuntimeType(arrayMetadata.ElementType));
+                var rank = arrayMetadata.IsDynamic ? indexes.Length : arrayMetadata.Rank;
+                var array = new BoundMemberAccessExpression(receiver, name, typeof(Array), XpTypeSymbol.ArrayOf(elementType, rank));
+                return new BoundIndexExpression(array, indexes, elementType.RuntimeType, elementType);
+            }
             var memberSymbols = _symbols.LookupMembers(receiver.SemanticType, name);
             if (memberSymbols.Count == 0 && _symbols.TryLookup(memberKey, out var qualifiedMember))
                 memberSymbols = [qualifiedMember];
@@ -572,7 +648,8 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
             return Error(syntax, "Unsupported call target.");
         }
 
-        var functions = _symbols.LookupAll(name).OfType<FunctionSymbol>().ToArray();
+        var functionName = CanonicalFunctionName(name);
+        var functions = _symbols.LookupAll(functionName).OfType<FunctionSymbol>().ToArray();
         if (functions.Length == 0)
         {
             if (_allowDynamicMembers && syntax.Arguments.Count == 0)
@@ -584,8 +661,15 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         }
         return Error(nameSyntax.IdentifierToken, CompilerDiagnosticCodes.UnknownSymbol, $"Undefined function '{name}'.");
         }
-        return BindOverloadSet(syntax, target, name, functions);
+        return BindOverloadSet(syntax, target, functionName, functions);
     }
+
+    private static string CanonicalFunctionName(string name) => name.ToUpperInvariant() switch
+    {
+        "ERROR$" => "Error",
+        "FORMAT$" => "Format",
+        _ => name
+    };
 
     private BoundExpression BindProperty(ExpressionSyntax syntax, BoundExpression receiver, PropertySymbol property)
     {

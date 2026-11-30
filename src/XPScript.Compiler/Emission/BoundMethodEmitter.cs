@@ -59,6 +59,9 @@ public sealed class BoundMethodEmitter
             .Append(methodName).Append('(')
             .Append(string.Join(", ", parameters.Select(Parameter)))
             .Append(")\n{\n");
+        foreach (var parameter in parameters.Where(parameter => !parameter.IsByRef && parameter.IsUserDefinedValueType))
+            output.Append("    ").Append(parameter.Name).Append(" = (").Append(CSharpType(parameter.SemanticType!))
+                .Append(")global::XPTypeArrayRuntime.CloneValue(").Append(parameter.Name).Append(");\n");
         if (_statements.ImageScopeEnabled)
         {
             output.Append("    using var __imageScope = new AstImageScope();\n");

@@ -17,8 +17,6 @@ internal sealed class SourceTypeValidator
         CurrentSourceMap.Value = sourceMap;
         try
         {
-        new IncrementOperatorSyntaxValidator().Validate(source, sourceName);
-
         var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         var procedures = CollectProcedures(lines);
         var moduleVariables = CollectModuleVariables(lines);

@@ -6,18 +6,13 @@ Recorded on 2026-11-22 on branch `investigate-ast-compiler`.
 
 The complete Windows AST CLI corpus was rerun with `tests/ast-compile-probe/run-ast-cli.ps1`. The corpus exercises language syntax, diagnostics, classes, constructors/destructors, arrays, control flow, files, databases, HTTP, JSON/XML/CSV, spreadsheets, XPAi, Notes metadata, UIForm/UIListView, platform targets and source-span mapping. The run emits named checkpoints and must finish with `AST CLI compilation probe passed` before it is treated as a green full-corpus result.
 
-The coverage map is maintained in [ast-test-coverage-map.md](ast-test-coverage-map.md). Unsupported syntax must remain an explicit diagnostic; it must not be silently routed through the legacy transpiler.
+The coverage map is maintained in [ast-test-coverage-map.md](ast-test-coverage-map.md). Unsupported syntax must remain an explicit diagnostic; it must not be silently dropped or miscompiled.
 
 ## Legacy compatibility audit
 
-The legacy compiler entry points are disabled and return the documented compatibility diagnostic. The remaining legacy code is not an active production compilation route:
+The packaged Windows executable labelled 0.9.3 reports AST-routed revision `d56b84b9`; it is not an independent legacy compiler. The old parser/transpiler implementation, public rejection shim, test-only expression oracle and legacy command aliases have been removed from the current compiler tree. Runtime source providers and AST postprocessors remain because AST-generated programs consume them; they are not legacy compiler routes.
 
-- rejected `legacy-compile`/`compilev1` and `legacy-run`/`runv1` aliases;
-- rejected public legacy compiler API, retained so callers receive the stable XPS1012 migration hint;
-- `AdvancedXPScriptTranspiler`, retained only as a test-only expression compatibility oracle and disabled-entry diagnostic;
-- shared runtime source and postprocessors still consumed by AST-generated applications, which are runtime implementation rather than a parser/transpiler route.
-
-Normal CLI `compile`/`run` and MCP compilation call `AstCompiler`; the protocol probe verifies this route and matching CLI/MCP validation for its 23 checked-in compatibility fixtures, plus selected runtime parity cases including relative and absolute Include, `Rem`, `Application.NewLine` and GoSub error recovery. The rejection shims and test oracle have an explicit purpose and no production caller. Removing those API rejection shims requires a versioned API cleanup decision; removing the test oracle requires equivalent compatibility evidence. Neither blocks routing correctness. The broader published-compiler syntax/runtime inventory remains open in `todo/ast-compiler-migration-todo.md`.
+Normal CLI `compile`/`run` and MCP compilation call `AstCompiler`; the protocol probe verifies this route and matching CLI/MCP validation for its checked-in compatibility fixtures, plus selected runtime parity cases including relative and absolute Include, `Rem`, `Application.NewLine` and GoSub error recovery. The broader published-language syntax/runtime inventory remains open in `todo/ast-compiler-migration-todo.md`; temporary historical-source comparisons are isolated test references and are not shipped.
 
 ## Incremental and cross-file cache evidence
 

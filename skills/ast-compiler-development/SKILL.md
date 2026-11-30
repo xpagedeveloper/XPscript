@@ -26,6 +26,39 @@ Use this workflow when adding support for an XP object or AST-only language feat
 - Run the relevant compiler probe and a normal `xpscript compile`.
 - Commit and push only after build and tests pass.
 
+## Graphify on Windows
+
+Before using Graphify from PowerShell, check `Get-Command graphify`. Codex
+PowerShell processes may not inherit the `uv` tool directory even when the
+user PATH includes it. For this installation, resolve the existing executable
+without reinstalling it, then add its `Scripts` folder to both the current
+process PATH and persistent user PATH (without duplicates):
+
+```powershell
+$graphifyBinDir = Join-Path $env:APPDATA 'uv\tools\graphifyy\Scripts'
+if (Test-Path (Join-Path $graphifyBinDir 'graphify.exe')) {
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $entries = @($userPath -split ';' | Where-Object { $_ })
+    if ($entries -notcontains $graphifyBinDir) {
+        [Environment]::SetEnvironmentVariable('Path', (($entries + $graphifyBinDir) -join ';'), 'User')
+    }
+    if (($env:Path -split ';') -notcontains $graphifyBinDir) {
+        $env:Path = "$graphifyBinDir;$env:Path"
+    }
+}
+Get-Command graphify
+```
+
+Changing the persistent user PATH does not refresh an already-running
+PowerShell process. If `Get-Command graphify` still fails in that process,
+prepend the resolved folder to `$env:Path` for the current session; new shells
+will inherit the persistent value. Verify `Get-Command graphify` resolves to
+the existing `graphify.exe` before querying or updating the graph.
+
+Then run `graphify query` before source searches when `graphify-out/graph.json`
+exists, and `graphify update .` after compiler code changes. A missing command
+caused by PATH is not a reason to install Graphify.
+
 ## Design rule
 
 Array parameter syntax retains rank/parenthesis/comma tokens and Optional/default metadata. Constructor, module-procedure and class-method whole-array parameters use the shared `System.Array` carrier with exact element/rank metadata and ByRef storage; preserve physical bounds through calls and register member signatures with the same semantic metadata. Omitted Optional arrays use unallocated `Nothing`/null storage. Never silently resolve an array parameter as its scalar element. Pair CLI/MCP success and invalid-rank/array-List diagnostics and run the Language FullTest array signature harness.

@@ -169,6 +169,10 @@ Write-Host "FULLTEST_SUITE=$Suite"
 
 if (Should-Run 'language') {
   Write-Host '=== LANGUAGE FULLTEST ==='
+  Write-Host 'BEGIN AST escaped quote lexer and CLI/MCP parity'
+  $escapedQuote = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=string-quote-invalid-variable') $compileTimeoutMilliseconds 'AST escaped quote CLI/MCP diagnostic parity'
+  if ($escapedQuote.ExitCode -ne 0 -or $escapedQuote.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=string-quote-invalid-variable') { throw "AST escaped quote diagnostic parity failed: $($escapedQuote.Output)" }
+  Write-Host 'END AST escaped quote lexer and CLI/MCP parity'
   Write-Host 'BEGIN AST debugger source map, breakpoints, stepping and value history'
   $astDebuggerRestore = Invoke-Bounded 'dotnet' @('restore','./tests/DebuggerCoreProbe/DebuggerCoreProbe.csproj') 300000 'AST debugger probe NuGet restore'
   if ($astDebuggerRestore.ExitCode -ne 0 -or $astDebuggerRestore.TimedOut) {
@@ -492,6 +496,8 @@ if (Should-Run 'platform') {
   Compile-Xps ./demo/archive/archive-extended-memory-write.xps archive-extended-memory-write-focused
   $archiveWriteFocused = Run-Xps ./demo/archive/archive-extended-memory-write.xps archive-extended-memory-write-focused
   if ($archiveWriteFocused.Output -notmatch 'ARCHIVE_EXTENDED_MEMORY_WRITE=OK') { throw 'Archive writable format round-trip regression did not complete.' }
+  $archiveExtendedMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=archive-extended-memory-write') $compileTimeoutMilliseconds 'AST Archive extended constructor CLI/MCP runtime parity'
+  if ($archiveExtendedMcp.ExitCode -ne 0 -or $archiveExtendedMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=archive-extended-memory-write') { throw "Archive extended constructor CLI/MCP runtime regression failed: $($archiveExtendedMcp.Output)" }
 
   # Keep read-only format coverage mandatory even without platform tools.
   Test-ArchiveReadOnlyBzip2
@@ -502,7 +508,13 @@ if (Should-Run 'platform') {
   $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveCapabilityProbe/ArchiveCapabilityProbe.csproj','-c','Release','-p:UseSharedCompilation=false') $compileTimeoutMilliseconds 'Archive compiler probes'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveSecurityFixtures/ArchiveSecurityFixtures.csproj','-c','Release','--','./out/archive-security-fixtures') $compileTimeoutMilliseconds 'Archive security fixtures'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $archiveFixtureRoot = (Resolve-Path './out/archive-security-fixtures').Path
-  foreach ($sample in @('archive-zip','archive-memory','archive-iterator','archive-edge-cases','archive-case-sensitivity-regression')) { Run-Xps "./demo/archive/$sample.xps" $sample | Out-Null }
+  foreach ($sample in @('archive-zip','archive-memory','archive-iterator','archive-edge-cases')) { Run-Xps "./demo/archive/$sample.xps" $sample | Out-Null }
+  $archiveCaseSensitivity = Run-Xps './demo/archive/archive-case-sensitivity-regression.xps' archive-case-sensitivity-regression
+  if ($archiveCaseSensitivity.Output -notmatch '(?m)^ARCHIVE_LITERAL=ARCHIVE\.Path$' -or $archiveCaseSensitivity.Output -notmatch 'ARCHIVE_CASE_SENSITIVITY=OK') { throw "Archive case-sensitivity and literal-preservation regression failed: $($archiveCaseSensitivity.Output)" }
+  $archiveCaseMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=archive-case-sensitivity-regression') $compileTimeoutMilliseconds 'AST Archive CLI/MCP literal and case parity'
+  if ($archiveCaseMcp.ExitCode -ne 0 -or $archiveCaseMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=archive-case-sensitivity-regression') { throw "Archive CLI/MCP literal-preservation regression failed: $($archiveCaseMcp.Output)" }
+  $archiveIteratorMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=archive-iterator') $compileTimeoutMilliseconds 'AST Archive iterator alias CLI/MCP parity'
+  if ($archiveIteratorMcp.ExitCode -ne 0 -or $archiveIteratorMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=archive-iterator') { throw "Archive iterator alias CLI/MCP regression failed: $($archiveIteratorMcp.Output)" }
   Run-Xps ./demo/archive/archive-security-fixtures.xps archive-security-fixtures @((Join-Path $archiveFixtureRoot 'duplicate-names.zip'),$archiveFixtureRoot) | Out-Null
   $astArchiveOutput = './out/fulltest/archive-memory-ast'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./demo/archive/archive-memory.xps','-o',$astArchiveOutput) $compileTimeoutMilliseconds 'AST Archive memory compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
@@ -535,6 +547,8 @@ if (Should-Run 'platform') {
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/networktools-local-safe.xps','-o',$astNetworkOutput) $compileTimeoutMilliseconds 'AST NetworkTools safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $astNetworkRun = Invoke-Bounded 'dotnet' @((Join-Path $astNetworkOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST NetworkTools safe runtime'
   if ($astNetworkRun.ExitCode -ne 0 -or $astNetworkRun.Output -notmatch 'NETWORKTOOLS_AST_SAFE_OK') { throw 'AST NetworkTools safe regression did not complete.' }
+  $astNetworkMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=networktools-local-safe') $compileTimeoutMilliseconds 'AST NetworkTools CLI/MCP runtime parity'
+  if ($astNetworkMcp.ExitCode -ne 0 -or $astNetworkMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=networktools-local-safe') { throw "AST NetworkTools CLI/MCP regression failed: $($astNetworkMcp.Output)" }
   $astHttpDbOutput = './out/fulltest/http-database-ast-safe'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/http-database-native-safe.xps','-o',$astHttpDbOutput) $compileTimeoutMilliseconds 'AST HTTP database safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $astHttpDbRun = Invoke-Bounded 'dotnet' @((Join-Path $astHttpDbOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST HTTP database safe runtime'
@@ -564,6 +578,8 @@ if (Should-Run 'platform') {
   $astFileInfoRun = Invoke-Bounded 'dotnet' @((Join-Path $astFileInfoOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST file info safe runtime'
   if ($astFileInfoRun.ExitCode -ne 0 -or $astFileInfoRun.Output -notmatch 'FILE_INFO_AST_SAFE_OK') { throw 'AST file info safe regression did not complete.' }
   Run-Xps ./samples/systeminventory-local-smoke.xps systeminventory-local-smoke | Out-Null
+  $systemInventoryMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=systeminventory-local-smoke') $compileTimeoutMilliseconds 'AST SystemInventory CLI/MCP runtime parity'
+  if ($systemInventoryMcp.ExitCode -ne 0 -or $systemInventoryMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=systeminventory-local-smoke') { throw "AST SystemInventory CLI/MCP regression failed: $($systemInventoryMcp.Output)" }
   Write-Host 'PLATFORM_FULLTEST: passed'
 }
 

@@ -20,7 +20,7 @@ internal static class AstModuleFieldSupport
         // Do not mistake fields or declaration-like text inside procedure bodies for globals.
         var text = source.ToCharArray();
         var unit = new DeclarationParser(source).ParseCompilationUnit();
-        foreach (var declaration in unit.Declarations.Where(d => d is ClassDeclarationSyntax or SubDeclarationSyntax or FunctionDeclarationSyntax))
+        foreach (var declaration in unit.Declarations.Where(d => d is ClassDeclarationSyntax or TypeDeclarationSyntax or SubDeclarationSyntax or FunctionDeclarationSyntax))
             for (var i = declaration.Span.Start; i < declaration.Span.End && i < text.Length; i++)
                 if (text[i] is not ('\r' or '\n')) text[i] = ' ';
 
@@ -33,9 +33,10 @@ internal static class AstModuleFieldSupport
             .Cast<Match>().Select(match =>
             {
                 var type = AstCompiler.ResolveRuntimeType(match.Groups["type"].Value);
+            var declaredType = symbols.LookupAll(match.Groups["type"].Value).OfType<TypeSymbol>().FirstOrDefault();
                 var semantic = match.Groups["type"].Value.Equals("Object", StringComparison.OrdinalIgnoreCase)
                     ? XpTypeSymbol.Object
-                    : symbols.LookupAll(match.Groups["type"].Value).OfType<TypeSymbol>().FirstOrDefault()?.SemanticType
+                : declaredType?.SemanticType
                         ?? (match.Groups["type"].Value.Equals("Date", StringComparison.OrdinalIgnoreCase) ? XpTypeSymbol.User("Date") : null);
                 var tail = match.Groups["tail"].Value.Trim();
                 var initializer = Regex.Match(tail, @"^=\s*(?<value>-?(?:\d+(?:\.\d*)?|\.\d+)|True|False)\s*(?:'.*)?$", RegexOptions.IgnoreCase);
@@ -63,6 +64,7 @@ internal static class AstModuleFieldSupport
                         ? $"\"{stringInitializer.Groups["value"].Value.Replace("\"\"", "\\\"")}\""
                         : typed && nothingInitializer ? "null"
                         : typed && newInitializer.Success ? InitializerExpression(newInitializer)
+                        : typed && declaredType is { IsUserDefinedValueType: true } ? $"new {BoundMethodEmitter.CSharpType(semantic!)}()"
                         : typed && dateInitializer.Success ? $"new XpDate(XPScriptRuntime.DateNumber({dateInitializer.Groups["year"].Value}, {dateInitializer.Groups["month"].Value}, {dateInitializer.Groups["day"].Value}))"
                         : null
                 });

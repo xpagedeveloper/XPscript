@@ -116,6 +116,12 @@ public sealed class BoundStatementEmitter
                     Line($"{_expressions.Emit(assignment.Target)} = (System.Array)({_expressions.Emit(value)});");
                     break;
                 }
+                if (assignment.Target is BoundNameExpression { Symbol: VariableSymbol { IsDynamicArray: true } })
+                {
+                    var value = assignment.Expression is BoundConversionExpression dynamicArrayConversion ? dynamicArrayConversion.Expression : assignment.Expression;
+                    Line($"{_expressions.Emit(assignment.Target)} = (System.Array)({_expressions.Emit(value)});");
+                    break;
+                }
                 if (assignment.Target is BoundIndexExpression { Expression: BoundNameExpression { Symbol: ParameterSymbol { Type.IsArray: true } } } typedParameterArray)
                 {
                     Line($"LSArrayRuntime.Set({_expressions.Emit(typedParameterArray.Expression)}, {_expressions.Emit(assignment.Expression)}, {_expressions.EmitArrayIndexArguments(typedParameterArray)});");
@@ -146,6 +152,8 @@ public sealed class BoundStatementEmitter
                 }
                 var targetText = _expressions.Emit(assignment.Target);
                 var expressionText = ImageStorageValue(assignment);
+                if (assignment.Expression is BoundCallExpression { Function.Name: "XPTypeArrayRuntime.CloneValue" })
+                    expressionText = $"({BoundMethodEmitter.CSharpType(assignment.Target.SemanticType)})({expressionText})";
                 if (assignment.Target is BoundMemberAccessExpression property)
                 {
                     expressionText = AstApplicationSupport.ConvertPropertyValue(property.Receiver.SemanticType.Name, property.Name, expressionText);
@@ -305,7 +313,7 @@ public sealed class BoundStatementEmitter
                 Line($"XPScriptErrorRuntime.Raise(Convert.ToInt32({_expressions.Emit(error.Number)}), {description});");
                 break;
             case BoundPrintStatement print:
-                Line($"Console.WriteLine(LSLegacyPrintRuntime.Format({string.Join(", ", print.Expressions.Select(PrintPart))}));");
+                Line($"Console.WriteLine(XPScriptPrintFormattingRuntime.Format({string.Join(", ", print.Expressions.Select(PrintPart))}));");
                 break;
             case BoundReturnStatement @return:
                 var returnedValue = @return.Expression is null ? null : _expressions.Emit(@return.Expression);
@@ -440,14 +448,14 @@ public sealed class BoundStatementEmitter
         if (expression is BoundConversionExpression conversion)
         {
             var converted = PrintPart(conversion.Expression);
-            if (!converted.StartsWith("LSLegacyPrintRuntime.Text(", StringComparison.Ordinal))
+            if (!converted.StartsWith("XPScriptPrintFormattingRuntime.Text(", StringComparison.Ordinal))
                 return converted;
         }
         if (expression is BoundCallExpression call && call.Function.Name.Split('.').Last().Equals("Spc", StringComparison.OrdinalIgnoreCase))
-            return $"LSLegacyPrintRuntime.Spc({_expressions.Emit(call.Arguments[0])})";
+            return $"XPScriptPrintFormattingRuntime.Spc({_expressions.Emit(call.Arguments[0])})";
         if (expression is BoundCallExpression tab && tab.Function.Name.Split('.').Last().Equals("Tab", StringComparison.OrdinalIgnoreCase))
-            return $"LSLegacyPrintRuntime.Tab({_expressions.Emit(tab.Arguments[0])})";
-        return $"LSLegacyPrintRuntime.Text({_expressions.Emit(expression)})";
+            return $"XPScriptPrintFormattingRuntime.Tab({_expressions.Emit(tab.Arguments[0])})";
+        return $"XPScriptPrintFormattingRuntime.Text({_expressions.Emit(expression)})";
     }
 
     private void EmitGoSubHelpers(BoundEmissionContext output, IReadOnlyList<BoundStatement> statements)

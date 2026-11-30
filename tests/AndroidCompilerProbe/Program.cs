@@ -721,13 +721,6 @@ foreach (var expected in new[]
         throw new Exception("Android host exit-code regression is missing: " + expected);
 }
 
-var runtimeDiagnosticsSourcePath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "AdvancedXPScriptTranspiler.cs");
-var runtimeDiagnosticsSource = File.ReadAllText(runtimeDiagnosticsSourcePath);
-if (!runtimeDiagnosticsSource.Contains("#if ANDROID", StringComparison.Ordinal) ||
-    !runtimeDiagnosticsSource.Contains("Console.WriteLine(\"at \" + runtimeSource + \":", StringComparison.Ordinal) ||
-    !runtimeDiagnosticsSource.Contains("Environment.ExitCode = 1;", StringComparison.Ordinal))
-    throw new Exception("Android runtime diagnostics regression is missing.");
-
 var uiFormRegressionSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-uiform-regression.xps"));
 foreach (var expected in new[] { "UIForm(\"Android UIForm Regression\")", "AddTextField", "AddTextArea", "AddCheckBox", "AddTab(\"details\"", "AddGrid(\"detailsGrid\", 2)", "detailsGrid.SetTab(\"details\")", "detailsGrid.SetFieldPosition(\"email\", 2)", "Application.Debug.Info" })
 {

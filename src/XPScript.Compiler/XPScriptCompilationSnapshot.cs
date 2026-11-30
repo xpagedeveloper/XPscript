@@ -100,7 +100,7 @@ public static class XPScriptCompilationSnapshotBuilder
             .ToArray();
         var dependencies = await Task.WhenAll(dependencyTasks).ConfigureAwait(false);
 
-        var assembly = typeof(XPScriptTranspiler).Assembly;
+        var assembly = typeof(AstCompiler).Assembly;
         var informationalVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         var compilerIdentity = string.IsNullOrWhiteSpace(informationalVersion)
             ? assembly.GetName().Version?.ToString() ?? "unknown"
@@ -126,8 +126,10 @@ public static class XPScriptCompilationSnapshotBuilder
     {
         var managedReferences = new ManagedAssemblyReferencePreprocessor(runtimeIdentifier)
             .Transform(expanded.Source, expanded.Map, fullSourcePath);
+        var nativeSyntax = new XPScript.Compiler.Syntax.DeclarationParser(managedReferences.Source).ParseCompilationUnit()
+            .Declarations.OfType<XPScript.Compiler.Syntax.NativeDeclareDeclarationSyntax>();
         var nativeDependencies = new NativeDependencyPackager(runtimeIdentifier)
-            .Collect(managedReferences.Source, expanded.Map, fullSourcePath);
+            .Collect(nativeSyntax, managedReferences.Source, expanded.Map, fullSourcePath);
         var sourceDirectory = Path.GetFullPath(Path.GetDirectoryName(fullSourcePath) ?? Environment.CurrentDirectory);
 
         foreach (var reference in managedReferences.Managed)

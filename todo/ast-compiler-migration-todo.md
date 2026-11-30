@@ -423,12 +423,16 @@ Reverification on 2026-10-08 of the five most recently completed implementation 
   - [x] Add AST `Get` lowering through `LSFileRuntime.GetValue`; `file-get-next.xps` verifies typed binary `Put`/`Get` string round-trip and file length.
   - [x] Move the Archive ZIP/memory/edge-case construction and file-system runtime path into AST. The AST binder declares the generated native-static archive factories/iterators, includes the required file-system runtime, and preserves legacy ZIP parity; `archive-zip`, `archive-memory` and `archive-edge-cases` execute successfully through AST.
   - [x] Complete Archive iterator/ForAll parity in AST. Archive `Entries`, `Files()` and `Folders()` ForAll loops now use the same snapshot enumerator as `GetFirstEntry`/`GetNextEntry`; `archive-iterator.xps` compiles and runs through AST with matching counts.
-  - [x] Add AST class-method support for `Archive` and `ArchiveEntry` through the existing source-derived native surface. `class-method-archive-next.xps` verifies Archive identity/shared mutation and ArchiveEntry identity; the constructor rewrite is word-bounded so a user class named `ArchiveMethods` cannot be mistaken for the Archive object. Cross-object JSON, XML, SQLite and Archive regressions passed after the shared type/emission changes.
+  - [x] Remove redundant Archive/ArchiveEntry member-name regex rewrites. They reconstructed the same member access with declaration casing and could change string literal text; `archive-case-sensitivity-regression.xps` now verifies exact literal preservation through AST CLI and MCP compile/runtime. The two-argument extended-support constructor is covered by the `NewExpressionSyntax` migration below.
+  - [x] Parse and bind all supported `New Archive`/`As New Archive` constructor forms directly from `NewExpressionSyntax`; retain the standard and extended runtime factories. A lexer-token scan selects extended runtime and SharpCompress dependency inclusion for the `True` form without rewriting source. The Archive CLI/MCP probes cover no-argument, byte-backed, `False`, and extended-memory TAR behavior.
+  - [x] Remove Archive source rewriting and `ArchiveObjectPreprocessor`. File-backed and memory Archive runtime classes expose `GetFirstEntry`/`GetNextEntry`; `ArchiveEntry` exposes computed `IsFile`/`IsFolder` properties. AST `ForAll` recognizes Archive entry collections and gives the loop variable the `ArchiveEntry` semantic type. The permanent `archive-iterator.xps` regression checks mixed-case calls, typed and ForAll properties, Set assignment, and matching CLI/MCP runtime output. `IsDirectory` is rejected by AST binding; `ArchiveCapabilityValidator` remains a pre-parser source validator and is tracked separately.
+  - [x] Add AST class-method support for `Archive` and `ArchiveEntry` through the existing source-derived native surface. `class-method-archive-next.xps` verifies Archive identity/shared mutation and ArchiveEntry identity; Archive types are mapped to their runtime classes without source-level constructor rewriting. Cross-object JSON, XML, SQLite and Archive regressions passed after the shared type/emission changes.
   - [x] Execute framework-dependent AST Archive regression outputs through `dotnet Generated.dll` in Platform FullTest. Verified on Windows 2026-10-25 through the permanent bounded runner: ZIP memory output retains `Format: ZIP`, `Files: 2` and `hello from memory`; extended memory prints `ARCHIVE_EXTENDED_MEMORY_OK`. The complete Platform FullTest subsequently passed with `PLATFORM_FULLTEST: passed` and `FULLTEST_SUITE_PASSED=platform`.
   - [x] Make read-only BZip2 coverage mandatory without installing platform compression tools. Archive and Platform FullTest share an independently generated fixed BZip2 fixture and verify payload reading/extraction. Complete Archive suite passed on Windows 2026-10-25 with `ARCHIVE_READ_ONLY_FORMAT=OK` and `FULLTEST_SUITE_PASSED=archive`; no missing-bzip2 skip remains.
   - [x] Run ArchiveCapabilityProbe against the compiler already built for FullTest, avoiding Windows DLL copy failures when compiler services hold those assemblies. Focused run passed with `ARCHIVE-CAPABILITY-PROBE=OK` on 2026-10-25; the complete Platform FullTest also passed after the rebuild correction.
   - [x] Execute the eight Platform AST object fixtures through `dotnet Generated.dll`, removing invalid parenthesized PowerShell `if` invocation. The exact permanent test block passed on Windows 2026-10-25 (`AST_PLATFORM_OBJECT_BLOCK_OK`), including compile/runtime markers for NetworkTools, HTTP databases, MSSQL alias, AI tools, JSON validation results, shell results, Path and FileInfo. These are focused smoke checks, not a claim of complete per-member/parameter or cross-platform coverage.
-  - [x] Investigate and repair the legacy emitter failure for typed `NetworkTools` result locals in `networktools-native-local-smoke.xps`. The shared preprocessor now routes `New NetworkTools` through `XPScriptNetworkToolsFactory.Create()` for the legacy path; both legacy and AST compile and execute the local smoke fixture successfully.
+  - [x] Remove `NetworkToolsObjectPreprocessor` after replacing its source rewrites with AST native-surface binding. `AstNetworkToolsSupport` imports base and Phase 2 members, including positional record result properties. The `NetworkTools` constructor and typed result locals bind directly; both local smoke samples and the class-method fixture pass through AST CLI, and `networktools-local-safe.xps` passes through MCP with the same marker.
+  - [x] Remove `SystemInventoryObjectPreprocessor`. AST binding emits the existing factory for `New SystemInventory`, imports the typed runtime surface, and preserves `Set` syntax. The host warning remains a source check and browser-client rejection stays in the web postprocessor. `systeminventory-local-smoke.xps` passes through CLI and MCP with matching output.
   - [x] Reject missing Archive fixtures in the shared permanent negative-test helper. Focused execution on 2026-10-25 rejected a nonexistent archive while accepting the intended corrupt-stream diagnostic (`ARCHIVE_NEGATIVE_FIXTURE_GUARD_OK`). Previously built lexer, binder and emitter probes passed, and the complete Platform FullTest passed afterward.
   - [x] Bind AST `Print #` and `Line Input #` to `LSFileRuntime`; `file-text-next.xps` verifies text round-trip.
   - [x] Add the shared `LSFileRuntime.InputChars` byte-count API and bind AST `Input$`; `file-input-chars-next.xps` verifies binary byte reads and Latin-1 decoding.
@@ -707,10 +711,10 @@ Reverification on 2026-10-08 of the five most recently completed implementation 
   - [x] Verify included control-flow binder errors retain the physical helper path and line through `include-control-flow-span-error-next.xps`.
   - [x] Investigate `Option Base` removal and route-attribute removal for source-span shifts; both preserve line structure and have focused regressions.
   - [x] Audit every length-changing AST preprocessor rewrite in the current AST pipeline for the same span and declaration-preservation risk; declaration removals preserve line structure and transformed diagnostics use the shared span mapper.
-  - [x] Add column-mapping regressions for rewrites that insert or remove characters on a line (`Sleep`, `MkDir`, file statements, `ReDim`, and related lowering).
-    - [x] `Sleep` and `MkDir` now have focused diagnostic-column regressions; `MkDir` lowering preserves the original argument column.
+  - [x] Add column-mapping regressions for rewrites that insert or remove characters on a line (`Sleep`, `MkDir`, file statements and related lowering).
+    - [x] `Sleep` and `MkDir` have focused diagnostic-column regressions. Their omitted-parentheses forms now retain source spans in the parser without source rewriting.
     - [x] File-lock rewrites have focused coverage; `Put`, `Open`, `Close`, `Lock` and `Unlock` now use the shared transformed-span mapping and preserve their argument columns.
-    - [x] `ReDim` has a focused bound-expression diagnostic regression through the shared transformed-span mapping.
+    - [x] `ReDim` bound expressions retain their parser source span; the focused diagnostic regression reports the original line and column through both CLI and MCP.
     - [x] `Print #` and `Kill` have focused argument/path diagnostic-column regressions through the shared transformed-span mapping.
     - [x] `Input$` and `Line Input` have focused argument/target diagnostic-column regressions through the shared transformed-span mapping.
     - [x] `Error$` expression replacement has a focused following-expression diagnostic-column regression.
@@ -768,9 +772,9 @@ Initial implementation: expression conversions and a method-body emitter for ass
 - [x] Run the six CLI shards as separate workflow jobs with per-shard timeout, checkpoint markers and rerun-only-failed-job behavior. `.github/workflows/ast-cli-shards.yml` uses six matrix jobs with `fail-fast: false`; each shard remains independently rerunnable.
 
 - [x] Build a corpus of existing XPscript samples and test programs. `tests/ast-compat` contains focused fixtures plus the repository sweep over representative `samples/` and `demo/` programs; the sweep records compatible successes and existing failures separately.
-- [ ] Compare the deterministic corpus through an independent pre-migration compiler and current AST. Earlier CI used AST-routed revision `d56b84b9cc8c14b1374e0319861435a616fe9ad1`, so its results were not independent legacy evidence. Corrected workflows now use pre-migration main source `394720a6a7fd7ee3c9be1dba78d051682758306f`. That source snapshot rejects `Rem`, lacks `Application.NewLine` and List element access, and emits invalid handler labels for Resume error handling that the packaged 0.9.3 Windows binary accepts; these AST/MCP fixtures stay covered and are explicitly excluded from source-snapshot parity.
+- [ ] Compare the deterministic corpus through an independent pre-migration compiler and current AST. Earlier CI used AST-routed revision `d56b84b9cc8c14b1374e0319861435a616fe9ad1`, so its results were not independent legacy evidence. Corrected workflows now use pre-migration main source `394720a6a7fd7ee3c9be1dba78d051682758306f`. That source snapshot rejects documented/current AST behavior for `Rem`, `Application.NewLine`, List element access and Resume error handling. The packaged Windows executable accepts these cases but is itself AST-routed at `d56b84b9`; it is not evidence of legacy behavior. Keep the AST/MCP fixtures green and record these source-snapshot incompatibilities as explicit parity gaps or AST extensions.
 - [ ] Compare compile success/failure for the deterministic corpus and mapped negative fixtures. `run-ast-compat.ps1` checks exact outputs through AST and compares only source-baseline-compatible cases; unsupported source-snapshot cases remain AST-only. `run-diagnostic-compat.ps1` compares AST diagnostics against the pre-migration source snapshot where equivalent diagnostics exist.
-- [ ] Compare diagnostic locations and categories. `run-diagnostic-compat.ps1` compares structured file, line, column, diagnostic code, category and message between pre-migration main source and current AST CLI, then checks AST `validate` consistency. The constructor-array-rank fixture reports the same XPS1012 location on both.
+- [x] Record the constructor array-rank diagnostic compatibility boundary. Both compilers report XPS1012 on line 2, but the pre-migration source points at column 1 and reports a generated `__xps_byval_values` parameter, while AST points at the offending `(` (column 25) and reports the source-level rank rule. AST CLI, `validate`, and MCP keep the precise column 25. The broader diagnostic inventory remains open.
 - [x] Run representative corpus cases through the MCP/AI machine compiler as well as the normal compiler. The complete `CompilerMcpProtocolProbe` passed on 2026-10-26 (exit 0), including shared class/property, constructor/destructor, array/List, HTTP/XML/CSV/spreadsheet, image and application fixtures through MCP validation, virtual/real AST compilation, and CLI diagnostic parity. Permanent Language FullTest now runs it on Windows/Linux/macOS; remote results remain a separate CI gate.
 - [x] Compare CLI and machine/MCP compile success/failure for the same source. `CompilerMcpProtocolProbe` exercises shared valid fixtures through legacy and AST MCP validation and checks the AST CLI parity fixture.
   - [x] Re-ran `tests/CompilerMcpProtocolProbe` on Windows on 2026-10-25 against the built compiler artifact; the complete protocol, concurrent request, virtual compile, real compile artifact, diagnostic parity and web validation sequence passed with `MCP protocol probe passed.`
@@ -922,13 +926,26 @@ Target outcome: unchanged files should be able to reuse their AST and bound sema
     - [x] Handle GoSub `On Error GoTo`/`Resume label` interaction across extracted helper blocks; `gosub-on-error-goto.xps` verifies handler transfer and recovery.
 - [x] Migrate procedures. `Sub` and `Function` declarations, parameters, returns, Optional/ByRef handling and procedure-scoped labels are covered by AST fixtures.
 - [x] Migrate classes/properties. Class declarations, inheritance, constructors/destructors, scalar and indexed properties, native/reference properties, virtual dispatch, ByRef/Optional indexes, ownership-sensitive XPImage accessors and the documented AST-only boundaries have executable regression coverage.
-- [x] Migrate remaining special compiler constructs covered by the supported language contract. The AST CLI/MCP probes cover GoSub, labels, Error/Resume, Optional/ByRef forwarding, module constants/arrays, native object surfaces, indexed accessors and platform-specific lowering; intentionally unsupported or compatibility-only constructs remain explicit diagnostics/fallbacks.
+- [x] Migrate the currently implemented special compiler constructs covered by the supported language contract. The AST CLI/MCP probes cover GoSub, labels, Error/Resume, Optional/ByRef forwarding, module constants/arrays, native object surfaces, indexed accessors and platform-specific lowering; unsupported constructs receive explicit diagnostics.
 - [x] Run focused tests after every migrated feature. AST CLI fixtures and paired MCP probes are extended with each migrated feature.
 - [x] Run compiler subsystem suites before broader full tests. Release builds, AST CLI probes and MCP protocol probes are run as the focused gate.
 - [ ] Make AST path the default only after compatibility gates pass.
-- [x] Keep temporary legacy fallback only where explicitly documented. `AstObjectSupportRegistry` owns the remaining object fallback routes; XPImage now uses native AST compilation.
-- [ ] Remove legacy parser/transpiler paths after all supported syntax is migrated.
-- [x] Remove obsolete regex/string rewriting from the migrated AST path. Print multi-part formatting (`Spc`/`Tab`), constants, arrays, function-result handling, Optional forwarding and the other language constructs listed in `docs/ast-regex-rewrite-inventory.md` use structural parsing/binding/lowering. Regex code that remains is limited to runtime data validation or explicitly isolated legacy/web compatibility post-processors and is not part of AST syntax lowering.
+- [x] Remove production fallback routing. `AstObjectSupportRegistry` classifies object names as AST-supported or unsupported; unsupported names are rejected with diagnostics and are never sent to a legacy transpiler. XPImage uses native AST compilation.
+- [x] Remove the legacy parser/transpiler implementation and command shims from the product tree. Remaining parity tests may build the pinned pre-migration Git revision in a temporary worktree; it is not shipped or used by normal compilation.
+- [ ] Finish removing source-to-source syntax rewrites from the AST path. Print multi-part formatting (`Spc`/`Tab`), constants, arrays, function-result handling and Optional forwarding use structural parsing/binding/lowering. `AstCompiler` still rewrites line-level syntax and selected object/API forms before parsing; the live list and completed migrations are tracked in `docs/ast-preprocessor-inventory.md`.
+  - [x] Parse omitted-parentheses `Sleep value` directly in `StatementParser`, and remove redundant line-regex rewrites for both `Sleep` and `MkDir`; focused runtime and source-column checks cover the forms.
+  - [x] Route parsed `Reset`, `Stop`, `ChDrive` and `ChDir` statements to AST runtime helpers in binding; remove their four pre-parser regex rewrites and add a shared CLI/MCP runtime fixture for `ChDir`/`Stop`.
+  - [x] Bind `SeekStatementSyntax` directly to the AST file runtime and remove the line-regex rewrite; add the existing binary file-position sample to CLI/MCP runtime parity coverage.
+  - [x] Verify `SeekStatementSyntax` preserves the source location for a missing file variable and returns the same structured diagnostic through CLI and MCP.
+  - [x] Bind parsed `OpenStatementSyntax` and `CloseStatementSyntax` directly to AST runtime helpers; remove their regex rewrites and retain file-operation/source-column coverage.
+  - [x] Bind the supported single-value `Print #file, value` form from `FileOutputStatementSyntax`; remove its regex rewrite and include file-case behavior in MCP runtime parity.
+  - [x] Bind `Line Input #file, variable` from `FileInputStatementSyntax` via AST assignment and remove its regex rewrite; retain the combined file-text CLI/MCP runtime fixture.
+  - [x] Bind binary `Put`/`Get` statements from their syntax nodes to AST runtime calls/assignment and remove both regex rewrites; retain the typed binary round-trip fixture in CLI/MCP coverage.
+  - [x] Bind `Lock`/`Unlock` parsed arguments directly to AST file-lock helpers, remove their regex rewrite, and include runtime and source-column cases in MCP coverage.
+  - [x] Bind `Kill`, `FileCopy` and `Name ... As ...` from parser nodes to AST filesystem helpers; remove the three rewrites and retain CLI/MCP file-operation, inline Kill and Kill diagnostic coverage.
+  - [x] Parse the hash-prefixed file argument of `Input$(count, #file)` as a file-number expression and bind it to `AstInputChars`; remove the source regex and retain CLI/MCP runtime coverage.
+  - [x] Parse `ReDim` as `ReDimStatementSyntax` and bind its bounds, `Preserve`, and `Option Base` defaults without rewriting the source. Dynamic arrays retain rank-flexible storage; local, module and Type-array runtime regressions cover one- and multidimensional cases, with MCP parity coverage.
+  - [x] Parse `Option Base` as `OptionBaseDeclarationSyntax`, retain the directive in source, and apply the value in `Dim`, `ReDim` and fixed Type-array bounds. Remove the AstCompiler directive stripping and local-bound regex rewrites; CLI/MCP fixtures cover bounds and mapped diagnostics.
 
 ## Investigation questions
 
@@ -955,7 +972,7 @@ The first AST proof of concept is complete when:
 - [x] `RunCommand(...) = False` is represented as a comparison expression.
 - [x] Both forms can be bound to boolean semantics without relying on C# parsing to determine XPscript meaning.
 - [x] The proof of concept can emit valid C# for those expressions.
-- [x] Normal CLI `compile`/`run` and source-oriented MCP compilation route through the AST compiler. Legacy CLI aliases and the public `XPScriptTranspiler` API are disabled migration-hint shims; they do not expose a working legacy compiler. The AST path is still not considered fully migrated until the remaining compatibility and target gates below are complete.
+- [x] Normal CLI `compile`/`run` and source-oriented MCP compilation route through `AstCompiler`. The old transpiler implementation, public shim and legacy CLI aliases have been removed; production compilation has no legacy route. The AST path is still not considered fully migrated until the remaining compatibility and target gates below are complete.
 - [x] The proof of concept demonstrates that both CLI compilation and MCP/AI machine compilation can call the same AST front-end without duplicating parsing or semantic logic. Both surfaces call `AstCompiler`.
 
 ## Definition of done for full migration
@@ -973,9 +990,28 @@ The first AST proof of concept is complete when:
     the appropriate FullTest. Run the relevant suite on each supported OS or
     target; keep environment-dependent cases explicitly identified rather than
     counting compilation alone as runtime coverage.
-- [x] Parsing no longer depends on line-by-line regex/string transformation in the AST parser; lexer and declaration/statement parsers consume tokens. Some separate compatibility/runtime transforms remain and are inventoried below.
+- [x] The lexer and declaration/statement parsers consume XPscript tokens and produce syntax nodes.
+- [ ] Move the remaining source-to-source syntax rewrites in `AstCompiler` and helper preprocessors into token-aware parsing, bound-tree lowering or runtime binding. The parser is AST-based, but a token-based parser alone does not close this requirement. Track the live pass inventory and each migrated pass in `docs/ast-preprocessor-inventory.md`; keep source mapping, comments/strings, evaluation order and CLI/MCP behavior covered while removing each rewrite.
+  - [ ] Treat the remaining pre-parser rewrite chain as a Definition of Done blocker. `AstCompiler` still normalizes selected object/API forms before `DeclarationParser`. Native `Declare` blocks and `Type` declarations are parsed into syntax nodes and lowered from those nodes. Do not describe remaining rewrites as AST-migrated until syntax is represented and lowered from parsed nodes, or record a specific host-integration reason and focused parity evidence for a pass that must remain outside the parser.
+  - [x] Move escaped-quote recognition and diagnostics into `Lexer`; remove `EscapedQuotePreprocessor`. Both `\\"` and doubled quotes retain their value. `string-quote-invalid-variable.xps` reports XPS1001 at line 3, column 16 through CLI and MCP, and `samples/escaped-quotes.xps` runs with `QUOTE=A"B` and `DOUBLE=A"B`.
+  - [x] Move `{...}` and `|...|` multiline literal values and unterminated-delimiter diagnostics into `Lexer`; remove `MultilineStringPreprocessor`. Preserve doubled closing delimiters and exact embedded CR/LF characters. The multiline literal fixture runs through CLI and MCP; the unterminated fixture verifies matching XPS1012 source diagnostics.
+  - [x] Move empty `Dim` declaration diagnostics from `GeneralSyntaxPreprocessor` into `StatementParser`; delete the unused-output `GeneralSyntaxPreprocessor` and `DefaultVisibilityPreprocessor`. `ReservedIdentifierPreprocessor` now validates without producing rewritten source. The existing empty-declaration fixture checks XPS1005 and CLI/MCP source position.
+  - [x] Move XML constructor validation from `NativeXmlPreprocessor` into `ExpressionBinder.BindNew`; remove its direct and indirect pre-parser invocation and delete the source rewriter. Preserve XPS1008/XPS1009 metadata while reporting the native type token span. Focused CLI/MCP diagnostics cover missing `XPXmlElement` arguments and forbidden `New XPXmlNode`.
+  - [x] Remove the unreferenced `StringConcatenationPreprocessor` after confirming it has no production callers. Variant `&` concatenation is bound by `ExpressionBinder` from operand types; removing this dead transform does not change the pipeline.
+  - [x] Remove the unreferenced `TypeCoercionPreprocessor` after confirming there are no compiler or test callers. Numeric and Variant arithmetic lowering is owned by the bound AST pipeline; the deleted class was not active in the current compiler route.
+  - [x] Migrate colon-separated statements to `StatementParser` over the lexer's `ColonToken`; remove `StatementSeparatorPreprocessor`. The `colon-statements-next.xps` CLI/MCP runtime regression covers labels, multiple inline `If/Else` and `ElseIf` statements, `For` body separators, block `If` after a colon, and colons inside strings/comments. `colon-empty-statement-error.xps` verifies matching CLI/MCP `XPS1012` and exact colon position. Existing `inline-kill-next.xps` and `samples/if-layouts.xps` pass through AST without the text rewrite.
+  - [x] Migrate `Type` declarations and array members from `TypeDeclarationPreprocessor` into declaration syntax plus binder/emitter lowering. The parser builds `TypeDeclarationSyntax`, and production `AstCompiler` lowers it directly to class syntax after parsing. Scalar/nested fields, automatic initialization, `Option Base`, deep-copy value semantics, and fixed/dynamic arrays are represented in AST lowering. The Language FullTest parser probe covers missing-`End Type` diagnostics. Focused Type runtime fixtures passed AST and MCP probes; the complete compatibility comparison remains open below.
+    - [x] Bind and emit parenthesized reads/writes and arithmetic on one-dimensional dynamic Type-array members. `type-array-member-index.xps` verifies assignment, typed read, and `item.Values(1) + 1` through AST CLI and MCP.
+    - [x] Cover fixed and multidimensional Type-array members. `type-array-fixed-multidimensional.xps` exercises fixed 1D and 2D arrays, dynamic 2D `ReDim`, bounds, and element reads/writes through AST and MCP.
+    - [x] Preserve value-copy semantics for nested Types containing dynamic arrays. AST assignment binding now lowers same-Type assignments to a generated deep clone of nested Type fields and `LSArray` fields; `samples/type-nested-value-copy.xps` returns the expected copied values in focused CLI and MCP runtime probes.
+    - [x] Clone Type values passed to `ByVal` parameters on procedure entry; `samples/type-byval-copy.xps` verifies callee mutation leaves the caller's value unchanged through CLI and MCP.
+    - [x] Compare Type value assignment and ByVal behavior against independent source revision `394720a6`. The reference aliases a scalar Type assignment (`SECOND=:0` instead of `Alice:40`) and lets a ByVal Type mutation update the caller (`11` instead of `10`), contradicting the language-reference copy contract. AST behavior follows the documented contract. The reference also rejects Type-array member indexing and `ReDim` with XPS1012; these are documented AST extensions.
+    - [ ] Complete baseline comparison for Type declaration visibility, fixed bounds, `Option Base`, and the remaining supported Type-array shapes. Existing AST/MCP fixtures cover local/module-global, nested, array, self-assignment, multidimensional bounds, and ByVal behavior.
+  - [x] Parse native `Declare ... Lib` declarations as syntax nodes and collect platform library/alias metadata from those nodes instead of removing matched source blocks with a regex. AST binding selects OS/architecture options, validates ByRef parameters with source spans, packages application-local libraries from the parsed nodes, and emits interop wrappers directly from typed parameters. Removed the unused regex platform/safety preprocessors and generated-C# interop rewriter. Windows comparison of `samples/native-scalar-abi.xps` matches the pinned pre-migration compiler. Focused Windows ABI runtime, six-RID option-selection, local-library staging, and CLI/MCP diagnostic/runtime probes pass. The local-library regression caught and fixed a missing AST runtime injection. Permanent Language FullTest runs these checks. Linux/macOS native runtime behavior still needs CI evidence.
+  - [x] Move `+=`, `-=`, `*=`, `/=`, `\=`, and `&=` from source rewriting into `AssignmentStatementSyntax` and binder lowering. The shared increment/compound sample passes CLI and MCP runtime. Invalid compound syntax is diagnosed by the parser and invalid known target types by the binder; `compound-invalid-string-numeric.xps` keeps matching CLI/MCP XPS1004 source diagnostics.
+  - [x] Move postfix `++`/`--` from source rewriting into `IncrementStatementSyntax` and binder lowering. Preserve Byte overflow by emitting an explicit `CByte` call before the byte runtime overload. The shared increment/compound sample passes CLI and MCP runtime. Malformed increment syntax reports XPS1003 from parser token spans, and its MCP diagnostic probe keeps the operator column.
 - [x] Semantic analysis operates on XPscript syntax/bound nodes in the production AST path.
-- [x] C# generation operates from the bound representation in the production AST path; disabled legacy implementation cleanup remains open below.
+- [x] C# generation operates from the bound representation in the production AST path; the legacy compiler implementation has been removed from the product tree.
 - [x] Roslyn is used as the C#/.NET backend, not as the primary XPscript parser/type checker.
 - [ ] Existing supported runtime behavior passes compatibility tests.
   - [ ] For each inventory entry, compare observable runtime results and
@@ -998,16 +1034,14 @@ The first AST proof of concept is complete when:
   - [ ] Audit differences in command-line arguments, target selection, and
     runtime execution separately from parser/binder parity; document any
     interface-specific behavior that is intentional.
-- [ ] Legacy parser/transpiler implementation is removed or reduced to
-  explicitly justified compatibility code.
-  - [ ] Inventory remaining calls into legacy parser/transpiler code and classify
-    each as a production route, explicit compatibility command, test-only
-    comparison, or unused code. Verify the default CLI and MCP paths cannot
-    silently fall back to legacy compilation.
-  - [ ] For each production route, either port its behavior to AST and remove
-    the legacy route, or document why it must remain, who uses it, and the test
-    that protects that contract. Remove unused legacy code and stale tests only
-    after equivalent AST FullTest coverage is green.
+- [x] Remove legacy parser/transpiler implementation from the product tree.
+  `AdvancedXPScriptTranspiler`, `XPScriptTranspiler`, the rejection guard and
+  expression oracle are deleted. Legacy CLI aliases are removed and their
+  names now produce an unknown-command error. AST compile probes assert the
+  removed types are absent; the Windows AST lexer, compiler guard and CLI
+  command checks pass. The parity suite may still compile the pinned
+  pre-migration source revision in a temporary worktree; it is test-only and
+  not shipped or used by normal compilation.
   - [x] Port debugger source-line instrumentation to AST-generated output.
     `DebuggerCoreProbe` verifies root/include source mapping, breakpoints,
     stepping, value history, completion and runtime error locations through a
@@ -1248,6 +1282,21 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 
 ## DoD audit update — 2026-11-17
 
+- [x] Added `file-position-reset.xps` to independent pre-migration compatibility and permanent CLI/MCP runtime coverage. Windows output matches for `LOF`, `Seek`, `Loc`, `Reset` and `FreeFile`; focused AST compatibility and MCP runtime probes pass.
+- [x] Compared `date-runtime-api-next.xps` against the independent pre-migration compiler on Windows. Its normalized `DateNumber`/`DatePart` case matches (`DATE_RUNTIME_API_OK`) and remains in the focused CLI/MCP runtime fixture set.
+- [x] Compared `date-values-next.xps` against the independent pre-migration compiler on Windows. `DateValue`, `TimeValue` and `TimeNumber` match (`DATE_VALUES_OK`); added the fixture to permanent AST compatibility and MCP runtime coverage. Broader `DateAdd`/`DateDiff` and `DatePart` fixtures use declaration-initializer syntax rejected by the reference, so they are AST capability coverage rather than parity evidence.
+- [x] Reworked `date-builtins-next.xps` and `date-parts-next.xps` to use legacy-supported declaration-then-assignment syntax. The independent pre-migration compiler accepts and matches `DateAdd`/`DateDiff`, `DatePart`, `Weekday` and `MonthName`; added both deterministic fixtures to AST compatibility and MCP validation/runtime coverage.
+- [x] Added `date-date-comparison.xps` to focused MCP runtime coverage. All six Date comparison operators match independent pre-migration output through the AST CLI and MCP-generated runtime.
+- [x] Added `file-text-next.xps` to independent pre-migration compatibility coverage. `Print #`, `Line Input #` and close/reopen output match; the focused MCP runtime probe also passes.
+- [x] Added `file-get-next.xps` to independent pre-migration compatibility coverage. Binary `Put`/`Get` and `LOF` output match; the focused MCP runtime probe also passes.
+- [x] Added `file-input-chars-next.xps` to independent pre-migration compatibility coverage. The legacy compiler accepts and matches binary `Put`, `Seek` and `Input$` when `Put` receives a typed String variable; a string literal is rejected as Variant by the reference. MCP runtime coverage already exercised the same byte-read result.
+- [x] Added `file-lock-next.xps` to independent pre-migration compatibility coverage. Byte-range `Lock`/`Unlock` and the closed-handle failure contract match when binary `Put` receives a typed String variable; the focused MCP runtime probe covers the same behavior.
+- [x] Made `file-copy-name-next.xps` self-contained by creating its source file in its working directory. Independent pre-migration output matches `FileCopy`, `Name` and file-existence behavior; focused MCP runtime coverage is added.
+- [x] Added `file-attributes-next.xps` to independent pre-migration compatibility coverage. Relative-path `GetFileAttr` matches when the generated program runs from its source context; the MCP runtime probe uses that same context.
+- [x] Added `inline-kill-next.xps` to compatibility and focused MCP runtime coverage. The reference accepts the inline `Kill` form when the file handle uses the required `Integer` type; AST and MCP execute the same deletion assertion.
+- [x] Simplified `file-delete-open-semantics.xps` to `On Error Resume Next` so the independent reference can compile it; the earlier label-based error handler generated invalid reference labels. Windows output confirms both compilers block deletion while open. MCP/AST compatibility expected output is selected by host OS because Unix permits unlinking an open file.
+- [x] Added `file-runtime-next.xps` to the pre-migration compatibility and MCP runtime sets. Missing-input `Open` under `On Error Resume Next`, `Loc` on a new output handle, and cleanup produce matching `FILE_RUNTIME_OK` output through reference, AST and MCP.
+
 - [x] Ran the complete local Windows Platform FullTest with bounded diagnostics: `PLATFORM_FULLTEST: passed` and `FULLTEST_SUITE_PASSED=platform`. The run covered Android setup AST compilation, archive/runtime security, NetworkTools, SystemInventory and the platform AST safe-runtime probes.
 - [x] Confirmed the AST front-end owns XPscript parsing and binding: `DeclarationParser`, `StatementBinder` and the AST emitters produce generated C#; Roslyn is invoked only for generated C# compilation/emission through `RunRoslynCompiler` (the runtime-source catalog uses Roslyn syntax parsing only to inspect embedded C# runtime declarations).
 - [x] Confirmed selective generated dependency coverage for plain, XPImage, SQLite and combined programs with `tests/GeneratedDependencyProbe`; the probe passed as `GENERATED_DEPENDENCIES_OK` when run with a writable `XPSCRIPT_TEMP_ROOT` and serialized MSBuild project evaluation.
@@ -1255,11 +1304,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 - [x] Re-verified Android AST compilation after the UIForm APK-output and named-grid validation fixes: .NET SDK `10.0.404`, Android SDK Platform `36`, Build Tools `36.0.0`, emulator Android `11`/API `30`/`x86_64`; signed APKs were produced for `android-x64` and `android-arm64`. The UIForm emulator run logged `ANDROID-UIFORM-REGRESSION=shown` and `XPSCRIPT-EXIT=0` (`c47182f5`).
 - [x] Re-verified the opt-in bound-tree/emission cache with `tests/AstIncrementalCacheProbe`: clean and cached emission matched, unchanged procedures hit the cache, source/include/symbol edits invalidated dependent entries, and the run reported `AST_BOUND_CACHE_HIT_OK` (`hits=3`, `misses=8`, `emission_hits=3`). The cache remains opt-in; full phase-level performance benchmarking and selective cross-file generation remain open.
 - [x] Extended unused-dependency coverage through the actual AST compiler: marker names in XPscript strings/comments no longer select UI, database, archive or XPImage runtimes; `GeneratedDependencyProbe` passed `GENERATED_DEPENDENCIES_OK` after the generated-marker filtering fix.
-- [ ] The audit is not closed: physical Android/device-control execution, remaining legacy parser/transpiler reduction, selective cross-file emission, and the final cross-platform/manual gates remain open below.
-# Verification checkpoint: legacy disabled, .NET 10
+- [ ] The audit is not closed: physical Android/device-control execution, selective cross-file emission, and the final cross-platform/manual gates remain open below. The legacy compiler implementation has now been removed from the product tree.
+# Verification checkpoint: legacy compiler removed, .NET 10
 
 - [x] AST object registry audit: every registered object uses the AST route.
-- [x] Disable legacy transpilation and remove AST whole-file fallback.
+- [x] Remove legacy transpilation and the AST whole-file fallback.
 - [x] Validate final generated C# against legacy compiler and removed SAX identifiers.
 - [x] Run the AST compilation probe on .NET 10 with legacy disabled: core compilation,
   ByRef storage, tooling, schema dependency inclusion and UIListView event dispatch passed.
@@ -1271,8 +1320,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   button/client callback/helper, capability GET 200, server POST 200 and continued
   client execution (`WASM_PLAYWRIGHT_PAGE_OK`, `WASM_SERVERSIDE_EVENT_OK`).
   Native Linux/macOS and broader control interaction coverage remain open.
-- [x] Replace legacy parity test invocations with AST-only behavioral assertions.
-  CLI compatibility still verifies that the legacy aliases are disabled.
+- [x] Replace in-tree legacy parity test invocations with AST-only behavioral assertions.
+  CLI compatibility verifies the former legacy aliases are removed. The separate
+  published-source comparison runner remains only while the migration parity
+  inventory is being completed.
   Windows verification passed for AST CLI shard 1, the focused default CLI
   fixtures, constructor/destructor, XML, Application, HTTP/TLS, spreadsheet,
   and the full MCP protocol probe.
@@ -1447,14 +1498,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   the obsolete code files are deleted. Runtime-source providers remain where
   AST compilation still consumes them. `AstCompileProbe --legacy-guards-only`
   and a Release compiler build pass locally.
-- [x] Finish the remaining legacy inventory. The public legacy transpiler
-  class is retained as a rejected compatibility API so callers receive the
-  stable XPS1012 migration diagnostic. The rejected `legacy-compile`/
-  `compilev1` and run aliases remain to give existing command invocations the
-  same explicit migration hint. `AdvancedXPScriptTranspiler` is retained only
-  for the expression-comparison oracle and its disabled-entry diagnostic; it
-  is not reachable from normal compilation. These are compatibility/test
-  surfaces, not active parser or production compiler routes.
+- [x] Remove the legacy compiler artifacts from the product tree: the rejected
+  `XPScriptTranspiler` API, legacy CLI aliases, `AdvancedXPScriptTranspiler`,
+  and its expression-comparison oracle are deleted. Their AST regressions now
+  check AST kinds, types and emitted output directly. While the compatibility
+  inventory remains open, tests may build the pre-migration source revision as
+  an isolated temporary reference; it is not shipped or used in production.
 - [x] Retire the unsupported `[Compile:folder]` feature. Multi-file source is
   composed with `Include`; the compile-folder module dispatcher depended on a
   legacy-only route and was not part of the supported language contract. The
@@ -1523,6 +1572,41 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   FullTest. Member/index mutation history remains outside the established
   debugger contract, matching the previous implementation; it is not an open
   AST migration blocker.
+
+- [x] Move source line continuation from `SourceLineContinuationPreprocessor`
+  into `Lexer`. The lexer already skips `_` plus the following physical newline;
+  declaration-boundary scans now pass a newline to the lexer rather than
+  treating a valid final `_` as a bad token. Removed the source-merging
+  preprocessor and its generated comment lines. `ast-lexer` verifies the
+  continued token's physical source span; AST CLI compiles and executes
+  `tests/ast-compile-probe/line-continuation.xps` with output `3`. This removes
+  one pre-parser text rewrite; the remaining inventory is still open.
+
+- [x] Move `Error$` and `Format$` aliases into AST function binding and remove
+  their global source and generated-source replacements. The replacements
+  changed matching string-literal content; `dollar-function-aliases-next.xps`
+  verifies both callable aliases and preserved text. The AST CLI runner checks
+  runtime output, and `CompilerMcpProtocolProbe` now compares CLI/MCP
+  validation and runtime output for the same fixture.
+
+- [x] Remove unreachable legacy compatibility preprocessors and runtime
+  sources after checking all compiler callers. `LegacyPrintFormatting` and
+  `LegacySelectedCompatibility` source rewrites, plus their unused array,
+  platform-string, hash and constant runtime fragments, had no callers after
+  transpiler removal. Keep the active Print runtime, rename it to
+  `AstPrintFormattingRuntimeSource`/`XPScriptPrintFormattingRuntime`, and retain
+  its AST regression. Preserve callback arity checking by invoking the existing
+  validator directly from the AST pipeline; add `ai-tool-callback-arity-error-next.xps`
+  to the Language FullTest runner. The validator still scans text and is not
+  counted as fully syntax-tree based.
+
+- [x] Reconcile the AST debugger instrumentation status. `DebuggerCoreProbe`
+  runs an AST-generated application and covers root/include source mapping,
+  breakpoints, stepping, direct scalar value history, completion and runtime
+  error locations. Member/index mutation history was not part of the previous
+  debugger contract, so it is recorded as an explicit exclusion rather than an
+  outstanding migration gap. See `docs/ast-migration-risk-list.md` and
+  `docs/ast-preprocessor-inventory.md`.
 
 - [x] Expand and run the bounded published-0.9.3 compatibility slice on
   Windows. All 26 deterministic programs matched exact output through the
@@ -1633,47 +1717,119 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   validated, compiled and executed an absolute Include through
   all three MCP source tools using an explicitly authorized `sourceRoots`
   directory; runtime output matched (`84`). The complete MCP protocol probe
-  passed. This closes the Include absolute-path parity item for the tested
-  contract; source-mapping/error variants and the broad syntax/runtime
-  inventory remain open. On 2026-11-30, the expanded 61-fixture CLI/MCP probe
-  exposed a file API typing gap: AST registered `IsFile`/`IsDir` and related
-  Boolean file operations as Variant. Their AST symbols and runtime signatures
-  now return Boolean; the `file-copy-name-next.xps` fixture passes CLI
-  validation and the focused MCP runtime probe. A later broad run had stopped
-  at `samples/file-io-portability.xps:11` because the AST parser rejected the
-  documented `Open ... Charset` form (`XPS1012`). Reverification on branch head
-  `9cb1649b` confirms `file-io-portability` compiles and executes through AST
-  CLI against its expected output, and the focused MCP validation/compile/run
-  probe passes. The previous first-failure marker is stale; continue the broad
-  inventory by discovering its current first unclassified case. These focused
-  results do not complete the overall compatibility audit.
+  validation and the focused MCP runtime probe. After adding AST syntax and
+  runtime routing for `Charset`/`Encoding`, `file-io-portability.xps` now
+  matches the independent pre-migration compiler on Windows and passes AST CLI
+  runtime plus MCP validation/compile/runtime. The prior Byte assignment and
+  String-plus-number failure in `increment-compound-operators.xps` was not
+  reproducible on branch head `9cb1649b`; its CLI/MCP focused checks are green,
+  and it is now included in the independent compatibility runner. The local
+  `CompilerMcpProtocolProbe` has since passed all 62 CLI/MCP validation cases
+  and its runtime/diagnostic sections. Full published-reference parity remains
+  incomplete; continue with the inventory below.
 
 - [ ] Finish the published-language compatibility inventory. Derive bounded
   cases from every syntax section in `docs/language-reference.md`, every
   documented API family, and executable samples. Record for each case: whether
   0.9.3 supports it, exact CLI output/state or structured diagnostic, matching
   AST result, matching MCP result, target/runtime, and any documented
-  intentional difference. The current 35-case corpus and representative MCP
+  intentional difference. The current 39-case corpus and representative MCP
   probes are partial evidence, not a complete inventory. Continue with
   control-flow/error-flow and arrays/ByRef behavior, then runtime API families
   and target-specific behavior.
 
-- [x] Reconcile the debugger instrumentation status. AST-generated programs
-  carry root/include source mappings, breakpoints, stepping, scalar history,
-  completion and runtime-error locations; `DebuggerCoreProbe` exercises these
-  in Language FullTest. Member/index mutation history is outside the established
-  previous debugger contract and is explicitly excluded, so this is a closed
-  scope decision rather than an untracked AST gap.
+- [x] Reconcile and reverify AST debugger instrumentation. `BoundEmissionContext`
+  emits source-line markers from bound statement spans; AST emission tracks
+  direct scalar writes, and `AstCompiler` includes the debugger runtime.
+  `DebuggerCoreProbe` passed locally on 2026-11-29, exercising root/include
+  locations, breakpoints, stepping, scalar history, completion and runtime-error
+  locations through an AST-generated executable. Member/index mutation history
+  remains explicitly outside the established debugger contract.
 
-- [x] Record the remaining legacy-path disposition. Normal CLI and MCP
-  compilation use `AstCompiler`; no production caller reaches the old parser or
-  transpiler body. Keep the public `XPScriptTranspiler` rejection shim and
-  rejected legacy CLI aliases through the 0.9.4 Beta migration release so old
-  callers receive stable XPS1012 guidance instead of silently failing. Keep
-  `AdvancedXPScriptTranspiler` only as a test oracle while published-language
-  compatibility comparisons are still being added; remove that oracle once
-  equivalent AST-vs-0.9.3 evidence covers its remaining expression cases.
-  These are explicit compatibility/test surfaces, not active compiler routes.
+- [x] Investigate the 2026-11-29 Language FullTest diagnostic failure on
+  Windows. The workflow matrix runs this suite on Ubuntu only; the earlier
+  Windows compiler build did not execute the diagnostic comparison. The AST
+  correctly reports the invalid array parenthesis at line 2, column 25, while
+  pre-migration source reports line 2, column 1 and a generated-parameter
+  message. `run-diagnostic-compat.ps1` now classifies that known precision
+  difference while checking shared code/category/line and exact AST CLI/validate
+  locations. The focused comparison passes on Windows; a direct Windows MCP
+  request also returns XPS1012 at line 2, column 25, category `syntax`.
+
+- [x] Verify source locations for an error inside a relative Include through
+  Windows CLI and all three MCP source tools. AST reports `helper.xps:2:11`,
+  category `symbol-resolution`, XPS2008, and the `main.xps:1` include trace. The
+  pinned pre-migration compiler reports the physical helper filename but maps
+  the generated error to `helper.xps:3:53` and omits source text/include trace.
+  Treat this as a known AST source-map correction and keep the exact AST contract
+  in Language FullTest; other Include diagnostic forms remain in the audit.
+
+- [x] Remove the old expression-parity oracle without reducing AST coverage.
+  `ast-lexer` now asserts AST node kinds, types, precedence and emitted C# for
+  the affected expressions. The Windows AST lexer/compiler guards pass, and
+  the focused `operators-core` MCP compile/runtime probe passes.
+
+- [x] Confirm production CLI and MCP compilation use `AstCompiler` and remove
+  the remaining legacy compiler implementation/shim, expression oracle and
+  command aliases. The packaged Windows executable labelled 0.9.3 is AST-routed
+  and is not an independent legacy compiler; compatibility comparisons use
+  only the isolated pre-migration source revision while the audit remains open.
+
+- [x] Remove the discarded `NativeHttpJsonPreprocessor` validation pass from
+  `AstCompiler`. Its only live caller ignored rewritten output; missing
+  constructor arguments now produce the same `XPS1012` message through AST
+  binding. Focused CLI/MCP coverage checks matching diagnostic code and source
+  location. The remaining HTTP/JSON behavior still needs compatibility review.
+
+- [x] Compare multiline `{...}` and `|...|` literal line endings against
+  independent pre-migration source `394720a6` on Windows. The old compiler
+  emitted LF for a CRLF `.xps` file, while AST initially retained CRLF. Normalize
+  the token value to LF while preserving raw text/spans; add LF/CRLF lexer
+  assertions and exact CLI/MCP runtime coverage. The focused baseline comparison
+  and MCP runtime probe pass. Linux/macOS source-baseline comparisons remain
+  pending.
+
+- [x] Revalidate nested `On Error`/`Resume` control flow against independent
+  pre-migration source `394720a6` on Windows. `nested-resume-targets.xps` and
+  `resume-current-next-runtime.xps` match exact reference output. Added focused
+  MCP runtime selectors for both; each confirms CLI and MCP runtime output.
+  Other GoTo/GoSub/Resume combinations remain in the broader compatibility
+  audit.
+
+- [x] Add `redim-array.xps` to the independent pre-migration compatibility
+  runner. Its one-dimensional `ReDim`, `ReDim Preserve` and `Erase` output
+  matches source `394720a6` and AST on Windows; the focused MCP runtime probe
+  matches the same output. The language reference and programming skill now
+  distinguish supported one-dimensional dynamic arrays from still-open
+  multidimensional lifecycle behavior.
+
+- [x] Revalidate `forall-list-alias.xps` against independent pre-migration
+  source `394720a6` on Windows. Exact output matches through the source baseline
+  and AST, and the focused MCP probe confirms the same CLI/MCP runtime output.
+  Other array/List mutation and alias cases remain under audit.
+
+- [x] Revalidate `list-membership-baseline.xps` against independent
+  pre-migration source `394720a6` on Windows. The exact `True`/`False` output
+  matches through the reference compiler and AST; the focused MCP runtime probe
+  confirms CLI/MCP parity. Expanded tag-expression behavior remains a separate
+  AST-only case because the reference rejects that fixture.
+
+- [x] Revalidate `list-erase.xps` against independent pre-migration source
+  `394720a6` on Windows. Exact output matches for absent-tag removal,
+  single-tag removal, clearing the List, and removals during ForAll iteration.
+  The focused MCP runtime probe confirms identical CLI/MCP output.
+
+- [x] Classify the expanded `list-membership.xps` case against the independent
+  source baseline. The reference rejects the function-valued tag inside
+  `IsElement` with XPS2008; AST CLI and MCP match exact runtime output and call
+  the tag function once. Added it to the permanent Language FullTest MCP
+  validation/runtime set as an AST extension rather than claiming legacy parity.
+
+- [x] Promote the verified List runtime cases into the permanent MCP runtime
+  compatibility set: ForAll aliases, baseline membership, expression-tag
+  membership and Erase. The MCP probe project builds cleanly, and each case has
+  a focused CLI/MCP runtime selector; language FullTest will execute them as
+  generated MCP applications.
 
 - [x] Close the `GoSub` parity fixture's MCP runtime coverage gap. The
   `gosub-parity-audit.xps` fixture was already in the AST CLI/reference suite
@@ -1763,7 +1919,6 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   validation because the method and format were scanned on separate physical
   lines. The focused Archive probe now verifies matching CLI/MCP diagnostics
   at the call's source line; the Archive analyzer remains a source scan.
-
 ## Build checkpoint — 2026-11-30
 
 - [x] Correct the stale AST emission probe for List `ByRef` calls exposed by
@@ -1824,3 +1979,53 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   itself completed locally with `AST_ARRAY_SIGNATURES_OK`. Raise only this
   invocation's bounded outer timeout to 180 seconds. The macOS FullTest must
   pass on the next run to confirm the CI timeout issue is closed.
+
+- [x] Preserve aliasing when one class-reference variable is passed to both
+  `Archive` and `Variant` `ByRef` parameters. The Language FullTest exposed
+  that the AST emitter copied the converted Variant argument into a temporary,
+  then copied it back after the method returned; the Archive parameter and
+  Variant parameter therefore did not share storage during the call. For
+  reference types, lower the converted parameter as an `Unsafe.As` ref view of
+  the original writable location, and register direct ByRef locations in the
+  alias map. The Archive regression now passes locally with `--debug`, and
+  `class-method-archive-next` is included in the focused Linux/macOS ByRef
+  workflow so the locally verified behavior is exercised on both runners.
+  Windows compiler build and the focused Archive probe pass; Linux/macOS CI
+  and the rerun of Windows Language FullTest are still required before closing
+  this checkpoint. Value-type conversions remain on the existing copy-back
+  path.
+
+- [x] Keep bounded arrays eligible for `ReDim` when the published compiler
+  accepts that declaration form. The Windows Language FullTest reached the
+  existing `shellexecute-shell-meta-next.xps` fixture and the AST binder
+  rejected its `Dim args(3) As String` before `ReDim Preserve`. The pre-migration
+  compiler accepts and compiles this fixture, and the language reference
+  documents ReDim support for declared fixed and dynamic arrays. Permit local
+  and module array symbols (including fixed CLR arrays), and report the source
+  target name in invalid-target diagnostics. Compiler build and focused
+  `ast-compile` plus runtime execution pass on Windows with
+  `SHELLEXECUTE-SHELL-META=OK`. The full Language FullTest must pass after this
+  correction; the subsequent Windows Language FullTest passed shard 1, while shard 2 required the separate working-directory harness correction recorded below.
+
+- [x] Accept `Alias` after the `Unicode` modifier in native declarations.
+  Language FullTest exposed the order used by
+  `samples/native-unicode-declaration.xps`; the AST parser treated `Alias` as
+  an invalid platform selector. The pre-migration compiler rejects this order,
+  so the fixture is tracked as AST-supported syntax rather than claimed as
+  legacy parity. Added parser and CLI/MCP regressions, documented modifier
+  ordering in the language and native interop references and in the
+  programming skill. Focused Windows AST CLI, parser, and MCP checks pass; the
+  next full Language FullTest and Ubuntu/macOS focused compatibility workflow
+  remain pending.
+
+- [x] Run the GetFileAttr fixture from its declared test directory. Language
+  FullTest shard 2 failed because `file-attributes-next.xps` queries its own
+  filename while the CLI shard launched its generated assembly from the
+  repository root. The MCP probe already uses `tests/ast-compile-probe` as the
+  working directory. Updated the CLI shard to use the same working directory
+  for that fixture. Debug compile/runtime and the focused shard fixture now
+  pass on Windows; the complete shard 2 rerun now passes, and CLI shards 3 through 6 also pass locally. This was a
+  test harness path issue, not a compiler/runtime defect.
+
+
+- [x] Include locally verified compiler regressions in Linux/macOS runs through both interfaces. class-method-archive-next now runs through the CLI ByRef workflow and MCP focused/runtime probe on Ubuntu and macOS. The local MCP protocol probe passed, including 62 CLI/MCP validation cases; CLI shards 1–6 and focused lexer, binder, and emitter probes pass. Ubuntu/macOS workflow results are pending push and CI.

@@ -45,6 +45,8 @@ Use apostrophe comments or a line-start `Rem` comment (followed by whitespace or
 
 Integer size literals support case-insensitive `kb`, `mb`, and `gb` suffixes. They use powers of 1024 and produce a `Long` (`100mb` is `104857600`); decimal values and overflowing results are invalid. Use the documented language reference as the source of truth.
 
+Multiline string literals use `{...}` or `|...|`. Double the closing delimiter to include it in the value. Embedded line breaks are always LF (`Chr(10)`), independent of whether the `.xps` file uses CRLF or LF. See `samples/multiline-string-literals.xps`.
+
 Prefer explicit declarations in generated programs:
 
 ```xpscript
@@ -60,6 +62,8 @@ End Sub
 Use `Sub ... End Sub` for procedures without a result and `Function ... End Function` for value-returning procedures.
 
 Procedure parameters default to `ByRef`. Passing writable storage aliases the caller's value; passing an expression uses temporary storage and does not copy changes back. Declare `ByVal` when the procedure should receive a value copy. See `docs/language-reference.md` and `samples/function-not-byref-regression.xps`.
+
+`Type` declarations have value-copy semantics: `target = source` and passing a Type to a `ByVal` parameter copy its fields, nested Types, and array fields. Use `Class` and `Set` when shared object identity is intended. See `samples/type-value-copy.xps`, `samples/type-nested-value-copy.xps`, `samples/module-nested-type-value-copy.xps`, and `samples/type-byval-copy.xps`.
 
 Functions return values by assigning to the function name:
 
@@ -95,7 +99,7 @@ Current compiler supports Sub and Function calls with matching typed ByRef List 
 
 Current compiler procedures and class methods accept writable scalar and indexed Get/Let properties as ByRef arguments. Each receiver and index is evaluated once, and the accessor value is copied back after a successful call; a call that raises an error does not copy the property value back. Side-effecting receivers are supported. Read-only properties are rejected, and duplicate stable property locations share one alias. See `tests/ast-compile-probe/byref-property-next.xps` and `tests/ast-compile-probe/byref-indexed-property-next.xps`.
 
-Use `Erase values(tag)` to remove one List entry or `Erase values` to clear all entries. Current compiler supports these forms for declared Lists, including safe removal of a missing tag and removals during ForAll snapshot iteration. It also supports fixed one-dimensional declared arrays; dynamic and multidimensional array lifecycle remains migration work.
+Use `Erase values(tag)` to remove one List entry or `Erase values` to clear all entries. Current compiler supports these forms for declared Lists, including safe removal of a missing tag and removals during ForAll snapshot iteration. It also supports fixed and dynamic one-dimensional declared arrays, including `ReDim Preserve`; multidimensional array lifecycle remains migration work. See `tests/ast-compile-probe/redim-array.xps`.
 
 ```xpscript
 If value > 0 Then
@@ -658,6 +662,10 @@ Web hosts always emit protected JSONL access, security and error logs. Use `Appl
 
 For targeted web troubleshooting, set `Application.Log.CaptureExchange = True` only in the affected request. It writes a redacted, 256 KiB-per-body exchange record. Use the automatic hashed `session.id` to group requests from one browser or client and `request.id` for one request. Never log the raw `XPSLOGID` cookie.
 
+
+## Native declarations
+
+Native declarations use `Declare Function Name Lib "library" [Unicode] [Alias "entry"] (...) As Type` or `Declare Sub Name Lib "library" [Unicode] [Alias "entry"] (...)`. `Unicode` and `Alias` may appear in either order. Native parameters must be explicitly `ByVal`; use the OS and architecture library/alias selectors when a platform exports a different symbol. See `docs/native-interop-reference.md` and `samples/native-unicode-declaration.xps`.
 
 ## Native CSV in AST
 

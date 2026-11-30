@@ -7,8 +7,12 @@ Sub Main()
     archive.ADDTEXT("folder/child.txt", "child")
 
     Dim countFromEntries As Integer
+    Dim fileCountFromEntries As Integer
+    Dim folderCountFromEntries As Integer
     ForAll item In archive.eNtRiEs
         countFromEntries = countFromEntries + 1
+        If item.IsFile Then fileCountFromEntries = fileCountFromEntries + 1
+        If item.IsFolder Then folderCountFromEntries = folderCountFromEntries + 1
     End ForAll
 
     Dim entry As aRcHiVeEnTrY
@@ -24,6 +28,6 @@ Sub Main()
         Set entry = archive.GETNEXTENTRY(entry)
     Wend
 
-    If countFromIterator <> countFromEntries Then Error 5, "Archive iterator count mismatch"
+    If countFromIterator <> countFromEntries Or fileCountFromEntries <> countFromEntries Or folderCountFromEntries <> 0 Then Error 5, "Archive iterator count mismatch"
     Print "ARCHIVE_ITERATOR=OK"
 End Sub

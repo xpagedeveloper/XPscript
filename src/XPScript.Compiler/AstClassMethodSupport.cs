@@ -74,7 +74,7 @@ internal static class AstClassMethodSupport
         // Existing module-field scanning must never turn class-private fields into globals.
         var unit = new DeclarationParser(source).ParseCompilationUnit();
         var text = source.ToCharArray();
-        foreach (var declaration in unit.Declarations.OfType<ClassDeclarationSyntax>())
+        foreach (var declaration in unit.Declarations.Where(declaration => declaration is ClassDeclarationSyntax or TypeDeclarationSyntax))
             for (var i = declaration.Span.Start; i < declaration.Span.End && i < text.Length; i++)
                 if (text[i] is not ('\r' or '\n')) text[i] = ' ';
         return new string(text);
@@ -143,7 +143,8 @@ internal static class AstClassMethodSupport
 
     internal static string Emit(ClassDeclarationSyntax declaration, SymbolTable globals, string sourcePath, string source, SourceMap sourceMap,
         HashSet<string> inheritedFamilyFieldNames,
-        IReadOnlyDictionary<string, ClassDeclarationSyntax> classes)
+        IReadOnlyDictionary<string, ClassDeclarationSyntax> classes,
+        int optionBase = 0)
     {
         var output = new System.Text.StringBuilder();
         var destructorSeen = false;
@@ -286,7 +287,9 @@ internal static class AstClassMethodSupport
                 var semanticType = AstCompiler.ResolveParameterType(p, globals);
                 return new ParameterSymbol(p.Identifier.Text, p.IsArray ? typeof(Array) : semanticType.RuntimeType, p.IsByRef, semanticType)
             {
-                IsBorrowedImageSnapshot = isObjectSetter && i == syntaxParameters.Count - 1 && p.IsByRef && AstImageSupport.IsImage(p.Type?.Identifier.Text)
+                IsBorrowedImageSnapshot = isObjectSetter && i == syntaxParameters.Count - 1 && p.IsByRef && AstImageSupport.IsImage(p.Type?.Identifier.Text),
+                IsUserDefinedValueType = globals.TryLookup(semanticType.Name, out var parameterType) &&
+                    parameterType is TypeSymbol { IsUserDefinedValueType: true }
             };
             }).ToArray();
             // Bind defaults in the instance declaration scope, exposing only earlier
@@ -321,7 +324,8 @@ internal static class AstClassMethodSupport
             var bound = AstCompiler.BindProcedure(statements, scope, parameters,
                 hasResult ? semanticResult : null, hasResult ? name : null, result,
                 declaration.Identifier.Text + "." + name, sourcePath, source, source, allowDynamicConversions: false,
-                implicitReceiver: new BoundNameExpression(new VariableSymbol("Me", typeof(object), XpTypeSymbol.User(declaration.Identifier.Text))));
+                implicitReceiver: new BoundNameExpression(new VariableSymbol("Me", typeof(object), XpTypeSymbol.User(declaration.Identifier.Text))),
+                optionBase: optionBase);
             var emittedName = constructor is not null ? "__xps_constructor_body" + AstClassConstructorSupport.Suffix(declaration, constructor) : isDestructor ? "__xps_destructor_body" : property is null ? MethodAlias(inheritedFamilyFieldNames, name) ?? name : "__xps_property_" + (property.IsGetter ? "get_" : "let_") + name;
             string body;
             try { body = new BoundMethodEmitter().EmitWithSourceTracking(emittedName, returnType, parameters, bound,

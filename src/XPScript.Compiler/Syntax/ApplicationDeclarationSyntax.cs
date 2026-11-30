@@ -17,9 +17,3 @@ public sealed class ApplicationConstDeclarationSyntax(string text, TextSpan span
     public override SyntaxKind Kind => SyntaxKind.ApplicationConstDeclaration;
     public override TextSpan Span => DeclarationSpan;
 }
-
-public sealed class ApplicationDeclareDeclarationSyntax(string text, TextSpan span) : ApplicationDeclarationSyntax(text, span)
-{
-    public override SyntaxKind Kind => SyntaxKind.ApplicationDeclareDeclaration;
-    public override TextSpan Span => DeclarationSpan;
-}

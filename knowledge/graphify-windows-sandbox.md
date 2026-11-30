@@ -1,3 +1,5 @@
 # Graphify on Windows
 
-The installed `graphify.exe` may fail inside the agent sandbox with `uv trampoline failed to canonicalize script path` even when it works in the user's terminal. On 2026-10-08 the same executable successfully ran `graphify query` outside the sandbox. Use the normal escalation/approval mechanism to retry the prescribed query or AST-only `graphify update .` outside the sandbox when this exact launcher error occurs. Do not treat the error as evidence that graphify is missing, reinstall it, or change its installation merely to bypass the sandbox.
+The Codex PowerShell process may omit the uv tool executable directory from PATH. First check `Get-Command graphify`. For this installation the executable is under `%APPDATA%\uv\tools\graphifyy\Scripts`; add that directory to both the current process PATH and the user's persistent PATH, avoiding duplicate entries. The Graphify skill contains the PowerShell snippet. Then invoke `graphify query` or `graphify update .` by command name and verify it resolves to the expected `graphify.exe`.
+
+Do not reinstall Graphify just because the command was missing from PATH. If the resolved executable reports `uv trampoline failed to canonicalize script path`, investigate that launcher error separately; it is distinct from PATH resolution.

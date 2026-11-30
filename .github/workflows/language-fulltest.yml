@@ -51,6 +51,30 @@ jobs:
       - name: Build compiler
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
         run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
+      - name: Verify AST Type declaration parser
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --type-declaration-parser-only
+      - name: Verify native Declare syntax parser
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --native-declare-parser-only
+      - name: Verify native Declare AST runtime lowering
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --native-declare-runtime-only
+      - name: Verify native Declare application-local packaging
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --native-declare-packaging-only
+      - name: Verify native Declare CLI and MCP parity
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj -c Release -- . --native-declare-only
+      - name: Verify AST Type lowering runtime semantics
+        timeout-minutes: 10
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --type-lowering-runtime-only
       - name: Restore focused language probe projects
         if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.skip_language_fulltest || inputs.webiis_only || inputs.ast_lexer_only)) }}
         shell: pwsh
@@ -76,7 +100,7 @@ jobs:
         if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.webiis_only || inputs.ast_lexer_only)) }}
         shell: pwsh
         run: ./tests/cli-compatibility/run-cli-compatibility.ps1
-      - name: Verify disabled legacy compiler and generated-code guards
+      - name: Verify legacy compiler removal and generated-code guards
         shell: pwsh
         timeout-minutes: 5
         run: dotnet run --project tests/ast-compile-probe -c Release -- --legacy-guards-only

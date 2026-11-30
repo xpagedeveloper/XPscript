@@ -18,11 +18,11 @@
   the MCP runtime compatibility probe passes it as well.
 - The full 61-fixture CLI/MCP validation comparison passed. The complete
   `CompilerMcpProtocolProbe` also passed its runtime and diagnostic sections.
-- Dynamic nonzero-bound `ReDim Preserve` checks expression-derived bounds and indexed
-  writes and retained values after resizing. It matches independent source 394720a6, AST CLI runtime, and the
-  focused MCP validation/compile/runtime probe. The fixture is part of the
-  permanent MCP runtime set and focused compatibility baseline.
-
+- The dynamic nonzero-bound `ReDim` fixture now checks expression-derived
+  bounds and indexed writes. It matches independent pre-migration source
+  `394720a6`, passes AST CLI runtime, and passes the focused MCP
+  validation/compile/runtime probe. The fixture is included in the permanent
+  MCP runtime probe and the focused compatibility baseline.
 - Fixed and covered same-element List `ByRef` aliasing for Sub and Function
   calls: two arguments that refer to one slot now mutate that slot directly
   (`31, 62, 31`). The executable fixture passes AST CLI runtime, focused MCP
@@ -37,7 +37,7 @@ and `docs/ast-test-coverage-map.md`, especially entries that are marked
 supported without an executable FullTest regression. The latest bounded array
 check found no compiler behavior bug; it added independent-reference and
 CLI/MCP regression evidence for expression-derived nonzero `ReDim` bounds.
-The List ByRef comparison found that the old compiler leaves the two values unchanged (`1, 2`) while AST copies them back (`11, 22`); the focused MCP probe passes. A typed array ByRef parameter also matches the reference exactly: `array-parameter-runtime-next.xps` emits `41:-2:0` through CLI, AST compatibility runner, and MCP runtime probe. Next compare additional array/List alias and error behavior, including rank/bounds failures.
+Next compare additional array/List mutation, copy-back, and rank/bounds failures.
 Then audit remaining preprocessing and compatibility paths to determine which
 are still required by AST and which can be removed.
 

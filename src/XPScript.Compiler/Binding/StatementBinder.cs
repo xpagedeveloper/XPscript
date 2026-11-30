@@ -5,7 +5,9 @@ namespace XPScript.Compiler.Binding;
 public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? returnType = null, bool allowsReturnValue = false,
     bool allowDynamicMembers = false, string? functionName = null, LocalSymbol? functionResult = null,
     string? procedureIdentity = null, int forAllDepth = 0, bool allowDynamicConversions = true,
-    bool allowGoSubReturn = false, BoundExpression? implicitReceiver = null)
+    bool allowGoSubReturn = false, BoundExpression? implicitReceiver = null, int optionBase = 0,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>>? typeArrayFields = null,
+    IReadOnlySet<string>? userDefinedValueTypes = null)
 {
     private readonly SymbolTable _symbols = symbols ?? new SymbolTable();
     private readonly XpTypeSymbol? _returnType = returnType;
@@ -15,6 +17,10 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
     private readonly bool _allowGoSubReturn = allowGoSubReturn;
     private readonly List<SyntaxDiagnostic> _diagnostics = [];
     private readonly int _forAllDepth = forAllDepth;
+    private readonly int _optionBase = optionBase;
+    private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>> _typeArrayFields = typeArrayFields ??
+        new Dictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>>(StringComparer.OrdinalIgnoreCase);
+    private readonly IReadOnlySet<string> _userDefinedValueTypes = userDefinedValueTypes ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private BoundExpression? _withReceiver = implicitReceiver;
     public IReadOnlyList<SyntaxDiagnostic> Diagnostics => _diagnostics;
 
@@ -23,12 +29,20 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         BoundStatement? bound = syntax switch
         {
             ConstStatementSyntax constant => BindConst(constant),
-            AssignmentStatementSyntax assignment => BindAssignment(assignment.Target, assignment.Expression),
+            AssignmentStatementSyntax assignment => BindAssignmentStatement(assignment),
+            IncrementStatementSyntax increment => BindIncrement(increment),
             DimStatementSyntax dim => BindDim(dim),
+            ReDimStatementSyntax redim => BindReDim(redim),
             SetStatementSyntax set => BindAssignment(set.Target, set.Expression, isSet: true),
             ExpressionStatementSyntax expression => BindExpressionStatement(expression),
             CallStatementSyntax call => BindCallStatement(call),
             RuntimeFileStatementSyntax runtime => BindRuntimeStatement(runtime),
+            SeekStatementSyntax seek => BindSeek(seek),
+            OpenStatementSyntax open => BindOpen(open),
+            CloseStatementSyntax close => BindClose(close),
+            FileOutputStatementSyntax fileOutput => BindFileOutput(fileOutput),
+            FileInputStatementSyntax fileInput => BindLineInput(fileInput),
+            RenameFileStatementSyntax rename => BindRenameFile(rename),
             ReturnStatementSyntax @return => BindReturn(@return),
             LabelStatementSyntax label => new BoundLabelStatement(label.Identifier.Text),
             GoToStatementSyntax transfer => BindTransfer(transfer),
@@ -48,6 +62,101 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         if (bound is not null)
             bound.Span = syntax.Span;
         return bound;
+    }
+
+    private static ExpressionSyntax CompoundExpression(ExpressionSyntax target, SyntaxToken compoundOperator, ExpressionSyntax value)
+    {
+        var kind = compoundOperator.Kind switch
+        {
+            SyntaxKind.PlusToken => SyntaxKind.PlusToken,
+            SyntaxKind.MinusToken => SyntaxKind.MinusToken,
+            SyntaxKind.StarToken => SyntaxKind.StarToken,
+            SyntaxKind.SlashToken => SyntaxKind.SlashToken,
+            SyntaxKind.BackslashToken => SyntaxKind.BackslashToken,
+            SyntaxKind.AmpersandToken => SyntaxKind.AmpersandToken,
+            _ => throw new InvalidOperationException($"Unsupported compound assignment token '{compoundOperator.Text}'.")
+        };
+        return new BinaryExpressionSyntax(target,
+            new SyntaxToken(kind, compoundOperator.Text, compoundOperator.Value, compoundOperator.Span), value);
+    }
+
+    private BoundStatement? BindAssignmentStatement(AssignmentStatementSyntax syntax)
+    {
+        if (syntax.CompoundOperatorToken is not { } compoundOperator)
+            return BindAssignment(syntax.Target, syntax.Expression);
+
+        var target = BindExpression(syntax.Target, assignmentTarget: true);
+        if (target is null)
+            return null;
+        var operatorText = compoundOperator.Text + syntax.EqualsToken.Text;
+        var targetType = target.SemanticType.Name;
+        var targetName = syntax.Target is NameExpressionSyntax identifier ? identifier.IdentifierToken.Text : syntax.Target.Kind.ToString();
+        var requiresNumeric = operatorText is "-=" or "*=" or "/=" or "\\=";
+        if (requiresNumeric && !target.SemanticType.IsVariant && !IsCompoundNumericType(targetType))
+        {
+            _diagnostics.Add(CompoundAssignmentDiagnostic(syntax, operatorText,
+                $"Operator '{operatorText}' requires a numeric assignable target; '{targetName}' is {targetType}.",
+                ("symbol", targetName), ("expectedType", "numeric"), ("actualType", targetType)));
+            return null;
+        }
+        if (operatorText == "&=" && !target.SemanticType.IsVariant &&
+            !targetType.Equals("String", StringComparison.OrdinalIgnoreCase))
+        {
+            _diagnostics.Add(CompoundAssignmentDiagnostic(syntax, operatorText,
+                $"Operator '&=' requires a String or Variant-compatible assignable target; '{targetName}' is {targetType}.",
+                ("symbol", targetName), ("expectedType", "String or Variant"), ("actualType", targetType)));
+            return null;
+        }
+
+        return BindBoundAssignment(target, CompoundExpression(syntax.Target, compoundOperator, syntax.Expression),
+            false, syntax.Target);
+    }
+
+    private static bool IsCompoundNumericType(string type) => type.Equals("Byte", StringComparison.OrdinalIgnoreCase) ||
+        type.Equals("Integer", StringComparison.OrdinalIgnoreCase) || type.Equals("Long", StringComparison.OrdinalIgnoreCase) ||
+        type.Equals("Single", StringComparison.OrdinalIgnoreCase) || type.Equals("Double", StringComparison.OrdinalIgnoreCase) ||
+        type.Equals("Currency", StringComparison.OrdinalIgnoreCase) || type.Equals("Int64", StringComparison.OrdinalIgnoreCase);
+
+    private static SyntaxDiagnostic CompoundAssignmentDiagnostic(AssignmentStatementSyntax syntax, string operatorText,
+        string message, params (string Name, string Value)[] additionalProperties)
+    {
+        var properties = new List<CompileDiagnosticProperty>
+        {
+            new() { Name = "foundOperator", Value = operatorText }
+        };
+        properties.AddRange(additionalProperties.Select(item => new CompileDiagnosticProperty { Name = item.Name, Value = item.Value }));
+        return new SyntaxDiagnostic(CompilerDiagnosticCodes.InvalidCompoundAssignmentSyntax, message,
+            TextSpan.FromBounds(syntax.CompoundOperatorToken!.Span.Start, syntax.EqualsToken.Span.End), properties);
+    }
+
+    private BoundStatement? BindIncrement(IncrementStatementSyntax syntax)
+    {
+        var target = BindExpression(syntax.Target, assignmentTarget: true);
+        if (target is null)
+            return null;
+        if (!IsWritable(target))
+        {
+            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.InvalidIncrementSyntax,
+                "Increment/decrement requires an assignable variable.", syntax.Target.Span));
+            return null;
+        }
+
+        var method = syntax.IsDecrement ? "Decrement" : "Increment";
+        var function = _symbols.LookupAll($"XPScriptIncrementRuntime.{method}")
+            .OfType<FunctionSymbol>()
+            .First(candidate => candidate.ParameterTypes.Count == 1 && candidate.ParameterTypes[0] == typeof(object));
+        BoundExpression argument = target;
+        if (target.SemanticType.Name.Equals("Byte", StringComparison.OrdinalIgnoreCase))
+        {
+            // Byte locals use the compiler's integral storage type. Box an
+            // explicit Byte conversion so the runtime helper retains Byte
+            // overflow behavior without adding an ambiguous overload.
+            var byteConversion = _symbols.LookupAll("CByte").OfType<FunctionSymbol>().First();
+            argument = new BoundCallExpression(null,
+                byteConversion with { SemanticParameterTypes = null }, [target]);
+        }
+        var call = new BoundCallExpression(null, function, [argument]);
+        return new BoundAssignmentStatement(target, call, false);
     }
 
     private BoundStatement BindConst(ConstStatementSyntax syntax)
@@ -100,7 +209,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
     private BoundExpression? BindExpression(ExpressionSyntax syntax, bool assignmentTarget = false)
     {
         var binder = new ExpressionBinder(_symbols, _allowDynamicMembers, functionName, functionResult, implicitReceiver: _withReceiver,
-            assignmentTarget: assignmentTarget ? syntax : null);
+            assignmentTarget: assignmentTarget ? syntax : null, typeArrayFields: _typeArrayFields);
         var expression = binder.Bind(syntax);
         _diagnostics.AddRange(binder.Diagnostics);
         return binder.Diagnostics.Count == 0 ? expression : null;
@@ -227,7 +336,16 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         // A declared class reference without New starts as Nothing, not an
         // implicit parameterless construction (which may not even exist).
         if (initializer is null && userConstructor is not null)
-            initializer = new BoundLiteralExpression(null, typeof(object), semanticType);
+        {
+            var isValueType = syntax.TypeNameToken is { } declaredType &&
+                (_userDefinedValueTypes.Contains(declaredType.Text) ||
+                 _symbols.LookupAll(declaredType.Text).OfType<TypeSymbol>().Any(symbol => symbol.IsUserDefinedValueType));
+            initializer = isValueType
+                ? BindExpression(new NewExpressionSyntax(
+                    new SyntaxToken(SyntaxKind.NewKeyword, "New", null, syntax.TypeNameToken!.Span),
+                    syntax.TypeNameToken!, null, [], [], null))
+                : new BoundLiteralExpression(null, typeof(object), semanticType);
+        }
         return new BoundVariableDeclarationStatement(local, initializer, syntax.IsArray && syntax.ArrayLength is null, syntax.ArrayLength);
     }
 
@@ -252,10 +370,9 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         };
         if (isList) return (typeof(object), XpTypeSymbol.ListOf(result.Item2));
         if (!isArray) return result;
-        // A dynamic array can change rank at ReDim time. Keep its array
-        // semantic type for binding, but use System.Array for generated C# so
-        // a later rank-two/rank-three ReDim is assignable to the same slot.
-        if (arrayLength is null && arrayRank > 1)
+        // A dynamic array can change rank at ReDim time. Keep its declared
+        // semantic rank for binding, but use System.Array for generated C#.
+        if (arrayLength is null)
             return (typeof(Array), XpTypeSymbol.ArrayOf(result.Item2, arrayRank));
         var arrayType = arrayRank == 1 ? result.Item1.MakeArrayType() : result.Item1.MakeArrayType(arrayRank);
         return (arrayType, XpTypeSymbol.ArrayOf(result.Item2, arrayRank));
@@ -264,7 +381,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
     private BoundStatement? BindCallStatement(CallStatementSyntax syntax)
     {
         var binder = new ExpressionBinder(_symbols, _allowDynamicMembers, functionName, functionResult,
-            listByRefStatementCall: syntax.Expression, implicitReceiver: _withReceiver);
+            listByRefStatementCall: syntax.Expression, implicitReceiver: _withReceiver, typeArrayFields: _typeArrayFields);
         var expression = binder.Bind(syntax.Expression);
         _diagnostics.AddRange(binder.Diagnostics);
         return binder.Diagnostics.Count == 0 ? LowerCallStatement(expression) : null;
@@ -272,6 +389,22 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
 
     private BoundStatement? BindRuntimeStatement(RuntimeFileStatementSyntax syntax)
     {
+        if (syntax.Command.Text.Equals("Put", StringComparison.OrdinalIgnoreCase))
+        {
+            if (syntax.Arguments.Count != 3)
+                return BindUnsupported(syntax);
+            var arguments = syntax.Arguments.Select(argument => BindExpression(argument)).ToArray();
+            if (arguments.Any(argument => argument is null))
+                return null;
+            var function = new FunctionSymbol("AstPut", typeof(void), [typeof(object), typeof(object), typeof(object)], null,
+                [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]);
+            return new BoundExpressionStatement(new BoundCallExpression(null, function, arguments.Select(argument => argument!).ToArray()));
+        }
+        if (syntax.Command.Text.Equals("Get", StringComparison.OrdinalIgnoreCase))
+            return BindBinaryGet(syntax);
+        if (syntax.Command.Text.Equals("Lock", StringComparison.OrdinalIgnoreCase) ||
+            syntax.Command.Text.Equals("Unlock", StringComparison.OrdinalIgnoreCase))
+            return BindFileLock(syntax);
         if (!syntax.Command.Text.Equals("Print", StringComparison.OrdinalIgnoreCase))
         {
             var argumentResults = syntax.Arguments.Select(argument => BindExpression(argument)).ToArray();
@@ -303,7 +436,17 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
                         new BoundMemberAccessExpression(list, method, typeof(void)),
                         new FunctionSymbol(method, typeof(void), callArguments.Select(argument => argument.Type).ToArray()), callArguments));
             }
-            var function = new FunctionSymbol(syntax.Command.Text, typeof(object), arguments.Select(argument => argument.Type).ToArray(), XpTypeSymbol.Variant, arguments.Select(_ => XpTypeSymbol.Variant).ToArray());
+            var functionName = syntax.Command.Text.ToUpperInvariant() switch
+            {
+                "RESET" => "AstReset",
+                "STOP" => "AstStop",
+                "CHDRIVE" => "AstChDrive",
+                "CHDIR" => "AstChDir",
+                "KILL" => "AstKill",
+                "FILECOPY" => "AstFileCopy",
+                _ => syntax.Command.Text
+            };
+            var function = new FunctionSymbol(functionName, typeof(object), arguments.Select(argument => argument.Type).ToArray(), XpTypeSymbol.Variant, arguments.Select(_ => XpTypeSymbol.Variant).ToArray());
             return new BoundExpressionStatement(new BoundCallExpression(null, function, arguments));
         }
         if (syntax.Command.Text.Equals("Print", StringComparison.OrdinalIgnoreCase))
@@ -315,162 +458,6 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             return BindUnsupported(syntax);
         var expression = BindExpression(syntax.Arguments[0]);
         return expression is null ? null : new BoundPrintStatement([expression]);
-    }
-
-    private BoundStatement? BindIf(IfStatementSyntax syntax)
-    {
-        var condition = BindBooleanCondition(syntax.Condition, "If");
-        var thenStatements = BindStatements(syntax.ThenStatements);
-        var elseIfClauses = new List<BoundElseIfClause>(syntax.ElseIfClauses.Count);
-        foreach (var clause in syntax.ElseIfClauses)
-        {
-            var elseIfCondition = BindBooleanCondition(clause.Condition, "ElseIf");
-            var statements = BindStatements(clause.Statements);
-            if (elseIfCondition is not null)
-                elseIfClauses.Add(new BoundElseIfClause(elseIfCondition, statements) { Span = clause.Span });
-        }
-        var elseStatements = BindStatements(syntax.ElseStatements);
-        return condition is null ? null : new BoundIfStatement(condition, thenStatements, elseIfClauses, elseStatements);
-    }
-
-    private BoundStatement? BindWhile(WhileStatementSyntax syntax)
-    {
-        var condition = BindBooleanCondition(syntax.Condition, "While");
-        var statements = BindStatements(syntax.Statements);
-        return condition is null ? null : new BoundWhileStatement(condition, statements);
-    }
-
-    private BoundStatement? BindDo(DoStatementSyntax syntax)
-    {
-        BoundExpression? condition = null;
-        if (syntax.Condition is not null)
-            condition = BindBooleanCondition(syntax.Condition, "Do/Loop");
-
-        var statements = BindStatements(syntax.Statements);
-        if (syntax.Condition is not null && condition is null)
-            return null;
-
-        return new BoundDoStatement(condition, syntax.ConditionKeyword?.Kind, syntax.IsPostTest, statements);
-    }
-
-    private BoundStatement? BindFor(ForStatementSyntax syntax)
-    {
-        var variableExpression = BindExpression(new NameExpressionSyntax(syntax.IdentifierToken));
-        var from = BindExpression(syntax.FromExpression);
-        var to = BindExpression(syntax.ToExpression);
-        var step = syntax.StepExpression is null ? null : BindExpression(syntax.StepExpression);
-
-        if (variableExpression is not BoundNameExpression variable || from is null || to is null ||
-            (syntax.StepExpression is not null && step is null))
-            return null;
-
-        if (!IsWritable(variable) || !IsNumeric(variable.Type))
-            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
-                "For loop variable must be a writable numeric variable.", syntax.IdentifierToken.Span));
-
-        ValidateSameNumericType(variable, from, syntax.FromExpression.Span, "For start value");
-        ValidateSameNumericType(variable, to, syntax.ToExpression.Span, "For end value");
-        if (step is not null)
-            ValidateSameNumericType(variable, step, syntax.StepExpression!.Span, "For step value");
-
-        var statements = BindStatements(syntax.Statements);
-        return new BoundForStatement(variable, from, to, step, statements);
-    }
-
-    private BoundStatement? BindForAll(ForAllStatementSyntax syntax)
-    {
-        var collection = BindExpression(syntax.CollectionExpression);
-        if (collection is null) return null;
-        if (AstCsvSupport.IsCsv(collection.SemanticType.Name) || AstXmlSupport.IsXml(collection.SemanticType.Name))
-        {
-            var family = AstXmlSupport.IsXml(collection.SemanticType.Name) ? "XML" : "CSV";
-            if ((AstCsvSupport.IterationType(collection.SemanticType.Name) ?? AstXmlSupport.IterationType(collection.SemanticType.Name)) is not { } csvElement)
-            {
-                _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
-                    $"{family} ForAll requires a supported collection.", syntax.CollectionExpression.Span));
-                return null;
-            }
-            if (_symbols.TryLookup(syntax.IdentifierToken.Text, out var existing))
-            {
-                var previous = new BoundNameExpression(existing);
-                if (!previous.SemanticType.IsVariant && !_symbols.ClassifyConversion(csvElement, previous.SemanticType).IsImplicit)
-                {
-                    _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
-                        $"ForAll variable {previous.SemanticType.Name} is incompatible with {family} element type {csvElement.Name}.", syntax.IdentifierToken.Span));
-                    return null;
-                }
-            }
-            var scope = _symbols.CreateChildScope();
-            var hasExistingVariable = _symbols.TryLookup(syntax.IdentifierToken.Text, out _);
-            var alias = new VariableSymbol(syntax.IdentifierToken.Text, csvElement.RuntimeType, csvElement)
-            {
-                IsForAllAlias = !hasExistingVariable
-            };
-            scope.Declare(alias);
-            var binder = new StatementBinder(scope, _returnType, _allowsReturnValue, _allowDynamicMembers,
-                functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions);
-            var body = syntax.Statements.Select(binder.Bind).OfType<BoundStatement>().ToArray();
-            _diagnostics.AddRange(binder.Diagnostics);
-            return new BoundForAllStatement(new BoundNameExpression(alias), collection, body);
-        }
-        if (collection.SemanticType is { IsList: true, ElementType: { } element })
-        {
-            // A List alias is a typed view of its entry, not a copied Variant.
-            // Bind it in a child scope so nested aliases restore outer names.
-            var scope = _symbols.CreateChildScope();
-            var alias = new LocalSymbol(syntax.IdentifierToken.Text, element.RuntimeType, element) { IsListAlias = true };
-            scope.Declare(alias);
-            var binder = new StatementBinder(scope, _returnType, _allowsReturnValue, _allowDynamicMembers,
-                functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions);
-            var body = syntax.Statements.Select(binder.Bind).OfType<BoundStatement>().ToArray();
-            _diagnostics.AddRange(binder.Diagnostics);
-            return new BoundForAllStatement(new BoundNameExpression(alias), collection, body);
-        }
-        if (!collection.SemanticType.IsList && !collection.Type.IsArray && collection.Type != typeof(string) && !(_allowDynamicMembers && (collection.SemanticType.IsVariant || collection.Type == typeof(object))))
-        {
-            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
-                $"ForAll requires an array collection, not {collection.SemanticType.Name}.", syntax.CollectionExpression.Span));
-            return null;
-        }
-
-        var bodyScope = _symbols.CreateChildScope();
-        BoundNameExpression variable;
-        if (_symbols.TryLookup(syntax.IdentifierToken.Text, out var loopSymbol))
-        {
-            variable = new BoundNameExpression(loopSymbol);
-            if (!IsWritable(variable))
-                _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
-                    "ForAll loop variable must be writable.", syntax.IdentifierToken.Span));
-        }
-        else
-        {
-            var aliasType = collection.Type.IsArray
-                ? collection.SemanticType.ElementType ?? XpTypeSymbol.FromClr(collection.Type.GetElementType()!)
-                : collection.Type == typeof(string)
-                    ? XpTypeSymbol.FromClr(typeof(string))
-                    : XpTypeSymbol.Variant;
-            var alias = new VariableSymbol(syntax.IdentifierToken.Text, aliasType.RuntimeType, aliasType) { IsForAllAlias = true };
-            bodyScope.Declare(alias);
-            variable = new BoundNameExpression(alias);
-        }
-
-        if (collection.Type.IsArray)
-        {
-            var elementType = collection.SemanticType.ElementType ?? XpTypeSymbol.FromClr(collection.Type.GetElementType()!);
-            if (!variable.SemanticType.IsVariant && (variable.Type != elementType.RuntimeType ||
-                !string.Equals(variable.SemanticType.Name, elementType.Name, StringComparison.OrdinalIgnoreCase))
-                )
-                _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
-                    $"ForAll variable {variable.SemanticType.Name} is incompatible with collection element type {elementType.Name}.",
-                    syntax.IdentifierToken.Span));
-
-        }
-
-        var bodyBinder = new StatementBinder(bodyScope, _returnType, _allowsReturnValue, _allowDynamicMembers,
-            functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions);
-        var statements = syntax.Statements.Select(bodyBinder.Bind).OfType<BoundStatement>().ToArray();
-        _diagnostics.AddRange(bodyBinder.Diagnostics);
-        return new BoundForAllStatement(variable, collection, statements);
     }
 
     private BoundStatement? BindSeek(SeekStatementSyntax syntax)
@@ -582,6 +569,178 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             new SyntaxToken(SyntaxKind.CloseParenToken, ")", null, new TextSpan(syntax.FileNumber.Span.End, 0)));
         return BindAssignment(syntax.Targets[0], call);
     }
+
+    private BoundStatement? BindIf(IfStatementSyntax syntax)
+    {
+        var condition = BindBooleanCondition(syntax.Condition, "If");
+        var thenStatements = BindStatements(syntax.ThenStatements);
+        var elseIfClauses = new List<BoundElseIfClause>(syntax.ElseIfClauses.Count);
+        foreach (var clause in syntax.ElseIfClauses)
+        {
+            var elseIfCondition = BindBooleanCondition(clause.Condition, "ElseIf");
+            var statements = BindStatements(clause.Statements);
+            if (elseIfCondition is not null)
+                elseIfClauses.Add(new BoundElseIfClause(elseIfCondition, statements) { Span = clause.Span });
+        }
+        var elseStatements = BindStatements(syntax.ElseStatements);
+        return condition is null ? null : new BoundIfStatement(condition, thenStatements, elseIfClauses, elseStatements);
+    }
+
+    private BoundStatement? BindWhile(WhileStatementSyntax syntax)
+    {
+        var condition = BindBooleanCondition(syntax.Condition, "While");
+        var statements = BindStatements(syntax.Statements);
+        return condition is null ? null : new BoundWhileStatement(condition, statements);
+    }
+
+    private BoundStatement? BindDo(DoStatementSyntax syntax)
+    {
+        BoundExpression? condition = null;
+        if (syntax.Condition is not null)
+            condition = BindBooleanCondition(syntax.Condition, "Do/Loop");
+
+        var statements = BindStatements(syntax.Statements);
+        if (syntax.Condition is not null && condition is null)
+            return null;
+
+        return new BoundDoStatement(condition, syntax.ConditionKeyword?.Kind, syntax.IsPostTest, statements);
+    }
+
+    private BoundStatement? BindFor(ForStatementSyntax syntax)
+    {
+        var variableExpression = BindExpression(new NameExpressionSyntax(syntax.IdentifierToken));
+        var from = BindExpression(syntax.FromExpression);
+        var to = BindExpression(syntax.ToExpression);
+        var step = syntax.StepExpression is null ? null : BindExpression(syntax.StepExpression);
+
+        if (variableExpression is not BoundNameExpression variable || from is null || to is null ||
+            (syntax.StepExpression is not null && step is null))
+            return null;
+
+        if (!IsWritable(variable) || !IsNumeric(variable.Type))
+            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
+                "For loop variable must be a writable numeric variable.", syntax.IdentifierToken.Span));
+
+        ValidateSameNumericType(variable, from, syntax.FromExpression.Span, "For start value");
+        ValidateSameNumericType(variable, to, syntax.ToExpression.Span, "For end value");
+        if (step is not null)
+            ValidateSameNumericType(variable, step, syntax.StepExpression!.Span, "For step value");
+
+        var statements = BindStatements(syntax.Statements);
+        return new BoundForStatement(variable, from, to, step, statements);
+    }
+
+    private BoundStatement? BindForAll(ForAllStatementSyntax syntax)
+    {
+        var collection = BindExpression(syntax.CollectionExpression);
+        if (collection is null) return null;
+        if (AstArchiveSupport.IsEntryCollection(collection) && !_symbols.TryLookup(syntax.IdentifierToken.Text, out _))
+        {
+            var archiveScope = _symbols.CreateChildScope();
+            var entryType = XpTypeSymbol.User("ArchiveEntry");
+            var alias = new VariableSymbol(syntax.IdentifierToken.Text, entryType.RuntimeType, entryType) { IsForAllAlias = true };
+            archiveScope.Declare(alias);
+            var archiveBinder = new StatementBinder(archiveScope, _returnType, _allowsReturnValue, _allowDynamicMembers,
+                functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
+                optionBase: _optionBase, typeArrayFields: _typeArrayFields);
+            var archiveBody = syntax.Statements.Select(archiveBinder.Bind).OfType<BoundStatement>().ToArray();
+            _diagnostics.AddRange(archiveBinder.Diagnostics);
+            return new BoundForAllStatement(new BoundNameExpression(alias), collection, archiveBody);
+        }
+        if (AstCsvSupport.IsCsv(collection.SemanticType.Name) || AstXmlSupport.IsXml(collection.SemanticType.Name))
+        {
+            var family = AstXmlSupport.IsXml(collection.SemanticType.Name) ? "XML" : "CSV";
+            if ((AstCsvSupport.IterationType(collection.SemanticType.Name) ?? AstXmlSupport.IterationType(collection.SemanticType.Name)) is not { } csvElement)
+            {
+                _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
+                    $"{family} ForAll requires a supported collection.", syntax.CollectionExpression.Span));
+                return null;
+            }
+            if (_symbols.TryLookup(syntax.IdentifierToken.Text, out var existing))
+            {
+                var previous = new BoundNameExpression(existing);
+                if (!previous.SemanticType.IsVariant && !_symbols.ClassifyConversion(csvElement, previous.SemanticType).IsImplicit)
+                {
+                    _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
+                        $"ForAll variable {previous.SemanticType.Name} is incompatible with {family} element type {csvElement.Name}.", syntax.IdentifierToken.Span));
+                    return null;
+                }
+            }
+            var scope = _symbols.CreateChildScope();
+            var hasExistingVariable = _symbols.TryLookup(syntax.IdentifierToken.Text, out _);
+            var alias = new VariableSymbol(syntax.IdentifierToken.Text, csvElement.RuntimeType, csvElement)
+            {
+                IsForAllAlias = !hasExistingVariable
+            };
+            scope.Declare(alias);
+            var binder = new StatementBinder(scope, _returnType, _allowsReturnValue, _allowDynamicMembers,
+                functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
+                optionBase: _optionBase, typeArrayFields: _typeArrayFields);
+            var body = syntax.Statements.Select(binder.Bind).OfType<BoundStatement>().ToArray();
+            _diagnostics.AddRange(binder.Diagnostics);
+            return new BoundForAllStatement(new BoundNameExpression(alias), collection, body);
+        }
+        if (collection.SemanticType is { IsList: true, ElementType: { } element })
+        {
+            // A List alias is a typed view of its entry, not a copied Variant.
+            // Bind it in a child scope so nested aliases restore outer names.
+            var scope = _symbols.CreateChildScope();
+            var alias = new LocalSymbol(syntax.IdentifierToken.Text, element.RuntimeType, element) { IsListAlias = true };
+            scope.Declare(alias);
+            var binder = new StatementBinder(scope, _returnType, _allowsReturnValue, _allowDynamicMembers,
+                functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
+                optionBase: _optionBase, typeArrayFields: _typeArrayFields);
+            var body = syntax.Statements.Select(binder.Bind).OfType<BoundStatement>().ToArray();
+            _diagnostics.AddRange(binder.Diagnostics);
+            return new BoundForAllStatement(new BoundNameExpression(alias), collection, body);
+        }
+        if (!collection.SemanticType.IsList && !collection.Type.IsArray && collection.Type != typeof(string) && !(_allowDynamicMembers && (collection.SemanticType.IsVariant || collection.Type == typeof(object))))
+        {
+            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
+                $"ForAll requires an array collection, not {collection.SemanticType.Name}.", syntax.CollectionExpression.Span));
+            return null;
+        }
+
+        var bodyScope = _symbols.CreateChildScope();
+        BoundNameExpression variable;
+        if (_symbols.TryLookup(syntax.IdentifierToken.Text, out var loopSymbol))
+        {
+            variable = new BoundNameExpression(loopSymbol);
+            if (!IsWritable(variable))
+                _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
+                    "ForAll loop variable must be writable.", syntax.IdentifierToken.Span));
+        }
+        else
+        {
+            var aliasType = collection.Type.IsArray
+                ? collection.SemanticType.ElementType ?? XpTypeSymbol.FromClr(collection.Type.GetElementType()!)
+                : collection.Type == typeof(string)
+                    ? XpTypeSymbol.FromClr(typeof(string))
+                    : XpTypeSymbol.Variant;
+            var alias = new VariableSymbol(syntax.IdentifierToken.Text, aliasType.RuntimeType, aliasType) { IsForAllAlias = true };
+            bodyScope.Declare(alias);
+            variable = new BoundNameExpression(alias);
+        }
+
+        if (collection.Type.IsArray)
+        {
+            var elementType = collection.SemanticType.ElementType ?? XpTypeSymbol.FromClr(collection.Type.GetElementType()!);
+            if (!variable.SemanticType.IsVariant && (variable.Type != elementType.RuntimeType ||
+                !string.Equals(variable.SemanticType.Name, elementType.Name, StringComparison.OrdinalIgnoreCase))
+                )
+                _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
+                    $"ForAll variable {variable.SemanticType.Name} is incompatible with collection element type {elementType.Name}.",
+                    syntax.IdentifierToken.Span));
+        }
+
+        var bodyBinder = new StatementBinder(bodyScope, _returnType, _allowsReturnValue, _allowDynamicMembers,
+            functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
+            optionBase: _optionBase, typeArrayFields: _typeArrayFields);
+        var statements = syntax.Statements.Select(bodyBinder.Bind).OfType<BoundStatement>().ToArray();
+        _diagnostics.AddRange(bodyBinder.Diagnostics);
+        return new BoundForAllStatement(variable, collection, statements);
+    }
+
     private BoundStatement? BindSelect(SelectStatementSyntax syntax)
     {
         var selector = BindExpression(syntax.Expression);
@@ -720,6 +879,63 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         _ => new BoundResumeStatement(BoundResumeMode.Label, syntax.TargetToken.Text)
     };
 
+    private BoundStatement? BindReDim(ReDimStatementSyntax syntax)
+    {
+        var target = BindExpression(syntax.Target, assignmentTarget: true);
+        if (target is null)
+            return null;
+
+        TypeArrayFieldMetadata? typeArrayField = null;
+        if (syntax.Target is MemberAccessExpressionSyntax memberSyntax)
+        {
+            var receiver = BindExpression(memberSyntax.Expression);
+            if (receiver is not null && _typeArrayFields.TryGetValue(receiver.SemanticType.Name, out var fields))
+                fields.TryGetValue(memberSyntax.NameToken.Text, out typeArrayField);
+        }
+
+        var isDeclaredArray = target is BoundNameExpression { Symbol: LocalSymbol local } &&
+            (local.IsDynamicArray || local.Type == typeof(Array) || local.Type.IsArray || local.SemanticType?.IsArray == true) ||
+            target is BoundNameExpression { Symbol: VariableSymbol variable } &&
+            (variable.IsDynamicArray || variable.Type == typeof(Array) || variable.Type.IsArray || variable.SemanticType?.IsArray == true);
+        if (!isDeclaredArray && typeArrayField is null)
+        {
+            var targetName = syntax.Target switch
+            {
+                NameExpressionSyntax name => name.IdentifierToken.Text,
+                MemberAccessExpressionSyntax member => $"{member.Expression}.{member.NameToken.Text}",
+                _ => syntax.Target.Kind.ToString()
+            };
+            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
+                $"ReDim requires a previously declared array '{targetName}'.", syntax.Target.Span));
+            return null;
+        }
+
+        var arguments = typeArrayField is null
+            ? new List<BoundExpression> { target }
+            : new List<BoundExpression>
+            {
+                target,
+                new BoundLiteralExpression(typeArrayField.ElementType, typeof(string), XpTypeSymbol.FromClr(typeof(string))),
+                new BoundLiteralExpression(syntax.PreserveKeyword is not null, typeof(bool), XpTypeSymbol.FromClr(typeof(bool)))
+            };
+        foreach (var bound in syntax.Bounds)
+        {
+            var upper = BindExpression(bound.Upper);
+            var lower = bound.Lower is null
+                ? new BoundLiteralExpression((long)_optionBase, typeof(long), XpTypeSymbol.FromClr(typeof(long)))
+                : BindExpression(bound.Lower);
+            if (upper is null || lower is null) return null;
+            arguments.Add(upper);
+            arguments.Add(lower);
+        }
+        if (typeArrayField is null)
+            arguments.Insert(2, new BoundLiteralExpression(syntax.PreserveKeyword is not null, typeof(bool), XpTypeSymbol.FromClr(typeof(bool))));
+        var functionName = typeArrayField is null ? "ArrayResize" : "XPTypeArrayRuntime.ReDim";
+        var function = new FunctionSymbol(functionName, typeof(object), Enumerable.Repeat(typeof(object), arguments.Count).ToArray(),
+            XpTypeSymbol.Variant, Enumerable.Repeat(XpTypeSymbol.Variant, arguments.Count).ToArray());
+        return new BoundAssignmentStatement(target, new BoundCallExpression(null, function, arguments), false);
+    }
+
     private BoundStatement? BindAssignment(ExpressionSyntax targetSyntax, ExpressionSyntax valueSyntax, bool isSet = false)
     {
         if (_allowDynamicMembers && targetSyntax is CallExpressionSyntax dynamicIndex
@@ -814,6 +1030,16 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         var value = BindExpression(valueSyntax);
         if (value is null)
             return null;
+
+        if (!isSet && target.SemanticType.Name.Equals(value.SemanticType.Name, StringComparison.OrdinalIgnoreCase) &&
+            _symbols.TryLookup(target.SemanticType.Name, out var assignedType) &&
+            assignedType is TypeSymbol { IsUserDefinedValueType: true })
+        {
+            var clone = new FunctionSymbol("XPTypeArrayRuntime.CloneValue", typeof(object), [typeof(object)],
+                target.SemanticType, [XpTypeSymbol.Variant])
+            { NativeTargetName = "XPTypeArrayRuntime.CloneValue" };
+            value = new BoundCallExpression(null, clone, [value]) { Span = value.Span };
+        }
 
         if (propertyMode == PropertyAssignmentKind.Set && !IsReferenceType(value))
         {

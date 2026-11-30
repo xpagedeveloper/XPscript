@@ -1,0 +1,23 @@
+Sub Main()
+    Dim value As Integer
+    value = 0: value = value + 1: Print value: Print "COLON:IN_STRING" ' ignored colon :
+    If True Then value = value + 2: value = value + 3 Else value = value + 90
+    Print value
+    If False Then value = value + 90 Else value = value + 4: value = value + 5
+    Print value
+    Dim index As Integer
+    For index = 1 To 2: value = value + 1: Next index
+    If True Then:
+        value = value + 1
+        value = value + 1
+    End If
+    If False Then
+        value = value + 90
+    ElseIf True Then: value = value + 1: value = value + 1
+    Else
+        value = value + 90
+    End If
+    If True Then: value = value + 1: value = value + 1
+    Print value
+again: value = value + 1: Print value
+End Sub

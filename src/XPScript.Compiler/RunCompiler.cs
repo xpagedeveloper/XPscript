@@ -72,7 +72,7 @@ internal static class RunCompiler
         var includeResult = new IncludeSourcePreprocessor().Transform(originalSource, sourcePath);
         var managedReferences = new ManagedAssemblyReferencePreprocessor(rid).Transform(includeResult.Source, includeResult.Map, sourcePath);
         var source = managedReferences.Source;
-        var nativeDependencies = new NativeDependencyPackager(rid).Collect(source, includeResult.Map, sourcePath);
+        var nativeDependencies = await AstCompiler.GetNativeDependenciesAsync(sourcePath, rid, cancellationToken).ConfigureAwait(false);
 
         string generatedSource;
         var astWorkspace = Path.Combine(Path.GetTempPath(), "XPScript", "ast-run-" + Guid.NewGuid().ToString("N"));

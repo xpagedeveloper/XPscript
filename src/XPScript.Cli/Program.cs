@@ -25,8 +25,6 @@ try
     {
         "compile" => await XPScriptCompilerCommandLine.RunAsync(args),
         "run" => await XPScriptCompilerCommandLine.RunAsync(args),
-        "compilev1" or "legacy-compile" => await XPScriptCompilerCommandLine.RunAsync(args),
-        "runv1" or "legacy-run" => await XPScriptCompilerCommandLine.RunAsync(args),
         "daemon" => await CompilerDaemonServer.RunAsync(args[1..]),
         "dependencies" => await XPScript.Cli.ApplicationDependencyCommand.RunDependenciesAsync(args[1..]),
         "security" => await XPScript.Cli.ApplicationDependencyCommand.RunSecurityAsync(args[1..]),

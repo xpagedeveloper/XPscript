@@ -34,6 +34,19 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         "date-runtime-api" => "date-runtime-api-next",
         "application-runtime-args" => "application-runtime-args-copy",
         "array-sort" => "array-sort-regression",
+        "redim-array" => "redim-array",
+        "redim-dynamic-nonzero-runtime" => "redim-dynamic-nonzero-runtime",
+        "colon-statements-next" => "colon-statements-next",
+        "multiline-string-literals" => "multiline-string-literals",
+        "increment-compound-operators" => "increment-compound-operators",
+        "type-array-redim-option-base" => "type-array-redim-option-base",
+        "type-array-member-index" => "type-array-member-index",
+        "type-array-fixed-multidimensional" => "type-array-fixed-multidimensional",
+        "type-nested-value-copy" => "type-nested-value-copy",
+        "type-value-copy" => "type-value-copy",
+        "module-nested-type-value-copy" => "module-nested-type-value-copy",
+        "type-byval-copy" => "type-byval-copy",
+        "module-array-default-private" => "module-array-default-private-next",
         _ => fixtureName
     };
     var fixtureRelativePath = fixtureName switch
@@ -42,6 +55,19 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         "application-newline" => Path.Combine("tests", "ast-compat", "14-application-newline.xps"),
         "15-goto-loop" => Path.Combine("tests", "ast-compat", "15-goto-loop.xps"),
         "gosub-resume-next" => Path.Combine("tests", "ast-compile-probe", "gosub-on-error.xps"),
+        "archive-case-sensitivity-regression" => Path.Combine("demo", "archive", "archive-case-sensitivity-regression.xps"),
+        "archive-extended-memory-write" => Path.Combine("demo", "archive", "archive-extended-memory-write.xps"),
+        "archive-iterator" => Path.Combine("demo", "archive", "archive-iterator.xps"),
+        "networktools-local-safe" => Path.Combine("tests", "ast-compile-probe", "networktools-local-safe.xps"),
+        "systeminventory-local-smoke" => Path.Combine("samples", "systeminventory-local-smoke.xps"),
+        "type-array-member-index" => Path.Combine("tests", "ast-compile-probe", "type-array-member-index.xps"),
+        "type-array-fixed-multidimensional" => Path.Combine("tests", "ast-compile-probe", "type-array-fixed-multidimensional.xps"),
+        "type-nested-value-copy" => Path.Combine("samples", "type-nested-value-copy.xps"),
+        "type-value-copy" => Path.Combine("samples", "type-value-copy.xps"),
+        "module-nested-type-value-copy" => Path.Combine("samples", "module-nested-type-value-copy.xps"),
+        "type-byval-copy" => Path.Combine("samples", "type-byval-copy.xps"),
+        "date-values" => Path.Combine("tests", "ast-compile-probe", "date-values-next.xps"),
+        "date-date-comparison" => Path.Combine("tests", "ast-compat", "date-date-comparison.xps"),
         _ => Path.Combine("tests", "ast-compile-probe", fixtureFileName + ".xps")
     };
     var fixturePath = Path.Combine(repository, fixtureRelativePath);
@@ -57,7 +83,16 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         if (tool == "xpscript_compile")
         {
             var artifact = content.GetProperty("output").GetString()!;
-            var runtime = new ProcessStartInfo("dotnet") { RedirectStandardOutput=true, RedirectStandardError=true, UseShellExecute=false, WorkingDirectory=repository };
+            var runtimeWorkingDirectory = fixtureName switch
+            {
+                "file-copy-name-next" => root,
+                "file-attributes-next" => Path.Combine(repository, "tests", "ast-compile-probe"),
+                "inline-kill-next" => root,
+                "file-delete-open-semantics" => root,
+                "file-runtime-next" => root,
+                _ => repository
+            };
+            var runtime = new ProcessStartInfo("dotnet") { RedirectStandardOutput=true, RedirectStandardError=true, UseShellExecute=false, WorkingDirectory=runtimeWorkingDirectory };
             runtime.Environment["XPSCRIPT_TEMP_ROOT"] = root;
             runtime.ArgumentList.Add(artifact);
             if (fixtureName == "application-runtime-args")
@@ -81,39 +116,153 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     Console.WriteLine("MCP_FOCUSED_RUNTIME_OK fixture=" + fixtureName);
 }
 
+async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath, string fixtureName, string expectedCode, int expectedLine, int expectedColumn)
+{
+    var root = Path.Combine(repository, "out", "mcp-focused-diagnostic-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    var serverStart = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        UseShellExecute = false, WorkingDirectory = repository
+    };
+    serverStart.Environment["XPSCRIPT_TEMP_ROOT"] = root;
+    serverStart.ArgumentList.Add(compilerPath);
+    serverStart.ArgumentList.Add("mcp");
+    using var server = Process.Start(serverStart) ?? throw new Exception("Could not start focused MCP diagnostic server.");
+    var stderrTask = server.StandardError.ReadToEndAsync();
+    async Task<JsonElement> CallAsync(object request)
+    {
+        await server.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request));
+        await server.StandardInput.FlushAsync();
+        var line = await server.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30))
+            ?? throw new Exception("Focused MCP diagnostic server closed stdout unexpectedly.");
+        using var response = JsonDocument.Parse(line);
+        return response.RootElement.Clone();
+    }
+
+    try
+    {
+        await CallAsync(new { jsonrpc="2.0", id=1, method="initialize", @params=new { protocolVersion="2025-06-18", capabilities=new { }, clientInfo=new { name="colon-diagnostic-probe", version="1" } } });
+        await server.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+        await server.StandardInput.FlushAsync();
+        var sourcePath = Path.Combine(repository, "tests", "ast-compile-probe", fixtureName + ".xps");
+        if (!File.Exists(sourcePath))
+            sourcePath = Path.Combine(repository, "samples", fixtureName + ".xps");
+        var source = await File.ReadAllTextAsync(sourcePath);
+        var response = await CallAsync(new
+        {
+            jsonrpc="2.0", id=2, method="tools/call",
+            @params=new { name="xpscript_ast_validate", arguments=new { source, filename=fixtureName + ".xps" } }
+        });
+        var structured = response.GetProperty("result").GetProperty("structuredContent");
+        var mcpError = structured.GetProperty("errors")[0];
+
+        var cliStart = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            UseShellExecute = false, WorkingDirectory = repository
+        };
+        cliStart.Environment["XPSCRIPT_TEMP_ROOT"] = root;
+        foreach (var argument in new[] { compilerPath, "validate", sourcePath, "--result-format", "json" })
+            cliStart.ArgumentList.Add(argument);
+        using var cli = Process.Start(cliStart) ?? throw new Exception("Could not start focused CLI diagnostic validation.");
+        var stdoutTask = cli.StandardOutput.ReadToEndAsync();
+        var cliStderrTask = cli.StandardError.ReadToEndAsync();
+        await cli.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.WhenAll(stdoutTask, cliStderrTask);
+        using var cliDocument = JsonDocument.Parse(await stdoutTask);
+        var cliErrors = cliDocument.RootElement.GetProperty("errors");
+        if (cli.ExitCode == 0 || structured.GetProperty("result").GetString() == "ok" ||
+            mcpError.GetProperty("diagnosticCode").GetString() != expectedCode ||
+            mcpError.GetProperty("line").GetInt32() != expectedLine || mcpError.GetProperty("position").GetInt32() != expectedColumn ||
+            cliErrors.GetArrayLength() != 1 || cliErrors[0].GetProperty("diagnosticCode").GetString() != expectedCode ||
+            cliErrors[0].GetProperty("line").GetInt32() != expectedLine || cliErrors[0].GetProperty("position").GetInt32() != expectedColumn)
+            throw new Exception($"CLI/MCP focused diagnostic mismatch. CLI={await stdoutTask}; MCP={structured}");
+        Console.WriteLine("MCP_FOCUSED_DIAGNOSTIC_OK fixture=" + fixtureName);
+    }
+    finally
+    {
+        server.StandardInput.Close();
+        if (!server.WaitForExit(5000)) { server.Kill(true); throw new Exception("Focused MCP diagnostic server did not stop after stdin closed."); }
+        if (server.ExitCode != 0) throw new Exception("Focused MCP diagnostic server exit code " + server.ExitCode + ": " + await stderrTask);
+    }
+}
+
 var focusedFixture = args.FirstOrDefault(arg => arg.StartsWith("--fixture-only=", StringComparison.Ordinal))?.Substring("--fixture-only=".Length);
 if (focusedFixture is not null)
 {
     var focusedRepo = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal)) ?? ".");
-    var focusedCompiler = Path.Combine(focusedRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
+    var focusedCompiler = args.FirstOrDefault(arg => arg.StartsWith("--compiler=", StringComparison.Ordinal)) is { } compilerOverride
+        ? Path.GetFullPath(compilerOverride["--compiler=".Length..])
+        : Path.Combine(focusedRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
     var expected = focusedFixture switch
     {
         "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
+        "resume-current-next-runtime" => new[] { "RESUME_NEXT_RUNTIME=OK" },
+        "nested-resume-targets" => new[] { "outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after" },
         "gosub-parity-audit" => new[] { "worker", "2", "after" },
-        "qualified-p-member-runtime" => new[] { "Kalle" },
         "gosub-on-error-goto" => new[] { "handled", "recovered", "after" },
         "gosub-loop" => new[] { "3" },
         "15-goto-loop" => new[] { "3", "done" },
         "goto-loop-body" => new[] { "6", "15" },
+        "qualified-p-member-runtime" => new[] { "Kalle" },
         "multiple-gosub" => new[] { "one", "two", "after" },
         "nested-gosub" => new[] { "worker", "after" },
         "nested-gosub-helper" => new[] { "outer", "inner", "after" },
         "gosub-resume-next" => new[] { "recovered", "after" },
-        "list-byref-copyback" => new[] { "TAG_EVALUATED_ONCE", "11", "hello!" },
+        "forall-list-alias" => new[] { "a", "b", "11", "12", "one:BLUE", "two:GREEN", "a", "a", "b", "b", "12", "13", "5", "1", "2", "2" },
+        "list-membership-baseline" => new[] { "True", "False" },
         "list-byref-multiple" => new[] { "11", "22" },
         "list-byref-shared-alias-runtime" => new[] { "31", "62", "31" },
         "array-parameter-runtime-next" => new[] { "41:-2:0" },
+        "list-membership" => new[] { "True", "False", "TAG_EVALUATED", "True", "3" },
+        "list-erase" => new[] { "False", "True", "False", "first", "1", "False", "False", "LIST_ERASE_OK" },
+        "list-byref-copyback" => new[] { "TAG_EVALUATED_ONCE", "11", "hello!" },
         "resume-handler-error" => new[] { "7001", "PROPAGATION_OK" },
         "file-io-portability" => Array.Empty<string>(),
+        "file-position-reset" => new[] { "LOF=5", "SEEK-AFTER-PUT=6", "LOC-AFTER-PUT=5", "SEEK-RESET=1", "RESET-FREEFILE=1", "FILE-POSITION-RESET=OK" },
+        "file-text-next" => new[] { "FILE_TEXT_OK" },
+        "file-get-next" => new[] { "FILE_GET_OK" },
+        "file-input-chars-next" => new[] { "FILE_INPUT_CHARS_OK" },
+        "file-lock-next" => new[] { "FILE_LOCK_OK" },
+        "file-copy-name-next" => new[] { "FILE_COPY_NAME_AST_OK" },
+        "file-attributes-next" => new[] { "FILE_ATTRIBUTES_AST_OK" },
+        "inline-kill-next" => new[] { "INLINE_KILL_AST_OK" },
+        "file-delete-open-semantics" => OperatingSystem.IsWindows() ? new[] { "DELETE_WHILE_OPEN_BLOCKED" } : new[] { "DELETE_WHILE_OPEN_SUCCEEDED" },
+        "file-runtime-next" => new[] { "FILE_RUNTIME_OK" },
         "array-storage-bounds" => new[] { "ARRAY_STORAGE_BOUNDS_OK" },
         "application-crypto" => new[] { "APPLICATION_CRYPTO_OK" },
         "xml-parity" => new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" },
         "json-runtime" => new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range." },
         "date-runtime-api" => new[] { "DATE_RUNTIME_API_OK" },
+        "date-values" => new[] { "DATE_VALUES_OK" },
+        "date-date-comparison" => new[] { "DATE_LT_OK", "DATE_LTE_OK", "DATE_GT_OK", "DATE_GTE_OK", "DATE_NE_OK", "DATE_EQ_OK" },
+        "date-builtins-next" => new[] { "DATE_BUILTINS_OK" },
+        "date-parts-next" => new[] { "DATE_PARTS_OK" },
         "application-runtime-args" => new[] { "LOW=0", "HIGH=1", "TYPE0=STRING", "FIRST0-BEFORE=alpha", "SECOND0-BEFORE=alpha", "TYPE0-AFTER=STRING", "FIRST0-AFTER=123", "SECOND0-AFTER=alpha", "RUNTIME0-AFTER=alpha" },
         "array-sort" => new[] { "ARRAY_SORT_OK" },
-        "increment-compound-operators" => new[] { "INCREMENT-COMPOUND-OPERATORS=OK" },
+        "redim-array" => new[] { "2", "9", "9" },
+        "redim-fixed-array-next" => new[] { "0", "3", "7", "REDIM_FIXED_ARRAY=OK" },
+        "shellexecute-shell-meta-next" => new[] { "SHELLEXECUTE-SHELL-META=OK" },
+        "native-unicode-declaration" => new[] { "NATIVE-UNICODE-COMPILE-OK" },
+        "class-method-archive-next" => new[] { "AST_ARCHIVE_CLASS_METHOD_OK" },
         "redim-dynamic-nonzero-runtime" => new[] { "REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK" },
+        "colon-statements-next" => new[] { "1", "COLON:IN_STRING", "6", "15", "23", "24" },
+        "multiline-string-literals" => new[] { "PIPE=first line<LF>second \"quoted\" line<LF>third | pipe", "BRACE=alpha<LF>beta \"quoted\" line<LF>gamma } brace", "SINGLE-PIPE=single \"pipe\" value", "SINGLE-BRACE=single \"brace\" value", "MULTILINE-STRING=OK" },
+        "increment-compound-operators" => new[] { "INCREMENT-COMPOUND-OPERATORS=OK" },
+        "type-array-redim-option-base" => new[] { "1", "3" },
+        "type-array-member-index" => new[] { "42" },
+        "type-array-fixed-multidimensional" => new[] { "1", "2", "22", "33" },
+        "archive-case-sensitivity-regression" => new[] { "ARCHIVE_LITERAL=ARCHIVE.Path", "ARCHIVE_CASE_SENSITIVITY=OK", "ARCHIVE_CONSTRUCTOR_ARGUMENT=OK" },
+        "archive-extended-memory-write" => new[] { "ARCHIVE_EXTENDED_MEMORY_WRITE=OK" },
+        "archive-iterator" => new[] { "FILE=root.txt", "FILE=folder/child.txt", "ARCHIVE_ITERATOR=OK" },
+        "networktools-local-safe" => new[] { "NETWORKTOOLS_AST_SAFE_OK" },
+        "systeminventory-local-smoke" => new[] { "SYSTEMINVENTORY_LOCAL_SMOKE_PASS" },
+        "type-value-copy" => new[] { "FIRST=Changed:99", "SECOND=Alice:40" },
+        "type-nested-value-copy" => new[] { "NAME=Fredrik", "CITY=Linkoping", "CODE=A", "VALUE=10" },
+        "module-nested-type-value-copy" => new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" },
+        "type-byval-copy" => new[] { "10" },
+        "module-array-default-private" => new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" },
         "operators-core" => new[] { "POW=8", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "LIKE_BINARY=OK", "LIKE_DIGITS=OK", "NOTBITS=-4" },
         "operators-arrays" => new[] { "LIKE-DIGITS=OK", "LIKE-QUESTION=OK", "LIKE-RANGE=OK", "LIKE-NEGATE=OK", "BRACE=Hello \"Fredrik\"", "BAR=Hello | Fredrik", "LINE-CONTINUE", "POW=64", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4", "TYPEDARRAY=1:4:One|Two|Three|Four", "REDIM=One|Two|Three|Four|Five", "APPEND=1:6:One|Two|Three|Four|Five|Six", "GETINDEX=5", "GETINDEX-MISS-NULL=OK", "EXPLODE=A|a|B|b|B", "UNIQUE=A|B", "SLICE=a|B|b", "SPLICE-REMOVED=a|B", "SPLICE-ARRAY=A|X|Y|b|B" },
         "comments-and-rem" => new[] { "COMMENTS_OK" },
@@ -121,6 +270,44 @@ if (focusedFixture is not null)
         _ => throw new ArgumentException("Unknown focused runtime fixture: " + focusedFixture)
     };
     await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected);
+    return;
+}
+var focusedDiagnosticFixture = args.FirstOrDefault(arg => arg.StartsWith("--diagnostic-fixture-only=", StringComparison.Ordinal))?.Substring("--diagnostic-fixture-only=".Length);
+if (focusedDiagnosticFixture is not null)
+{
+    var focusedRepo = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal)) ?? ".");
+    var focusedCompiler = args.FirstOrDefault(arg => arg.StartsWith("--compiler=", StringComparison.Ordinal)) is { } compilerOverride
+        ? Path.GetFullPath(compilerOverride["--compiler=".Length..])
+        : Path.Combine(focusedRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
+    var diagnostic = focusedDiagnosticFixture switch
+    {
+        "general-dim-empty-declaration-error" => (Code: "XPS1005", Line: 2, Column: 26),
+        "multiline-string-unterminated-error" => (Code: "XPS1012", Line: 3, Column: 12),
+        "xml-element-missing-constructor-argument-error" => (Code: "XPS1008", Line: 2, Column: 24),
+        "xml-node-constructor-error" => (Code: "XPS1009", Line: 2, Column: 21),
+        "xml-node-constructor-with-http-error" => (Code: "XPS1009", Line: 3, Column: 21),
+        "native-http-json-missing-constructor-argument-error" => (Code: "XPS1012", Line: 2, Column: 19),
+        "colon-empty-statement-error" => (Code: "XPS1012", Line: 2, Column: 13),
+        "string-quote-invalid-variable" => (Code: "XPS1001", Line: 3, Column: 16),
+        "increment-invalid-prefix" => (Code: "XPS1003", Line: 3, Column: 5),
+        "compound-invalid-target-error" => (Code: "XPS1004", Line: 3, Column: 15),
+        "compound-invalid-string-numeric" => (Code: "XPS1004", Line: 4, Column: 10),
+        _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
+    };
+    await RunFocusedDiagnosticProbeAsync(focusedRepo, focusedCompiler, focusedDiagnosticFixture,
+        diagnostic.Code, diagnostic.Line, diagnostic.Column);
+    return;
+}
+
+var nativeDeclareFixture = args.Contains("--native-declare-only", StringComparer.Ordinal);
+if (nativeDeclareFixture)
+{
+    var nativeRepo = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal)) ?? ".");
+    var nativeCompiler = args.FirstOrDefault(arg => arg.StartsWith("--compiler=", StringComparison.Ordinal)) is { } nativeOverride
+        ? Path.GetFullPath(nativeOverride["--compiler=".Length..])
+        : Path.Combine(nativeRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
+    await RunFocusedDiagnosticProbeAsync(nativeRepo, nativeCompiler, "native-byref-error-ast", "XPS2013", 1, 52);
+    await RunFocusedRuntimeProbeAsync(nativeRepo, nativeCompiler, "native-scalar-abi", ["NATIVE_SCALAR_ABI=OK"]);
     return;
 }
 
@@ -313,11 +500,40 @@ foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_comp
 }
 Mark("absolute-include-validation-and-runtime-ok");
 var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-compat"), "*.xps")
-    .Concat(new[] { "gosub-parity-audit", "gosub-on-error-goto", "resume-current-next-runtime", "resume-next-rearm", "resume-handler-error", "list-byref-copyback", "array-storage-bounds", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-erase" }
+    .Concat(new[] { "gosub-parity-audit", "gosub-on-error-goto", "resume-current-next-runtime", "resume-next-rearm", "resume-handler-error", "list-byref-copyback", "array-storage-bounds", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-membership", "list-erase" }
         .Select(name => Path.Combine(repo, "tests", "ast-compile-probe", name + ".xps")))
     .Append(Path.Combine(repo, "samples", "if-layouts.xps"))
     .Append(Path.Combine(repo, "samples", "nested-resume-targets.xps"))
     .Append(Path.Combine(repo, "samples", "file-io-portability.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "dollar-function-aliases-next.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "runtime-command-binding-next.xps"))
+    .Append(Path.Combine(repo, "samples", "file-position-reset.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "date-values-next.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "date-builtins-next.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "date-parts-next.xps"))
+    .Append(Path.Combine(repo, "samples", "file-case-preservation.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "file-text-next.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "file-get-next.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "file-lock-next.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "file-copy-name-next.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "file-attributes-next.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "inline-kill-next.xps"))
+    .Append(Path.Combine(repo, "samples", "file-delete-open-semantics.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "file-runtime-next.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "colon-statements-next.xps"))
+    .Append(Path.Combine(repo, "samples", "increment-compound-operators.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "file-input-chars-next.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "redim-array.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "redim-dynamic-nonzero-runtime.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "multidimensional-redim-option-base.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "type-array-redim-option-base.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "type-array-member-index.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "type-array-fixed-multidimensional.xps"))
+    .Append(Path.Combine(repo, "samples", "type-nested-value-copy.xps"))
+    .Append(Path.Combine(repo, "samples", "module-nested-type-value-copy.xps"))
+    .Append(Path.Combine(repo, "samples", "type-byval-copy.xps"))
+    .Append(Path.Combine(repo, "samples", "type-value-copy.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "module-array-default-private-next.xps"))
     .Append(includeMainPath)
     .OrderBy(static sourcePath => Path.GetFileName(sourcePath).Equals("date-date-comparison.xps", StringComparison.Ordinal) ? 0 : 1)
     .ThenBy(static sourcePath => Path.GetFileName(sourcePath), StringComparer.Ordinal)
@@ -392,14 +608,51 @@ for (var index = 0; index < compatibilitySources.Length; index++)
 Mark($"cli-mcp-compatibility-validation-ok-{compatibilitySources.Length}");
 var mcpRuntimeCompatibility = new[]
 {
+    (FileName: "date-date-comparison.xps", SourcePath: "tests/ast-compat/date-date-comparison.xps", Expected: new[] { "DATE_LT_OK", "DATE_LTE_OK", "DATE_GT_OK", "DATE_GTE_OK", "DATE_NE_OK", "DATE_EQ_OK" }),
+    (FileName: "dollar-function-aliases-next.xps", SourcePath: "tests/ast-compile-probe/dollar-function-aliases-next.xps", Expected: new[] { "Error$ Format$", DateTime.Now.Year.ToString() }),
+    (FileName: "runtime-command-binding-next.xps", SourcePath: "tests/ast-compile-probe/runtime-command-binding-next.xps", Expected: new[] { "RUNTIME_COMMAND_BINDING_OK" }),
+    (FileName: "file-position-reset.xps", SourcePath: "samples/file-position-reset.xps", Expected: new[] { "LOF=5", "SEEK-AFTER-PUT=6", "LOC-AFTER-PUT=5", "SEEK-RESET=1", "RESET-FREEFILE=1", "FILE-POSITION-RESET=OK" }),
+    (FileName: "file-case-preservation.xps", SourcePath: "samples/file-case-preservation.xps", Expected: new[] { "CASE_PRESERVATION=OK" }),
+    (FileName: "file-text-next.xps", SourcePath: "tests/ast-compile-probe/file-text-next.xps", Expected: new[] { "FILE_TEXT_OK" }),
+    (FileName: "file-get-next.xps", SourcePath: "tests/ast-compile-probe/file-get-next.xps", Expected: new[] { "FILE_GET_OK" }),
+    (FileName: "file-lock-next.xps", SourcePath: "tests/ast-compile-probe/file-lock-next.xps", Expected: new[] { "FILE_LOCK_OK" }),
+    (FileName: "file-copy-name-next.xps", SourcePath: "tests/ast-compile-probe/file-copy-name-next.xps", Expected: new[] { "FILE_COPY_NAME_AST_OK" }),
+    (FileName: "file-attributes-next.xps", SourcePath: "tests/ast-compile-probe/file-attributes-next.xps", Expected: new[] { "FILE_ATTRIBUTES_AST_OK" }),
+    (FileName: "inline-kill-next.xps", SourcePath: "tests/ast-compile-probe/inline-kill-next.xps", Expected: new[] { "INLINE_KILL_AST_OK" }),
+    (FileName: "file-delete-open-semantics.xps", SourcePath: "samples/file-delete-open-semantics.xps", Expected: OperatingSystem.IsWindows() ? new[] { "DELETE_WHILE_OPEN_BLOCKED" } : new[] { "DELETE_WHILE_OPEN_SUCCEEDED" }),
+    (FileName: "file-runtime-next.xps", SourcePath: "tests/ast-compile-probe/file-runtime-next.xps", Expected: new[] { "FILE_RUNTIME_OK" }),
+    (FileName: "colon-statements-next.xps", SourcePath: "tests/ast-compile-probe/colon-statements-next.xps", Expected: new[] { "1", "COLON:IN_STRING", "6", "15", "23", "24" }),
+    (FileName: "multiline-string-literals.xps", SourcePath: "samples/multiline-string-literals.xps", Expected: new[] { "PIPE=first line<LF>second \"quoted\" line<LF>third | pipe", "BRACE=alpha<LF>beta \"quoted\" line<LF>gamma } brace", "SINGLE-PIPE=single \"pipe\" value", "SINGLE-BRACE=single \"brace\" value", "MULTILINE-STRING=OK" }),
+    (FileName: "increment-compound-operators.xps", SourcePath: "samples/increment-compound-operators.xps", Expected: new[] { "INCREMENT-COMPOUND-OPERATORS=OK" }),
+    (FileName: "file-input-chars-next.xps", SourcePath: "tests/ast-compile-probe/file-input-chars-next.xps", Expected: new[] { "FILE_INPUT_CHARS_OK" }),
+    (FileName: "redim-array.xps", SourcePath: "tests/ast-compile-probe/redim-array.xps", Expected: new[] { "2", "9", "9" }),
+    (FileName: "redim-fixed-array-next.xps", SourcePath: "tests/ast-compile-probe/redim-fixed-array-next.xps", Expected: new[] { "0", "3", "7", "REDIM_FIXED_ARRAY=OK" }),
+    (FileName: "shellexecute-shell-meta-next.xps", SourcePath: "tests/ast-compile-probe/shellexecute-shell-meta-next.xps", Expected: new[] { "SHELLEXECUTE-SHELL-META=OK" }),
+    (FileName: "native-unicode-declaration.xps", SourcePath: "samples/native-unicode-declaration.xps", Expected: new[] { "NATIVE-UNICODE-COMPILE-OK" }),
+    (FileName: "class-method-archive-next.xps", SourcePath: "tests/ast-compile-probe/class-method-archive-next.xps", Expected: new[] { "AST_ARCHIVE_CLASS_METHOD_OK" }),
+    (FileName: "redim-dynamic-nonzero-runtime.xps", SourcePath: "tests/ast-compile-probe/redim-dynamic-nonzero-runtime.xps", Expected: new[] { "REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK" }),
+    (FileName: "multidimensional-redim-option-base.xps", SourcePath: "tests/ast-compile-probe/multidimensional-redim-option-base.xps", Expected: new[] { "7", "1", "1", "2", "3" }),
+    (FileName: "type-array-redim-option-base.xps", SourcePath: "tests/ast-compile-probe/type-array-redim-option-base.xps", Expected: new[] { "1", "3" }),
+    (FileName: "type-array-member-index.xps", SourcePath: "tests/ast-compile-probe/type-array-member-index.xps", Expected: new[] { "42" }),
+    (FileName: "type-array-fixed-multidimensional.xps", SourcePath: "tests/ast-compile-probe/type-array-fixed-multidimensional.xps", Expected: new[] { "1", "2", "22", "33" }),
+    (FileName: "type-nested-value-copy.xps", SourcePath: "samples/type-nested-value-copy.xps", Expected: new[] { "NAME=Fredrik", "CITY=Linkoping", "CODE=A", "VALUE=10" }),
+    (FileName: "module-nested-type-value-copy.xps", SourcePath: "samples/module-nested-type-value-copy.xps", Expected: new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" }),
+    (FileName: "type-byval-copy.xps", SourcePath: "samples/type-byval-copy.xps", Expected: new[] { "10" }),
+    (FileName: "type-value-copy.xps", SourcePath: "samples/type-value-copy.xps", Expected: new[] { "FIRST=Changed:99", "SECOND=Alice:40" }),
+    (FileName: "module-array-default-private-next.xps", SourcePath: "tests/ast-compile-probe/module-array-default-private-next.xps", Expected: new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" }),
     (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK" }),
     (FileName: "14-application-newline.xps", SourcePath: "tests/ast-compat/14-application-newline.xps", Expected: new[] { "NEWLINE_BEGIN", "A", "B", "NEWLINE_END" }),
     (FileName: "15-goto-loop.xps", SourcePath: "tests/ast-compat/15-goto-loop.xps", Expected: new[] { "3", "done" }),
     (FileName: "goto-loop-body.xps", SourcePath: "tests/ast-compile-probe/goto-loop-body.xps", Expected: new[] { "6", "15" }),
+    (FileName: "qualified-p-member-runtime.xps", SourcePath: "tests/ast-compile-probe/qualified-p-member-runtime.xps", Expected: new[] { "Kalle" }),
     (FileName: "nested-resume-targets.xps", SourcePath: "samples/nested-resume-targets.xps", Expected: new[] { "outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after" }),
     (FileName: "resume-current-next-runtime.xps", SourcePath: "tests/ast-compile-probe/resume-current-next-runtime.xps", Expected: new[] { "RESUME_NEXT_RUNTIME=OK" }),
     (FileName: "resume-next-rearm.xps", SourcePath: "tests/ast-compile-probe/resume-next-rearm.xps", Expected: new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" }),
     (FileName: "list-byref-copyback.xps", SourcePath: "tests/ast-compile-probe/list-byref-copyback.xps", Expected: new[] { "TAG_EVALUATED_ONCE", "11", "hello!" }),
+    (FileName: "forall-list-alias.xps", SourcePath: "tests/ast-compile-probe/forall-list-alias.xps", Expected: new[] { "a", "b", "11", "12", "one:BLUE", "two:GREEN", "a", "a", "b", "b", "12", "13", "5", "1", "2", "2" }),
+    (FileName: "list-membership-baseline.xps", SourcePath: "tests/ast-compile-probe/list-membership-baseline.xps", Expected: new[] { "True", "False" }),
+    (FileName: "list-membership.xps", SourcePath: "tests/ast-compile-probe/list-membership.xps", Expected: new[] { "True", "False", "TAG_EVALUATED", "True", "3" }),
+    (FileName: "list-erase.xps", SourcePath: "tests/ast-compile-probe/list-erase.xps", Expected: new[] { "False", "True", "False", "first", "1", "False", "False", "LIST_ERASE_OK" }),
     (FileName: "resume-handler-error.xps", SourcePath: "tests/ast-compile-probe/resume-handler-error.xps", Expected: new[] { "7001", "PROPAGATION_OK" }),
     (FileName: "increment-compound-operators.xps", SourcePath: "samples/increment-compound-operators.xps", Expected: new[] { "INCREMENT-COMPOUND-OPERATORS=OK" }),
     (FileName: "file-io-portability.xps", SourcePath: "samples/file-io-portability.xps", Expected: Array.Empty<string>()),
@@ -408,19 +661,23 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "xml-parity.xps", SourcePath: "tests/ast-compile-probe/xml-parity.xps", Expected: new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" }),
     (FileName: "json-runtime.xps", SourcePath: "tests/ast-compile-probe/json-runtime.xps", Expected: new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range." }),
     (FileName: "date-runtime-api-next.xps", SourcePath: "tests/ast-compile-probe/date-runtime-api-next.xps", Expected: new[] { "DATE_RUNTIME_API_OK" }),
+    (FileName: "date-values-next.xps", SourcePath: "tests/ast-compile-probe/date-values-next.xps", Expected: new[] { "DATE_VALUES_OK" }),
+    (FileName: "date-builtins-next.xps", SourcePath: "tests/ast-compile-probe/date-builtins-next.xps", Expected: new[] { "DATE_BUILTINS_OK" }),
+    (FileName: "date-parts-next.xps", SourcePath: "tests/ast-compile-probe/date-parts-next.xps", Expected: new[] { "DATE_PARTS_OK" }),
     (FileName: "application-runtime-args-copy.xps", SourcePath: "samples/application-runtime-args-copy.xps", Expected: new[] { "LOW=0", "HIGH=1", "TYPE0=STRING", "FIRST0-BEFORE=alpha", "SECOND0-BEFORE=alpha", "TYPE0-AFTER=STRING", "FIRST0-AFTER=123", "SECOND0-AFTER=alpha", "RUNTIME0-AFTER=alpha" }),
     (FileName: "array-sort-regression.xps", SourcePath: "samples/array-sort-regression.xps", Expected: new[] { "ARRAY_SORT_OK" }),
     (FileName: "list-byref-multiple.xps", SourcePath: "tests/ast-compile-probe/list-byref-multiple.xps", Expected: new[] { "11", "22" }),
     (FileName: "list-byref-shared-alias-runtime.xps", SourcePath: "tests/ast-compile-probe/list-byref-shared-alias-runtime.xps", Expected: new[] { "31", "62", "31" }),
     (FileName: "array-parameter-runtime-next.xps", SourcePath: "tests/ast-compile-probe/array-parameter-runtime-next.xps", Expected: new[] { "41:-2:0" }),
-    (FileName: "redim-dynamic-nonzero-runtime.xps", SourcePath: "tests/ast-compile-probe/redim-dynamic-nonzero-runtime.xps", Expected: new[] { "REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK" }),
     (FileName: "operators-core.xps", SourcePath: "tests/ast-compile-probe/operators-core.xps", Expected: new[] { "POW=8", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "LIKE_BINARY=OK", "LIKE_DIGITS=OK", "NOTBITS=-4" }),
     (FileName: "operators-arrays.xps", SourcePath: "samples/operators-arrays.xps", Expected: new[] { "LIKE-DIGITS=OK", "LIKE-QUESTION=OK", "LIKE-RANGE=OK", "LIKE-NEGATE=OK", "BRACE=Hello \"Fredrik\"", "BAR=Hello | Fredrik", "LINE-CONTINUE", "POW=64", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4", "TYPEDARRAY=1:4:One|Two|Three|Four", "REDIM=One|Two|Three|Four|Five", "APPEND=1:6:One|Two|Three|Four|Five|Six", "GETINDEX=5", "GETINDEX-MISS-NULL=OK", "EXPLODE=A|a|B|b|B", "UNIQUE=A|B", "SLICE=a|B|b", "SPLICE-REMOVED=a|B", "SPLICE-ARRAY=A|X|Y|b|B" }),
     (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK" }),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" }),
     (FileName: "gosub-parity-audit.xps", SourcePath: "tests/ast-compile-probe/gosub-parity-audit.xps", Expected: new[] { "worker", "2", "after" }),
-    (FileName: "qualified-p-member-runtime.xps", SourcePath: "tests/ast-compile-probe/qualified-p-member-runtime.xps", Expected: new[] { "Kalle" }),
-    (FileName: "gosub-loop.xps", SourcePath: "tests/ast-compile-probe/gosub-loop.xps", Expected: new[] { "3" }),     (FileName: "multiple-gosub.xps", SourcePath: "tests/ast-compile-probe/multiple-gosub.xps", Expected: new[] { "one", "two", "after" }),     (FileName: "nested-gosub.xps", SourcePath: "tests/ast-compile-probe/nested-gosub.xps", Expected: new[] { "worker", "after" }),     (FileName: "nested-gosub-helper.xps", SourcePath: "tests/ast-compile-probe/nested-gosub-helper.xps", Expected: new[] { "outer", "inner", "after" }),
+    (FileName: "gosub-loop.xps", SourcePath: "tests/ast-compile-probe/gosub-loop.xps", Expected: new[] { "3" }),
+    (FileName: "multiple-gosub.xps", SourcePath: "tests/ast-compile-probe/multiple-gosub.xps", Expected: new[] { "one", "two", "after" }),
+    (FileName: "nested-gosub.xps", SourcePath: "tests/ast-compile-probe/nested-gosub.xps", Expected: new[] { "worker", "after" }),
+    (FileName: "nested-gosub-helper.xps", SourcePath: "tests/ast-compile-probe/nested-gosub-helper.xps", Expected: new[] { "outer", "inner", "after" }),
     (FileName: "gosub-on-error.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error.xps", Expected: new[] { "recovered", "after" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)
@@ -440,7 +697,15 @@ foreach (var fixture in mcpRuntimeCompatibility)
     var runtimePsi = new ProcessStartInfo("dotnet")
     {
         RedirectStandardOutput = true, RedirectStandardError = true,
-        UseShellExecute = false, WorkingDirectory = repo
+        UseShellExecute = false, WorkingDirectory = fixture.FileName switch
+        {
+            "file-copy-name-next.xps" => outputDirectory,
+            "file-attributes-next.xps" => Path.Combine(repo, "tests", "ast-compile-probe"),
+            "inline-kill-next.xps" => outputDirectory,
+            "file-delete-open-semantics.xps" => outputDirectory,
+            "file-runtime-next.xps" => outputDirectory,
+            _ => repo
+        }
     };
     runtimePsi.Environment["XPSCRIPT_TEMP_ROOT"] = probeRoot;
     runtimePsi.ArgumentList.Add(artifact.GetString()!);
@@ -514,8 +779,20 @@ foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_comp
     var toolResult = includeResponse.GetProperty("result");
     var content = toolResult.GetProperty("structuredContent");
     var includeDiagnostics = content.GetProperty("errors");
-    if (!toolResult.GetProperty("isError").GetBoolean() || includeDiagnostics.GetArrayLength() == 0 || includeDiagnostics[0].GetProperty("file").GetString() != "helper.xps")
+    if (!toolResult.GetProperty("isError").GetBoolean() || includeDiagnostics.GetArrayLength() == 0)
         throw new Exception($"MCP {toolName} did not preserve the included-file diagnostic location: {includeResponse}");
+    var includeDiagnostic = includeDiagnostics[0];
+    var includeTrace = includeDiagnostic.GetProperty("includeTrace");
+    if (includeDiagnostic.GetProperty("file").GetString() != "helper.xps" ||
+        includeDiagnostic.GetProperty("line").GetInt32() != 2 ||
+        includeDiagnostic.GetProperty("position").GetInt32() != 11 ||
+        includeDiagnostic.GetProperty("diagnosticCode").GetString() != "XPS2008" ||
+        includeDiagnostic.GetProperty("category").GetString() != "symbol-resolution" ||
+        includeTrace.GetArrayLength() != 1 ||
+        includeTrace[0].GetProperty("file").GetString() != "main.xps" ||
+        includeTrace[0].GetProperty("line").GetInt32() != 1 ||
+        includeTrace[0].GetProperty("includedFile").GetString() != "helper.xps")
+        throw new Exception($"MCP {toolName} did not preserve the exact included-file source map: {includeResponse}");
 }
 var notesSendSource = await File.ReadAllTextAsync(Path.Combine(repo, "samples/notes-document-send-surface.xps"));
 var notesSendResponse = await CallAsync(new { jsonrpc = "2.0", id = "notes-send-warning", method = "tools/call",
@@ -553,6 +830,8 @@ foreach (var (fixture, code, line) in new[] { ("array-storage-bounds-error", "XP
     var error = result.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
     if (!result.GetProperty("result").GetProperty("isError").GetBoolean() || error.GetProperty("diagnosticCode").GetString() != code || error.GetProperty("line").GetInt32() != line)
         throw new Exception("Array signature diagnostic lost: " + result);
+    if (fixture == "constructor-array-rank-error" && error.GetProperty("position").GetInt32() != 25)
+        throw new Exception("MCP constructor array-rank diagnostic lost the AST's source-precise column: " + result);
 }
 foreach (var imageParameterFixture in new[] { "xpimage-parameter-runtime-next" })
 {
@@ -1305,6 +1584,102 @@ try
     if(mcpDiagnostic.GetProperty("diagnosticCode").GetString()!="XPS1012" || mcpDiagnostic.GetProperty("line").GetInt32()!=3 || mcpDiagnostic.GetProperty("position").GetInt32()!=8) throw new Exception("AST MCP diagnostic identity does not match AST CLI.");
 }
 finally { try { Directory.Delete(astParityRoot,true); } catch { } }
+var callbackAritySource = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", "ai-tool-callback-arity-error-next.xps"));
+var callbackArityMcpResponse = await CallAsync(new
+{
+    jsonrpc = "2.0", id = "ai-tool-callback-arity", method = "tools/call",
+    @params = new { name = "xpscript_ast_validate", arguments = new { source = callbackAritySource, filename = "ai-tool-callback-arity-error-next.xps" } }
+});
+var callbackArityMcpResult = callbackArityMcpResponse.GetProperty("result").GetProperty("structuredContent");
+var callbackArityMcpDiagnostic = callbackArityMcpResult.GetProperty("errors")[0];
+if (callbackArityMcpResult.GetProperty("result").GetString() != "error" || callbackArityMcpDiagnostic.GetProperty("diagnosticCode").GetString() != "XPS2012")
+    throw new Exception("AST MCP did not retain the XPAITool callback arity diagnostic.");
+var callbackArityCli = new ProcessStartInfo("dotnet")
+{
+    RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+    UseShellExecute = false, WorkingDirectory = repo
+};
+foreach (var argument in new[] { compiler, "validate", "--stdin", "--filename", "ai-tool-callback-arity-error-next.xps", "--result-format", "json" })
+    callbackArityCli.ArgumentList.Add(argument);
+using (var callbackArityProcess = Process.Start(callbackArityCli) ?? throw new Exception("Could not start callback arity CLI validation."))
+{
+    var stdoutTask = callbackArityProcess.StandardOutput.ReadToEndAsync();
+    var stderrTask = callbackArityProcess.StandardError.ReadToEndAsync();
+    await callbackArityProcess.StandardInput.WriteAsync(callbackAritySource);
+    callbackArityProcess.StandardInput.Close();
+    try { await callbackArityProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+    catch (TimeoutException)
+    {
+        callbackArityProcess.Kill(entireProcessTree: true);
+        throw new Exception("Callback arity CLI validation exceeded 30 seconds.");
+    }
+    await Task.WhenAll(stdoutTask, stderrTask);
+    using var callbackArityDocument = JsonDocument.Parse(await stdoutTask);
+    var callbackArityCliResult = callbackArityDocument.RootElement;
+    var callbackArityCliDiagnostic = callbackArityCliResult.GetProperty("errors")[0];
+    if (callbackArityProcess.ExitCode == 0 || callbackArityCliResult.GetProperty("result").GetString() != "error" ||
+        DiagnosticIdentity(callbackArityCliDiagnostic) != DiagnosticIdentity(callbackArityMcpDiagnostic))
+        throw new Exception($"CLI/MCP callback arity diagnostic differs. CLI={callbackArityCliResult} MCP={callbackArityMcpResult}");
+}
+Mark("cli-mcp-ai-tool-callback-arity-diagnostic-ok");
+foreach (var (fixture, code, line, column) in new[]
+{
+    ("compound-invalid-string-numeric.xps", "XPS1004", 4, 10),
+    ("general-dim-empty-declaration-error.xps", "XPS1005", 2, 26),
+    ("multiline-string-unterminated-error.xps", "XPS1012", 3, 12),
+    ("xml-element-missing-constructor-argument-error.xps", "XPS1008", 2, 24),
+    ("xml-node-constructor-error.xps", "XPS1009", 2, 21),
+    ("xml-node-constructor-with-http-error.xps", "XPS1009", 3, 21),
+    ("compound-invalid-target-error.xps", "XPS1004", 3, 15),
+    ("preprocessor-column-seek-error.xps", "XPS2008", 2, 11),
+    ("preprocessor-column-print-error.xps", "XPS2008", 3, 15),
+    ("preprocessor-column-get-error.xps", "XPS2008", 3, 10),
+    ("preprocessor-column-lock-error.xps", "XPS2008", 2, 11),
+    ("preprocessor-column-unlock-error.xps", "XPS2008", 2, 13),
+    ("preprocessor-column-kill-error.xps", "XPS2008", 2, 10),
+    ("preprocessor-column-input-error.xps", "XPS2008", 3, 18),
+    ("preprocessor-column-redim-error.xps", "XPS2008", 3, 18),
+    ("preprocessor-span-option-base-error.xps", "XPS2008", 3, 11)
+})
+{
+    var fixturePath = fixture is "compound-invalid-string-numeric.xps" or "general-dim-empty-declaration-error.xps" or "multiline-string-unterminated-error.xps" or "xml-element-missing-constructor-argument-error.xps" or "xml-node-constructor-error.xps" or "xml-node-constructor-with-http-error.xps"
+        ? Path.Combine(repo, "samples", fixture)
+        : Path.Combine(repo, "tests", "ast-compile-probe", fixture);
+    var source = await File.ReadAllTextAsync(fixturePath);
+    var mcpResponse = await CallAsync(new
+    {
+        jsonrpc = "2.0", id = "source-diagnostic-" + fixture, method = "tools/call",
+        @params = new { name = "xpscript_ast_validate", arguments = new { source, filename = fixture } }
+    });
+    var mcpDiagnostic = mcpResponse.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
+    var cliPsi = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        UseShellExecute = false, WorkingDirectory = repo
+    };
+    foreach (var argument in new[] { compiler, "validate", "--stdin", "--filename", fixture, "--result-format", "json" })
+        cliPsi.ArgumentList.Add(argument);
+    using var cliProcess = Process.Start(cliPsi) ?? throw new Exception($"Could not start CLI validation for {fixture}.");
+    var stdoutTask = cliProcess.StandardOutput.ReadToEndAsync();
+    var stderrTask = cliProcess.StandardError.ReadToEndAsync();
+    await cliProcess.StandardInput.WriteAsync(source);
+    cliProcess.StandardInput.Close();
+    try { await cliProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+    catch (TimeoutException)
+    {
+        cliProcess.Kill(entireProcessTree: true);
+        throw new Exception($"CLI validation exceeded 30 seconds for {fixture}.");
+    }
+    await Task.WhenAll(stdoutTask, stderrTask);
+    using var cliDocument = JsonDocument.Parse(await stdoutTask);
+    var cliResult = cliDocument.RootElement;
+    var cliDiagnostic = cliResult.GetProperty("errors")[0];
+    if (cliProcess.ExitCode == 0 || DiagnosticIdentity(cliDiagnostic) != DiagnosticIdentity(mcpDiagnostic) ||
+        mcpDiagnostic.GetProperty("diagnosticCode").GetString() != code ||
+        mcpDiagnostic.GetProperty("line").GetInt32() != line || mcpDiagnostic.GetProperty("position").GetInt32() != column)
+        throw new Exception($"CLI/MCP diagnostic differs or lost source span for {fixture}. CLI={cliResult} MCP={mcpDiagnostic}");
+}
+Mark("cli-mcp-file-statement-diagnostics-ok");
 const string diagnosticSource = "Sub Main()\n    Print missingValue\nEnd Sub";
 async Task<JsonElement> ValidateMcpAsync(int id, bool debug)
 {

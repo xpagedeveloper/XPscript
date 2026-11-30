@@ -10,8 +10,10 @@ focused and Language FullTest workflows now use pre-migration main revision
 against that compiler passed nine selected CLI fixtures and matching MCP
 runtime probes. The source reference rejects `Rem`, lacks `Application.NewLine`
 and List element access, and emits invalid handler labels for Resume error
-handling that the packaged 0.9.3 Windows binary accepts; those fixtures remain
-AST/MCP tested and are excluded only from source comparison.
+handling. A packaged Windows executable labelled 0.9.3 does accept these, but
+its structured result reports AST-routed revision `d56b84b9`, so it is a
+historical AST snapshot rather than independent legacy evidence. Those
+fixtures remain AST/MCP tested and are excluded from source comparison.
 AST extensions (`array-storage-bounds` and JSON-array `ForAll`) are also
 excluded because the reference rejects their syntax. Linux/macOS jobs for the
 corrected baseline are pending. The MCP protocol probe also validates source
@@ -30,7 +32,9 @@ The AST compiler is the production path for normal CLI and MCP compilation. The 
 - Executable language/runtime fixtures split into six bounded AST CLI shards.
 - Core control flow includes AST CLI/MCP regression coverage for `GoTo`, `GoSub`/`Return`, labels, lexical `With` scopes and selected `On Error`/`Resume` flows. Focused Windows comparisons against independent pre-migration source `394720a6` now cover `GoTo` loops, multiple/nested GoSub forms and selected Resume/error flows; exact CLI/MCP outputs match for the parity fixtures. The old compiler generates invalid labels or unreachable-code diagnostics for GoSub inside `For`/`If`, handler-error propagation and same-scope GoTo transfers inside `For`/`ForAll`; AST runs these supported cases successfully. Remaining transfer/resume combinations still need the broader audit. The executable language suite includes `samples/core-language.xps`; additional control-flow cases are in `tests/ast-compile-probe`.
 - The object-route registry, generated-source target matrix, UIList event dispatch, source mapping, CLI behavior and MCP protocol/diagnostic contracts.
-- MCP `includeFiles` packages exercise ordinary `Include` resolution through all four source tools, nested virtual entry paths, repeated leading `../`, same-directory bare filenames, restricted request workspaces, rejected package traversal paths, and included-file diagnostic locations. An absolute Include path is compared with the published reference in the AST compatibility suite and with all three MCP source tools when its source root is explicitly authorized. `CompilerMcpProtocolProbe` runs in Language FullTest; relative/bare and absolute Include runtime comparisons run in the AST CLI suite. The MCP probe also compiles and executes nested `GoSub` to guard source-mapped helper emission.
+- `dollar-function-aliases-next.xps` exercises AST binding of `Error$`/`Format$`, preserves those spellings in string content, and runs through CLI and MCP validation/runtime checks. `ai-tool-callback-arity-error-next.xps` protects callback arity diagnostics and compares the diagnostic identity through CLI and AST-MCP.
+- Native `Declare` has focused AST parser and six-RID target-option probes, plus a Windows system-library ABI runtime probe. The focused MCP protocol slice verifies the same ByRef diagnostic coordinates through CLI/MCP and compiles/runs `samples/native-scalar-abi.xps`; Linux/macOS native runtime confirmation remains open.
+- MCP `includeFiles` packages exercise ordinary `Include` resolution through all four source tools, nested virtual entry paths, repeated leading `../`, same-directory bare filenames, restricted request workspaces, rejected package traversal paths, and included-file diagnostic locations. The undefined-name fixture is pinned at `helper.xps:2:11` with an include trace in CLI and all three MCP source tools. Pre-migration source maps that generated-C# error to `helper.xps:3:53` without source text or trace; this known baseline source-map defect is explicitly classified. An absolute Include path is compared with the pre-migration reference in the AST compatibility suite and with all three MCP source tools when its source root is explicitly authorized. `CompilerMcpProtocolProbe` runs in Language FullTest; relative/bare and absolute Include runtime comparisons run in the AST CLI suite. The MCP probe also compiles and executes nested `GoSub` to guard source-mapped helper emission.
 
 ## Remaining compatibility work
 
@@ -38,7 +42,7 @@ The AST compiler is the production path for normal CLI and MCP compilation. The 
 - The Definition of Done remains open: audit every supported syntax and runtime behavior against the pre-migration compiler and verify consistent results from CLI and MCP. The 40-case corpus and current FullTest prove only their covered fixtures, not complete language compatibility. The first area-level inventory is [ast-supported-syntax-compatibility-matrix.md](ast-supported-syntax-compatibility-matrix.md); every row is explicitly partial until its full documented surface has evidence.
 - Expand parity fixtures where the current MCP probe validates source but does not compare executed behavior with the legacy compiler.
 - Investigate XPImage end-to-end runtime behavior and lifecycle parity beyond dependency selection and current platform-specific coverage.
-- The AST debugger gap is closed for supported behavior: `DebuggerCoreProbe` covers mapped root/include source lines, breakpoints, stepping, scalar history, completion and runtime-error locations through generated AST output. Member/index mutation history is outside the established debugger contract. The remaining legacy surfaces are the disabled `XPScriptTranspiler` API and CLI aliases (migration-hint shims), plus the `AdvancedXPScriptTranspiler` test-only expression oracle; none is an active compilation route.
+- The AST debugger gap is closed for supported behavior: `DebuggerCoreProbe` covers mapped root/include source lines, breakpoints, stepping, scalar history, completion and runtime-error locations through generated AST output. Member/index mutation history is outside the established debugger contract. The old compiler implementations, shims and legacy CLI aliases have been removed from the product tree. A historical pre-migration source revision is still built temporarily by compatibility tests while that audit remains open.
 
 ## Platform FullTest coverage
 

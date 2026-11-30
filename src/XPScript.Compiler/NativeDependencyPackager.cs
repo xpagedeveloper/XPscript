@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
@@ -13,24 +14,19 @@ internal sealed class NativeDependencyPackager
         _runtimeIdentifier = (runtimeIdentifier ?? "").Trim().ToLowerInvariant();
     }
 
-    public IReadOnlyList<Dependency> Collect(string source, SourceMap? sourceMap = null, string sourceName = "input.xps")
+    public IReadOnlyList<Dependency> Collect(IEnumerable<NativeDeclareDeclarationSyntax> declarations, string source,
+        SourceMap? sourceMap = null, string sourceName = "input.xps")
     {
         var result = new List<Dependency>();
         var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-
-        for (var i = 0; i < lines.Length; i++)
+        foreach (var declaration in declarations)
         {
-            var startLine = i + 1;
-            var current = lines[i];
-            if (!Regex.IsMatch(StripComment(current).Trim(), @"^Declare\b", RegexOptions.IgnoreCase)) continue;
-
-            var combined = current;
-            while (EndsWithContinuation(combined) && i + 1 < lines.Length)
-                combined = RemoveContinuation(combined) + " " + lines[++i].TrimStart();
-
-            var location = sourceMap?.Resolve(startLine, sourceName, current)
-                ?? new SourceMap.Location(sourceName, startLine, current);
-            var dependency = TryCollect(combined, location, sourceName);
+            var lineNumber = SourceTextMap.GetPosition(source, declaration.Span.Start).Line;
+            var sourceLine = lineNumber > 0 && lineNumber <= lines.Length ? lines[lineNumber - 1] : string.Empty;
+            var location = sourceMap?.Resolve(lineNumber, sourceName, sourceLine)
+                ?? new SourceMap.Location(sourceName, lineNumber, sourceLine);
+            var selectedLibrary = NativeDeclareTargetSelection.Library(declaration, _runtimeIdentifier);
+            var dependency = TryCollect(selectedLibrary, location, sourceName);
             if (dependency is not null && !result.Any(x => x.DeclaredPath.Equals(dependency.DeclaredPath, StringComparison.OrdinalIgnoreCase)))
                 result.Add(dependency);
         }
@@ -68,23 +64,18 @@ internal sealed class NativeDependencyPackager
         return slash >= 0 ? normalized[(slash + 1)..] : normalized;
     }
 
-    private Dependency? TryCollect(string raw, SourceMap.Location location, string rootSourcePath)
+    private Dependency? TryCollect(string selectedLibrary, SourceMap.Location location, string rootSourcePath)
     {
-        var code = StripComment(raw);
-        var baseLib = Regex.Match(code, "\\bLib\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase);
-        if (!baseLib.Success) return null;
+        if (string.IsNullOrWhiteSpace(selectedLibrary) || !IsApplicationLocalPath(selectedLibrary)) return null;
+        if (IsAbsolutePortablePath(selectedLibrary))
+            throw Error(location, "Application-local native dependency paths must be relative to the XPScript source directory: " + selectedLibrary);
 
-        var selected = SelectTargetLibrary(code, baseLib.Groups[1].Value);
-        if (string.IsNullOrWhiteSpace(selected) || !IsApplicationLocalPath(selected)) return null;
-        if (IsAbsolutePortablePath(selected))
-            throw Error(location, "Application-local native dependency paths must be relative to the XPScript source directory: " + selected);
-
-        var loadName = PortableFileName(selected);
+        var loadName = PortableFileName(selectedLibrary);
         if (string.IsNullOrWhiteSpace(loadName))
-            throw Error(location, "Application-local native library path must end with a file name: " + selected);
+            throw Error(location, "Application-local native library path must end with a file name: " + selectedLibrary);
 
-        ValidateTargetFileName(loadName, selected, location);
-        var projectPath = NormalizeProjectPath(selected, location.SourcePath, rootSourcePath);
+        ValidateTargetFileName(loadName, selectedLibrary, location);
+        var projectPath = NormalizeProjectPath(selectedLibrary, location.SourcePath, rootSourcePath);
         return new Dependency(projectPath, loadName, location.SourcePath, location.Line);
     }
 
@@ -126,29 +117,6 @@ internal sealed class NativeDependencyPackager
         throw TargetError(location, message, declaredPath, expected);
     }
 
-    private string? SelectTargetLibrary(string code, string? fallback)
-    {
-        var (os, arch) = _runtimeIdentifier switch
-        {
-            "win-x64" => ("Windows", "X64"),
-            "win-arm64" => ("Windows", "Arm64"),
-            "linux-x64" => ("Linux", "X64"),
-            "linux-arm64" => ("Linux", "Arm64"),
-            "osx-x64" => ("MacOS", "X64"),
-            "osx-arm64" => ("MacOS", "Arm64"),
-            _ => ("", "")
-        };
-
-        if (os.Length == 0) return fallback;
-        return Extract(code, os + arch + "Lib") ?? Extract(code, os + "Lib") ?? fallback;
-    }
-
-    private static string? Extract(string code, string keyword)
-    {
-        var match = Regex.Match(code, "\\b" + Regex.Escape(keyword) + "\\s+\"([^\"]+)\"", RegexOptions.IgnoreCase);
-        return match.Success ? match.Groups[1].Value : null;
-    }
-
     private CompilerException TargetError(SourceMap.Location location, string message, string symbol, string expected)
     {
         var diagnostic = new CompileDiagnostic
@@ -173,30 +141,4 @@ internal sealed class NativeDependencyPackager
     private static CompilerException Error(SourceMap.Location location, string message) =>
         new($"{location.SourcePath}({location.Line},1): {message}");
 
-    private static bool EndsWithContinuation(string line)
-    {
-        var code = StripComment(line).TrimEnd();
-        return code.EndsWith("_", StringComparison.Ordinal);
-    }
-
-    private static string RemoveContinuation(string line)
-    {
-        var stripped = StripComment(line).TrimEnd();
-        return stripped.EndsWith("_", StringComparison.Ordinal) ? stripped[..^1].TrimEnd() : stripped;
-    }
-
-    private static string StripComment(string line)
-    {
-        var inString = false;
-        for (var i = 0; i < line.Length; i++)
-        {
-            if (line[i] == '"')
-            {
-                if (inString && i + 1 < line.Length && line[i + 1] == '"') { i++; continue; }
-                inString = !inString;
-            }
-            else if (!inString && line[i] == '\'') return line[..i];
-        }
-        return line;
-    }
 }

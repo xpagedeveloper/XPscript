@@ -129,9 +129,7 @@ internal sealed class ModuleObjectGlobalsPreprocessor
                     goto NextLine;
                 }
 
-                // GeneralSyntaxPreprocessor runs before module-object lowering and normalizes
-                // `value Is [Not] Nothing` to LSObjectIdentityRuntime calls. Translate those
-                // normalized calls before looking for the original source form so module-level
+                // Keep module-object identity checks in the module-object runtime so
                 // class references never leak as unresolved CLR identifiers.
                 code = ReplaceOutsideStrings(code,
                     $@"\bLSObjectIdentityRuntime\.IsNotNothing\s*\(\s*{escaped}\s*\)",

@@ -27,3 +27,4 @@ jobs:
         run: |
           ./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1 -FixtureName list-byref-shared-alias-runtime
           ./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1 -FixtureName increment-compound-operators
+          ./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1 -FixtureName class-method-archive-next

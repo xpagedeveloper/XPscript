@@ -103,9 +103,19 @@ public sealed class ExpressionParser
             {
                 while (true)
                 {
-                    arguments.Add(Current.Kind is SyntaxKind.CommaToken or SyntaxKind.CloseParenToken
-                        ? new EmptyArgumentExpressionSyntax(new TextSpan(Current.Span.Start, 0))
-                        : ParseBinaryExpression());
+                    if (expression is NameExpressionSyntax inputFunction &&
+                        inputFunction.IdentifierToken.Text.Equals("Input$", StringComparison.OrdinalIgnoreCase) &&
+                        arguments.Count == 1 && Current.Kind == SyntaxKind.HashToken)
+                    {
+                        var hash = NextToken();
+                        arguments.Add(new FileNumberExpressionSyntax(hash, ParseBinaryExpression()));
+                    }
+                    else
+                    {
+                        arguments.Add(Current.Kind is SyntaxKind.CommaToken or SyntaxKind.CloseParenToken
+                            ? new EmptyArgumentExpressionSyntax(new TextSpan(Current.Span.Start, 0))
+                            : ParseBinaryExpression());
+                    }
                     if (Current.Kind != SyntaxKind.CommaToken)
                         break;
                     commas.Add(NextToken());

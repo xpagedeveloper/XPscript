@@ -160,7 +160,7 @@ End Sub
     var companion = Directory.EnumerateFiles(Path.Combine(root, ".xpscript-cache", "wasm-bridge"), "XPScript.BrowserServer.dll", SearchOption.AllDirectories).FirstOrDefault();
     if (companion is null) throw new Exception("[ServerSide] browser-WASM compile did not produce a server companion assembly.");
 
-    var compilerAssembly = typeof(XPScript.Compiler.XPScriptTranspiler).Assembly;
+    var compilerAssembly = typeof(XPScript.Compiler.AstCompiler).Assembly;
     var nativeHttpRuntimeType = compilerAssembly.GetType("XPScript.Compiler.NativeHttpRuntimeSource", throwOnError: true)!;
     var nativeHttpRuntime = (string?)nativeHttpRuntimeType.GetField(
         "Code",

@@ -15,8 +15,15 @@ function Invoke-Fixture([string]$name, [string[]]$expected) {
     $directory = Join-Path $output $name
     dotnet $context.Compiler ast-compile (Join-Path $PSScriptRoot "$name.xps") -o $directory
     if ($LASTEXITCODE -ne 0) { throw "Shard 2 compilation failed: $name" }
-    $result = @(dotnet (Join-Path $directory 'Generated.dll'))
-    if ($LASTEXITCODE -ne 0 -or ($result -join "`n") -ne ($expected -join "`n")) {
+    $previousLocation = Get-Location
+    try {
+        if ($name -eq 'file-attributes-next') { Set-Location -LiteralPath $PSScriptRoot }
+        $result = @(dotnet (Join-Path $directory 'Generated.dll'))
+        $runExitCode = $LASTEXITCODE
+    } finally {
+        Set-Location -LiteralPath $previousLocation
+    }
+    if ($runExitCode -ne 0 -or ($result -join "`n") -ne ($expected -join "`n")) {
         throw "Shard 2 output mismatch: $name`n$($result -join "`n")"
     }
     Write-Host "AST_CLI_SHARD_2_FIXTURE_OK=$name"

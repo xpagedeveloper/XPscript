@@ -7,7 +7,6 @@ internal sealed class UIExtensionPreprocessor
     public string Transform(string source)
     {
         source = new NativeCsvPreprocessor().Transform(source);
-        source = new NativeXmlPreprocessor().Transform(source);
 
         if (!PreprocessorFeatureGate.ContainsAny(source, "UIForm", "UIListView"))
             return TransformNotesAndAttachments(source);

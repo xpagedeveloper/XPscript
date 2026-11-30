@@ -115,7 +115,7 @@ Array-consuming operations normalize an object reference whose value is `Nothing
 |---|---|---|---|---|
 | `ReDim` | `ReDim array(bounds)` | dynamic array and bounds. | Allocates/resizes array. | [operators-arrays.xps](../samples/operators-arrays.xps) |
 | `ReDim Preserve` | `ReDim Preserve array(bounds)` | array and new bounds. | Resizes while preserving supported values. | [operators-arrays.xps](../samples/operators-arrays.xps) |
-| `Erase` | `Erase array`, `Erase list`, `Erase list(tag)` | array, List, or keyed List element. | Clears/deallocates array storage, clears a List, or removes one tag. Current compiler supports fixed one-dimensional declared arrays and declared Lists; dynamic/multidimensional array lifecycle remains migration work. | [operators-arrays.xps](../samples/operators-arrays.xps), [lists-classes.xps](../samples/lists-classes.xps) |
+| `Erase` | `Erase array`, `Erase list`, `Erase list(tag)` | array, List, or keyed List element. | Clears/deallocates array storage, clears a List, or removes one tag. Current compiler supports fixed and dynamic one-dimensional declared arrays, including `ReDim Preserve`, and declared Lists; multidimensional array lifecycle remains migration work. | [operators-arrays.xps](../samples/operators-arrays.xps), [redim-array.xps](../tests/ast-compile-probe/redim-array.xps), [lists-classes.xps](../samples/lists-classes.xps) |
 | `LBound` | `LBound(array [, dimension])` | array and optional dimension. | Returns lower bound. | [operators-arrays.xps](../samples/operators-arrays.xps) |
 | `UBound` | `UBound(array [, dimension])` | array and optional dimension. | Returns upper bound. | [operators-arrays.xps](../samples/operators-arrays.xps) |
 | `Array` | `Array(value1, value2, ...)` | values. | Creates Variant array. | [operators-arrays.xps](../samples/operators-arrays.xps) |
@@ -160,6 +160,11 @@ Array-consuming operations normalize an object reference whose value is `Nothing
 | `IsUnknown` | `IsUnknown(value)` | value. | Tests unknown/unset compatibility state. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 
 ## Strings and text
+
+Multiline string literals may use `{...}` or `|...|`; doubled closing
+delimiters represent a literal `}` or `|`. Line breaks inside either form are
+normalized to LF (`Chr(10)`) regardless of the source file's line-ending style.
+See [multiline-string-literals.xps](../samples/multiline-string-literals.xps).
 
 | Command | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
@@ -324,7 +329,7 @@ Current compiler `Delete owner` clears and recycles typed XPImage fields through
 | Command | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
 | `Enum` | `Enum Name ... End Enum` | enum name and members. | Declares enum. | [language-extensions.xps](../samples/language-extensions.xps) |
-| `Type` | `Type Name ... End Type` | type name and fields. | Declares value-copy custom Type. | [type-value-copy.xps](../samples/type-value-copy.xps) |
+| `Type` | `Type Name ... End Type` | type name and fields. | Declares a value-copy type; assignment and `ByVal` copy its fields and array storage. | [type-value-copy.xps](../samples/type-value-copy.xps), [type-nested-value-copy.xps](../samples/type-nested-value-copy.xps), [module-nested-type-value-copy.xps](../samples/module-nested-type-value-copy.xps), [type-byval-copy.xps](../samples/type-byval-copy.xps) |
 | `Class` | `Class Name ... End Class` | class name and members. | Declares class/reference type. | [lists-classes.xps](../samples/lists-classes.xps) |
 | `New` | `New ClassName(arguments)` | constructor arguments. | Creates object. | [lists-classes.xps](../samples/lists-classes.xps) |
 | `Set` | `Set target = expression` | object target and expression. | Assigns object reference. | [module-object-references.xps](../samples/module-object-references.xps) |
@@ -355,8 +360,8 @@ Current compiler Get/Set properties can also declare XPJsonDocument, XPJsonObjec
 
 | Command | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
-| `Declare Function` | `Declare Function Name Lib "library" (...) As Type` | native library, entry signature; native parameters explicitly `ByVal`. | Declares native function. | [platform-native-library.xps](../samples/platform-native-library.xps) |
-| `Declare Sub` | `Declare Sub Name Lib "library" (...)` | native library and signature. | Declares native procedure. | [platform-native-library.xps](../samples/platform-native-library.xps) |
+| `Declare Function` | `Declare Function Name Lib "library" [Unicode] [Alias "entry"] (...) As Type` | native library and entry signature; native parameters explicitly `ByVal`. `Unicode` and `Alias` may appear in either order. | Declares native function. | [native-unicode-declaration.xps](../samples/native-unicode-declaration.xps) |
+| `Declare Sub` | `Declare Sub Name Lib "library" [Unicode] [Alias "entry"] (...)` | native library and signature; `Unicode` and `Alias` may appear in either order. | Declares native procedure. | [platform-native-library.xps](../samples/platform-native-library.xps) |
 | `WindowsLib` | `WindowsLib "library"` | Windows native library. | Selects Windows native library for declaration. | [platform-native-library.xps](../samples/platform-native-library.xps) |
 | `LinuxLib` | `LinuxLib "library"` | Linux native library. | Selects Linux native library for declaration. | [platform-native-library.xps](../samples/platform-native-library.xps) |
 | `MacOSLib` | `MacOSLib "library"` | macOS native library. | Selects macOS native library for declaration. | [platform-native-library.xps](../samples/platform-native-library.xps) |

@@ -9,15 +9,17 @@ public sealed class DeclarationParser
     private readonly List<SyntaxDiagnostic> _diagnostics = [];
     private readonly bool _classMemberContext;
     private readonly bool _classHasBase;
+    private readonly int _optionBase;
     private int _headerBodyStartOffset;
     private int _headerBodyStartLineIndex = 1;
 
-    public DeclarationParser(string text, int baseOffset = 0, bool classMemberContext = false, bool classHasBase = false)
+    public DeclarationParser(string text, int baseOffset = 0, bool classMemberContext = false, bool classHasBase = false, int? optionBase = null)
     {
         _text = text;
         _baseOffset = baseOffset;
         _classMemberContext = classMemberContext;
         _classHasBase = classHasBase;
+        _optionBase = optionBase ?? OptionBaseDeclarationSyntax.ParseFirst(text, baseOffset);
     }
 
     public IReadOnlyList<SyntaxDiagnostic> Diagnostics => _diagnostics;
@@ -33,7 +35,9 @@ public sealed class DeclarationParser
             var applicationSpan = new TextSpan(_baseOffset + lines[i].Start, lines[i].Text.Length);
             if (Regex.IsMatch(applicationLine, @"^(?:Option)\b", RegexOptions.IgnoreCase))
             {
-                declarations.Add(new ApplicationOptionDeclarationSyntax(applicationLine, applicationSpan));
+                declarations.Add(OptionBaseDeclarationSyntax.TryParseLine(lines[i].Text, _baseOffset + lines[i].Start, out var optionBase)
+                    ? optionBase!
+                    : new ApplicationOptionDeclarationSyntax(applicationLine, applicationSpan));
                 i++;
                 continue;
             }
@@ -45,14 +49,24 @@ public sealed class DeclarationParser
             }
             if (Regex.IsMatch(applicationLine, @"^(?:(?:Public|Private)\s+)?Declare\b", RegexOptions.IgnoreCase))
             {
-                declarations.Add(new ApplicationDeclareDeclarationSyntax(applicationLine, applicationSpan));
-                i++;
+                var endLine = i;
+                while (endLine + 1 < lines.Count && EndsWithNativeContinuation(lines[endLine].Text)) endLine++;
+                var nativeStartOffset = lines[i].Start;
+                var nativeEndOffset = lines[endLine].Start + lines[endLine].Text.Length;
+                var (declaration, diagnostics) = NativeDeclareParser.Parse(
+                    _text[nativeStartOffset..nativeEndOffset], _baseOffset + nativeStartOffset);
+                declarations.Add(declaration);
+                _diagnostics.AddRange(diagnostics);
+                i = endLine + 1;
                 continue;
             }
-            var match = System.Text.RegularExpressions.Regex.Match(lines[i].Text, @"^\s*(?:Public\s+|Private\s+|Static\s+)*(Sub|Function|Class)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var match = System.Text.RegularExpressions.Regex.Match(lines[i].Text, @"^\s*(?:Public\s+|Private\s+|Static\s+)*(Sub|Function|Class|Type)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             if (!match.Success) { i++; continue; }
             var end = i + 1;
-            var terminator = match.Groups[1].Value.Equals("Class", StringComparison.OrdinalIgnoreCase) ? "End Class" : match.Groups[1].Value.Equals("Function", StringComparison.OrdinalIgnoreCase) ? "End Function" : "End Sub";
+            var declarationKind = match.Groups[1].Value;
+            var terminator = declarationKind.Equals("Class", StringComparison.OrdinalIgnoreCase) ? "End Class"
+                : declarationKind.Equals("Type", StringComparison.OrdinalIgnoreCase) ? "End Type"
+                : declarationKind.Equals("Function", StringComparison.OrdinalIgnoreCase) ? "End Function" : "End Sub";
             while (end < lines.Count && !lines[end].Text.Trim().StartsWith(terminator, StringComparison.OrdinalIgnoreCase)) end++;
             if (end < lines.Count) end++;
             var startOffset = lines[i].Start;
@@ -62,9 +76,9 @@ public sealed class DeclarationParser
             var endOffset = end > i && end - 1 < lines.Count
                 ? lines[end - 1].Start + lines[end - 1].Text.Length
                 : _text.Length;
-            if (match.Groups[1].Value.Equals("Class", StringComparison.OrdinalIgnoreCase))
+            if (declarationKind.Equals("Class", StringComparison.OrdinalIgnoreCase))
             {
-                var classParser = new DeclarationParser(_text[startOffset..endOffset].TrimStart(), _baseOffset + startOffset);
+                var classParser = new DeclarationParser(_text[startOffset..endOffset].TrimStart(), _baseOffset + startOffset, optionBase: _optionBase);
                 try
                 {
                     declarations.Add(classParser.ParseDeclaration());
@@ -77,7 +91,7 @@ public sealed class DeclarationParser
                 i = Math.Max(end, i + 1);
                 continue;
             }
-            var parser = new DeclarationParser(_text[startOffset..endOffset].TrimStart(), _baseOffset + startOffset);
+            var parser = new DeclarationParser(_text[startOffset..endOffset].TrimStart(), _baseOffset + startOffset, optionBase: _optionBase);
             try
             {
                 declarations.Add(parser.ParseDeclaration());
@@ -116,8 +130,70 @@ public sealed class DeclarationParser
             SyntaxKind.SubKeyword => ParseSub(lines, header, ref position, visibility),
             SyntaxKind.FunctionKeyword => ParseFunction(lines, header, ref position, visibility),
             SyntaxKind.ClassKeyword => ParseClass(lines, header, ref position, visibility),
-            _ => throw new InvalidOperationException("Expected Sub, Function or Class declaration.")
+            SyntaxKind.IdentifierToken when Peek(header, position).Text.Equals("Type", StringComparison.OrdinalIgnoreCase) => ParseType(lines, header, ref position, visibility),
+            _ => throw new InvalidOperationException("Expected Sub, Function, Class or Type declaration.")
         };
+    }
+
+    private TypeDeclarationSyntax ParseType(IReadOnlyList<SourceLine> lines, SyntaxToken[] header, ref int position, SyntaxToken? visibility)
+    {
+        var typeKeyword = Take(header, ref position, SyntaxKind.IdentifierToken);
+        var identifier = Take(header, ref position, SyntaxKind.IdentifierToken);
+        var fields = new List<TypeFieldDeclarationSyntax>();
+        for (var lineIndex = _headerBodyStartLineIndex; lineIndex < lines.Count; lineIndex++)
+        {
+            var line = lines[lineIndex];
+            if (string.IsNullOrWhiteSpace(line.Text)) continue;
+            var lexer = new Lexer(line.Text + "\n", _baseOffset + line.Start);
+            var tokens = lexer.Lex().Where(token => token.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken).ToArray();
+            AddLexerDiagnostics(lexer.Diagnostics);
+            if (tokens.Length == 0) continue;
+            if (tokens.Length >= 2 && tokens[0].Kind == SyntaxKind.EndKeyword &&
+                tokens[1].Kind == SyntaxKind.IdentifierToken && tokens[1].Text.Equals("Type", StringComparison.OrdinalIgnoreCase))
+                return new TypeDeclarationSyntax(visibility, typeKeyword, identifier, fields, tokens[0], tokens[1]);
+
+            var fieldPosition = 0;
+            SyntaxToken? fieldVisibility = null;
+            if (Peek(tokens, fieldPosition).Kind is SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword)
+                fieldVisibility = tokens[fieldPosition++];
+            var fieldName = TakeMemberIdentifier(tokens, ref fieldPosition);
+            SyntaxToken? arrayOpenParen = null;
+            var bounds = new List<IReadOnlyList<SyntaxToken>>();
+            if (Peek(tokens, fieldPosition).Kind == SyntaxKind.OpenParenToken)
+            {
+                arrayOpenParen = tokens[fieldPosition++];
+                var currentBound = new List<SyntaxToken>();
+                var depth = 0;
+                while (Peek(tokens, fieldPosition).Kind != SyntaxKind.EndOfFileToken)
+                {
+                    var token = tokens[fieldPosition++];
+                    if (token.Kind == SyntaxKind.CloseParenToken && depth == 0)
+                    {
+                        if (currentBound.Count > 0) bounds.Add(currentBound);
+                        break;
+                    }
+                    if (token.Kind == SyntaxKind.OpenParenToken) depth++;
+                    if (token.Kind == SyntaxKind.CloseParenToken) depth--;
+                    if (token.Kind == SyntaxKind.CommaToken && depth == 0)
+                    {
+                        bounds.Add(currentBound);
+                        currentBound = [];
+                    }
+                    else currentBound.Add(token);
+                }
+            }
+            var asKeyword = Take(tokens, ref fieldPosition, SyntaxKind.AsKeyword);
+            var fieldType = TakeMemberIdentifier(tokens, ref fieldPosition);
+            if (fieldPosition != tokens.Length)
+                _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "Unexpected tokens after Type field declaration.", Peek(tokens, fieldPosition).Span));
+            fields.Add(new TypeFieldDeclarationSyntax(fieldVisibility, fieldName, arrayOpenParen, bounds, asKeyword, fieldType));
+        }
+
+        var eof = new SyntaxToken(SyntaxKind.EndOfFileToken, string.Empty, null, new TextSpan(_baseOffset + _text.Length, 0));
+        _diagnostics.Add(new SyntaxDiagnostic("XPS1012", $"Missing End Type for '{identifier.Text}'.", eof.Span,
+            [new() { Name = "foundToken", Value = "end-of-file" }, new() { Name = "expectedConstruct", Value = "End Type" }]));
+        return new TypeDeclarationSyntax(visibility, typeKeyword, identifier, fields,
+            new SyntaxToken(SyntaxKind.EndKeyword, string.Empty, null, eof.Span), eof);
     }
 
     private ClassDeclarationSyntax ParseClass(IReadOnlyList<SourceLine> lines, SyntaxToken[] header, ref int position, SyntaxToken? visibility)
@@ -142,7 +218,7 @@ public sealed class DeclarationParser
             if (string.IsNullOrWhiteSpace(line.Text))
                 continue;
 
-            var lexer = new Lexer(line.Text, _baseOffset + line.Start);
+            var lexer = new Lexer(line.Text + "\n", _baseOffset + line.Start);
             var tokens = lexer.Lex().Where(t => t.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken).ToArray();
             AddLexerDiagnostics(lexer.Diagnostics);
             if (tokens.Length == 0)
@@ -196,7 +272,7 @@ public sealed class DeclarationParser
                     ? lines[endLine].Start + lines[endLine].Text.Length
                     : _text.Length;
                 var memberText = _text.Substring(memberStart, memberEnd - memberStart);
-                var parser = new DeclarationParser(memberText, _baseOffset + memberStart, classMemberContext: true, classHasBase: baseType is not null);
+                var parser = new DeclarationParser(memberText, _baseOffset + memberStart, classMemberContext: true, classHasBase: baseType is not null, optionBase: _optionBase);
                 members.Add(targetKind == SyntaxKind.PropertyKeyword
                     ? parser.ParseProperty(lines: parser.GetLines())
                     : parser.ParseDeclaration());
@@ -431,28 +507,33 @@ public sealed class DeclarationParser
 
     private (List<StatementSyntax> Statements, SyntaxToken EndKeyword, SyntaxToken EndTarget) ParseBody(IReadOnlyList<SourceLine> lines, SyntaxKind targetKind, string targetName)
     {
-        for (var i = _headerBodyStartLineIndex; i < lines.Count; i++)
+        var bodyStart = _headerBodyStartOffset;
+        var bodyText = _text[bodyStart..];
+        var bodyLexer = new Lexer(bodyText, _baseOffset + bodyStart);
+        var bodyTokens = bodyLexer.Lex();
+        AddLexerDiagnostics(bodyLexer.Diagnostics);
+        var lineTokens = new List<SyntaxToken>();
+        var lineStart = bodyStart;
+        foreach (var token in bodyTokens)
         {
-            var line = lines[i];
-            if (string.IsNullOrWhiteSpace(line.Text))
+            if (token.Kind is SyntaxKind.NewLineToken or SyntaxKind.EndOfFileToken)
+            {
+                if (lineTokens.Count >= 2 && lineTokens[0].Kind == SyntaxKind.EndKeyword && lineTokens[1].Kind == targetKind)
+                {
+                    var bodyLength = Math.Max(0, lineStart - bodyStart);
+                    var parsedBody = _text.Substring(bodyStart, bodyLength);
+                    var parser = new StatementParser(parsedBody, _baseOffset + bodyStart, _optionBase);
+                    var statements = parser.ParseStatements().ToList();
+                    _diagnostics.AddRange(parser.Diagnostics);
+                    ValidateClassReferenceContext(parsedBody, _baseOffset + bodyStart);
+                    return (statements, lineTokens[0], lineTokens[1]);
+                }
+                lineTokens.Clear();
+                lineStart = token.Span.End - _baseOffset;
+                if (token.Kind == SyntaxKind.EndOfFileToken) break;
                 continue;
-
-            var lexer = new Lexer(line.Text, _baseOffset + line.Start);
-            var tokens = lexer.Lex().Where(t => t.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken).ToArray();
-            AddLexerDiagnostics(lexer.Diagnostics);
-
-            if (tokens.Length < 2 || tokens[0].Kind != SyntaxKind.EndKeyword || tokens[1].Kind != targetKind)
-                continue;
-
-            var bodyStart = _headerBodyStartOffset;
-
-            var bodyLength = Math.Max(0, line.Start - bodyStart);
-            var bodyText = _text.Substring(bodyStart, bodyLength);
-            var parser = new StatementParser(bodyText, _baseOffset + bodyStart);
-            var statements = parser.ParseStatements().ToList();
-            _diagnostics.AddRange(parser.Diagnostics);
-            ValidateClassReferenceContext(bodyText, _baseOffset + bodyStart);
-            return (statements, tokens[0], tokens[1]);
+            }
+            lineTokens.Add(token);
         }
 
         var end = _baseOffset + _text.Length;
@@ -463,7 +544,7 @@ public sealed class DeclarationParser
              new() { Name = "expectedConstruct", Value = targetName is "Sub" or "Function" ? "End Sub or End Function" : "End " + targetName }]));
 
         var bodyStartAtEof = _headerBodyStartOffset;
-        var bodyParser = new StatementParser(_text.Substring(bodyStartAtEof), _baseOffset + bodyStartAtEof);
+        var bodyParser = new StatementParser(_text.Substring(bodyStartAtEof), _baseOffset + bodyStartAtEof, _optionBase);
         var bodyStatements = bodyParser.ParseStatements().ToList();
         _diagnostics.AddRange(bodyParser.Diagnostics);
         ValidateClassReferenceContext(_text.Substring(bodyStartAtEof), _baseOffset + bodyStartAtEof);
@@ -585,6 +666,26 @@ public sealed class DeclarationParser
             start = i + 1;
         }
         return result;
+    }
+
+    private static bool EndsWithNativeContinuation(string line)
+    {
+        var inString = false;
+        var codeEnd = line.Length;
+        for (var index = 0; index < line.Length; index++)
+        {
+            if (line[index] == '"')
+            {
+                if (inString && index + 1 < line.Length && line[index + 1] == '"') { index++; continue; }
+                inString = !inString;
+            }
+            else if (!inString && line[index] == '\'')
+            {
+                codeEnd = index;
+                break;
+            }
+        }
+        return line[..codeEnd].TrimEnd().EndsWith("_", StringComparison.Ordinal);
     }
 
     private sealed record SourceLine(int Start, string Text);

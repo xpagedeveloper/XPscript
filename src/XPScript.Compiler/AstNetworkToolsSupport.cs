@@ -1,3 +1,7 @@
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using XPScript.Compiler.Binding;
+
 namespace XPScript.Compiler;
 
 internal static class AstNetworkToolsSupport
@@ -26,4 +30,19 @@ internal static class AstNetworkToolsSupport
     };
 
     internal static string? RuntimeType(string name) => RuntimeTypes.TryGetValue(name.Trim(), out var runtime) ? runtime : null;
+
+    internal static void Import(SymbolTable symbols)
+    {
+        var root = CSharpSyntaxTree.ParseText(NetworkToolsPhase2RuntimePostProcessor.AstApiSurfaceSource).GetRoot();
+        var names = RuntimeTypes.Values.ToArray();
+        var members = AstNativeObjectSurface.ReadMembers(root.DescendantNodes().OfType<ClassDeclarationSyntax>().ToArray(), names, LanguageType)
+            .Concat(root.DescendantNodes().OfType<RecordDeclarationSyntax>()
+                .Where(record => names.Contains(record.Identifier.ValueText, StringComparer.OrdinalIgnoreCase))
+                .SelectMany(record => record.ParameterList?.Parameters.Select(parameter => new AstNativeObjectSurface.Member(
+                    LanguageType(record.Identifier.ValueText), parameter.Identifier.ValueText, parameter.Type!.ToString(), [], [], false, true, false))
+                    ?? []));
+        AstNativeObjectSurface.Import(symbols, members, LanguageType);
+    }
+
+    private static string LanguageType(string type) => type.Replace("XPScriptNetwork", "Network", StringComparison.Ordinal);
 }

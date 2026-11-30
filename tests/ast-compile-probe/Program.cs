@@ -2,9 +2,94 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using XPScript.Compiler;
 using XPScript.Compiler.Binding;
 using XPScript.Compiler.Emission;
 using XPScript.Compiler.Syntax;
+
+void VerifyTypeDeclarationParser()
+{
+    const string source = "Option Base 1\nPublic Type Customer\n  Name As String\n  Scores(1 To 3, 2) As Integer\nEnd Type\n";
+    var parser = new DeclarationParser(source);
+    var unit = parser.ParseCompilationUnit();
+    if (parser.Diagnostics.Count != 0 || unit.Declarations.Count != 2 ||
+        unit.Declarations[1] is not TypeDeclarationSyntax { Identifier.Text: "Customer", Fields.Count: 2 } declaration ||
+        declaration.Fields[0] is not { Identifier.Text: "Name", TypeIdentifier.Text: "String", IsArray: false } ||
+        declaration.Fields[1] is not { Identifier.Text: "Scores", TypeIdentifier.Text: "Integer", IsArray: true, ArrayRank: 2 } ||
+        string.Join(" ", declaration.Fields[1].Bounds[0].Select(token => token.Text)) != "1 To 3" ||
+        declaration.Span.Start != source.IndexOf("Public Type", StringComparison.Ordinal) ||
+        declaration.Span.End != source.IndexOf("End Type", StringComparison.Ordinal) + "End Type".Length)
+        throw new InvalidOperationException("Type declaration syntax tree failed to preserve fields, array bounds, or source span.");
+
+    var missingEndParser = new DeclarationParser("Type Broken\n Value As Long\n");
+    var missingEnd = missingEndParser.ParseCompilationUnit();
+    if (missingEndParser.Diagnostics.Count != 1 || missingEndParser.Diagnostics[0].Code != "XPS1012" ||
+        missingEnd.Declarations.SingleOrDefault() is not TypeDeclarationSyntax)
+        throw new InvalidOperationException("Missing End Type did not produce a source syntax diagnostic.");
+
+    const string contextualNameSource = "Sub Main()\nDim Type As Integer\nType = 2\nPrint Type\nEnd Sub\n";
+    var contextualNameParser = new DeclarationParser(contextualNameSource);
+    if (contextualNameParser.ParseCompilationUnit().Declarations.SingleOrDefault() is not SubDeclarationSyntax ||
+        contextualNameParser.Diagnostics.Count != 0)
+        throw new InvalidOperationException("Type was incorrectly reserved as an identifier in procedure source.");
+    Console.WriteLine("AST_TYPE_DECLARATION_PARSE_OK");
+}
+
+void VerifyNativeDeclareParser()
+{
+    const string unicodeAliasSource = "Declare Function NativeUnicode Lib \"native-null-abi\" Unicode Alias \"native_unicode\" (ByVal value As String) As String\n";
+    var unicodeAliasParser = new DeclarationParser(unicodeAliasSource);
+    var unicodeAliasNode = unicodeAliasParser.ParseCompilationUnit().Declarations.SingleOrDefault() as NativeDeclareDeclarationSyntax;
+    if (unicodeAliasParser.Diagnostics.Count != 0 || unicodeAliasNode?.IsUnicode != true ||
+        unicodeAliasNode.Alias?.Value as string != "native_unicode")
+        throw new InvalidOperationException("Native Declare parser did not accept Alias after Unicode.");
+
+    const string source = "Declare Function NativeProcessId Lib \"native-process\" _\n    WindowsLib \"kernel32.dll\" WindowsAlias \"GetCurrentProcessId\" _\n    LinuxLib \"libc.so.6\" LinuxAlias \"getpid\" Unicode _\n    () As Long\n";
+    var parser = new DeclarationParser(source);
+    var unit = parser.ParseCompilationUnit();
+    if (parser.Diagnostics.Count != 0 || unit.Declarations.SingleOrDefault() is not NativeDeclareDeclarationSyntax declaration ||
+        declaration.Identifier.Text != "NativeProcessId" || declaration.Library.Value as string != "native-process" ||
+        declaration.Options.Count != 4 || declaration.Parameters.Count != 0 || !declaration.IsUnicode ||
+        declaration.ReturnType?.Text != "Long" || declaration.Span.End != source.TrimEnd().Length)
+        throw new InvalidOperationException($"Native Declare syntax tree mismatch: diagnostics=[{string.Join(";", parser.Diagnostics.Select(diagnostic => diagnostic.Message))}], declarations={unit.Declarations.Count}, options={(unit.Declarations.SingleOrDefault() as NativeDeclareDeclarationSyntax)?.Options.Count}, unicode={(unit.Declarations.SingleOrDefault() as NativeDeclareDeclarationSyntax)?.IsUnicode}, span={(unit.Declarations.SingleOrDefault() as NativeDeclareDeclarationSyntax)?.Span}, expectedEnd={source.TrimEnd().Length}.");
+
+    const string parametersSource = "Declare Sub NativeWrite Lib \"native.dll\" (ByVal value As Long, ByVal text As String)\n";
+    var parameterParser = new DeclarationParser(parametersSource);
+    var parameterNode = parameterParser.ParseCompilationUnit().Declarations.SingleOrDefault() as NativeDeclareDeclarationSyntax;
+    if (parameterParser.Diagnostics.Count != 0 || parameterNode?.Parameters.Count != 2 ||
+        parameterNode.Parameters[0].PassingMode?.Kind != XPScript.Compiler.Syntax.SyntaxKind.ByValKeyword ||
+        parameterNode.Parameters[0].Identifier.Text != "value" || parameterNode.Parameters[0].TypeIdentifier?.Text != "Long" ||
+        parameterNode.Parameters[1].Identifier.Text != "text" || parameterNode.Parameters[1].TypeIdentifier?.Text != "String")
+        throw new InvalidOperationException("Native Declare parser did not produce typed parameter nodes.");
+
+    const string targets = "Declare Function NativeProcessId Lib \"native-process\" Alias \"generic\" _\n    WindowsLib \"kernel32.dll\" WindowsAlias \"windows\" _\n    WindowsX64Lib \"kernel32-x64.dll\" WindowsX64Alias \"windows-x64\" _\n    LinuxLib \"libc.so.6\" LinuxAlias \"getpid\" _\n    MacOSLib \"libSystem.B.dylib\" MacOSAlias \"getpid\" _\n    () As Long\n";
+    var targetParser = new DeclarationParser(targets);
+    var targetNode = targetParser.ParseCompilationUnit().Declarations.SingleOrDefault() as NativeDeclareDeclarationSyntax;
+    var targetSelector = typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.Syntax.NativeDeclareTargetSelection", true)!;
+    var selectLibrary = targetSelector.GetMethod("Library", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!;
+    var selectAlias = targetSelector.GetMethod("Alias", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!;
+    var targetMatrix = new Dictionary<string, (string Library, string Alias)>
+    {
+        ["win-x64"] = ("kernel32-x64.dll", "windows-x64"),
+        ["win-arm64"] = ("kernel32.dll", "windows"),
+        ["linux-x64"] = ("libc.so.6", "getpid"),
+        ["linux-arm64"] = ("libc.so.6", "getpid"),
+        ["osx-x64"] = ("libSystem.B.dylib", "getpid"),
+        ["osx-arm64"] = ("libSystem.B.dylib", "getpid")
+    };
+    if (targetParser.Diagnostics.Count != 0 || targetNode is null)
+        throw new InvalidOperationException($"Native Declare target matrix fixture did not parse: diagnostics=[{string.Join(";", targetParser.Diagnostics.Select(diagnostic => diagnostic.Code + ":" + diagnostic.Message))}], declarations={targetParser.ParseCompilationUnit().Declarations.Count}.");
+    foreach (var (rid, expected) in targetMatrix)
+        if ((string)selectLibrary.Invoke(null, [targetNode, rid])! != expected.Library ||
+            (string)selectAlias.Invoke(null, [targetNode, rid])! != expected.Alias)
+            throw new InvalidOperationException($"Native Declare selected an incorrect library or alias for {rid}.");
+    var invalidTargetOption = new DeclarationParser("Declare Function F Lib \"base\" SolarixLib \"unsupported\" () As Long");
+    if (invalidTargetOption.ParseCompilationUnit().Declarations.SingleOrDefault() is not NativeDeclareDeclarationSyntax ||
+        invalidTargetOption.Diagnostics.Count != 1 || invalidTargetOption.Diagnostics[0].Code != "XPS1012")
+        throw new InvalidOperationException($"Native Declare parser did not reject an unsupported target option: {string.Join(";", invalidTargetOption.Diagnostics.Select(diagnostic => diagnostic.Code + ":" + diagnostic.Message))}");
+    Console.WriteLine("AST_NATIVE_DECLARE_PARSE_OK");
+    Console.WriteLine("AST_NATIVE_DECLARE_TARGET_MATRIX_OK");
+}
 
 var runtimeGuard = typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.AstRuntimeDependencyGuard", true)!.GetMethod("Validate")!;
 runtimeGuard.Invoke(null, ["// XPScriptTranspiler\nclass Program { string text = \"NotesSAXParser\"; }", "guard.xps"]);
@@ -17,14 +102,129 @@ foreach (var forbidden in new[] { "XPScriptTranspiler", "AdvancedXPScriptTranspi
     }
     catch (TargetInvocationException ex) when (ex.InnerException is XPScript.Compiler.CompilerException error && error.Category == "generated-legacy-code") { }
 }
-try
-{
-    new XPScript.Compiler.XPScriptTranspiler().Transpile("Sub Main()\nEnd Sub", "legacy-disabled.xps");
-    throw new Exception("Legacy compiler remained enabled.");
-}
-catch (XPScript.Compiler.CompilerException ex) when (ex.Message.Contains("Legacy compilation is disabled")) { }
-Console.WriteLine("AST_LEGACY_DISABLED_GUARDS_OK");
+if (typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.XPScriptTranspiler") is not null ||
+    typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.AdvancedXPScriptTranspiler") is not null ||
+    typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.TypeDeclarationPreprocessor") is not null)
+    throw new Exception("Legacy transpiler or migrated Type preprocessor remains in the compiler assembly.");
+Console.WriteLine("AST_LEGACY_REMOVAL_GUARDS_OK");
 if (args.Contains("--legacy-guards-only")) return;
+if (args.Contains("--type-declaration-parser-only"))
+{
+    VerifyTypeDeclarationParser();
+    return;
+}
+if (args.Contains("--native-declare-parser-only"))
+{
+    VerifyNativeDeclareParser();
+    return;
+}
+if (args.Contains("--native-declare-runtime-only"))
+{
+    var directory = new DirectoryInfo(AppContext.BaseDirectory);
+    while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AstCompileProbe.csproj"))) directory = directory.Parent;
+    var repo = directory!.Parent!.Parent!;
+    var output = Path.Combine(Path.GetTempPath(), "xpscript-native-ast-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var nativeGenerated = await AstCompiler.GenerateSourceAsync(Path.Combine(repo.FullName, "samples", "native-scalar-abi.xps"), output);
+        var nativeReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+        var nativeCompilation = CSharpCompilation.Create("AstNativeDeclareProbe", [CSharpSyntaxTree.ParseText(nativeGenerated)], nativeReferences,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program", allowUnsafe: true,
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var nativeStream = new MemoryStream();
+        var nativeEmit = nativeCompilation.Emit(nativeStream);
+        if (!nativeEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, nativeEmit.Diagnostics));
+        var assembly = Assembly.Load(nativeStream.ToArray());
+        using var writer = new StringWriter();
+        var original = Console.Out;
+        Console.SetOut(writer);
+        try { assembly.GetType("Program")!.GetMethod("Main")!.Invoke(null, null); }
+        finally { Console.SetOut(original); }
+        if (!writer.ToString().Contains("NATIVE_SCALAR_ABI=OK", StringComparison.Ordinal))
+            throw new InvalidOperationException("AST-generated native Declare runtime output mismatch: " + writer);
+
+        var invalid = Path.Combine(repo.FullName, "samples", "native-byref-error-ast.xps");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(invalid, output);
+            throw new InvalidOperationException("Native ByRef declaration unexpectedly compiled.");
+        }
+        catch (CompilerException exception) when (exception.DiagnosticCode == "XPS2013") { }
+        Console.WriteLine("AST_NATIVE_DECLARE_RUNTIME_OK");
+        Console.WriteLine("AST_NATIVE_DECLARE_BYREF_REJECTED_OK");
+    }
+    finally { try { Directory.Delete(output, recursive: true); } catch { } }
+    return;
+}
+if (args.Contains("--native-declare-packaging-only"))
+{
+    var probeRoot = Path.Combine(Path.GetTempPath(), "xpscript-native-package-" + Guid.NewGuid().ToString("N"));
+    var sourceDirectory = Path.Combine(probeRoot, "source");
+    var outputDirectory = Path.Combine(probeRoot, "output");
+    var nativeDirectory = Path.Combine(sourceDirectory, "native-local");
+    Directory.CreateDirectory(nativeDirectory);
+    try
+    {
+        var libraryBytes = new byte[] { 0, 1, 2, 3, 255 };
+        await File.WriteAllBytesAsync(Path.Combine(nativeDirectory, "probe.dll"), libraryBytes);
+        var sourcePath = Path.Combine(sourceDirectory, "native-package.xps");
+        await File.WriteAllTextAsync(sourcePath, "Declare Function NativeProbe Lib \"native-local/probe.dll\" Alias \"native_probe\" () As Integer\nSub Main()\n Print \"NATIVE_PACKAGE_OK\"\nEnd Sub\n");
+        var compile = AstCompiler.CompileAsync(sourcePath, outputDirectory, "win-x64");
+        await compile.WaitAsync(TimeSpan.FromSeconds(90));
+        var stagedLibrary = Path.Combine(outputDirectory, "probe.dll");
+        if (!File.Exists(stagedLibrary) || !File.ReadAllBytes(stagedLibrary).SequenceEqual(libraryBytes))
+            throw new InvalidOperationException("AST compiler did not stage the application-local native library beside the generated app.");
+        Console.WriteLine("AST_NATIVE_DECLARE_APPLICATION_LOCAL_PACKAGING_OK");
+    }
+    finally { try { Directory.Delete(probeRoot, recursive: true); } catch { } }
+    return;
+}
+if (args.Contains("--type-lowering-runtime-only"))
+{
+    var directory = new DirectoryInfo(AppContext.BaseDirectory);
+    while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AstCompileProbe.csproj"))) directory = directory.Parent;
+    var repo = directory!.Parent!.Parent!;
+    var fixtures = new[]
+    {
+        (Path: Path.Combine(repo.FullName, "tests", "ast-compile-probe", "type-array-member-index.xps"), Expected: new[] { "42" }),
+        (Path: Path.Combine(repo.FullName, "tests", "ast-compile-probe", "type-array-fixed-multidimensional.xps"), Expected: new[] { "1", "2", "22", "33" }),
+        (Path: Path.Combine(repo.FullName, "tests", "ast-compile-probe", "type-array-redim-option-base.xps"), Expected: new[] { "1", "3" }),
+        (Path: Path.Combine(repo.FullName, "samples", "type-nested-value-copy.xps"), Expected: new[] { "NAME=Fredrik", "CITY=Linkoping", "CODE=A", "VALUE=10" }),
+        (Path: Path.Combine(repo.FullName, "samples", "type-value-copy.xps"), Expected: new[] { "FIRST=Changed:99", "SECOND=Alice:40" }),
+        (Path: Path.Combine(repo.FullName, "samples", "module-nested-type-value-copy.xps"), Expected: new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" }),
+        (Path: Path.Combine(repo.FullName, "samples", "type-byval-copy.xps"), Expected: new[] { "10" })
+    };
+    var metadataReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+    for (var index = 0; index < fixtures.Length; index++)
+    {
+        var output = Path.Combine(Path.GetTempPath(), "xpscript-type-ast-" + Guid.NewGuid().ToString("N"));
+        var typeGeneratedSource = await AstCompiler.GenerateSourceAsync(fixtures[index].Path, output, allowDynamicMembers: false);
+        Directory.CreateDirectory(output);
+        await File.WriteAllTextAsync(Path.Combine(output, "Program.cs"), typeGeneratedSource);
+        var typeCompilation = CSharpCompilation.Create("AstTypeLowering" + index, [CSharpSyntaxTree.ParseText(typeGeneratedSource)], metadataReferences,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program", allowUnsafe: true,
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var image = new MemoryStream();
+        var typeEmit = typeCompilation.Emit(image);
+        if (!typeEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, typeEmit.Diagnostics));
+        var entryPoint = Assembly.Load(image.ToArray()).GetType("Program")!.GetMethod("Main")!;
+        using var outputText = new StringWriter();
+        var originalOutput = Console.Out;
+        try
+        {
+            Console.SetOut(outputText);
+            entryPoint.Invoke(null, null);
+        }
+        finally { Console.SetOut(originalOutput); }
+        var actual = outputText.ToString().Replace("\r", "", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
+        if (!actual.SequenceEqual(fixtures[index].Expected))
+            throw new InvalidOperationException($"Type AST runtime mismatch for {Path.GetFileName(fixtures[index].Path)}: expected [{string.Join("|", fixtures[index].Expected)}], got [{string.Join("|", actual)}].");
+        Console.WriteLine("AST_TYPE_LOWERING_RUNTIME_OK " + Path.GetFileName(fixtures[index].Path));
+    }
+    return;
+}
 if (args.Contains("--source-emission-only"))
 {
     var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -43,7 +243,6 @@ if (args.Contains("--source-emission-only"))
     Console.WriteLine("AST_SOURCE_EMISSION_OK");
     return;
 }
-
 {
     var registry = typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.AstObjectSupportRegistry", throwOnError: true)!;
     var objects = (System.Collections.IEnumerable)registry.GetField("Objects")!.GetValue(null)!;
@@ -84,7 +283,7 @@ public static class Program
     {
         public static string PrintText(object? value) => value?.ToString() ?? "Variable is null";
     }
-    public static class LSLegacyPrintRuntime
+    public static class XPScriptPrintFormattingRuntime
     {
         public static object? Text(object? value) => value;
         public static string Format(params object?[] values) => string.Join("", values.Select(value => value?.ToString() ?? "Variable is null"));

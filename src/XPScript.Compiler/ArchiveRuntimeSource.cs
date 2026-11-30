@@ -37,6 +37,9 @@ internal sealed class XPScriptArchive
     public long UncompressedSize => Snapshots().Sum(x => x.Size);
     public LSArray Entries => Pack(Snapshots().Cast<object?>());
 
+    public XPScriptArchiveEntry? GetFirstEntry() => XPScriptArchiveIteratorRuntime.GetFirstEntry(this) as XPScriptArchiveEntry;
+    public XPScriptArchiveEntry? GetNextEntry(object? previousEntry) => XPScriptArchiveIteratorRuntime.GetNextEntry(this, previousEntry) as XPScriptArchiveEntry;
+
     public void Open()
     {
         EnsurePath();
@@ -1039,6 +1042,8 @@ internal sealed class XPScriptArchiveEntry
     public DateTime Created { get; }
     public DateTime Modified { get; }
     public bool IsDirectory { get; }
+    public bool IsFile => !IsDirectory;
+    public bool IsFolder => IsDirectory;
     public bool IsEncrypted { get; }
     public string CRC { get; }
 

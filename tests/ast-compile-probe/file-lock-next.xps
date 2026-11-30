@@ -1,9 +1,11 @@
 Sub Main()
     Dim fileNumber As Integer
     Dim failure As Long
+    Dim payload As String
     fileNumber = FreeFile
+    payload = "ABC"
     Open "ast-file-lock-next.bin" For Binary As #fileNumber
-    Put #fileNumber, 1, "ABC"
+    Put #fileNumber, 1, payload
     Lock #fileNumber, 1 To 3
     Unlock #fileNumber, 1 To 3
     Close #fileNumber

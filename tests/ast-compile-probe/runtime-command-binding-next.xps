@@ -1,0 +1,10 @@
+Sub Main()
+    Dim stopError As Long
+    ChDir "."
+    On Error Resume Next
+    Stop
+    stopError = Err
+    On Error GoTo 0
+    If stopError <> 5 Then Error 7421, "Stop did not raise the expected runtime error"
+    Print "RUNTIME_COMMAND_BINDING_OK"
+End Sub

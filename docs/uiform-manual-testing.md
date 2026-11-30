@@ -27,7 +27,7 @@ Expected output: `UIFORM_MANUAL_PROJECT_OK`.
 
 ## 1. Android UIForm: controls and lifecycle
 
-Build an APK with the AST compiler. Do not use the legacy compiler aliases.
+Build an APK with the standard compiler command; legacy compiler aliases have been removed.
 
 ```powershell
 dotnet build src/XPScript.Compiler/XPScript.Compiler.csproj -c Release

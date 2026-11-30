@@ -94,11 +94,6 @@ if ($LASTEXITCODE -ne 0 -or $mixedCaseAstRunOutput -notlike '*APPLICATION_NEWLIN
     throw "AST run case-insensitive option regression: $mixedCaseAstRunOutput"
 }
 
-$legacyCaseOutput = dotnet $compiler legacy-run (Join-Path $root 'tests/ast-compile-probe/application-newline.xps') --No-Daemon --InFo --ArGs 'legacy-case-insensitive' 2>&1 | Out-String
-if ($LASTEXITCODE -ne 2 -or $legacyCaseOutput -notlike '*Legacy compilation is disabled*') {
-    throw "Legacy run case-insensitive option regression: $legacyCaseOutput"
-}
-
 $navigationOutput = dotnet $compiler ast-run (Join-Path $root 'tests/ast-compile-probe/ast-run-navigation.xps') | Out-String
 if ($LASTEXITCODE -ne 0 -or $navigationOutput -notlike '*AST_RUN_NAVIGATION_BEGIN*' -or $navigationOutput -notlike '*navigation.json*' -or $navigationOutput -notlike '*AST_RUN_NAVIGATION_END*') {
     throw "AST run navigation environment regression: $navigationOutput"
@@ -198,11 +193,11 @@ if ($LASTEXITCODE -ne 0 -or $defaultRunText -notlike '*APPLICATION_NEWLINE_BEGIN
 
 foreach ($legacyCommand in @('legacy-run', 'runv1', 'legacy-compile', 'compilev1')) {
     $legacyText = dotnet $compiler $legacyCommand $astSource --platform $hostRid --no-daemon --runtime=false 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 2 -or $legacyText -notlike '*Legacy compilation is disabled*') {
-        throw "Disabled legacy command $legacyCommand did not return the migration guard: $legacyText"
+    if ($LASTEXITCODE -ne 2 -or $legacyText -notlike '*Unknown command*') {
+        throw "Removed legacy command $legacyCommand was unexpectedly accepted: $legacyText"
     }
 }
-Write-Host 'LEGACY_ENTRYPOINTS_DISABLED=OK'
+Write-Host 'LEGACY_ENTRYPOINTS_REMOVED=OK'
 
 $defaultCompileOutput = Join-Path $resultRoot 'default-ast-compile'
 $defaultCompileText = dotnet $compiler compile $astSource -o $defaultCompileOutput --runtime=false --single-file=false | Out-String

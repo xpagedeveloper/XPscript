@@ -271,9 +271,9 @@ End Sub
         || !generated.Contains("XPScriptArchiveIteratorRuntime.GetNextEntry", StringComparison.Ordinal)
         || !generated.Contains("ConditionalWeakTable<object, IteratorState>", StringComparison.Ordinal))
         throw new Exception("Archive stable iterator runtime was not emitted for mixed-case API usage.");
-    if (generated.Contains(".IsFile", StringComparison.OrdinalIgnoreCase)
-        || generated.Contains(".IsFolder", StringComparison.OrdinalIgnoreCase))
-        throw new Exception("ArchiveEntry IsFile/IsFolder aliases were not case-insensitively lowered to the internal entry type flag.");
+    if (!generated.Contains(".IsFile", StringComparison.Ordinal)
+        || !generated.Contains(".IsFolder", StringComparison.Ordinal))
+        throw new Exception("ArchiveEntry IsFile/IsFolder aliases were not bound to the runtime properties.");
     if (!generated.Contains(".eNtRiEs", StringComparison.OrdinalIgnoreCase))
         throw new Exception("Existing Archive.Entries surface disappeared while enabling iterator aliases.");
 }
@@ -293,11 +293,9 @@ End Sub
 """;
 
     var generated = await GenerateAsync(source, "archive-entry-chained-aliases.xps");
-    if (generated.Contains(".IsFile", StringComparison.OrdinalIgnoreCase)
-        || generated.Contains(".IsFolder", StringComparison.OrdinalIgnoreCase))
-        throw new Exception("Chained ArchiveEntry IsFile/IsFolder aliases were not lowered.");
-    if (!generated.Contains(".IsDirectory", StringComparison.Ordinal))
-        throw new Exception("Chained ArchiveEntry aliases did not lower to the internal directory flag.");
+    if (!generated.Contains(".IsFile", StringComparison.Ordinal)
+        || !generated.Contains(".IsFolder", StringComparison.Ordinal))
+        throw new Exception("Chained ArchiveEntry IsFile/IsFolder aliases were not bound to the runtime properties.");
 }
 
 async Task ExpectRemovedIsDirectory()

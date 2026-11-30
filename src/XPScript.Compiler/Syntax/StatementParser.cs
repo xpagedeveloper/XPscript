@@ -3,11 +3,13 @@ namespace XPScript.Compiler.Syntax;
 public sealed class StatementParser
 {
     private readonly SyntaxToken[] _tokens;
+    private readonly int _optionBase;
     private readonly List<SyntaxDiagnostic> _diagnostics = [];
     private int _position;
 
-    public StatementParser(string text, int baseOffset = 0)
+    public StatementParser(string text, int baseOffset = 0, int optionBase = 0)
     {
+        _optionBase = optionBase;
         var lexer = new Lexer(text, baseOffset);
         _tokens = lexer.Lex().ToArray();
         foreach (var diagnostic in lexer.Diagnostics)
@@ -20,7 +22,7 @@ public sealed class StatementParser
     {
         var statement = ParseCurrentStatement();
 
-        if (Current.Kind == SyntaxKind.NewLineToken)
+        if (Current.Kind is SyntaxKind.NewLineToken or SyntaxKind.ColonToken)
             NextToken();
 
         if (Current.Kind != SyntaxKind.EndOfFileToken)
@@ -37,14 +39,18 @@ public sealed class StatementParser
         var statements = new List<StatementSyntax>();
         while (Current.Kind != SyntaxKind.EndOfFileToken)
         {
-            if (Current.Kind == SyntaxKind.NewLineToken)
+            if (Current.Kind is SyntaxKind.NewLineToken or SyntaxKind.ColonToken)
             {
-                NextToken();
+                var separator = NextToken();
+                if (separator.Kind == SyntaxKind.ColonToken)
+                    ReportEmptyColonStatement(separator);
                 continue;
             }
 
-            statements.Add(ParseCurrentStatement());
-            RecoverToStatementBoundary();
+            var statement = ParseCurrentStatement();
+            statements.Add(statement);
+            if (statement is not LabelStatementSyntax)
+                RecoverToStatementBoundary();
         }
 
         return statements;
@@ -52,6 +58,9 @@ public sealed class StatementParser
 
     private StatementSyntax ParseCurrentStatement()
     {
+        if (TryParseIncrementStatement(out var increment))
+            return increment;
+
         if (Current.Kind == SyntaxKind.EndKeyword && PeekKind(1) == SyntaxKind.SelectKeyword)
         {
             var end = NextToken();
@@ -88,7 +97,7 @@ public sealed class StatementParser
             Match(SyntaxKind.EqualsToken);
             var value = Current;
             NextToken();
-            while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+            while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.EndOfFileToken)
                 NextToken();
             var end = Current.Span.Start;
             return new ConstStatementSyntax(name.Text, typeName, value, new TextSpan(start, end - start));
@@ -120,6 +129,8 @@ public sealed class StatementParser
         if (Current.Kind == SyntaxKind.DimKeyword ||
             Current.Kind == SyntaxKind.IdentifierToken && Current.Text.Equals("Static", StringComparison.OrdinalIgnoreCase))
             return ParseDimStatement();
+        if (IsIdentifier("ReDim"))
+            return ParseReDimStatement();
         if (Current.Kind == SyntaxKind.WhileKeyword)
             return ParseWhileStatement();
         if (Current.Kind == SyntaxKind.ForKeyword)
@@ -183,10 +194,10 @@ public sealed class StatementParser
         }
 
         // LotusScript/VB-compatible statement calls may omit parentheses for
-        // the common single-argument dialog helpers (for example `MsgBox
-        // "message"`). Keep this in the syntax parser so the AST path does
+        // single-argument statement calls (for example `MsgBox "message"`
+        // and `Sleep 1`). Keep this in the syntax parser so the AST path does
         // not need a text-rewrite compatibility pass.
-        if (IsIdentifier("MsgBox") || IsIdentifier("InputBox"))
+        if (IsIdentifier("MsgBox") || IsIdentifier("InputBox") || IsIdentifier("Sleep"))
         {
             var nameToken = NextToken();
             var argument = ParseExpressionUntilLineEnd();
@@ -200,6 +211,51 @@ public sealed class StatementParser
         return equalsIndex >= 0
             ? ParseAssignmentStatement(equalsIndex)
             : ParseExpressionStatement();
+    }
+
+    private bool TryParseIncrementStatement(out StatementSyntax statement)
+    {
+        statement = null!;
+        var end = _position;
+        while (_tokens[end].Kind is not (SyntaxKind.NewLineToken or SyntaxKind.ColonToken or SyntaxKind.EndOfFileToken))
+            end++;
+        var operatorIndex = -1;
+        for (var i = _position; i + 1 < end; i++)
+            if ((_tokens[i].Kind is SyntaxKind.PlusToken or SyntaxKind.MinusToken) &&
+                _tokens[i].Kind == _tokens[i + 1].Kind && _tokens[i].Span.End == _tokens[i + 1].Span.Start)
+            {
+                operatorIndex = i;
+                break;
+            }
+        if (operatorIndex < 0)
+            return false;
+
+        var firstOperator = _tokens[operatorIndex];
+        var secondOperator = _tokens[operatorIndex + 1];
+        var identifier = Current;
+        var valid = operatorIndex == _position + 1 && Current.Kind == SyntaxKind.IdentifierToken && operatorIndex + 2 == end;
+        var operatorSpan = TextSpan.FromBounds(firstOperator.Span.Start, secondOperator.Span.End);
+        if (!valid)
+        {
+            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.InvalidIncrementSyntax,
+                "Invalid increment/decrement syntax. ++ and -- are standalone postfix operators on assignable variables.",
+                operatorSpan,
+                [new() { Name = "foundOperator", Value = firstOperator.Kind == SyntaxKind.PlusToken ? "++" : "--" },
+                 new() { Name = "expectedConstruct", Value = "standalone postfix operator on assignable variable" }]));
+            while (Current.Kind is not (SyntaxKind.NewLineToken or SyntaxKind.ColonToken or SyntaxKind.EndOfFileToken))
+                NextToken();
+            statement = new ExpressionStatementSyntax(new NameExpressionSyntax(new SyntaxToken(
+                SyntaxKind.IdentifierToken, firstOperator.Text, null, operatorSpan)));
+            return true;
+        }
+
+        NextToken();
+        NextToken();
+        NextToken();
+        var target = new NameExpressionSyntax(identifier);
+        statement = new IncrementStatementSyntax(target, new SyntaxToken(firstOperator.Kind, firstOperator.Text + secondOperator.Text,
+            null, operatorSpan));
+        return true;
     }
 
     private StatementSyntax ParseIfStatement()
@@ -219,44 +275,36 @@ public sealed class StatementParser
         _position = thenIndex;
         var thenKeyword = NextToken();
 
-        if (Current.Kind != SyntaxKind.NewLineToken)
+        // A colon before a line break or an explicit same-line End If starts a
+        // block body; otherwise the branch is inline.
+        var colonBlock = Current.Kind == SyntaxKind.ColonToken &&
+            (PeekKind(1) == SyntaxKind.NewLineToken || HasEndIfOnCurrentLine());
+        var colonInline = Current.Kind == SyntaxKind.ColonToken && !colonBlock;
+        if (colonBlock)
         {
-            var inlineElseIndex = FindTopLevelTokenOnCurrentLine(SyntaxKind.ElseKeyword);
-            var inlineStatement = IsRuntimeFileCommand(Current)
-                ? ParseRuntimeFileStatement()
-                : Current.Kind == SyntaxKind.CallKeyword
-                ? ParseCallStatement()
-                : Current.Kind == SyntaxKind.ErrorKeyword
-                ? ParseErrorStatement()
-                : Current.Kind == SyntaxKind.ExitKeyword
-                ? ParseExitStatement()
-                : Current.Kind == SyntaxKind.SetKeyword
-                ? ParseSetStatement(inlineElseIndex >= 0 ? inlineElseIndex : FindLineEndIndex(_position))
-                : ParseInlineStatement(inlineElseIndex >= 0 ? inlineElseIndex : FindLineEndIndex(_position));
+            NextToken();
+            if (Current.Kind == SyntaxKind.NewLineToken)
+                NextToken();
+        }
+        else if (colonInline)
+        {
+            NextToken();
+        }
+
+        if (!colonBlock && Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+        {
+            var inlineStatements = ParseInlineBranch();
             var inlineElseStatements = new List<StatementSyntax>();
             if (Current.Kind == SyntaxKind.ElseKeyword)
             {
                 NextToken();
-                if (Current.Kind != SyntaxKind.NewLineToken && Current.Kind != SyntaxKind.EndOfFileToken)
-                {
-                    var inlineElseStatement = IsRuntimeFileCommand(Current)
-                        ? ParseRuntimeFileStatement()
-                        : Current.Kind == SyntaxKind.CallKeyword
-                        ? ParseCallStatement()
-                        : Current.Kind == SyntaxKind.ErrorKeyword
-                        ? ParseErrorStatement()
-                        : Current.Kind == SyntaxKind.ExitKeyword
-                        ? ParseExitStatement()
-                        : Current.Kind == SyntaxKind.SetKeyword
-                        ? ParseSetStatement(FindLineEndIndex(_position))
-                        : ParseInlineStatement(FindLineEndIndex(_position));
-                    inlineElseStatements.Add(inlineElseStatement);
-                }
+                inlineElseStatements.AddRange(ParseInlineBranch());
             }
-            return new IfStatementSyntax(ifKeyword, condition, thenKeyword, [inlineStatement], [], inlineElseStatements, null, null);
+            return new IfStatementSyntax(ifKeyword, condition, thenKeyword, inlineStatements, [], inlineElseStatements, null, null);
         }
 
-        NextToken();
+        if (!colonBlock)
+            NextToken();
 
         var thenStatements = ParseBranchStatements();
         var elseIfClauses = new List<ElseIfClauseSyntax>();
@@ -297,6 +345,45 @@ public sealed class StatementParser
             endIfKeyword);
     }
 
+    private List<StatementSyntax> ParseInlineBranch()
+    {
+        var statements = new List<StatementSyntax>();
+        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.EndOfFileToken and not SyntaxKind.ElseKeyword)
+        {
+            if (Current.Kind == SyntaxKind.ColonToken)
+            {
+                NextToken();
+                continue;
+            }
+
+            var statement = ParseCurrentStatement();
+            statements.Add(statement);
+            if (statement is LabelStatementSyntax)
+                continue;
+            if (Current.Kind == SyntaxKind.ColonToken)
+            {
+                var separator = NextToken();
+                if (Current.Kind is SyntaxKind.ColonToken or SyntaxKind.NewLineToken or SyntaxKind.EndOfFileToken)
+                    ReportEmptyColonStatement(separator);
+            }
+            else if (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken and not SyntaxKind.ElseKeyword)
+                break;
+        }
+        return statements;
+    }
+
+    private bool HasEndIfOnCurrentLine()
+    {
+        for (var i = _position + 1; i + 1 < _tokens.Length; i++)
+        {
+            if (_tokens[i].Kind == SyntaxKind.NewLineToken || _tokens[i].Kind == SyntaxKind.EndOfFileToken)
+                return false;
+            if (_tokens[i].Kind == SyntaxKind.EndKeyword && _tokens[i + 1].Kind == SyntaxKind.IfKeyword)
+                return true;
+        }
+        return false;
+    }
+
     private ElseIfClauseSyntax ParseElseIfClause()
     {
         var elseIfKeyword = NextToken();
@@ -322,20 +409,25 @@ public sealed class StatementParser
         var condition = ParseExpressionRange(_position, thenIndex, _tokens[thenIndex].Span.Start);
         _position = thenIndex;
         var thenKeyword = NextToken();
-        if (Current.Kind != SyntaxKind.NewLineToken && Current.Kind != SyntaxKind.EndOfFileToken)
+        if (Current.Kind == SyntaxKind.ColonToken)
         {
-            var inlineStatement = IsRuntimeFileCommand(Current)
-                ? ParseRuntimeFileStatement()
-                : Current.Kind == SyntaxKind.ErrorKeyword
-                ? ParseErrorStatement()
-                : Current.Kind == SyntaxKind.ExitKeyword
-                ? ParseExitStatement()
-                : Current.Kind == SyntaxKind.SetKeyword
-                ? ParseSetStatement(FindLineEndIndex(_position))
-                : ParseInlineStatement(FindLineEndIndex(_position));
+            NextToken();
+            if (Current.Kind == SyntaxKind.NewLineToken)
+            {
+                ConsumeRequiredNewLine("ElseIf");
+                return new ElseIfClauseSyntax(elseIfKeyword, condition, thenKeyword, ParseBranchStatements());
+            }
+            var colonInlineStatements = ParseInlineBranch();
             if (Current.Kind == SyntaxKind.NewLineToken)
                 NextToken();
-            return new ElseIfClauseSyntax(elseIfKeyword, condition, thenKeyword, [inlineStatement]);
+            return new ElseIfClauseSyntax(elseIfKeyword, condition, thenKeyword, colonInlineStatements);
+        }
+        if (Current.Kind != SyntaxKind.NewLineToken && Current.Kind != SyntaxKind.EndOfFileToken)
+        {
+            var inlineStatements = ParseInlineBranch();
+            if (Current.Kind == SyntaxKind.NewLineToken)
+                NextToken();
+            return new ElseIfClauseSyntax(elseIfKeyword, condition, thenKeyword, inlineStatements);
         }
         ConsumeRequiredNewLine("ElseIf");
         var statements = ParseBranchStatements();
@@ -357,8 +449,10 @@ public sealed class StatementParser
                 continue;
             }
 
-            statements.Add(ParseCurrentStatement());
-            RecoverToStatementBoundary();
+            var statement = ParseCurrentStatement();
+            statements.Add(statement);
+            if (statement is not LabelStatementSyntax)
+                RecoverToStatementBoundary();
         }
 
         return statements;
@@ -850,7 +944,19 @@ public sealed class StatementParser
             initializer = ParseExpressionUntilLineEnd();
         }
 
-        if (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+        if (Current.Kind == SyntaxKind.CommaToken && PeekKind(1) is SyntaxKind.CommaToken or SyntaxKind.NewLineToken or SyntaxKind.EndOfFileToken)
+        {
+            var emptyDeclaration = PeekKind(1) == SyntaxKind.CommaToken ? _tokens[_position + 1] : Current;
+            _diagnostics.Add(new SyntaxDiagnostic(
+                CompilerDiagnosticCodes.EmptyDimDeclaration,
+                "Dim contains an empty declaration between commas.",
+                emptyDeclaration.Span,
+                [new() { Name = "foundConstruct", Value = "empty Dim declaration" },
+                 new() { Name = "expectedConstruct", Value = "variable declaration" }]));
+            while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+                NextToken();
+        }
+        else if (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
         {
             _diagnostics.Add(new SyntaxDiagnostic(
                 "XPS1012",
@@ -875,6 +981,96 @@ public sealed class StatementParser
         };
     }
 
+    private StatementSyntax ParseReDimStatement()
+    {
+        var keyword = NextToken();
+        SyntaxToken? preserve = null;
+        if (IsIdentifier("Preserve"))
+            preserve = NextToken();
+        var targetStart = _position;
+        var openIndex = FindOpeningParenOnCurrentLine(targetStart);
+        if (openIndex < 0)
+        {
+            var invalidTarget = ParseExpressionUntilLineEnd();
+            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.InvalidSyntax, "Expected array bounds in ReDim statement.", Current.Span));
+            return new ReDimStatementSyntax(keyword, preserve, invalidTarget, [], TextSpan.FromBounds(keyword.Span.Start, invalidTarget.Span.End));
+        }
+        var target = ParseExpressionRange(targetStart, openIndex, _tokens[openIndex].Span.Start);
+        _position = openIndex + 1;
+        var bounds = new List<ReDimBoundSyntax>();
+        while (Current.Kind is not SyntaxKind.CloseParenToken and not SyntaxKind.EndOfFileToken and not SyntaxKind.NewLineToken)
+        {
+            var segmentStart = _position;
+            var segmentEnd = FindTopLevelCommaOrCloseParen(_position);
+            var toIndex = FindTopLevelToken(segmentStart, segmentEnd, SyntaxKind.ToKeyword);
+            var lower = toIndex >= 0 ? ParseExpressionRange(segmentStart, toIndex, _tokens[toIndex].Span.Start) : null;
+            var upperStart = toIndex >= 0 ? toIndex + 1 : segmentStart;
+            var upper = ParseExpressionRange(upperStart, segmentEnd, _tokens[segmentEnd].Span.Start);
+            bounds.Add(new ReDimBoundSyntax(lower, upper));
+            _position = segmentEnd;
+            if (Current.Kind != SyntaxKind.CommaToken)
+                break;
+            NextToken();
+        }
+        var close = Match(SyntaxKind.CloseParenToken);
+        if (bounds.Count is < 1 or > 8)
+            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.InvalidSyntax,
+                "AST dynamic arrays support between one and eight dimensions.", target.Span));
+        if (Current.Kind == SyntaxKind.AsKeyword)
+        {
+            NextToken();
+            if (Current.Kind == SyntaxKind.IdentifierToken)
+                NextToken();
+        }
+        if (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+            _diagnostics.Add(new SyntaxDiagnostic("XPS1012", $"Unexpected token {Current.Kind} in ReDim statement.", Current.Span));
+        var end = Current.Kind is SyntaxKind.NewLineToken or SyntaxKind.ColonToken or SyntaxKind.EndOfFileToken ? close.Span.End : Current.Span.Start;
+        return new ReDimStatementSyntax(keyword, preserve, target, bounds, TextSpan.FromBounds(keyword.Span.Start, end));
+    }
+
+    private int FindOpeningParenOnCurrentLine(int start)
+    {
+        for (var i = start; i < _tokens.Length; i++)
+        {
+            if (_tokens[i].Kind is SyntaxKind.NewLineToken or SyntaxKind.ColonToken or SyntaxKind.EndOfFileToken)
+                return -1;
+            if (_tokens[i].Kind == SyntaxKind.OpenParenToken)
+                return i;
+        }
+        return -1;
+    }
+
+    private int FindTopLevelCommaOrCloseParen(int start)
+    {
+        var depth = 0;
+        for (var i = start; i < _tokens.Length; i++)
+        {
+            switch (_tokens[i].Kind)
+            {
+                case SyntaxKind.OpenParenToken: depth++; break;
+                case SyntaxKind.CloseParenToken:
+                    if (depth == 0) return i;
+                    depth--;
+                    break;
+                case SyntaxKind.CommaToken when depth == 0: return i;
+                case SyntaxKind.NewLineToken or SyntaxKind.ColonToken or SyntaxKind.EndOfFileToken: return i;
+            }
+        }
+        return _tokens.Length - 1;
+    }
+
+    private int FindTopLevelToken(int start, int end, SyntaxKind kind)
+    {
+        var depth = 0;
+        for (var i = start; i < end; i++)
+        {
+            if (_tokens[i].Kind == SyntaxKind.OpenParenToken) depth++;
+            else if (_tokens[i].Kind == SyntaxKind.CloseParenToken) depth--;
+            else if (_tokens[i].Kind == kind && depth == 0) return i;
+        }
+        return -1;
+    }
+
     private IReadOnlyList<ArrayBound> ParseArrayBounds(int start, int end)
     {
         var result = new List<ArrayBound>();
@@ -888,7 +1084,7 @@ public sealed class StatementParser
             {
                 var position = segmentStart;
                 var valid = ReadBound(ref position, segmentEnd, out var first);
-                var lower = 0;
+                var lower = _optionBase;
                 var upper = first;
                 if (position < segmentEnd && _tokens[position].Kind == SyntaxKind.ToKeyword)
                 {
@@ -922,10 +1118,34 @@ public sealed class StatementParser
 
     private StatementSyntax ParseAssignmentStatement(int equalsIndex)
     {
-        var target = ParseExpressionRange(_position, equalsIndex, _tokens[equalsIndex].Span.Start);
+        SyntaxToken? compoundOperator = null;
+        var targetEnd = equalsIndex;
+        if (equalsIndex > _position)
+        {
+            var candidate = _tokens[equalsIndex - 1];
+            if ((candidate.Kind is SyntaxKind.PlusToken or SyntaxKind.MinusToken or SyntaxKind.StarToken
+                 or SyntaxKind.SlashToken or SyntaxKind.BackslashToken or SyntaxKind.AmpersandToken) &&
+                candidate.Span.End == _tokens[equalsIndex].Span.Start)
+            {
+                compoundOperator = candidate;
+                targetEnd--;
+            }
+        }
+        var target = ParseExpressionRange(_position, targetEnd, _tokens[targetEnd].Span.Start);
         _position = equalsIndex;
         var equalsToken = NextToken();
+        var hasValue = Current.Kind is not (SyntaxKind.NewLineToken or SyntaxKind.ColonToken or SyntaxKind.EndOfFileToken);
         var expression = ParseExpressionUntilLineEnd();
+
+        if (compoundOperator is not null && (target is not NameExpressionSyntax || !hasValue))
+        {
+            var compoundText = compoundOperator.Text + equalsToken.Text;
+            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.InvalidCompoundAssignmentSyntax,
+                "Invalid compound-assignment syntax. The left-hand side must be an assignable variable and a right-hand expression is required.",
+                TextSpan.FromBounds(compoundOperator.Span.Start, equalsToken.Span.End),
+                [new() { Name = "foundOperator", Value = compoundText },
+                 new() { Name = "expectedConstruct", Value = "assignable variable operator expression" }]));
+        }
 
         if (target.Kind is not SyntaxKind.NameExpression
             and not SyntaxKind.MemberAccessExpression
@@ -938,7 +1158,7 @@ public sealed class StatementParser
                 target.Span));
         }
 
-        return new AssignmentStatementSyntax(target, equalsToken, expression);
+        return new AssignmentStatementSyntax(target, equalsToken, expression, compoundOperator);
     }
 
     private StatementSyntax ParseSetStatement(int? inlineEnd = null)
@@ -1030,6 +1250,14 @@ public sealed class StatementParser
             return;
         }
 
+        if (Current.Kind == SyntaxKind.ColonToken)
+        {
+            var separator = NextToken();
+            if (Current.Kind is SyntaxKind.NewLineToken or SyntaxKind.EndOfFileToken)
+                ReportEmptyColonStatement(separator);
+            return;
+        }
+
         if (Current.Kind == SyntaxKind.EndOfFileToken)
             return;
 
@@ -1038,15 +1266,33 @@ public sealed class StatementParser
             $"Unexpected token {Current.Kind} after statement.",
             Current.Span));
 
-        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.EndOfFileToken)
             NextToken();
 
-        if (Current.Kind == SyntaxKind.NewLineToken)
+        if (Current.Kind is SyntaxKind.NewLineToken or SyntaxKind.ColonToken)
             NextToken();
     }
 
+    private void ReportEmptyColonStatement(SyntaxToken separator) => _diagnostics.Add(new SyntaxDiagnostic(
+        CompilerDiagnosticCodes.InvalidSyntax,
+        "Empty statement between ':' separators.",
+        separator.Span,
+        [new() { Name = "foundToken", Value = ":" },
+         new() { Name = "expectedConstruct", Value = "statement" }]));
+
     private void ConsumeRequiredNewLine(string context)
     {
+        if (Current.Kind == SyntaxKind.ColonToken)
+        {
+            NextToken();
+            if (Current.Kind == SyntaxKind.NewLineToken)
+            {
+                NextToken();
+                return;
+            }
+            return;
+        }
+
         if (Current.Kind == SyntaxKind.NewLineToken)
         {
             NextToken();
@@ -1144,7 +1390,6 @@ public sealed class StatementParser
         var asKeyword = Match(SyntaxKind.AsKeyword);
         SyntaxToken? hashToken = Current.Kind == SyntaxKind.HashToken ? NextToken() : null;
 
-        var lenIndex = FindTokenOnCurrentLine(SyntaxKind.LenKeyword);
         var lineEnd = FindLineEndIndex(_position);
         var firstOptionIndex = FindOpenOptionIndex(_position);
         var fileEnd = firstOptionIndex >= 0 ? firstOptionIndex : lineEnd;
@@ -1202,7 +1447,7 @@ public sealed class StatementParser
     {
         var closeKeyword = NextToken();
         var fileNumbers = new List<ExpressionSyntax>();
-        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.EndOfFileToken)
         {
             if (Current.Kind == SyntaxKind.HashToken)
                 NextToken();
@@ -1230,7 +1475,7 @@ public sealed class StatementParser
         var values = new List<ExpressionSyntax>();
         if (Current.Kind == SyntaxKind.CommaToken)
             NextToken();
-        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.EndOfFileToken)
         {
             commaIndex = FindTokenOnCurrentLine(SyntaxKind.CommaToken);
             var end = commaIndex >= 0 ? commaIndex : FindLineEndIndex(_position);
@@ -1258,7 +1503,7 @@ public sealed class StatementParser
         var targets = new List<ExpressionSyntax>();
         if (Current.Kind == SyntaxKind.CommaToken)
             NextToken();
-        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.EndOfFileToken)
         {
             commaIndex = FindTokenOnCurrentLine(SyntaxKind.CommaToken);
             var end = commaIndex >= 0 ? commaIndex : FindLineEndIndex(_position);
@@ -1297,7 +1542,7 @@ public sealed class StatementParser
             NextToken();
 
         var arguments = new List<ExpressionSyntax>();
-        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.EndOfFileToken)
         {
             var commaIndex = FindTopLevelTokenOnCurrentLine(SyntaxKind.CommaToken);
             var end = commaIndex >= 0 ? commaIndex : FindLineEndIndex(_position);
@@ -1344,7 +1589,7 @@ public sealed class StatementParser
     {
         var command = NextToken();
         var arguments = new List<ExpressionSyntax>();
-        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken and not SyntaxKind.ElseKeyword)
+        while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.EndOfFileToken and not SyntaxKind.ElseKeyword)
         {
             var commaIndex = FindTopLevelTokenOnCurrentLine(SyntaxKind.CommaToken);
             var elseIndex = FindTopLevelTokenOnCurrentLine(SyntaxKind.ElseKeyword);
@@ -1414,7 +1659,7 @@ public sealed class StatementParser
     private ExpressionSyntax ParseExpressionUntilLineEnd()
     {
         var end = _position;
-        while (_tokens[end].Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+        while (_tokens[end].Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.ElseKeyword and not SyntaxKind.EndOfFileToken)
             end++;
 
         var eofPosition = _tokens[end].Span.Start;
@@ -1455,7 +1700,7 @@ public sealed class StatementParser
     {
         for (var i = _position; i < _tokens.Length; i++)
         {
-            if (_tokens[i].Kind is SyntaxKind.NewLineToken or SyntaxKind.EndOfFileToken)
+            if (_tokens[i].Kind is SyntaxKind.NewLineToken or SyntaxKind.ColonToken or SyntaxKind.EndOfFileToken)
                 return -1;
             if (_tokens[i].Kind == kind)
                 return i;
@@ -1471,7 +1716,7 @@ public sealed class StatementParser
         for (var i = _position; i < _tokens.Length; i++)
         {
             var token = _tokens[i];
-            if (token.Kind is SyntaxKind.NewLineToken or SyntaxKind.EndOfFileToken)
+            if (token.Kind is SyntaxKind.NewLineToken or SyntaxKind.EndOfFileToken || (kind != SyntaxKind.ElseKeyword && token.Kind == SyntaxKind.ColonToken))
                 return -1;
             if (token.Kind == SyntaxKind.OpenParenToken) parenDepth++;
             else if (token.Kind == SyntaxKind.CloseParenToken) parenDepth--;
@@ -1501,7 +1746,7 @@ public sealed class StatementParser
     private int FindLineEndIndex(int start)
     {
         var i = start;
-        while (_tokens[i].Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+        while (_tokens[i].Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.ElseKeyword and not SyntaxKind.EndOfFileToken)
             i++;
         return i;
     }
@@ -1536,7 +1781,8 @@ public sealed class StatementParser
             || token.Kind == SyntaxKind.IdentifierToken && token.Text.Equals("ChDir", StringComparison.OrdinalIgnoreCase)
             || token.Kind == SyntaxKind.IdentifierToken && token.Text.Equals("SetFileAttr", StringComparison.OrdinalIgnoreCase)
             || token.Kind == SyntaxKind.IdentifierToken && token.Text.Equals("Erase", StringComparison.OrdinalIgnoreCase)
-        || token.Kind == SyntaxKind.IdentifierToken && token.Text.Equals("ChDrive", StringComparison.OrdinalIgnoreCase);
+        || token.Kind == SyntaxKind.IdentifierToken && token.Text.Equals("ChDrive", StringComparison.OrdinalIgnoreCase)
+        || token.Kind == SyntaxKind.IdentifierToken && token.Text.Equals("Stop", StringComparison.OrdinalIgnoreCase);
 
     private ExpressionSyntax MissingExpression()
     {

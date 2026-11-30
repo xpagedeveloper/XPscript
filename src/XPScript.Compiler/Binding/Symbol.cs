@@ -71,6 +71,7 @@ public sealed record ParameterSymbol(
 {
     /// <summary>A setter value is a borrowed reference snapshot, never caller storage.</summary>
     public bool IsBorrowedImageSnapshot { get; init; }
+    public bool IsUserDefinedValueType { get; init; }
     public override SymbolKind Kind => SymbolKind.Parameter;
 }
 
@@ -146,4 +147,5 @@ public sealed record ClassSymbol(
 public sealed record TypeSymbol(string Name, Type Type, XpTypeSymbol? SemanticType = null) : Symbol(Name)
 {
     public override SymbolKind Kind => SymbolKind.Type;
+    public bool IsUserDefinedValueType { get; init; }
 }

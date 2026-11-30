@@ -511,9 +511,29 @@ public sealed class BoundExpressionEmitter
             {
                 if (aliases.TryGetValue(source.Symbol, out var prior))
                 {
+                    if (!string.Equals(prior.Type, NormalizeStorageType(type), StringComparison.Ordinal) &&
+                        (!source.SemanticType.RuntimeType.IsValueType && !semanticType.RuntimeType.IsValueType))
+                    {
+                        var alias = _temporary();
+                        var storageType = BoundMethodEmitter.CSharpType(source.SemanticType);
+                        setup.Add($"ref {type} {alias} = ref global::System.Runtime.CompilerServices.Unsafe.As<{storageType}, {type}>(ref {prior.Name});");
+                        rewritten[i] = new BoundNameExpression(new ParameterSymbol(alias, call.Function.ParameterTypes[i], true, semanticType));
+                        continue;
+                    }
                     if (!string.Equals(prior.Type, NormalizeStorageType(type), StringComparison.Ordinal))
                         throw new NotSupportedException("One ByRef location cannot use incompatible parameter storage types.");
                     rewritten[i] = new BoundNameExpression(new ParameterSymbol(prior.Name, call.Function.ParameterTypes[i], true, semanticType));
+                    continue;
+                }
+                if (!source.SemanticType.RuntimeType.IsValueType && !semanticType.RuntimeType.IsValueType)
+                {
+                    var storageType = BoundMethodEmitter.CSharpType(source.SemanticType);
+                    var storage = _temporary();
+                    var alias = _temporary();
+                    setup.Add($"ref {storageType} {storage} = ref {Emit(source)};");
+                    setup.Add($"ref {type} {alias} = ref global::System.Runtime.CompilerServices.Unsafe.As<{storageType}, {type}>(ref {storage});");
+                    aliases.Add(source.Symbol, (storage, NormalizeStorageType(storageType)));
+                    rewritten[i] = new BoundNameExpression(new ParameterSymbol(alias, call.Function.ParameterTypes[i], true, semanticType));
                     continue;
                 }
                 var value = _temporary();
@@ -569,6 +589,8 @@ public sealed class BoundExpressionEmitter
                 : Emit(argument);
             var reference = _temporary();
             setup.Add($"ref {type} {reference} = ref {location};");
+            if (argument is BoundNameExpression byRefName)
+                aliases.TryAdd(byRefName.Symbol, (reference, NormalizeStorageType(type)));
             rewritten[i] = new BoundNameExpression(new ParameterSymbol(reference, call.Function.ParameterTypes[i], true, semanticType));
         }
 

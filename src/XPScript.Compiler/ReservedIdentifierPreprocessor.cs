@@ -27,7 +27,7 @@ internal sealed class ReservedIdentifierPreprocessor
         "Body"
     };
 
-    public string Transform(string source, string sourceName = "input.xps")
+    public void Validate(string source, string sourceName = "input.xps")
     {
         var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         for (var index = 0; index < lines.Length; index++)
@@ -41,7 +41,6 @@ internal sealed class ReservedIdentifierPreprocessor
         }
 
         new NothingComparisonValidator().Validate(source, sourceName);
-        return new GeneralSyntaxPreprocessor().Transform(source);
     }
 
     private static void CheckVariableDeclarations(string code, int line, string sourceLine, string sourceName)

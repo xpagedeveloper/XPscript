@@ -147,7 +147,7 @@ public sealed class CompilerDriver
             // repaired later from generated-code positions.
             new NothingComparisonValidator().Validate(source, sourcePath);
 
-            var nativeDependencies = new NativeDependencyPackager(rid).Collect(expandedSource, includeResult.Map, sourcePath);
+            var nativeDependencies = await AstCompiler.GetNativeDependenciesAsync(sourcePath, rid);
             ValidateNativeDependencies(sourcePath, nativeDependencies);
             ValidateManagedReferences(sourcePath, managedReferences, nativeDependencies);
 
@@ -207,7 +207,7 @@ public sealed class CompilerDriver
         var managedReferences = new ManagedAssemblyReferencePreprocessor(rid).Transform(includeResult.Source, includeResult.Map, sourcePath);
         var source = managedReferences.Source;
 
-        var nativeDependencies = new NativeDependencyPackager(rid).Collect(source, includeResult.Map, sourcePath);
+        var nativeDependencies = await AstCompiler.GetNativeDependenciesAsync(sourcePath, rid);
         ValidateNativeDependencies(sourcePath, nativeDependencies);
         ValidateManagedReferences(sourcePath, managedReferences, nativeDependencies);
 
@@ -348,7 +348,7 @@ public sealed class CompilerDriver
         var managedReferences = new ManagedAssemblyReferencePreprocessor(rid).Transform(includeResult.Source, includeResult.Map, sourcePath);
         var source = managedReferences.Source;
 
-        var nativeDependencies = new NativeDependencyPackager(rid).Collect(source, includeResult.Map, sourcePath);
+        var nativeDependencies = await AstCompiler.GetNativeDependenciesAsync(sourcePath, rid);
         ValidateNativeDependencies(sourcePath, nativeDependencies);
         ValidateManagedReferences(sourcePath, managedReferences, nativeDependencies);
 

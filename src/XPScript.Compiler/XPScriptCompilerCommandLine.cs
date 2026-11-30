@@ -17,7 +17,7 @@ public static class XPScriptCompilerCommandLine
         }
 
         if (args.Length > 1 && args[1] is "--help" or "-h" &&
-            args[0] is "compile" or "ast-compile" or "compilev1" or "legacy-compile" or "run" or "ast-run" or "runv1" or "legacy-run" or "validate")
+            args[0] is "compile" or "ast-compile" or "run" or "ast-run" or "validate")
         {
             WriteHelp("xpscript compile", "xpscript run");
             return 0;
@@ -28,12 +28,6 @@ public static class XPScriptCompilerCommandLine
 
         if (args[0].Equals("compile", StringComparison.OrdinalIgnoreCase))
             return await AstCompileAsync(args[1..]).ConfigureAwait(false);
-
-        if (args[0] is "compilev1" or "legacy-compile")
-            return LegacyCompilerDisabled(args[0]);
-
-        if (args[0] is "runv1" or "legacy-run")
-            return LegacyCompilerDisabled(args[0]);
 
         if (args[0].Equals("ast-compile", StringComparison.OrdinalIgnoreCase))
             return await AstCompileAsync(args[1..]).ConfigureAwait(false);
@@ -68,7 +62,11 @@ public static class XPScriptCompilerCommandLine
             return await CompilerDaemonServer.RunAsync(args[1..]).ConfigureAwait(false);
         }
 
-        return await CompileAsync(args).ConfigureAwait(false);
+        if (args[0].EndsWith(".xps", StringComparison.OrdinalIgnoreCase))
+            return await CompileAsync(args).ConfigureAwait(false);
+
+        Console.Error.WriteLine($"Unknown command: {args[0]}");
+        return 2;
     }
 
     public static int Describe(string[] args)
@@ -1188,12 +1186,6 @@ public static class XPScriptCompilerCommandLine
         progressLineWidth = 0;
     }
 
-    private static int LegacyCompilerDisabled(string command)
-    {
-        Console.Error.WriteLine($"{command}: Legacy compilation is disabled. Use compile/ast-compile or run/ast-run.");
-        return 2;
-    }
-
     private static void WriteProgressLine(string message)
     {
         if (progressLineWidth > 0)
@@ -1218,13 +1210,11 @@ XPScript Compiler and Runtime
 
 Usage:
   {compileCommand} <source.xps> [-o output] [--target desktop|console|webiis] [--target-framework 10|11|...] [--platform RID] [--single-file true|false] [--runtime true|false] [--info] [--debug] [--embed-assets] [--result-format text|json|xml] [--security=off|warn|strict] [--restricted] [--source-root DIR ...] [--preprocessor SPEC ...]
-  xpscript legacy-compile|compilev1 <source.xps> (disabled; use compile/ast-compile)
   xpscript validate <source.xps> [--platform RID] [--result-format text|json|xml]
   xpscript ast-run <source.xps> [--target-framework 10|11|...] [--platform RID] [--security=off|warn|strict] [--restricted] [--source-root DIR ...] [--preprocessor SPEC ...] [--Args "arg1 arg2 ..."]
   xpscript mcp
   xpscript mcp install codex|claude [--scope user|project] [--force]
   {runCommand} <source.xps> [--info] [--security=off|warn|strict] [--platform RID] [--restricted] [--source-root DIR ...] [--preprocessor SPEC ...] [--Args "arg1 arg2 ..."]
-  xpscript legacy-run|runv1 <source.xps> (disabled; use run/ast-run)
 
 Supported runtime identifiers:
   win-x64, win-arm64, linux-x64, linux-arm64, osx-x64, osx-arm64
@@ -1234,7 +1224,7 @@ Compiler targets:
   console   Create a console executable.
   webiis    Create an IIS deployable ASP.NET Core application folder and ZIP package.
 
-The default compile and run commands use the AST compiler. Legacy compiler entry points are retained only as rejected compatibility aliases.
+The default compile and run commands use the AST compiler.
 
 If --platform/--rid is omitted, XPScript targets the current operating system and process architecture.
 If --target-framework is omitted, the highest installed .NET SDK major version (10 or higher) is selected, including its highest installed patch. For example, --target-framework 10 selects the highest installed 10.x SDK and emits net10.0.

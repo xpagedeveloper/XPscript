@@ -9,5 +9,6 @@ Sub Main()
     Open "ast-file-runtime-next.tmp" For Output As #72
     If Loc(72) <> 0 Then Error 6341, "AST Loc was not zero for a new output file"
     Close #72
+    Kill "ast-file-runtime-next.tmp"
     Print "FILE_RUNTIME_OK"
 End Sub
