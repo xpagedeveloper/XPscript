@@ -1734,8 +1734,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   and macOS coverage. The focused CLI fixture checks `XPS2004` at line 13,
   column 10; the AST-MCP probe also checks the same structured diagnostic and
   compares it with CLI JSON validation. Both probes pass locally on Windows.
-  The cases are now included in the dedicated ByRef workflow and AST focused
-  compatibility workflow; cross-platform results are pending.
+  The fixture itself emitted its expected pass marker on Ubuntu and macOS in
+  ByRef run `46421439658`; the workflow then falsely failed because the caller
+  checked stale `$LASTEXITCODE=2` from the expected compiler diagnostic. The
+  ByRef workflow now checks the PowerShell script's success status, and its
+  complete focused fixture loop passes locally on Windows. Cross-platform
+  workflow rerun is pending.
 
 - [ ] Fix explicit `Variant` member binding in strict mode. ShellExecute's
   documented `XPShellResult.Output`/`ExitCode` accesses were rejected by AST
@@ -1767,6 +1771,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   validation, AST runtime and focused MCP compile/runtime. Its MCP case already
   runs in the Linux/macOS AST Focused Compatibility workflow; cross-platform
   rerun is pending.
+
+- [ ] Correct the ByRef Linux/macOS workflow result check. The expected
+  readonly-property diagnostic intentionally exits the compiler with code 2;
+  this survives the successful PowerShell test script in `$LASTEXITCODE`, so
+  the workflow treated the next check as failure on both OSes. The workflow
+  now checks `$?`, and all eight focused ByRef cases pass in the local Windows
+  workflow loop. Confirm the corrected workflow result on Linux/macOS.
 
 - [ ] Finish the published-language compatibility inventory. Derive bounded
   cases from every syntax section in `docs/language-reference.md`, every
