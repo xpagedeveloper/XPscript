@@ -1639,11 +1639,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   exposed a file API typing gap: AST registered `IsFile`/`IsDir` and related
   Boolean file operations as Variant. Their AST symbols and runtime signatures
   now return Boolean; the `file-copy-name-next.xps` fixture passes CLI
-  validation and the focused MCP runtime probe. The broad run then progressed
-  through this fixture and stopped at `samples/file-io-portability.xps:11`
-  because the AST parser rejects the documented `Open ... Charset` form
-  (`XPS1012`). Continue the compatibility inventory from that first remaining
-  failure; this does not complete the overall audit.
+  validation and the focused MCP runtime probe. A later broad run had stopped
+  at `samples/file-io-portability.xps:11` because the AST parser rejected the
+  documented `Open ... Charset` form (`XPS1012`). Reverification on branch head
+  `9cb1649b` confirms `file-io-portability` compiles and executes through AST
+  CLI against its expected output, and the focused MCP validation/compile/run
+  probe passes. The previous first-failure marker is stale; continue the broad
+  inventory by discovering its current first unclassified case. These focused
+  results do not complete the overall compatibility audit.
 
 - [ ] Finish the published-language compatibility inventory. Derive bounded
   cases from every syntax section in `docs/language-reference.md`, every
@@ -1782,4 +1785,17 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   full Language FullTest had exposed this failure; it must pass on a later
   workflow run to close the broader suite check.
 
+- [x] Reverify the increment and coercion fixture on branch head `9cb1649b`.
+  The focused AST compiler build succeeds with 0 warnings/errors; CLI compile
+  and execution prints `INCREMENT-COMPOUND-OPERATORS=OK`, and the focused MCP
+  validation/compile/runtime probe passes. The earlier Byte assignment and
+  String-plus-number binding errors are not reproducible; no additional code
+  change was needed. The broader Language FullTest workflow remains the suite
+  gate for this case.
+
 - [x] Repair the focused ByRef Linux/macOS workflow's compiler build failure. StatementBinder had file-I/O binding methods embedded inside BindForAll; move them back to class scope. ExpressionBinder also referenced VariableSymbol.IsDynamicArray, so add that missing symbol property. A clean NuGet-restored compiler build passes with 0 warnings/errors; focused List ByRef AST CLI output is 31, 62, 31, and the focused MCP runtime probe passes. The Linux/macOS workflow must be rerun on this fix commit; cross-platform status is still pending.
+
+- [x] Reverify the focused ByRef workflow after the compiler build repair. On
+  branch head `9cb1649b`, both `byref (ubuntu-latest)` and
+  `byref (macos-latest)` completed successfully. This closes the rerun gate for
+  the focused List ByRef case; broader full-suite compatibility remains open.
