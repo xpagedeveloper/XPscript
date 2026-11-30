@@ -95,7 +95,7 @@ Procedure parameters default to `ByRef`. A writable argument aliases its caller 
 
 | Command | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
-| arithmetic | `+ - * / \ Mod ^` | numeric operands; `+` also follows XPScript forgiving coercion rules. | Performs arithmetic. | [operators-arrays.xps](../samples/operators-arrays.xps) |
+| arithmetic | `+ - * / \ Mod ^` | numeric operands; `^` accepts integer/floating combinations and returns `Double`; `+` also follows XPScript forgiving coercion rules. | Performs arithmetic. | [operators-arrays.xps](../samples/operators-arrays.xps) |
 | concatenation `&` | `left & right` | values converted to text. | Concatenates text. | [hello.xps](../demo/console/hello.xps) |
 | comparisons | `= <> < <= > >=` | compatible values. | Compares values. | [date-comparisons-valid.xps](../samples/date-comparisons-valid.xps) |
 | `Like` | `text Like pattern` | text and wildcard pattern. | Matches `*` (any sequence), `?` (one character), `#` (one digit) and bracket character classes such as `[a-z]` or `[!0-9]`. Matching is case-sensitive by default; `Option Compare NoCase` makes it case-insensitive. | [operators-arrays.xps](../samples/operators-arrays.xps) |

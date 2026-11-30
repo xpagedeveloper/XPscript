@@ -31,6 +31,13 @@ parameters in both a Sub and a Function call. AST CLI and MCP return `31, 62,
 argument temporaries. Linux/macOS coverage for this narrow runtime case is
 run by the focused ByRef workflow.
 
+The 2026-11-30 focused Linux run also caught a real exponentiation binding gap:
+the existing `operators-arrays.xps` case `2 ^ 3 ^ 2` produces a `Double` left
+operand and `Long` right operand for the outer power operation. Since the
+emitter lowers `^` to `Math.Pow`, mixed integer/floating operands are valid;
+the binder now accepts them. Windows CLI/MCP verification and the Linux/macOS
+rerun are pending.
+
 | Language-reference area | AST implementation path | Permanent regression evidence | Published 0.9.3 comparison | CLI/MCP evidence | Status / next audit |
 | --- | --- | --- | --- | --- | --- |
 | Native `Declare`, ABI parameters, platform library/alias options | `NativeDeclareParser`, `NativeDeclareDeclarationSyntax`, target selection and typed AST wrapper emission | Parser/RID matrix, system ABI and application-local staging probes; native ByRef diagnostic fixture in Language FullTest | `samples/native-scalar-abi.xps` matches the pinned pre-migration 0.9.3 output on Windows | Focused CLI/MCP diagnostic identity and MCP compile/runtime for `native-scalar-abi.xps` pass on Windows | Partial. Verify native ABI behavior on Linux/macOS; local-library staging is covered, but actual application-local binary loading remains unverified. |

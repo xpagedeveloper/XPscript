@@ -2153,3 +2153,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `CompilerMcpProtocolProbe --fixture-only=json-runtime` passes CLI validation,
   CLI execution and MCP validation/execution. Linux/macOS rerun results remain
   pending.
+
+- [ ] Fix the independent exponentiation regression found immediately after
+  the JSON fixture passed in Linux AST Focused Compatibility run
+  `46428845511`. `operators-arrays.xps` uses `2 ^ 3 ^ 2`; exponentiation is
+  emitted with `Math.Pow` and returns `Double`, but the binder requires both
+  operands to have the same CLR type and rejects the nested expression's
+  `Double`/`Int64` pair. The same focused CLI/MCP probe reproduces this on
+  Windows, despite the fixture already belonging to Language FullTest and the
+  Linux/macOS AST-focused workflow. The binder now accepts integer/floating
+  combinations; targeted Windows CLI/MCP verification and a new Linux/macOS
+  rerun are pending.
