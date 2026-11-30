@@ -69,6 +69,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not build pre-migration 0.9.3 baseline compiler.' }
           "XPSCRIPT_PUBLISHED_COMPILER=$baselinePath/src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll" >> $env:GITHUB_ENV
       - name: Compare focused fixtures with pre-migration compiler
+        if: runner.os == 'Linux'
         shell: pwsh
         timeout-minutes: 5
         run: |
