@@ -1,8 +1,0 @@
-DefInt A-C
-
-Sub Check(Apple)
-    Apple = "not an integer"
-End Sub
-
-Sub Main()
-End Sub

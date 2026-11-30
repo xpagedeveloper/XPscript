@@ -208,7 +208,7 @@ internal static class AstClassMethodSupport
             var hasUnsupportedObjectParameter = constructor is null && syntaxParameters.Where((p, i) => !isObjectSetter || i < syntaxParameters.Count - 1)
                 .Any(p =>
                 {
-                    var parameterType = p.Type?.Identifier.Text ?? globals.ResolveDefaultType(p.Identifier.Text);
+                    var parameterType = p.Type?.Identifier.Text ?? "Variant";
                     return !p.IsArray && AstCompiler.ResolveRuntimeType(parameterType) == typeof(object) &&
                         !SupportedNativeClassMethodType(parameterType) && !classes.ContainsKey(parameterType);
                 });

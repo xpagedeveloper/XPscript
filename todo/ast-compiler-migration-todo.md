@@ -2173,22 +2173,25 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   the former scanner skipped). The fixture is in Language FullTest and the
   Linux/macOS focused diagnostic job; its cross-platform rerun remains pending.
 
-- [x] Migrate the supported `DefType` behavior from the pre-migration 0.9.3
+- [x] Complete Windows migration verification for supported `DefType` behavior from
+  the pre-migration 0.9.3
   compiler into AST syntax and binding. `DeclarationParser` retains directives
   as `DefTypeDeclarationSyntax` and reports invalid ranges; `DefTypeMap` handles
   all nine type keywords, inclusive/reversed letter ranges and later overrides.
-  It applies defaults to local `Dim`/`Static`, module and class procedure
-  parameters/results, and native declaration parameters/results. Focused
-  fixtures assert CLI/MCP diagnostic identity for each declaration path and the
-  Linux/macOS AST workflow runs them. The pinned baseline call sites apply
-  defaults to these procedure/native declaration sites, not module/class data
-  fields; those field forms require explicit `As Type` and need no `DefType`
-  migration. The local `DefInt` regression exposed that `xpscript_ast_validate`
+  It applies defaults to local `Dim`/`Static`, function results, and native
+  declaration parameters/results. Untyped scalar procedure parameters remain
+  Variant-compatible, matching the legacy ByRef rewrite; the focused runtime
+  fixture covers module/class calls. Focused fixtures assert CLI/MCP diagnostic
+  identity for invalid ranges, local assignments and function results, and a
+  runtime parity fixture is in the AST compatibility runner. No module or class
+  data-field defaulting path was found; those fields require explicit `As Type`.
+  The local `DefInt` regression exposed that `xpscript_ast_validate`
   accepted dynamic conversions rejected by CLI `validate`; MCP validation now
   uses the strict AST source-generation path. The Language FullTest now runs a
   DefType/native-signature fixture and the native scalar ABI fixture through
   both CLI and MCP, checking identical executable output. Windows focused
-  checks pass; Linux/macOS results are pending.
+  checks pass. The independent pre-migration CLI comparison passed on Windows;
+  the Linux/macOS focused workflow is pending.
 
 - [ ] Continue the Definition of Done compatibility audit. Keep the supported
   syntax/runtime inventory in `docs/ast-supported-syntax-compatibility-matrix.md`

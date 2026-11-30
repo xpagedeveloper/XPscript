@@ -45,7 +45,7 @@ Use apostrophe comments or a line-start `Rem` comment (followed by whitespace or
 
 Integer size literals support case-insensitive `kb`, `mb`, and `gb` suffixes. They use powers of 1024 and produce a `Long` (`100mb` is `104857600`); decimal values and overflowing results are invalid. Use the documented language reference as the source of truth.
 
-`DefBool`, `DefByte`, `DefCur`, `DefDbl`, `DefInt`, `DefLng`, `DefSng`, `DefStr` and `DefVar` set the default type for matching local declarations, procedure parameters, function results and native declarations when `As` is omitted. For example, `DefInt A-C` makes an untyped `Dim Amount` an Integer. Explicit `As Type` declarations take precedence. Compiler regression fixtures cover module and class procedures, locals and native declarations.
+`DefBool`, `DefByte`, `DefCur`, `DefDbl`, `DefInt`, `DefLng`, `DefSng`, `DefStr` and `DefVar` set the default type for matching local declarations, function results and native declarations when `As` is omitted. Untyped scalar procedure parameters remain Variant-compatible under the default-ByRef calling convention. For example, `DefInt A-C` makes an untyped `Dim Amount` an Integer. Explicit `As Type` declarations take precedence. Compiler regression fixtures cover locals, function results, module/class parameter compatibility and native declarations.
 
 Exponentiation (`^`) accepts `Integer`/`Long` and floating-point operand combinations and returns `Double`.
 

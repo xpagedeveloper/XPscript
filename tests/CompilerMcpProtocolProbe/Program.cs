@@ -340,6 +340,7 @@ if (focusedFixture is not null)
         "list-byref-copyback" => new[] { "TAG_EVALUATED_ONCE", "11", "hello!" },
         "resume-handler-error" => new[] { "7001", "PROPAGATION_OK" },
         "file-io-portability" => Array.Empty<string>(),
+        "deftype-runtime-parity" => new[] { "40", "42", "PARAM_OK", "CLASS_PARAM_OK" },
         "file-position-reset" => new[] { "LOF=5", "SEEK-AFTER-PUT=6", "LOC-AFTER-PUT=5", "SEEK-RESET=1", "RESET-FREEFILE=1", "FILE-POSITION-RESET=OK" },
         "file-text-next" => new[] { "FILE_TEXT_OK" },
         "file-get-next" => new[] { "FILE_GET_OK" },
@@ -418,9 +419,7 @@ if (focusedDiagnosticFixture is not null)
         "date-comparison-invalid-next" => (Code: "XPS1007", Line: 4, Column: 26),
         "deftype-invalid-range" => (Code: "XPS1012", Line: 1, Column: 8),
         "deftype-local-mismatch" => (Code: "XPS2001", Line: 5, Column: 14),
-        "deftype-parameter-mismatch" => (Code: "XPS2001", Line: 4, Column: 13),
         "deftype-function-result-mismatch" => (Code: "XPS2001", Line: 4, Column: 14),
-        "deftype-class-parameter-mismatch" => (Code: "XPS2001", Line: 5, Column: 17),
         "deftype-class-function-result-mismatch" => (Code: "XPS2001", Line: 5, Column: 18),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
@@ -793,6 +792,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "resume-handler-error.xps", SourcePath: "tests/ast-compile-probe/resume-handler-error.xps", Expected: new[] { "7001", "PROPAGATION_OK" }),
     (FileName: "increment-compound-operators.xps", SourcePath: "samples/increment-compound-operators.xps", Expected: new[] { "INCREMENT-COMPOUND-OPERATORS=OK" }),
     (FileName: "file-io-portability.xps", SourcePath: "samples/file-io-portability.xps", Expected: Array.Empty<string>()),
+    (FileName: "deftype-runtime-parity.xps", SourcePath: "tests/ast-compile-probe/deftype-runtime-parity.xps", Expected: new[] { "40", "42", "PARAM_OK", "CLASS_PARAM_OK" }),
     (FileName: "array-storage-bounds.xps", SourcePath: "tests/ast-compile-probe/array-storage-bounds.xps", Expected: new[] { "ARRAY_STORAGE_BOUNDS_OK" }),
     (FileName: "application-crypto.xps", SourcePath: "samples/application-crypto.xps", Expected: new[] { "APPLICATION_CRYPTO_OK" }),
     (FileName: "xml-parity.xps", SourcePath: "tests/ast-compile-probe/xml-parity.xps", Expected: new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" }),
@@ -1886,9 +1886,7 @@ if (nonzeroRedimResult.GetProperty("isError").GetBoolean() || nonzeroRedimResult
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "date-comparison-invalid-next", "XPS1007", 4, 26);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-invalid-range", "XPS1012", 1, 8);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-local-mismatch", "XPS2001", 5, 14);
-await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-parameter-mismatch", "XPS2001", 4, 13);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-function-result-mismatch", "XPS2001", 4, 14);
-await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-class-parameter-mismatch", "XPS2001", 5, 17);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-class-function-result-mismatch", "XPS2001", 5, 18);
 var tool = list.GetProperty("result").GetProperty("tools").EnumerateArray().Single(x=>x.GetProperty("name").GetString()=="xpscript_ast_validate");
 var properties = tool.GetProperty("inputSchema").GetProperty("properties");
