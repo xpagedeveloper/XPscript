@@ -160,6 +160,7 @@ public enum SyntaxKind
     DestructorDeclaration,
     FunctionDeclaration,
     FieldDeclaration,
+    JsonNameAttribute,
     PropertyDeclaration,
     ClassDeclaration,
     TypeDeclaration,

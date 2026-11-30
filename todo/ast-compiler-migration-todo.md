@@ -2236,6 +2236,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   intended AST correction or unsupported legacy behavior; do not count the
   AST-routed `0.9.3` binary as an independent reference.
 
+- [x] Move active `[JsonName]` source rewriting into the declaration AST and
+  field emitter. `native-json-regression.xps` passes via Windows CLI and MCP,
+  including serialization, `ToObject` readback and roundtrip. The MCP fixture
+  is also in AST Focused Compatibility for Linux/macOS; workflow results are
+  pending this commit.
+
 - [x] Reconcile the AST debugger-instrumentation gap. The existing
   `DebuggerCoreProbe` runs AST-generated applications and covers source mapping,
   breakpoints, stepping, scalar history, completion and runtime errors. The

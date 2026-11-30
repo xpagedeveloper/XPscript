@@ -35,6 +35,13 @@ public sealed class DeclarationParser
             var commentStart = applicationLine.IndexOf('\'');
             if (commentStart >= 0) applicationLine = applicationLine[..commentStart].TrimEnd();
             var applicationSpan = new TextSpan(_baseOffset + lines[i].Start, lines[i].Text.Length);
+            if (applicationLine.StartsWith("[", StringComparison.Ordinal) &&
+                applicationLine.Contains("JsonName", StringComparison.OrdinalIgnoreCase))
+            {
+                _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "[JsonName] is only valid on class fields.", applicationSpan));
+                i++;
+                continue;
+            }
             var defType = Regex.Match(applicationLine,
                 @"^(?<keyword>Def(?:Bool|Byte|Cur|Dbl|Int|Lng|Sng|Str|Var))\s+(?<ranges>.+)$",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -237,6 +244,7 @@ public sealed class DeclarationParser
                 Take(header, ref position, SyntaxKind.IdentifierToken);
         }
         var members = new List<SyntaxNode>();
+        JsonNameAttributeSyntax? pendingJsonName = null;
 
         for (var i = _headerBodyStartLineIndex; i < lines.Count; i++)
         {
@@ -252,14 +260,56 @@ public sealed class DeclarationParser
 
             if (tokens.Length >= 2 && tokens[0].Kind == SyntaxKind.EndKeyword && tokens[1].Kind == SyntaxKind.ClassKeyword)
             {
+                if (pendingJsonName is not null)
+                    _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "[JsonName] must be followed by a class field declaration.", pendingJsonName.Span));
                 ValidateIndexedPropertySignatures(members);
                 return new ClassDeclarationSyntax(visibility, classKeyword, identifier, extendKeyword, baseType, members, tokens[0], tokens[1]);
+            }
+
+            if (tokens[0].Kind == SyntaxKind.OpenBracketToken)
+            {
+                var isJsonName = tokens.Length > 1 && tokens[1].Kind == SyntaxKind.IdentifierToken &&
+                    tokens[1].Text.Equals("JsonName", StringComparison.OrdinalIgnoreCase);
+                if (!isJsonName)
+                {
+                    if (pendingJsonName is not null)
+                        _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "[JsonName] must be followed by a class field declaration.", pendingJsonName.Span));
+                    pendingJsonName = null;
+                    _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "Unsupported class field attribute.", tokens[0].Span));
+                    continue;
+                }
+                if (TryParseJsonNameAttribute(tokens, out var attribute, out var message))
+                {
+                    pendingJsonName = attribute;
+                    if (attribute.Name.Value is not string name || string.IsNullOrWhiteSpace(name))
+                        _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "[JsonName] requires a non-empty JSON property name.", attribute.Name.Span));
+                }
+                else
+                {
+                    _diagnostics.Add(new SyntaxDiagnostic("XPS1012", message ?? "Invalid class field attribute.", tokens[0].Span));
+                    pendingJsonName = null;
+                }
+                continue;
+            }
+
+            if (pendingJsonName is not null &&
+                !(tokens[0].Kind is SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword) &&
+                tokens[0].Kind is SyntaxKind.IdentifierToken &&
+                tokens[0].Text.Equals("Static", StringComparison.OrdinalIgnoreCase))
+            {
+                _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "[JsonName] must be followed by a class field declaration.", pendingJsonName.Span));
+                pendingJsonName = null;
             }
 
             var memberPosition = 0;
             if (Peek(tokens, memberPosition).Kind == SyntaxKind.IdentifierToken &&
                 Peek(tokens, memberPosition).Text.Equals("Const", StringComparison.OrdinalIgnoreCase))
             {
+                if (pendingJsonName is not null)
+                {
+                    _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "[JsonName] must be followed by a class field declaration.", pendingJsonName.Span));
+                    pendingJsonName = null;
+                }
                 _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "Constants are not supported as class members.", Peek(tokens, memberPosition).Span));
                 continue;
             }
@@ -283,6 +333,11 @@ public sealed class DeclarationParser
 
             if (Peek(tokens, memberPosition).Kind == SyntaxKind.ClassKeyword)
             {
+                if (pendingJsonName is not null)
+                {
+                    _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "[JsonName] must be followed by a class field declaration.", pendingJsonName.Span));
+                    pendingJsonName = null;
+                }
                 _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "Nested class declarations are not allowed.", Peek(tokens, memberPosition).Span));
                 var nestedEnd = FindDeclarationEnd(lines, i + 1, SyntaxKind.ClassKeyword);
                 i = nestedEnd;
@@ -291,6 +346,11 @@ public sealed class DeclarationParser
 
             if (Peek(tokens, memberPosition).Kind is SyntaxKind.SubKeyword or SyntaxKind.FunctionKeyword or SyntaxKind.PropertyKeyword)
             {
+                if (pendingJsonName is not null)
+                {
+                    _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "[JsonName] must be followed by a class field declaration.", pendingJsonName.Span));
+                    pendingJsonName = null;
+                }
                 var memberStart = line.Start;
                 var targetKind = Peek(tokens, memberPosition).Kind;
                 var endLine = FindDeclarationEnd(lines, i + 1, targetKind);
@@ -323,7 +383,8 @@ public sealed class DeclarationParser
             }
             var asKeyword = Take(tokens, ref memberPosition, SyntaxKind.AsKeyword);
             var type = new TypeSyntax(Take(tokens, ref memberPosition, SyntaxKind.IdentifierToken));
-            members.Add(new FieldDeclarationSyntax(memberVisibility, fieldIdentifier, fieldArrayOpenParen, fieldArrayRank, asKeyword, type));
+            members.Add(new FieldDeclarationSyntax(memberVisibility, fieldIdentifier, fieldArrayOpenParen, fieldArrayRank, asKeyword, type, pendingJsonName));
+            pendingJsonName = null;
 
             if (Peek(tokens, memberPosition).Kind != SyntaxKind.EndOfFileToken)
                 _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "Class fields must use one declaration per line and cannot have an initializer.", Peek(tokens, memberPosition).Span));
@@ -334,6 +395,22 @@ public sealed class DeclarationParser
         return new ClassDeclarationSyntax(visibility, classKeyword, identifier, extendKeyword, baseType, members,
             new SyntaxToken(SyntaxKind.EndKeyword, string.Empty, null, new TextSpan(end, 0)),
             new SyntaxToken(SyntaxKind.ClassKeyword, string.Empty, null, new TextSpan(end, 0)));
+    }
+
+    private static bool TryParseJsonNameAttribute(SyntaxToken[] tokens, out JsonNameAttributeSyntax attribute, out string? message)
+    {
+        attribute = null!;
+        message = null;
+        if (tokens.Length != 6 || tokens[1].Kind != SyntaxKind.IdentifierToken ||
+            !tokens[1].Text.Equals("JsonName", StringComparison.OrdinalIgnoreCase) ||
+            tokens[2].Kind != SyntaxKind.OpenParenToken || tokens[3].Kind != SyntaxKind.StringToken ||
+            tokens[4].Kind != SyntaxKind.CloseParenToken || tokens[5].Kind != SyntaxKind.CloseBracketToken)
+        {
+            message = "Expected [JsonName(\"property-name\")] before a class field.";
+            return false;
+        }
+        attribute = new JsonNameAttributeSyntax(tokens[0], tokens[1], tokens[2], tokens[3], tokens[4], tokens[5]);
+        return true;
     }
 
     private void ValidateIndexedPropertySignatures(IReadOnlyList<SyntaxNode> members)

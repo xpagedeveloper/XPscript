@@ -292,6 +292,13 @@ See [Date and time](date-time.md) for Date object extensions.
 
 ## Classes, types and properties
 
+Class fields may be preceded by `[JsonName("property-name")]` to choose the
+property name used when an instance is serialized by `JsonStringify` or read
+back with `XPJsonDocument.ToObject`. The attribute applies to the next class
+field; comments and blank lines may separate them. For example,
+`samples/native-json-regression.xps` maps `ApiKey` to `api-key` and `End_2` to
+`end`, and verifies both serialization and deserialization.
+
 Current compiler constructor parameters may be declared `ByVal values List As Long` or `ByRef values List As Box`, including trailing Optional Lists. ByVal shares the List but replacing its parameter does not replace the caller's variable. ByRef aliases the actual exact-type slot, including duplicate aliases and changes made before an error. List element types are invariant. Omitted List references start as Nothing; omitted ByRef slots are fresh and factories/dependent defaults use the existing conversion rules. Lists borrow their elements, including images; only owned typed image fields are cleaned on failure/Delete. See [typed List constructors](ast-csharp-emitter.md#typed-list-constructor-parameters) and `class-constructor-list.xps`/`image-constructor-list.xps`.
 
 The compiler supports ranked whole-array parameters such as `values()` and `values(,)` in procedures, class methods and constructors. Ranks 1–8 are supported with typed storage, bounds and ByRef behavior preserved. Ranks above eight and combined array/List parameters are rejected. See [array parameter behavior](ast-csharp-emitter.md#array-parameter-signatures) and the executable array parameter regressions in `tests/ast-compile-probe`.

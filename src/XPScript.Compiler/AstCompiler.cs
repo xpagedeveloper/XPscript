@@ -315,8 +315,6 @@ public static class AstCompiler
                     if (sourceCharacters[index] is not ('\r' or '\n')) sourceCharacters[index] = ' ';
             source = new string(sourceCharacters);
         }
-        var jsonNameMetadata = new JsonNameMetadataPreprocessor();
-        source = jsonNameMetadata.Transform(source);
         var usesExtendedArchive = usesArchive && UsesExtendedArchiveConstructor(source);
         var usesNameFile = Regex.IsMatch(source, @"(?im)^\s*Name\s+.+\s+As\s+");
         AstSystemInventorySupport.WarnForWebExecution(source);
@@ -1048,7 +1046,11 @@ public static class AstCompiler
                     ? XpTypeSymbol.ArrayOf(AstClassMethodSupport.DeclaredType(field.Type, symbols), field.ArrayRank)
                     : AstClassMethodSupport.DeclaredType(field.Type, symbols);
                 var initializer = fieldType.RuntimeType == typeof(string) ? "string.Empty" : "default!";
-                return $"{(field.Visibility?.Kind == SyntaxKind.PrivateKeyword ? "private" : "public")} {BoundMethodEmitter.CSharpType(fieldType)} {field.Identifier.Text} = {initializer};";
+                var visibility = field.Visibility?.Kind == SyntaxKind.PrivateKeyword ? "private" : "public";
+                var jsonAttribute = field.JsonNameAttribute is null
+                    ? string.Empty
+                    : $"[global::System.Text.Json.Serialization.JsonPropertyNameAttribute({System.Text.Json.JsonSerializer.Serialize(field.JsonNameAttribute.Name.Value as string ?? string.Empty)})] ";
+                return $"{jsonAttribute}{visibility} {BoundMethodEmitter.CSharpType(fieldType)} {field.Identifier.Text} = {initializer};";
             }));
             var properties = string.Empty; // Accessor bodies are emitted with class procedures, never fabricated auto-properties.
             var baseClause = classDeclaration.BaseType is null
@@ -1894,7 +1896,6 @@ internal static class Program
         generated = generated.Replace("XPJsonSchema.", "XPScriptJsonSchema.", StringComparison.Ordinal);
         generated = generated.Replace("((XPScriptJsonSchema)(XPJsonSchema)).Parse", "XPScriptJsonSchema.Parse", StringComparison.Ordinal)
             .Replace("((XPScriptJsonSchema)(XPJsonSchema)).FromJson", "XPScriptJsonSchema.FromJson", StringComparison.Ordinal);
-        generated = jsonNameMetadata.ApplyToGeneratedCode(generated);
         generated += Environment.NewLine + AstHttpSupport.ExceptionCode;
         if (runtimeFeatures.Ui && AstObjectSupportRegistry.UsesObject(fullSource, "UIForm"))
         {

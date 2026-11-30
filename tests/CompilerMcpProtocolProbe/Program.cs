@@ -355,6 +355,7 @@ if (focusedFixture is not null)
         "application-crypto" => new[] { "APPLICATION_CRYPTO_OK" },
         "xml-parity" => new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" },
         "json-runtime" => new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range." },
+        "native-json-regression" => new[] { "DOCUMENT={\"name\":\"Alice\",\"active\":true}", "OBJCOUNT=2", "OBJNAME=Fredrik", "OBJHAS=True", "OBJCOUNT2=1", "ARRAYCOUNT=2", "ARRAYVALUE=TWO", "ARRAYCOUNT2=1", "ARRAYFIRST=TWO", "ELEMENTTYPE=Number", "ELEMENTVALUE=123", "STRINGIFY={\"name\":\"Fredrik\"}", "ENCODE=[\"TWO\"]", "CLASSJSON={\"name\":\"USER-ANNA\",\"id\":7}", "ALIASJSON={\"api-key\":\"secret\",\"end\":\"done\"}", "ALIASREAD=incoming|finished", "ALIASROUNDTRIP={\"api-key\":\"incoming\",\"end\":\"finished\"}", "DECODE={\"ok\":true}", "EMPTYJSON=null", "NULLJSON=null", "NOTHINGJSON=null" },
         "date-runtime-api" => new[] { "DATE_RUNTIME_API_OK" },
         "date-values" => new[] { "DATE_VALUES_OK" },
         "date-date-comparison" => new[] { "DATE_LT_OK", "DATE_LTE_OK", "DATE_GT_OK", "DATE_GTE_OK", "DATE_NE_OK", "DATE_EQ_OK" },
