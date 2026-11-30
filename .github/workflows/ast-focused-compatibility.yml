@@ -94,15 +94,43 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . --notes-session-compile-parity
-      - name: Validate and execute focused cases through AST MCP
+      - name: Run AST MCP runtime fixtures (section 1 of 3)
         timeout-minutes: 5
         shell: pwsh
         run: |
-          foreach ($fixture in @('comments-and-rem', 'deftype-runtime-parity', 'array-storage-bounds', 'redim-fixed-array-next', 'shellexecute-shell-meta-next', 'native-unicode-declaration', 'class-method-archive-next', 'archive-iterator', 'notes-session-constructor-forms', 'application-crypto', 'file-io-portability', 'increment-compound-operators', 'xml-parity', 'json-runtime', 'native-json-regression', 'date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core', 'operators-arrays', 'rest-parameter-attributes', 'ai-tool-callback-lexical-next')) {
+          Write-Output 'AST_MCP_RUNTIME_SECTION_1_START'
+          foreach ($fixture in @('comments-and-rem', 'deftype-runtime-parity', 'array-storage-bounds', 'redim-fixed-array-next', 'shellexecute-shell-meta-next', 'native-unicode-declaration', 'class-method-archive-next', 'archive-iterator')) {
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
-            if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for $fixture." }
+            if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for tests/ast-compile-probe/$fixture.xps." }
           }
+          Write-Output 'AST_MCP_RUNTIME_SECTION_1_COMPLETE'
+      - name: Run AST MCP runtime fixtures (section 2 of 3)
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          Write-Output 'AST_MCP_RUNTIME_SECTION_2_START'
+          foreach ($fixture in @('notes-session-constructor-forms', 'application-crypto', 'file-io-portability', 'increment-compound-operators', 'xml-parity', 'json-runtime', 'native-json-regression')) {
+            dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
+            if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for tests/ast-compile-probe/$fixture.xps." }
+          }
+          Write-Output 'AST_MCP_RUNTIME_SECTION_2_COMPLETE'
+      - name: Run AST MCP runtime fixtures (section 3 of 3)
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          Write-Output 'AST_MCP_RUNTIME_SECTION_3_START'
+          foreach ($fixture in @('date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core', 'operators-arrays', 'rest-parameter-attributes', 'ai-tool-callback-lexical-next')) {
+            dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
+            if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for tests/ast-compile-probe/$fixture.xps." }
+          }
+          Write-Output 'AST_MCP_RUNTIME_SECTION_3_COMPLETE'
+      - name: Run AST MCP diagnostic fixtures
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          Write-Output 'AST_MCP_DIAGNOSTIC_SECTION_START'
           foreach ($fixture in @('type-array-nonconstant-bound-error', 'dangling-line-continuation-error', 'core-unsupported-parameter-error', 'json-name-outside-class-error', 'byref-readonly-property-error', 'date-comparison-invalid-next', 'deftype-invalid-range', 'deftype-local-mismatch', 'deftype-function-result-mismatch', 'deftype-class-function-result-mismatch', 'ai-tool-callback-arity-error-next')) {
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--diagnostic-fixture-only=$fixture"
-            if ($LASTEXITCODE -ne 0) { throw "Focused MCP diagnostic probe failed for $fixture." }
+            if ($LASTEXITCODE -ne 0) { throw "Focused MCP diagnostic probe failed for tests/ast-compile-probe/$fixture.xps." }
           }
+          Write-Output 'AST_MCP_DIAGNOSTIC_SECTION_COMPLETE'

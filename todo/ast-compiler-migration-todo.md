@@ -1980,6 +1980,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   and MCP validation; the probe is part of the Linux/macOS AST Focused
   Compatibility workflow. The analyzer's source scan before parsing remains
   an open AST migration item.
+
+- [x] Split AST Focused Compatibility MCP checks into bounded sections after
+  macOS reached its five-minute step limit while still passing each fixture
+  (the previous combined step completed seven of eleven diagnostics before
+  timing out). Runtime cases now run in three named sections and diagnostics
+  in a separate section, each with a five-minute bound and start/completion
+  checkpoints. The Archive capability CLI/MCP check remains an earlier
+  dedicated step on both Linux and macOS.
 ## Build checkpoint — 2026-11-30
 
 - [x] Correct the stale AST emission probe for List `ByRef` calls exposed by
