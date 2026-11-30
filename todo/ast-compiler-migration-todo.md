@@ -2273,15 +2273,18 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   structured nodes with source spans. `AstCompileProbe` verifies these forms,
   and `rest-parameter-attributes.xps` is registered for focused CLI/MCP
   validation, compilation and execution on Linux/macOS.
-- [x] Move both expression-form `New NotesSession(...)` and declaration-form
-  `Dim variable As New NotesSession(...)` into AST binding; remove their source
-  rewrites and the obsolete constructor helper from `NotesRuntimePreprocessor`.
-  The constructor fixture passes Windows CLI AST compilation and focused CLI
-  validation plus MCP validation/compilation. `NotesFullRuntimeSurfaceAudit`
-  asserts that preprocessing preserves both source forms. AST Focused
-  Compatibility runs it compile-only on Linux/macOS because Notes
-  initialization needs a configured host. Other Notes source transformations
-  remain in the legacy/source-transform audit.
+- [x] Move expression-form `New NotesSession(...)` lowering into
+  `ExpressionBinder.BindNew` and remove that source rewrite. The constructor
+  fixture passes Windows CLI AST compilation and focused CLI validation plus
+  MCP validation/compilation. `NotesFullRuntimeSurfaceAudit` asserts that
+  preprocessing preserves expression-form construction. AST Focused
+  Compatibility runs it compile-only on Linux/macOS because Notes initialization
+  needs a configured host.
+- [ ] Retain declaration-form `Dim variable As New NotesSession(...)` in the
+  Notes preprocessor until Notes lifecycle metadata and dynamic member access
+  bind through the AST. Removing this compatibility rewrite caused the Linux
+  Notes FullTest to reject supported `NotesSession.GetDatabase`; keep the exact
+  issue as a legacy-path audit item rather than silently typing the local.
 - [ ] Keep the overall compatibility audit open. The syntax/runtime matrix is
   still partial across language forms and runtime families; the REST-attribute
   and Archive/Notes constructor slices close only their recorded cases.

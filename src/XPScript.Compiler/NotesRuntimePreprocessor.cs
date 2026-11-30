@@ -47,6 +47,17 @@ internal sealed class NotesRuntimePreprocessor
             var indent = raw[..(raw.Length - raw.TrimStart().Length)];
             var line = raw.Trim();
 
+            var dimNew = Regex.Match(line, $@"^Dim\s+([A-Za-z_]\w*)\s+As\s+New\s+({NotesTypePattern})\s*(?:\((.*)\))?\s*$", RegexOptions.IgnoreCase);
+            if (dimNew.Success)
+            {
+                var name = dimNew.Groups[1].Value;
+                var type = dimNew.Groups[2].Value;
+                RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocumentCollections, notesDocuments, notesItems);
+                output.Add(indent + $"Dim {name} As Variant");
+                output.Add(indent + $"{name} = {CreateExpression(type, dimNew.Groups[3].Value)}");
+                continue;
+            }
+
             var dim = Regex.Match(line, $@"^Dim\s+([A-Za-z_]\w*)\s+As\s+({NotesTypePattern})\s*$", RegexOptions.IgnoreCase);
             if (dim.Success)
             {
@@ -211,6 +222,17 @@ internal sealed class NotesRuntimePreprocessor
         var depth = 0; var inString = false;
         for (var i = open; i < text.Length; i++) { var c = text[i]; if (c == '"') { if (inString && i + 1 < text.Length && text[i + 1] == '"') { i++; continue; } inString = !inString; continue; } if (inString) continue; if (c == '(') depth++; else if (c == ')' && --depth == 0) return i; }
         return -1;
+    }
+
+    private static string CreateExpression(string type, string rawArguments)
+    {
+        var args = rawArguments.Trim();
+        if (!type.Equals("NotesSession", StringComparison.OrdinalIgnoreCase)) throw new CompilerException($"{type} objects must be created from NotesSession, NotesDatabase, NotesView, or NotesDocument.");
+        // Keep declaration-form construction on the compatibility path until
+        // Notes locals carry typed API and recycle metadata in the AST.
+        return string.IsNullOrWhiteSpace(args)
+            ? "XPScriptNotes.CreateSession()"
+            : $"XPScriptNotes.CreateSession({args})";
     }
 
 }
