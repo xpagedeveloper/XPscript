@@ -2038,3 +2038,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   enabled; macOS still builds the current compiler and runs the full focused
   CLI/MCP fixture list, including crypto, file I/O, and Archive ByRef. The
   focused workflow rerun is pending.
+
+- [ ] Add missing Archive API table rows after IntelliSense synchronization CI
+  found five declared members described only in prose/code examples. Added
+  table entries for iterator methods on Archive and MemoryArchive and for
+  ArchiveEntry.IsFolder. Run the runtime API documentation sync check locally
+  and wait for its workflow result.
