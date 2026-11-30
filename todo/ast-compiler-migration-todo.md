@@ -2154,16 +2154,17 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   CLI execution and MCP validation/execution. Linux/macOS rerun results remain
   pending.
 
-- [ ] Fix the independent exponentiation regression found immediately after
+- [x] Fix the independent exponentiation regression found immediately after
   the JSON fixture passed in Linux AST Focused Compatibility run
   `46428845511`. `operators-arrays.xps` uses `2 ^ 3 ^ 2`; exponentiation is
   emitted with `Math.Pow` and returns `Double`, but the binder requires both
   operands to have the same CLR type and rejects the nested expression's
   `Double`/`Int64` pair. The same focused CLI/MCP probe reproduces this on
   Windows, despite the fixture already belonging to Language FullTest and the
-  Linux/macOS AST-focused workflow. The binder now accepts integer/floating
-  combinations; targeted Windows CLI/MCP verification and a new Linux/macOS
-  rerun are pending.
+  Linux/macOS AST-focused workflow. The binder accepts integer/floating
+  combinations. Focused Windows CLI/MCP verification passes; Linux passed the
+  published-source and CLI/MCP fixture in run `46447952546`. The macOS job is
+  queued, so its cross-platform verification remains pending.
 
 - [x] Move Date comparison validation from the pre-parser source scanner into
   `ExpressionBinder`. Bound types now produce the existing XPS1007 diagnostic
