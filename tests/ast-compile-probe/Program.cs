@@ -35,6 +35,24 @@ void VerifyTypeDeclarationParser()
     Console.WriteLine("AST_TYPE_DECLARATION_PARSE_OK");
 }
 
+void VerifyDefTypeDeclarationParser()
+{
+    const string source = "DefInt A-C, X-Z ' trailing comment\nSub Main()\nEnd Sub\n";
+    var parser = new DeclarationParser(source);
+    var unit = parser.ParseCompilationUnit();
+    if (parser.Diagnostics.Count != 0 ||
+        unit.Declarations[0] is not DefTypeDeclarationSyntax { Keyword: "DefInt", Ranges.Count: 2 } declaration ||
+        declaration.Ranges[0] != "A-C" || declaration.Ranges[1] != "X-Z")
+        throw new InvalidOperationException("DefType directive was not retained as syntax with its ranges.");
+
+    var invalidParser = new DeclarationParser("DefInt A-1\n");
+    _ = invalidParser.ParseCompilationUnit();
+    if (invalidParser.Diagnostics.SingleOrDefault() is not { Code: "XPS1012", Span.Start: 7, Span.Length: 3 } diagnostic ||
+        diagnostic.Properties?.SingleOrDefault(property => property.Name == "foundToken")?.Value != "A-1")
+        throw new InvalidOperationException("Invalid DefType range did not retain its diagnostic and source span.");
+    Console.WriteLine("AST_DEFTYPE_DECLARATION_PARSE_OK");
+}
+
 void VerifyNativeDeclareParser()
 {
     const string unicodeAliasSource = "Declare Function NativeUnicode Lib \"native-null-abi\" Unicode Alias \"native_unicode\" (ByVal value As String) As String\n";
@@ -111,6 +129,7 @@ if (args.Contains("--legacy-guards-only")) return;
 if (args.Contains("--type-declaration-parser-only"))
 {
     VerifyTypeDeclarationParser();
+    VerifyDefTypeDeclarationParser();
     return;
 }
 if (args.Contains("--native-declare-parser-only"))

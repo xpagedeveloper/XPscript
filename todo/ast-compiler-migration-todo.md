@@ -2172,3 +2172,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   validation at line 4, column 26 from inside a class method (a context that
   the former scanner skipped). The fixture is in Language FullTest and the
   Linux/macOS focused diagnostic job; its cross-platform rerun remains pending.
+
+- [x] Move `DefType` range syntax validation into `DeclarationParser` and
+  represent valid directives with `DefTypeDeclarationSyntax`. The focused
+  malformed-range fixture is included in the Linux/macOS CLI/MCP diagnostic
+  parity job. Applying the declared default type to untyped locals, parameters,
+  function results, fields, and globals is still an open compatibility gap;
+  do not mark `DefType` semantics migrated based on parser validation alone.

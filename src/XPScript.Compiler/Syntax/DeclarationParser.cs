@@ -32,7 +32,33 @@ public sealed class DeclarationParser
         {
             if (string.IsNullOrWhiteSpace(lines[i].Text) || lines[i].Text.TrimStart().StartsWith("'", StringComparison.Ordinal)) { i++; continue; }
             var applicationLine = lines[i].Text.Trim();
+            var commentStart = applicationLine.IndexOf('\'');
+            if (commentStart >= 0) applicationLine = applicationLine[..commentStart].TrimEnd();
             var applicationSpan = new TextSpan(_baseOffset + lines[i].Start, lines[i].Text.Length);
+            var defType = Regex.Match(applicationLine,
+                @"^(?<keyword>Def(?:Bool|Byte|Cur|Dbl|Int|Lng|Sng|Str|Var))\s+(?<ranges>.+)$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (defType.Success)
+            {
+                var ranges = defType.Groups["ranges"].Value.Split(',').Select(part => part.Trim()).ToArray();
+                var invalidRange = ranges.FirstOrDefault(range =>
+                    !Regex.IsMatch(range, @"^[A-Za-z]$", RegexOptions.CultureInvariant) &&
+                    !Regex.IsMatch(range, @"^[A-Za-z]\s*-\s*[A-Za-z]$", RegexOptions.CultureInvariant));
+                if (invalidRange is not null)
+                {
+                    var position = lines[i].Text.IndexOf(invalidRange, StringComparison.Ordinal);
+                    var start = _baseOffset + lines[i].Start + Math.Max(0, position);
+                    _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.InvalidSyntax,
+                        "Invalid Deftype range: " + invalidRange,
+                        new TextSpan(start, invalidRange.Length),
+                        [new() { Name = "foundToken", Value = invalidRange },
+                         new() { Name = "expectedConstruct", Value = "letter or letter range" }]));
+                }
+                else
+                    declarations.Add(new DefTypeDeclarationSyntax(defType.Groups["keyword"].Value, ranges, applicationSpan));
+                i++;
+                continue;
+            }
             if (Regex.IsMatch(applicationLine, @"^(?:Option)\b", RegexOptions.IgnoreCase))
             {
                 declarations.Add(OptionBaseDeclarationSyntax.TryParseLine(lines[i].Text, _baseOffset + lines[i].Start, out var optionBase)

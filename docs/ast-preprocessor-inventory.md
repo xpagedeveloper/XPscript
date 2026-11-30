@@ -18,7 +18,10 @@ operations before `DeclarationParser`:
 - expands `Include` and `Use`, retaining the physical-file source map;
 - diagnoses selected invalid declarations; `Type` declarations are lowered
   from parsed `TypeDeclarationSyntax` nodes after parsing, and empty `Dim`
-  declarations are diagnosed from `StatementParser` token spans;
+  declarations are diagnosed from `StatementParser` token spans. `DefType`
+  range syntax is represented by `DefTypeDeclarationSyntax` and invalid ranges
+  are reported by `DeclarationParser`; default type application to untyped
+  declarations remains an open compatibility item;
 - collects managed/native references and JSON metadata; native `Declare`
   declarations are parsed into `NativeDeclareDeclarationSyntax`, their target
   library/alias options are selected from the syntax nodes, and the nodes are

@@ -17,6 +17,7 @@ on:
       - '.github/workflows/ast-focused-compatibility.yml'
       - 'src/XPScript.Compiler/**'
       - 'tests/ast-compile-probe/array-storage-bounds.xps'
+      - 'tests/ast-compile-probe/deftype-invalid-range.xps'
       - 'tests/ast-compile-probe/redim-fixed-array-next.xps'
       - 'tests/ast-compile-probe/shellexecute-shell-meta-next.xps'
       - 'tests/CompilerMachineInterfaceProbe/**'
@@ -61,6 +62,8 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build current AST compiler
         run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
+      - name: Check AST declaration parser fixtures
+        run: dotnet run --project tests/ast-compile-probe/AstCompileProbe.csproj -c Release -- --type-declaration-parser-only
       - name: Build pre-migration 0.9.3 reference compiler
         shell: pwsh
         run: |
@@ -101,7 +104,7 @@ jobs:
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for $fixture." }
           }
-          foreach ($fixture in @('type-array-nonconstant-bound-error', 'dangling-line-continuation-error', 'byref-readonly-property-error', 'date-comparison-invalid-next')) {
+          foreach ($fixture in @('type-array-nonconstant-bound-error', 'dangling-line-continuation-error', 'byref-readonly-property-error', 'date-comparison-invalid-next', 'deftype-invalid-range')) {
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--diagnostic-fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP diagnostic probe failed for $fixture." }
           }

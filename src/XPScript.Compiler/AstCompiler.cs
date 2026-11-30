@@ -246,7 +246,6 @@ public static class AstCompiler
         IReadOnlySet<string> userDefinedValueTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (Regex.IsMatch(source, @"(?im)^\s*.*\b(?:Dim|Static|Sub|Function|Class|Type|Enum|Property)\b.*(?:\b__\w+|\bApplication\b|\bBody\b)"))
             new ReservedIdentifierPreprocessor().Validate(source, sourcePath);
-        new DefTypeValidator().Validate(source, sourcePath);
         var cachedArtifact = PersistentAstCompilationCache.TryGet(outputDirectory, sourcePath, source, includeResult,
             runtimeIdentifier, securityMode, restricted, sourceRoots, sourcePreprocessors, embedAssets, emitSourceOnly,
             generatedSourceTransform is not null);
@@ -276,6 +275,10 @@ public static class AstCompiler
         source = managedReferences.Source;
         var declarationParser = new DeclarationParser(source, optionBase: optionBase);
         var parsedDeclarations = declarationParser.ParseCompilationUnit();
+        var defTypeDiagnostic = declarationParser.Diagnostics.FirstOrDefault(diagnostic =>
+            diagnostic.Message.StartsWith("Invalid Deftype range:", StringComparison.Ordinal));
+        if (defTypeDiagnostic is not null)
+            throw SyntaxDiagnosticException(defTypeDiagnostic, sourcePath, source, source);
         var nativeSyntaxDeclarations = parsedDeclarations.Declarations.OfType<NativeDeclareDeclarationSyntax>().ToArray();
         foreach (var diagnostic in declarationParser.Diagnostics.Where(diagnostic => nativeSyntaxDeclarations.Any(nativeDeclaration =>
                      diagnostic.Span.Start < nativeDeclaration.Span.End && diagnostic.Span.End >= nativeDeclaration.Span.Start)))

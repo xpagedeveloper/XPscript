@@ -6,6 +6,7 @@ public enum SyntaxKind
     ApplicationOptionDeclaration,
     OptionBaseDeclaration,
     ApplicationConstDeclaration,
+    DefTypeDeclaration,
     NativeDeclareDeclaration,
     NativeDeclareOption,
     NativeDeclareParameter,

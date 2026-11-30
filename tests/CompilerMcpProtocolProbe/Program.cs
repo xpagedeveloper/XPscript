@@ -346,6 +346,7 @@ if (focusedDiagnosticFixture is not null)
         "dangling-line-continuation-error" => (Code: "XPS1012", Line: 2, Column: 19),
         "byref-readonly-property-error" => (Code: "XPS2004", Line: 13, Column: 10),
         "date-comparison-invalid-next" => (Code: "XPS1007", Line: 4, Column: 26),
+        "deftype-invalid-range" => (Code: "XPS1012", Line: 1, Column: 8),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
     var expectedConstruct = focusedDiagnosticFixture switch
