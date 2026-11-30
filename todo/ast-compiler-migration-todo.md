@@ -1799,3 +1799,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   branch head `9cb1649b`, both `byref (ubuntu-latest)` and
   `byref (macos-latest)` completed successfully. This closes the rerun gate for
   the focused List ByRef case; broader full-suite compatibility remains open.
+
+- [x] Fix the macOS focused compatibility job stopping before comparison.
+  `run-ast-compat.ps1` invoked the independent pre-migration compiler's `run`
+  command with its default daemon path; the hosted runner had no reachable
+  daemon, so `application-crypto` failed before legacy/AST output comparison.
+  Pass `--no-daemon` to the reference run. The focused compatibility runner now
+  passes on Windows against the independently built `394720a6` compiler and
+  reports `LEGACY_COMPAT=OK` for `application-crypto`. The macOS workflow must
+  rerun this focused case before the cross-platform comparison gate is closed.

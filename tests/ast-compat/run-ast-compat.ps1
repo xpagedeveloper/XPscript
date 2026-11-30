@@ -118,7 +118,7 @@ foreach ($test in $tests) {
     $runtimeArguments = @($test.RuntimeArguments)
     $publishedActual = $null
     if ($publishedCompiler -and $test.LegacyCompatible -ne $false) {
-        $publishedArgs = @('run', $source)
+        $publishedArgs = @('run', $source, '--no-daemon')
         if ($runtimeArguments.Count -gt 0) { $publishedArgs += @('--Args', ($runtimeArguments -join ' ')) }
         $publishedLines = if ($publishedCompiler.EndsWith(".dll", [StringComparison]::OrdinalIgnoreCase)) {
             @(& dotnet $publishedCompiler @publishedArgs 2>&1)
