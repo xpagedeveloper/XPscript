@@ -35,6 +35,23 @@ void VerifyTypeDeclarationParser()
     Console.WriteLine("AST_TYPE_DECLARATION_PARSE_OK");
 }
 
+void VerifyRestParameterAttributeParser()
+{
+    const string source = "Sub Main([FromRoute] ByVal id As Integer, [FromQuery] ByVal verbose As Boolean, [FromHeader:\"X-Request-Id\"] ByVal requestId As String, [FromCookie:\"client-id\"] ByVal clientId As String, [FromBody] ByVal payload As String)\nEnd Sub\n";
+    var parser = new DeclarationParser(source);
+    var procedure = parser.ParseCompilationUnit().Declarations.SingleOrDefault() as SubDeclarationSyntax;
+    var parameters = procedure?.Parameters;
+    if (parser.Diagnostics.Count != 0 || parameters?.Count != 5 ||
+        parameters[0].Attributes.SingleOrDefault() is not { Name.Text: "FromRoute", Value: null } ||
+        parameters[1].Attributes.SingleOrDefault() is not { Name.Text: "FromQuery", Value: null } ||
+        parameters[2].Attributes.SingleOrDefault() is not { Name.Text: "FromHeader", Value.Value: "X-Request-Id" } ||
+        parameters[3].Attributes.SingleOrDefault() is not { Name.Text: "FromCookie", Value.Value: "client-id" } ||
+        parameters[4].Attributes.SingleOrDefault() is not { Name.Text: "FromBody", Value: null } ||
+        parameters[0].Span.Start != source.IndexOf("[FromRoute]", StringComparison.Ordinal))
+        throw new InvalidOperationException("REST parameter attributes were not retained as parameter syntax with source spans.");
+    Console.WriteLine("AST_REST_PARAMETER_ATTRIBUTES_PARSE_OK");
+}
+
 void VerifyDefTypeDeclarationParser()
 {
     const string source = "DefInt A-C, X-Z ' trailing comment\nSub Main()\nEnd Sub\n";
@@ -165,6 +182,11 @@ if (args.Contains("--type-declaration-parser-only"))
     VerifyTypeDeclarationParser();
     VerifyDefTypeDeclarationParser();
     await VerifyDefTypeNativeEmissionAsync();
+    return;
+}
+if (args.Contains("--rest-parameter-attributes-only"))
+{
+    VerifyRestParameterAttributeParser();
     return;
 }
 if (args.Contains("--native-declare-parser-only"))

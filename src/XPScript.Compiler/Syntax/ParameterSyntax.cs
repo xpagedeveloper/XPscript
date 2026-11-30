@@ -5,6 +5,7 @@ public sealed class ParameterSyntax(SyntaxToken? modifier, SyntaxToken identifie
     SyntaxToken? listKeyword = null, SyntaxToken? arrayOpenParen = null,
     IReadOnlyList<SyntaxToken>? arrayCommas = null, SyntaxToken? arrayCloseParen = null) : SyntaxNode
 {
+    public IReadOnlyList<ParameterAttributeSyntax> Attributes { get; init; } = [];
     public SyntaxToken? Modifier { get; } = modifier;
     public SyntaxToken Identifier { get; } = identifier;
     public SyntaxToken? AsKeyword { get; } = asKeyword;
@@ -24,6 +25,6 @@ public sealed class ParameterSyntax(SyntaxToken? modifier, SyntaxToken identifie
     public bool IsByRef => Modifier?.Kind != SyntaxKind.ByValKeyword;
     public bool IsByVal => Modifier?.Kind == SyntaxKind.ByValKeyword;
     public override SyntaxKind Kind => SyntaxKind.Parameter;
-    public override TextSpan Span => TextSpan.FromBounds(OptionalKeyword?.Span.Start ?? Modifier?.Span.Start ?? Identifier.Span.Start,
+    public override TextSpan Span => TextSpan.FromBounds(Attributes.FirstOrDefault()?.Span.Start ?? OptionalKeyword?.Span.Start ?? Modifier?.Span.Start ?? Identifier.Span.Start,
         DefaultValue?.Span.End ?? Type?.Span.End ?? ArrayCloseParen?.Span.End ?? Identifier.Span.End);
 }

@@ -71,3 +71,9 @@ The focused runtime compatibility slice includes deterministic XML, JSON, date-n
 Expand this matrix from every syntax section in the language reference and
 every documented runtime family before marking the corresponding DoD items
 complete. Keep fixture and workflow links current as the inventory grows.
+
+## Additional focused compatibility entry
+
+| Area | AST path | Regression | Evidence | Status |
+|---|---|---|---|---|
+| Web REST parameter binding annotations | `ParameterAttributeSyntax` retained on each `ParameterSyntax`; request binding remains in the web host | `tests/ast-compile-probe/rest-parameter-attributes.xps`; Web FullTest REST endpoint binding tests | CLI validation and MCP validation/compilation/execution use the same attribute-bearing fixture. Explicit request-binding behavior is covered separately by `WebRestApiSmoke` | Partial. Parser erasure is removed; complete REST route/request compatibility and CLI/MCP parity remains part of the broader web/runtime audit. |

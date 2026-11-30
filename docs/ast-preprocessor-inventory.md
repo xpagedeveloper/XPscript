@@ -364,3 +364,12 @@ built in an isolated compatibility test; it is not shipped or selected by
 normal compilation. See the
 [syntax/runtime compatibility matrix](ast-supported-syntax-compatibility-matrix.md)
 for the still-open published-compiler and CLI/MCP comparison work.
+REST parameter binding annotations `[FromBody]`, `[FromQuery]`, `[FromRoute]`,
+`[FromHeader]` and `[FromCookie]` (including explicit header/cookie-name forms) are retained as
+`ParameterAttributeSyntax` children of `ParameterSyntax`. `AstCompiler` no
+longer erases these annotations before `DeclarationParser`; the web host still
+owns their request-binding semantics. The Language FullTest parser probe checks
+the syntax nodes and source spans, while AST Focused Compatibility validates,
+compiles and executes the same fixture through CLI and MCP on Linux/macOS. This
+migrates parser representation for these attributes; it does not complete REST
+runtime compatibility coverage.

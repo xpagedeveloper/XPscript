@@ -542,6 +542,21 @@ public sealed class DeclarationParser
 
         while (Peek(tokens, position).Kind is not SyntaxKind.CloseParenToken and not SyntaxKind.EndOfFileToken)
         {
+            var attributes = new List<ParameterAttributeSyntax>();
+            while (Peek(tokens, position).Kind == SyntaxKind.OpenBracketToken)
+            {
+                var openBracket = tokens[position++];
+                var name = Take(tokens, ref position, SyntaxKind.IdentifierToken);
+                SyntaxToken? colon = null;
+                SyntaxToken? value = null;
+                if (Peek(tokens, position).Kind == SyntaxKind.ColonToken)
+                {
+                    colon = tokens[position++];
+                    value = Take(tokens, ref position, SyntaxKind.StringToken);
+                }
+                var closeBracket = Take(tokens, ref position, SyntaxKind.CloseBracketToken);
+                attributes.Add(new ParameterAttributeSyntax(openBracket, name, colon, value, closeBracket));
+            }
             SyntaxToken? optionalKeyword = null;
             if (Peek(tokens, position).Text.Equals("Optional", StringComparison.OrdinalIgnoreCase))
                 optionalKeyword = tokens[position++];
@@ -630,7 +645,7 @@ public sealed class DeclarationParser
                 _diagnostics.AddRange(parser.Diagnostics);
             }
             parameters.Add(new ParameterSyntax(modifier, identifier, asKeyword, type, optionalKeyword, equalsToken, defaultValue, listKeyword,
-                arrayOpen, arrayCommas, arrayClose));
+                arrayOpen, arrayCommas, arrayClose) { Attributes = attributes });
             if (Peek(tokens, position).Kind != SyntaxKind.CommaToken)
                 break;
             commas.Add(tokens[position++]);

@@ -2254,3 +2254,21 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   paths that are unreachable or superseded, and document an explicit reason
   plus regression evidence for each retained path. Keep the AST-default and
   legacy-cleanup release gates open until compatibility results justify them.
+
+## Focused migration progress — 2026-11-30
+
+- [x] Retain REST parameter binding annotations in the syntax tree. The AST
+  compiler no longer removes `[FromBody]`, `[FromQuery]`, `[FromRoute]` or
+  `[FromHeader]` before parsing and also retains `[FromCookie]`;
+  `ParameterSyntax.Attributes` carries them as
+  structured nodes with source spans. `AstCompileProbe` verifies these forms,
+  and `rest-parameter-attributes.xps` is registered for focused CLI/MCP
+  validation, compilation and execution on Linux/macOS.
+- [ ] Keep the overall compatibility audit open. The syntax/runtime matrix is
+  still partial across language forms and runtime families; this focused change
+  only closes the REST-attribute representation gap.
+- [ ] Keep the legacy-path audit open. Active object/API source preparation and
+  selected compatibility transforms remain in `AstCompiler`; document and
+  migrate each remaining pass independently before declaring rollout complete.
+- [x] AST debugger instrumentation is no longer a blocker; `DebuggerCoreProbe`
+  remains in Language FullTest as regression coverage.

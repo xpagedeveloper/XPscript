@@ -155,6 +155,7 @@ public enum SyntaxKind
     ElseIfClause,
     Type,
     Parameter,
+    ParameterAttribute,
     SubDeclaration,
     ConstructorDeclaration,
     DestructorDeclaration,

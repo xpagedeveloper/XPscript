@@ -370,8 +370,6 @@ public static class AstCompiler
         }
         // Unsupported objects are diagnosed before acquiring the output lock.
         using var outputLock = CompilerDirectoryLock.Acquire(outputDirectory);
-        source = Regex.Replace(source, @"\[(?:FromBody|FromQuery|FromRoute|FromHeader)\]\s*", match =>
-            new string(match.Value.Select(character => character is '\r' or '\n' ? character : ' ').ToArray()), RegexOptions.IgnoreCase);
         var parser = new DeclarationParser(source, optionBase: optionBase);
         var parsedUnit = parser.ParseCompilationUnit();
         var unit = new CompilationUnitSyntax(parsedUnit.Declarations.Concat(nativeSyntaxDeclarations).ToArray());

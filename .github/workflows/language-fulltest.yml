@@ -55,6 +55,10 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: dotnet run --project tests/ast-compile-probe -c Release -- --type-declaration-parser-only
+      - name: Verify REST parameter attribute syntax
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --rest-parameter-attributes-only
       - name: Verify native Declare syntax parser
         timeout-minutes: 5
         shell: pwsh
