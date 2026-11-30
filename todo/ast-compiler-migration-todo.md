@@ -1125,7 +1125,7 @@ Current migration checkpoint (2026-10-22, branch `investigate-ast-compiler`):
 - [x] Fix the AST AI-tool compatibility gap found by the repository sweep: contextual keywords such as `Call`/`Output` are accepted as parameter identifiers, and `XPAi.MaxToolIterations` follows XPscript `Integer`/`Long` emission semantics. The AI-tool demo compiles and the permanent reserved-parameter regression runs successfully.
 - [x] Migrate `demo/archive/archive-extended.xps` from the intentionally removed `ArchiveEntry.IsDirectory` API to the documented `ArchiveEntry.IsFile` API. `ArchiveCapabilityProbe` remains green and the AST demo compiles successfully.
 - [x] Verify the AST WebIIS packaging target with the correct `demo/webiis/main.xps` entrypoint. The JSON compiler result is `ok` and a deployable WebIIS ZIP is produced; direct Kestrel/CGI/FastCGI host execution remains a separate adapter gate.
-- [x] Migrate `XpsWebCompiler` itself from `XPScriptTranspiler` to the AST/binder path for route-attributed web and REST units. The AST path is now the default, with `XPSCRIPT_WEB_LEGACY=1` retained as an explicit compatibility escape hatch; the remaining web security matrix and direct IIS execution are tracked as separate host gates.
+- [x] Migrate `XpsWebCompiler` itself from `XPScriptTranspiler` to the AST/binder path for route-attributed web and REST units. AST compilation is the only web compiler path; the unreachable `XPSCRIPT_WEB_LEGACY=1` switch was removed later in this audit. The remaining web security matrix and direct IIS execution are tracked as separate host gates.
   - [x] Add an AST generated-source transform hook so the web host can inject its runtime surface while retaining AST parsing, binding and emission.
   - [x] Register web host globals (`Request`, `Response`, `Body`, `Server`, `RequestScope`, `Session` and `Application`) in AST binding so host injection does not require legacy parsing.
   - [x] Carry AST `Reference` directives through generated-build compilation so host assemblies can be referenced without the legacy compiler; the AST archive regression still compiles successfully.
@@ -2343,3 +2343,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   scanner itself remains an open syntax-owned migration item.
 - [x] AST debugger instrumentation is no longer a blocker; `DebuggerCoreProbe`
   remains in Language FullTest as regression coverage.
+- [x] Remove the stale `desktop-uiform-legacy-linux.yml` manual workflow. Its
+  default probe path already compiled and ran AST output, but the workflow
+  still claimed legacy coverage and searched for a result marker no longer
+  emitted by `DesktopUIFormLifecycleSmoke`. Equivalent AST desktop interaction
+  coverage remains in FullTest and Platform FullTest; no legacy desktop path is
+  restored or retained.
