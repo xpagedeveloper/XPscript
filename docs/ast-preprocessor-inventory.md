@@ -131,11 +131,14 @@ Expression-form `New NotesSession(...)` is lowered by
 `ExpressionBinder.BindNew` to the already-declared `XPScriptNotes.CreateSession`
 overloads; `NotesRuntimePreprocessor` no longer rewrites this expression form.
 `NotesFullRuntimeSurfaceAudit` asserts that preprocessing retains it for the
-parser. Declaration-form `Dim session As New NotesSession(...)` still uses a
-pre-parser transformation to register Notes lifecycle metadata and keep the
-local Variant-compatible. Removing it caused supported Notes member calls such
-as `session.GetDatabase(...)` to fail binding; migrate it only with typed Notes
-API and recycle metadata in the AST. The existing
+parser. Declaration-form `Dim session As New NotesSession(...)` is now retained
+for the parser as well. `StatementBinder` gives that NotesSession construction
+the same Variant local semantics as before, while the preprocessor still scans
+the declaration to register lifecycle and member-rewrite metadata for following
+statements. `NotesFullRuntimeSurfaceAudit` asserts that both constructor forms
+survive preprocessing. This removes the constructor source expansion only;
+Notes lifecycle, member and other source transformations remain open audit
+work. The existing
 `notes-session-constructor-forms.xps` case is checked by CLI validation and MCP
 validation/compilation in the focused Linux/macOS workflow; it is compile-only
 there because executing NotesSession initialization requires a configured

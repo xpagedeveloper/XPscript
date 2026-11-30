@@ -279,7 +279,12 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             return null;
         }
 
-        var (type, semanticType) = ResolveDimType(syntax.TypeNameToken?.Text ?? (_allowDynamicConversions ? "Variant" : _symbols.ResolveDefaultType(syntax.IdentifierToken.Text)), syntax.IsArray, syntax.ArrayLength, syntax.IsList, syntax.ArrayRank);
+        var declaredLocalType = syntax.TypeNameToken?.Text;
+        var notesSessionConstruction = declaredLocalType?.Equals("NotesSession", StringComparison.OrdinalIgnoreCase) == true &&
+            syntax.Initializer is NewExpressionSyntax;
+        var (type, semanticType) = ResolveDimType(
+            notesSessionConstruction ? "Variant" : declaredLocalType ?? (_allowDynamicConversions ? "Variant" : _symbols.ResolveDefaultType(syntax.IdentifierToken.Text)),
+            syntax.IsArray, syntax.ArrayLength, syntax.IsList, syntax.ArrayRank);
         if (syntax.IsArray && (syntax.ArrayLength is not null || syntax.ArrayBounds.Count > 0 || syntax.ArrayLowerBound != 0 || syntax.ArrayRank > 1))
             type = typeof(Array);
         var userConstructor = !syntax.IsArray && !syntax.IsList

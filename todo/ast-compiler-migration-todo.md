@@ -2287,11 +2287,16 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   preprocessing preserves expression-form construction. AST Focused
   Compatibility runs it compile-only on Linux/macOS because Notes initialization
   needs a configured host.
-- [ ] Retain declaration-form `Dim variable As New NotesSession(...)` in the
-  Notes preprocessor until Notes lifecycle metadata and dynamic member access
-  bind through the AST. Removing this compatibility rewrite caused the Linux
-  Notes FullTest to reject supported `NotesSession.GetDatabase`; keep the exact
-  issue as a legacy-path audit item rather than silently typing the local.
+- [x] Move declaration-form `Dim variable As New NotesSession(...)` construction
+  into the AST parser and binder. The Notes preprocessor now preserves this
+  constructor syntax while still registering metadata used by downstream Notes
+  lifecycle/member compatibility transforms; `StatementBinder` keeps the local
+  Variant-compatible. `NotesFullRuntimeSurfaceAudit` checks constructor
+  preservation and Recycle rewriting; the shared CLI/MCP fixture compiles both
+  forms. The NotesSession FullTest audit is now included in Linux/macOS focused
+  CI. Typed Notes member and lifecycle binding remain open; only constructor
+  source expansion is removed. Strict validation still rejects dynamic Notes
+  method calls, so this migration does not claim complete Notes CLI/MCP parity.
 - [ ] Keep the overall compatibility audit open. The syntax/runtime matrix is
   still partial across language forms and runtime families; the REST-attribute
   and Archive/Notes constructor slices close only their recorded cases.

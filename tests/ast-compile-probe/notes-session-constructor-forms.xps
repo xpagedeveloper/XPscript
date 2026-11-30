@@ -5,6 +5,7 @@ Const NOTES_INI = "notes.ini"
 
 Sub Main()
     Dim directSession As New NotesSession
+    Call directSession.Recycle()
     Dim session As NotesSession
     Set session = New NotesSession
     Set session = New NotesSession(NOTES_RUNTIME)

@@ -7,6 +7,7 @@ on:
       - '.github/workflows/ast-focused-compatibility.yml'
       - 'src/XPScript.Compiler/**'
       - 'tests/ast-compile-probe/**'
+      - 'tests/NotesFullRuntimeSurfaceAudit/**'
       - 'tests/ast-compat/**'
       - 'tests/CompilerMcpProtocolProbe/**'
       - 'tests/CompilerMachineInterfaceProbe/**'
@@ -19,6 +20,7 @@ on:
       - '.github/workflows/ast-focused-compatibility.yml'
       - 'src/XPScript.Compiler/**'
       - 'tests/ast-compile-probe/**'
+      - 'tests/NotesFullRuntimeSurfaceAudit/**'
       - 'tests/ast-compat/**'
       - 'tests/CompilerMcpProtocolProbe/**'
       - 'tests/CompilerMachineInterfaceProbe/**'
@@ -80,6 +82,9 @@ jobs:
         run: dotnet run --project tests/CompilerMachineInterfaceProbe/CompilerMachineInterfaceProbe.csproj -c Release -- .
       - name: Build focused MCP probe
         run: dotnet build --configuration Release tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj
+      - name: Run focused NotesSession surface audit
+        timeout-minutes: 5
+        run: dotnet run --project tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj -c Release -- NotesSession
       - name: Validate and execute focused cases through AST MCP
         timeout-minutes: 5
         shell: pwsh

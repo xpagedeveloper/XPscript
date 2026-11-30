@@ -53,6 +53,11 @@ internal sealed class NotesRuntimePreprocessor
                 var name = dimNew.Groups[1].Value;
                 var type = dimNew.Groups[2].Value;
                 RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocumentCollections, notesDocuments, notesItems);
+                if (type.Equals("NotesSession", StringComparison.OrdinalIgnoreCase))
+                {
+                    output.Add(raw);
+                    continue;
+                }
                 output.Add(indent + $"Dim {name} As Variant");
                 output.Add(indent + $"{name} = {CreateExpression(type, dimNew.Groups[3].Value)}");
                 continue;
