@@ -50,6 +50,11 @@ only required behavior was the empty-`Dim` diagnostic, now owned by
 `StatementParser`. `ReservedIdentifierPreprocessor` is now a validator and no
 longer returns or rewrites source.
 
+The unreferenced `TextIoCompatibilityPreprocessor` was deleted after searching
+the production tree for callers. Its file-I/O, console-I/O, and text-helper
+rewrites were not part of the AST pipeline; parsed file statements and normal
+bound calls remain the active implementation.
+
 Repeated `ByVal`/`ByRef` parameter modifiers are now rejected by
 `DeclarationParser.ParseParameters` from parsed header tokens. The former
 line-oriented regex check in `AstCompiler` was removed. The existing

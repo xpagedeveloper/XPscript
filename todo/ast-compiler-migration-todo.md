@@ -2208,6 +2208,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   the Linux/macOS AST Focused Compatibility workflow now executes the same
   diagnostic fixture. Broader pre-parser cleanup remains open.
 
+- [x] Delete the unreferenced `TextIoCompatibilityPreprocessor` after
+  confirming it has no production or test callers. Its text/file-I/O rewrites
+  were not in the `AstCompiler` pipeline; AST parsed statements and bound
+  calls remain active. No runtime behavior changed.
+
 - [ ] Continue the Definition of Done compatibility audit. Keep the supported
   syntax/runtime inventory in `docs/ast-supported-syntax-compatibility-matrix.md`
   current, compare executable behavior against independent pre-migration
