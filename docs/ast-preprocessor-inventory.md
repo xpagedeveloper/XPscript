@@ -20,8 +20,10 @@ operations before `DeclarationParser`:
   from parsed `TypeDeclarationSyntax` nodes after parsing, and empty `Dim`
   declarations are diagnosed from `StatementParser` token spans. `DefType`
   syntax is represented by `DefTypeDeclarationSyntax`; `DefTypeMap` supplies
-  defaults to local declarations, procedure parameters/results and native
-  declaration signatures. Range errors are reported by `DeclarationParser`;
+  defaults to local declarations, function results and native declaration
+  signatures. Untyped scalar procedure parameters remain Variant-compatible
+  under the default-ByRef calling convention, matching the pre-migration
+  compiler. Range errors are reported by `DeclarationParser`;
 - collects managed/native references and JSON metadata; native `Declare`
   declarations are parsed into `NativeDeclareDeclarationSyntax`, their target
   library/alias options are selected from the syntax nodes, and the nodes are

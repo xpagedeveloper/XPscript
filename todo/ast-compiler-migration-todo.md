@@ -2191,7 +2191,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   DefType/native-signature fixture and the native scalar ABI fixture through
   both CLI and MCP, checking identical executable output. Windows focused
   checks pass. The independent pre-migration CLI comparison passed on Windows;
-  the Linux/macOS focused workflow is pending.
+  Linux AST focused compatibility and ByRef coverage are green, including
+  MCP runtime execution; macOS jobs remain queued in runs `46447952546` and
+  `46447952726`. The source-preparation inventory was also
+  corrected: `DefTypeMap` does not default untyped scalar procedure parameters;
+  the independent pre-migration comparison confirmed those remain
+  Variant-compatible under default ByRef. This is a focused behavior finding,
+  not completion of the overall compatibility audit.
 
 - [ ] Continue the Definition of Done compatibility audit. Keep the supported
   syntax/runtime inventory in `docs/ast-supported-syntax-compatibility-matrix.md`
