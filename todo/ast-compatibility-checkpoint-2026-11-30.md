@@ -31,7 +31,7 @@ and `docs/ast-test-coverage-map.md`, especially entries that are marked
 supported without an executable FullTest regression. The latest bounded array
 check found no compiler behavior bug; it added independent-reference and
 CLI/MCP regression evidence for expression-derived nonzero `ReDim` bounds.
-Next compare array/List mutation, aliasing, copy-back, and rank/bounds failures.
+The List ByRef comparison found that the old compiler leaves the two values unchanged (`1, 2`) while AST copies them back (`11, 22`); the focused MCP probe passes. Next compare additional array/List alias and error behavior, including rank/bounds failures.
 Then audit remaining preprocessing and compatibility paths to determine which
 are still required by AST and which can be removed.
 
