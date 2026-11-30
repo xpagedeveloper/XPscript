@@ -1974,12 +1974,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 
 - [x] Isolate Archive capability state by procedure. A local `Archive` named
   `archive` in a later procedure inherited the prior procedure's Password and
-  format state, so valid source could be rejected. The validator now tracks
-  procedure-local declarations separately from module-level Archive state.
+  format state, so valid source could be rejected. A procedure parameter with
+  the same name as a module Archive also inherited its ZIP-only mode and
+  incorrectly rejected RAR calls. The validator now treats procedure
+  parameters and local declarations as shadows of module Archive state.
   `ArchiveCapabilityProbe` verifies the valid source through CLI generation
-  and MCP validation; the probe is part of the Linux/macOS AST Focused
-  Compatibility workflow. The analyzer's source scan before parsing remains
-  an open AST migration item.
+  and MCP validation. The probe is part of the Linux/macOS AST Focused
+  Compatibility workflow and the Windows Platform FullTest Archive section.
+  The analyzer's source scan before parsing remains an open AST migration
+  item.
 
 - [x] Split AST Focused Compatibility MCP checks into bounded sections after
   macOS reached its five-minute step limit while still passing each fixture

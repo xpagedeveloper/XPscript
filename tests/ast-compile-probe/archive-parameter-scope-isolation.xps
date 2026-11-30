@@ -1,0 +1,10 @@
+Option Declare
+Dim archive As New Archive("data.zip")
+
+Sub UseArchive(archive As Archive)
+    archive.Create("rar")
+End Sub
+
+Sub Main()
+    Print "ARCHIVE_PARAMETER_SCOPE_OK"
+End Sub

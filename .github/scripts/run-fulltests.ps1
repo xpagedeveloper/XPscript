@@ -505,7 +505,9 @@ if (Should-Run 'platform') {
 
   # Build the probe against this checkout's compiler so its MCP checks exercise
   # the same implementation that the CLI FullTest just used.
+  Write-Host 'FULLTEST_CHECKPOINT=archive-capability-probe-start'
   $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveCapabilityProbe/ArchiveCapabilityProbe.csproj','-c','Release','-p:UseSharedCompilation=false') $compileTimeoutMilliseconds 'Archive compiler probes'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  Write-Host 'FULLTEST_CHECKPOINT=archive-capability-probe-complete'
   $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveSecurityFixtures/ArchiveSecurityFixtures.csproj','-c','Release','--','./out/archive-security-fixtures') $compileTimeoutMilliseconds 'Archive security fixtures'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $archiveFixtureRoot = (Resolve-Path './out/archive-security-fixtures').Path
   foreach ($sample in @('archive-zip','archive-memory','archive-iterator','archive-edge-cases')) { Run-Xps "./demo/archive/$sample.xps" $sample | Out-Null }

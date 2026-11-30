@@ -73,6 +73,12 @@ internal sealed class ArchiveCapabilityValidator
                 modes = new Dictionary<string, ArchiveMode>(moduleModes, StringComparer.OrdinalIgnoreCase);
                 passwordConfigured = new HashSet<string>(modulePasswordConfigured, StringComparer.OrdinalIgnoreCase);
                 procedureLocals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var name in ProcedureParameterNames(original))
+                {
+                    procedureLocals.Add(name);
+                    modes.Remove(name);
+                    passwordConfigured.Remove(name);
+                }
                 continue;
             }
 
@@ -176,6 +182,22 @@ internal sealed class ArchiveCapabilityValidator
     private static bool IsProcedureEnd(string line) => Regex.IsMatch(line,
         @"^\s*End\s+(?:Sub|Function|Property)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static IReadOnlyList<string> ProcedureParameterNames(string line)
+    {
+        var header = Regex.Match(line,
+            @"^\s*(?:(?:Public|Private|Protected|Static|Default)\s+)*(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+[A-Za-z_]\w*\s*\((?<parameters>.*)\)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!header.Success) return [];
+
+        return SplitArguments(header.Groups["parameters"].Value)
+            .Select(parameter => Regex.Match(parameter,
+                @"^(?:(?:Optional|ByVal|ByRef|ParamArray)\s+)*(?<name>[A-Za-z_]\w*)\b",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            .Where(match => match.Success)
+            .Select(match => match.Groups["name"].Value)
+            .ToArray();
+    }
 
     private static ArchiveMode DetermineMode(string rawArguments, string sourceName, int lineNumber, string original)
     {

@@ -108,6 +108,11 @@ End Sub
 await ExpectCompilationSuccess("archive-local-scope-isolation", archiveLocalScopeIsolation);
 await ExpectMcpSuccess(archiveLocalScopeIsolation);
 
+var archiveParameterScopeIsolation = await File.ReadAllTextAsync(Path.GetFullPath(
+    Path.Combine("tests", "ast-compile-probe", "archive-parameter-scope-isolation.xps")));
+await ExpectCompilationSuccess("archive-parameter-scope-isolation", archiveParameterScopeIsolation);
+await ExpectMcpSuccess(archiveParameterScopeIsolation);
+
 await ExpectIteratorSuccess();
 await ExpectChainedEntryAliases();
 await ExpectRemovedIsDirectory();
