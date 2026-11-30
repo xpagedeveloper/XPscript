@@ -1749,7 +1749,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `json-reference.xps` now covers CLI/MCP validation and runtime; local Windows
   Release build, CLI validation, and AST compile/runtime pass. The fixture is
   registered in the permanent Language FullTest MCP validation/runtime probe.
-  Linux/macOS focused workflow verification remains pending.
+  NotesSession retains its declared semantic type so strict validation still
+  rejects its unsupported dynamic member calls; the existing CLI/MCP parity
+  probe now runs in Notes FullTest. Local NotesSession parity, JSON Variant
+  runtime, and ForAll runtime probes pass. Linux/macOS focused workflow
+  verification remains pending.
 
 - [ ] Fix numeric comparison between native `Integer` results (`Int32`) and
   numeric literals (`Int64`). Linux Language FullTest run `46420560123` exposed

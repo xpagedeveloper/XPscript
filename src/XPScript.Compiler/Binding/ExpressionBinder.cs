@@ -444,7 +444,8 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         }
         // CLR object storage also backs declared user types. Only the XPscript
         // Variant semantic type authorizes unresolved dynamic member lookup.
-        return receiver.SemanticType.IsVariant || receiver.SemanticType.Name.Equals("Variant", StringComparison.OrdinalIgnoreCase)
+        return receiver.SemanticType.IsVariant || receiver.SemanticType.Name.Equals("Variant", StringComparison.OrdinalIgnoreCase) ||
+            _allowDynamicMembers && AstObjectSupportRegistry.NotesRuntimeType(receiver.SemanticType.Name) is not null
             ? new BoundMemberAccessExpression(receiver, syntax.NameToken.Text, typeof(object), XpTypeSymbol.Variant)
             : Error(syntax.NameToken, CompilerDiagnosticCodes.UnknownMember, $"Undefined member '{syntax.NameToken.Text}' on '{receiver.SemanticType.Name}'.");
     }
@@ -631,7 +632,8 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
                 !memberSymbols.OfType<FunctionSymbol>().Any() &&
                 memberSymbols.OfType<PropertySymbol>().LastOrDefault() is { } scalarProperty)
                 return BindProperty(syntax, receiver, scalarProperty);
-            if (memberSymbols.Count == 0 && receiver.SemanticType.IsVariant)
+            if (memberSymbols.Count == 0 && (receiver.SemanticType.IsVariant ||
+                _allowDynamicMembers && AstObjectSupportRegistry.NotesRuntimeType(receiver.SemanticType.Name) is not null))
             {
                 var arguments = syntax.Arguments.Select(Bind).ToArray();
                 var dynamicFunction = new FunctionSymbol(name, typeof(object), arguments.Select(argument => argument.Type).ToArray(), XpTypeSymbol.Variant);

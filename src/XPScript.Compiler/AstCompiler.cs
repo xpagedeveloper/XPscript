@@ -568,10 +568,10 @@ public static class AstCompiler
                 [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant], [false, false, true]));
             symbols.Declare(new TypeSymbol("XPScriptNotes", typeof(object), XpTypeSymbol.User("XPScriptNotes")));
             symbols.Declare(new VariableSymbol("XPScriptNotes", typeof(object), XpTypeSymbol.User("XPScriptNotes")));
-            DeclareNativeStatic(symbols, "XPScriptNotes.CreateSession", [], "XPScriptNotes.CreateSession");
-            DeclareNativeStatic(symbols, "XPScriptNotes.CreateSession", [typeof(object)], "XPScriptNotes.CreateSession");
-            DeclareNativeStatic(symbols, "XPScriptNotes.CreateSession", [typeof(object), typeof(object)], "XPScriptNotes.CreateSession");
-            DeclareNativeStatic(symbols, "XPScriptNotes.CreateSession", [typeof(object), typeof(object), typeof(object)], "XPScriptNotes.CreateSession");
+            DeclareNativeStatic(symbols, "XPScriptNotes.CreateSession", [], "XPScriptNotes.CreateSession", XpTypeSymbol.User("NotesSession"));
+            DeclareNativeStatic(symbols, "XPScriptNotes.CreateSession", [typeof(object)], "XPScriptNotes.CreateSession", XpTypeSymbol.User("NotesSession"));
+            DeclareNativeStatic(symbols, "XPScriptNotes.CreateSession", [typeof(object), typeof(object)], "XPScriptNotes.CreateSession", XpTypeSymbol.User("NotesSession"));
+            DeclareNativeStatic(symbols, "XPScriptNotes.CreateSession", [typeof(object), typeof(object), typeof(object)], "XPScriptNotes.CreateSession", XpTypeSymbol.User("NotesSession"));
             DeclareNativeStatic(symbols, "XPScriptNotes.SetConvertMIME", [typeof(object), typeof(object)], "XPScriptNotes.SetConvertMIME");
             DeclareNativeStatic(symbols, "XPScriptNotes.IsNothing", [typeof(object)], "XPScriptNotes.IsNothing");
             DeclareNativeStatic(symbols, "XPScriptNotes.IsNotNothing", [typeof(object)], "XPScriptNotes.IsNotNothing");
@@ -2321,9 +2321,9 @@ internal static class Program
         => scopes.Where(scope => scope.Span.Start <= span.Start && scope.Span.End >= span.End)
             .OrderBy(scope => scope.Span.Length).FirstOrDefault();
 
-    private static void DeclareNativeStatic(SymbolTable symbols, string name, IReadOnlyList<Type> parameterTypes, string targetName)
+    private static void DeclareNativeStatic(SymbolTable symbols, string name, IReadOnlyList<Type> parameterTypes, string targetName, XpTypeSymbol? semanticReturnType = null)
     {
-        var function = new FunctionSymbol(name, typeof(object), parameterTypes, XpTypeSymbol.Variant,
+        var function = new FunctionSymbol(name, typeof(object), parameterTypes, semanticReturnType ?? XpTypeSymbol.Variant,
             parameterTypes.Select(type => type == typeof(byte) ? XpTypeSymbol.FromClr(type) : XpTypeSymbol.Variant).ToArray())
         {
             IsNativeStatic = true,
