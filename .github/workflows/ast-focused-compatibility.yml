@@ -23,6 +23,7 @@ on:
       - 'tests/ast-compile-probe/deftype-class-function-result-mismatch.xps'
       - 'tests/ast-compile-probe/deftype-native-defaults.xps'
       - 'tests/ast-compile-probe/deftype-runtime-parity.xps'
+      - 'samples/core-unsupported-parameter-error.xps'
       - 'tests/ast-compile-probe/redim-fixed-array-next.xps'
       - 'tests/ast-compile-probe/shellexecute-shell-meta-next.xps'
       - 'tests/CompilerMachineInterfaceProbe/**'
@@ -109,7 +110,7 @@ jobs:
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for $fixture." }
           }
-          foreach ($fixture in @('type-array-nonconstant-bound-error', 'dangling-line-continuation-error', 'byref-readonly-property-error', 'date-comparison-invalid-next', 'deftype-invalid-range', 'deftype-local-mismatch', 'deftype-function-result-mismatch', 'deftype-class-function-result-mismatch')) {
+          foreach ($fixture in @('type-array-nonconstant-bound-error', 'dangling-line-continuation-error', 'core-unsupported-parameter-error', 'byref-readonly-property-error', 'date-comparison-invalid-next', 'deftype-invalid-range', 'deftype-local-mismatch', 'deftype-function-result-mismatch', 'deftype-class-function-result-mismatch')) {
             dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--diagnostic-fixture-only=$fixture"
             if ($LASTEXITCODE -ne 0) { throw "Focused MCP diagnostic probe failed for $fixture." }
           }

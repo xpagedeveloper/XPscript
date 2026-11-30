@@ -50,6 +50,15 @@ only required behavior was the empty-`Dim` diagnostic, now owned by
 `StatementParser`. `ReservedIdentifierPreprocessor` is now a validator and no
 longer returns or rewrites source.
 
+Repeated `ByVal`/`ByRef` parameter modifiers are now rejected by
+`DeclarationParser.ParseParameters` from parsed header tokens. The former
+line-oriented regex check in `AstCompiler` was removed. The existing
+`core-unsupported-parameter-error.xps` sample preserves XPS1012, the malformed
+parameter span, and `foundToken`/`expectedConstruct` metadata through CLI and
+MCP validation; the focused Linux/macOS workflow runs the same diagnostic
+probe. This removes only the duplicate-modifier scanner, not the remaining
+pre-parser source transformations listed below.
+
 Native `Declare` is now parsed as structured syntax, including continuation
 lines, parameters, return type, Unicode mode, and OS/architecture-specific
 library and alias options. The AST compiler selects target values, rejects

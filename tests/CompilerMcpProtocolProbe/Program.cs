@@ -421,15 +421,22 @@ if (focusedDiagnosticFixture is not null)
         "deftype-local-mismatch" => (Code: "XPS2001", Line: 5, Column: 14),
         "deftype-function-result-mismatch" => (Code: "XPS2001", Line: 4, Column: 14),
         "deftype-class-function-result-mismatch" => (Code: "XPS2001", Line: 5, Column: 18),
+        "core-unsupported-parameter-error" => (Code: "XPS1012", Line: 1, Column: 10),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
     var expectedConstruct = focusedDiagnosticFixture switch
     {
         "type-array-nonconstant-bound-error" => "integer constant array bound",
         "dangling-line-continuation-error" => "following source line",
+        "core-unsupported-parameter-error" => "parameter declaration",
         _ => null
     };
-    var foundToken = focusedDiagnosticFixture == "dangling-line-continuation-error" ? "_" : null;
+    var foundToken = focusedDiagnosticFixture switch
+    {
+        "dangling-line-continuation-error" => "_",
+        "core-unsupported-parameter-error" => "ByVal ByRef value As Integer",
+        _ => null
+    };
     await RunFocusedDiagnosticProbeAsync(focusedRepo, focusedCompiler, focusedDiagnosticFixture,
         diagnostic.Code, diagnostic.Line, diagnostic.Column, expectedConstruct, foundToken);
     return;

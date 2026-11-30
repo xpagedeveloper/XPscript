@@ -2200,6 +2200,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Variant-compatible under default ByRef. This is a focused behavior finding,
   not completion of the overall compatibility audit.
 
+- [x] Move repeated `ByVal`/`ByRef` parameter-mode validation out of the
+  `AstCompiler` line-regex scan and into `DeclarationParser.ParseParameters`.
+  The existing `core-unsupported-parameter-error.xps` sample retains XPS1012,
+  the full malformed-parameter span, and `foundToken`/
+  `expectedConstruct` metadata. Focused Windows CLI/MCP validation passes;
+  the Linux/macOS AST Focused Compatibility workflow now executes the same
+  diagnostic fixture. Broader pre-parser cleanup remains open.
+
 - [ ] Continue the Definition of Done compatibility audit. Keep the supported
   syntax/runtime inventory in `docs/ast-supported-syntax-compatibility-matrix.md`
   current, compare executable behavior against independent pre-migration

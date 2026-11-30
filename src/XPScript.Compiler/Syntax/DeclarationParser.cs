@@ -472,6 +472,38 @@ public sealed class DeclarationParser
             if (Peek(tokens, position).Kind is SyntaxKind.ByRefKeyword or SyntaxKind.ByValKeyword)
                 modifier = tokens[position++];
 
+            if (modifier is not null && Peek(tokens, position).Kind is SyntaxKind.ByRefKeyword or SyntaxKind.ByValKeyword)
+            {
+                var start = modifier.Span.Start;
+                var endPosition = position;
+                var nesting = 0;
+                while (Peek(tokens, endPosition).Kind != SyntaxKind.EndOfFileToken)
+                {
+                    var kind = Peek(tokens, endPosition).Kind;
+                    if (nesting == 0 && kind is SyntaxKind.CommaToken or SyntaxKind.CloseParenToken)
+                        break;
+                    if (kind is SyntaxKind.OpenParenToken or SyntaxKind.OpenBracketToken) nesting++;
+                    if (kind is SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken) nesting--;
+                    endPosition++;
+                }
+
+                var end = endPosition > position ? tokens[endPosition - 1].Span.End : Peek(tokens, position).Span.End;
+                var sourceStart = Math.Clamp(start - _baseOffset, 0, _text.Length);
+                var sourceEnd = Math.Clamp(end - _baseOffset, sourceStart, _text.Length);
+                var foundToken = _text[sourceStart..sourceEnd];
+                _diagnostics.Add(new SyntaxDiagnostic("XPS1012", "Unsupported parameter declaration: " + foundToken,
+                    TextSpan.FromBounds(start, end),
+                    [new() { Name = "foundToken", Value = foundToken },
+                     new() { Name = "expectedConstruct", Value = "parameter declaration" }]));
+                position = endPosition;
+                if (Peek(tokens, position).Kind == SyntaxKind.CommaToken)
+                {
+                    commas.Add(tokens[position++]);
+                    continue;
+                }
+                break;
+            }
+
             var identifier = TakeMemberIdentifier(tokens, ref position);
             SyntaxToken? arrayOpen = null;
             SyntaxToken? arrayClose = null;

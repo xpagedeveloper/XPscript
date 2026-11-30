@@ -323,35 +323,6 @@ public static class AstCompiler
         var usesNetworkTools = Regex.IsMatch(source,
             @"(?i)\bNetwork(?:Tools|PingResult|TraceHop|DnsResult|PortResult|UdpResult|HttpResult|TlsResult|InterfaceInfo|EndpointInfo|HostResult|SubnetInfo|TlsVersionResult|CertificateResult|HttpHeadersResult|HttpSecurityHeadersResult|RedirectResult|BannerResult|PortExposureInfo)\b");
         var fullSource = source;
-        var repeatedParameterMode = Regex.Match(fullSource,
-            @"(?im)\b(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+[^\r\n(]+\([^\r\n]*\bBy(?:Val|Ref)\s+By(?:Val|Ref)\b[^\r\n]*\)");
-        if (repeatedParameterMode.Success)
-        {
-            var declarationText = repeatedParameterMode.Value;
-            var parameter = Regex.Match(declarationText, @"\b(?<parameter>By(?:Val|Ref)\s+By(?:Val|Ref)\s+[^,)]*)", RegexOptions.IgnoreCase);
-            if (parameter.Success)
-            {
-                var lineStart = fullSource.LastIndexOf('\n', Math.Max(0, repeatedParameterMode.Index - 1)) + 1;
-                var lineEnd = fullSource.IndexOf('\n', repeatedParameterMode.Index);
-                if (lineEnd < 0) lineEnd = fullSource.Length;
-                var sourceLine = fullSource[lineStart..lineEnd].TrimEnd('\r');
-                var diagnostic = new CompileDiagnostic
-                {
-                    File = Path.GetFileName(sourcePath),
-                    Line = SourceTextMap.GetPosition(fullSource, repeatedParameterMode.Index).Line,
-                    Position = parameter.Index + 1,
-                    EndLine = SourceTextMap.GetPosition(fullSource, repeatedParameterMode.Index).Line,
-                    EndColumn = parameter.Index + parameter.Length + 1,
-                    Description = "Unsupported parameter declaration: " + parameter.Groups["parameter"].Value,
-                    DiagnosticCode = CompilerDiagnosticCodes.InvalidSyntax,
-                    Severity = "error",
-                    Category = "syntax",
-                    Properties = [new() { Name = "foundToken", Value = parameter.Groups["parameter"].Value }, new() { Name = "expectedConstruct", Value = "parameter declaration" }],
-                    SourceCode = CompilerDiagnosticRedaction.MaskStringLiterals(sourceLine)
-                };
-                throw new CompilerException(diagnostic.Description, diagnostic.DiagnosticCode, diagnostic.Category, [diagnostic]);
-            }
-        }
         var removedSaxCode = AstObjectSupportRegistry.RemoveStringsAndComments(fullSource);
         if (Regex.IsMatch(removedSaxCode, @"(?i)\b(?:NotesSAXParser|NotesSAXAttributeList|NotesSAXException)\b"))
             RejectUnsupported(sourcePath, removedSaxCode,
