@@ -1783,7 +1783,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   this survives the successful PowerShell test script in `$LASTEXITCODE`, so
   the workflow treated the next check as failure on both OSes. The workflow
   now checks `$?`, and all eight focused ByRef cases pass in the local Windows
-  workflow loop. Linux/macOS workflow confirmation remains pending.
+  workflow loop. Workflow run `46625414718` passed the focused regression loop
+  on both Ubuntu and macOS, including `class-method-archive-next.xps`; the
+  correction is cross-platform verified. A newer run for the next pushed
+  revision is also in progress.
 
 - [ ] Finish the published-language compatibility inventory. Derive bounded
   cases from every syntax section in `docs/language-reference.md`, every
