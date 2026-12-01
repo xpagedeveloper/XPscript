@@ -206,7 +206,7 @@ var values = new BoundNameExpression(new VariableSymbol("values", typeof(long[])
 var item = new BoundNameExpression(new VariableSymbol("item", typeof(long)));
 var sum = new BoundNameExpression(new VariableSymbol("number", typeof(long)));
 var forAllBody = statements.Emit([new BoundForAllStatement(item, values, [new BoundExpressionStatement(item)])]);
-if (!forAllBody.Contains("LSForAllRuntime.Enumerate(values)", StringComparison.Ordinal))
+if (!forAllBody.Contains("LSForAllRuntime.Enumerate(values, false)", StringComparison.Ordinal))
     throw new InvalidOperationException("ForAll emission did not use the shared enumerable runtime helper.");
 var selectClause = new BoundCaseClause(SelectCaseKind.Value, null, new BoundLiteralExpression(2L, typeof(long)), null, [increment]);
 var select = statements.Emit([new BoundSelectStatement(name, [selectClause])]);
@@ -341,7 +341,7 @@ public static class Probe
     public static bool FalseCommand() => {{falseCommand}};
     public static class LSForAllRuntime
     {
-        public static System.Collections.IEnumerable Enumerate(object? value) => (System.Collections.IEnumerable)value!;
+        public static System.Collections.IEnumerable Enumerate(object? value, bool variantValue = false) => (System.Collections.IEnumerable)value!;
     }
     public static class LSCoreCompare
     {
