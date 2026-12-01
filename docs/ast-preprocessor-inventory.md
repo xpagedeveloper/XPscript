@@ -1,5 +1,10 @@
 # AST preprocessor inventory
 
+Internal, dependency-free parser, binder, runtime and CLI/MCP parity checks use
+Windows coverage. Focused Linux/macOS jobs are reserved for behavior that
+depends on platform-specific or external dependencies, such as native ABI
+loading against each system C library.
+
 `AstCompiler.CompileAsync` is the compiler route used by normal CLI and
 source-oriented MCP operations. It tokenizes and parses into XPscript syntax
 nodes, binds those nodes and emits C# from the bound representation. This does
@@ -127,9 +132,9 @@ Repeated `ByVal`/`ByRef` parameter modifiers are now rejected by
 line-oriented regex check in `AstCompiler` was removed. The existing
 `core-unsupported-parameter-error.xps` sample preserves XPS1012, the malformed
 parameter span, and `foundToken`/`expectedConstruct` metadata through CLI and
-MCP validation; the focused Linux/macOS workflow runs the same diagnostic
-probe. This removes only the duplicate-modifier scanner, not the remaining
-pre-parser source transformations listed below.
+MCP validation in Language FullTest. This dependency-free diagnostic does not
+need a focused Linux/macOS run. This removes only the duplicate-modifier
+scanner, not the remaining pre-parser source transformations listed below.
 
 Native `Declare` is now parsed as structured syntax, including continuation
 lines, parameters, return type, Unicode mode, and OS/architecture-specific
@@ -144,7 +149,11 @@ system ABI, and application-local staging probes pass. The deterministic
 compatibility runner matches the system ABI fixture against pre-migration
 0.9.3 on Windows, and Language FullTest compares CLI/MCP diagnostics and runs
 the same ABI fixture through MCP. Linux/macOS native runtime behavior remains
-subject to native CI coverage.
+covered by AST Focused Compatibility run
+[46668544273](https://github.com/xpagedeveloper/XPscript/actions/runs/46668544273),
+which executed the CLI and CLI/MCP ABI probes against Linux `libc` and macOS
+`libSystem`. The focused workflow now runs only this dependency-specific
+coverage on those operating systems.
 
 Multiline `{...}` and `|...|` literals are now represented by `StringToken`
 values directly in `Lexer`; doubled closing delimiters are handled in the
@@ -191,10 +200,11 @@ This removes the constructor source expansion only;
 Notes lifecycle, member and other source transformations remain open audit
 work. The existing
 `notes-session-constructor-forms.xps` case is checked by CLI validation and MCP
-validation/compilation in the focused Linux/macOS workflow; it is compile-only
-there because executing NotesSession initialization requires a configured
-Notes/Domino host. Other Notes-specific source transformations remain open
-audit work.
+validation/compilation in Language FullTest; it is compile-only because
+executing NotesSession initialization requires a configured Notes/Domino host.
+Earlier focused Linux/macOS runs also checked this case, but it does not need
+separate cross-platform coverage. Other Notes-specific source transformations
+remain open audit work.
 
 Notes variable `Is Nothing` and `Is Not Nothing` expressions are no longer
 rewritten as text by `NotesRuntimePreprocessor`. The normal parsed binary
@@ -223,8 +233,10 @@ line rewrite and restores the original text afterward. The regression passes
 through direct CLI generation/execution, MCP validation/compile/runtime, and
 `NotesFullRuntimeSurfaceAudit` on Windows. AST Focused Compatibility run
 [46649728021](https://github.com/xpagedeveloper/XPscript/actions/runs/46649728021)
-also passes its updated Notes fixture on Linux and macOS. The remaining
-Notes/API source rewrites still require individual audit and parity evidence.
+also passed its updated Notes fixture on Linux and macOS. The fixture is
+dependency-free, so future verification remains in Windows FullTest. The
+remaining Notes/API source rewrites still require individual audit and parity
+evidence.
 
 Line continuation is no longer one of those text rewrites. `Lexer` consumes the
 continuation marker and following newline directly, and `DeclarationParser`
@@ -358,6 +370,12 @@ the intended unsupported-write diagnostic instead of misclassifying the
 constructor argument.
 Archive API calls now use the same joined logical line, so an explicitly
 continued `archive.Create( _` call cannot bypass the unsupported-format check.
+The separate extended-runtime feature gate no longer lexes raw source for
+`New Archive(..., True)`: it checks parsed `NewExpressionSyntax` nodes through
+the shared `SyntaxNodeTraversal`. `archive-api-text-literals.xps` puts that
+construct in both a string and a comment, and `ArchiveCapabilityProbe` asserts
+that neither injects the extended runtime. This keeps runtime selection tied
+to parsed code and is covered by the permanent Platform FullTest on Windows.
 Capability state is isolated per procedure while module-level Archive state
 remains shared. Procedure parameters and local declarations shadow matching
 module names, preventing a parameter from inheriting a module Archive's format
@@ -366,8 +384,10 @@ Procedure parameter names are read from the complete logical header, including
 explicit `_` continuation lines, so multiline signatures receive the same
 scope treatment.
 `ArchiveCapabilityProbe` verifies the compile result through both CLI and MCP,
-and AST Focused Compatibility runs that probe on Linux and macOS. The validator
-now uses `StatementParser` and `NewExpressionSyntax` to recognize
+and the permanent Platform FullTest runs it on Windows. Earlier focused runs
+also checked it on Linux and macOS; no separate cross-platform run is needed
+for this dependency-free behavior. The validator now uses `StatementParser`
+and `NewExpressionSyntax` to recognize
 `Dim ... As New Archive(...)`, typed Archive declarations, and `Set`/assignment
 construction, then reads constructor arguments from expression nodes. Boolean
 constructor options are classified from the `TrueKeyword`/`FalseKeyword` token.
@@ -481,10 +501,10 @@ open migration blocker.
 `ExpressionBinder` now validates comparisons from bound operand types and
 reports XPS1007 at the comparison operator, including arrays and user types.
 The new `date-comparison-invalid-next.xps` diagnostic regression checks CLI/MCP
-identity in Language FullTest and the focused Linux/macOS compatibility
-workflow; `samples/date-comparisons-invalid.xps` remains covered by the machine
-interface probe. This removes one source-text validation pass; cross-platform
-results for the focused fixture are pending.
+identity in Language FullTest; `samples/date-comparisons-invalid.xps` remains
+covered by the machine interface probe. Earlier focused Linux/macOS runs also
+passed this fixture, but it is dependency-free and does not need separate
+cross-platform coverage. This removes one source-text validation pass.
 
 The legacy parser/transpiler entry points and aliases are removed from the
 current product tree. A pinned pre-migration source revision may still be
@@ -497,7 +517,8 @@ REST parameter binding annotations `[FromBody]`, `[FromQuery]`, `[FromRoute]`,
 `ParameterAttributeSyntax` children of `ParameterSyntax`. `AstCompiler` no
 longer erases these annotations before `DeclarationParser`; the web host still
 owns their request-binding semantics. The Language FullTest parser probe checks
-the syntax nodes and source spans, while AST Focused Compatibility validates,
-compiles and executes the same fixture through CLI and MCP on Linux/macOS. This
-migrates parser representation for these attributes; it does not complete REST
-runtime compatibility coverage.
+the syntax nodes and source spans, while the permanent CLI/MCP regression
+checks validation, compilation and execution. Earlier focused Linux/macOS runs
+also covered this parser case; no separate cross-platform run is needed for
+this dependency-free behavior. This migrates parser representation for these
+attributes; it does not complete REST runtime compatibility coverage.

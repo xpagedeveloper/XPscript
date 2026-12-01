@@ -41,8 +41,11 @@ Sub Main()
 End Sub
 """);
 
-await ExpectCompilationSuccess("archive-api-text-literals",
-    await File.ReadAllTextAsync(Path.GetFullPath(Path.Combine("tests", "ast-compat", "archive-api-text-literals.xps"))));
+var archiveApiTextLiterals = await File.ReadAllTextAsync(Path.GetFullPath(
+    Path.Combine("tests", "ast-compat", "archive-api-text-literals.xps")));
+var archiveApiTextLiteralsGenerated = await GenerateAsync(archiveApiTextLiterals, "archive-api-text-literals.xps");
+if (archiveApiTextLiteralsGenerated.Contains("XPScriptExtendedArchiveWriterFactory", StringComparison.Ordinal))
+    throw new Exception("Archive constructor text inside a string or comment injected extended Archive runtime support.");
 
 await ExpectSuccess(
     "extended-password",

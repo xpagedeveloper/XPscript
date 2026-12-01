@@ -2,5 +2,6 @@ Option Declare
 
 Sub Main()
     Dim archive As New Archive()
-    Print "archive.Password = archive.IsEncrypted archive.Create(""gzip"") archive.AddText"
+    Print "New Archive(""data.7z"", True) archive.Password archive.IsEncrypted archive.Create(""gzip"") archive.AddText"
+    Rem New Archive("data.7z", True)
 End Sub

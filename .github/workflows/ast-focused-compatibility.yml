@@ -1,4 +1,4 @@
-name: AST Focused Compatibility
+name: AST Native ABI Compatibility
 
 on:
   push:
@@ -6,43 +6,28 @@ on:
     paths:
       - '.github/workflows/ast-focused-compatibility.yml'
       - 'src/XPScript.Compiler/**'
-      - 'tests/ast-compile-probe/**'
-      - 'tests/NotesFullRuntimeSurfaceAudit/**'
-      - 'tests/ast-compat/**'
       - 'tests/CompilerMcpProtocolProbe/**'
-      - 'tests/CompilerMachineInterfaceProbe/**'
-      - 'tests/ArchiveCapabilityProbe/**'
-      - 'samples/**/*.xps'
-      - 'demo/archive/archive-iterator.xps'
-      - 'samples/native-unicode-declaration.xps'
+      - 'samples/native-scalar-abi.xps'
   pull_request:
     branches: [main]
     paths:
       - '.github/workflows/ast-focused-compatibility.yml'
       - 'src/XPScript.Compiler/**'
-      - 'tests/ast-compile-probe/**'
-      - 'tests/NotesFullRuntimeSurfaceAudit/**'
-      - 'tests/ast-compat/**'
       - 'tests/CompilerMcpProtocolProbe/**'
-      - 'tests/CompilerMachineInterfaceProbe/**'
-      - 'tests/ArchiveCapabilityProbe/**'
-      - 'samples/**/*.xps'
-      - 'demo/archive/archive-iterator.xps'
+      - 'samples/native-scalar-abi.xps'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  focused-compatibility:
+  native-abi:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
-    env:
-      XPSCRIPT_AST_COMPAT_BASELINE_REF: 394720a6a7fd7ee3c9be1dba78d051682758306f
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
@@ -62,91 +47,9 @@ jobs:
             throw "Native scalar ABI CLI runtime failed on ${{ runner.os }}: $($result -join ' | ')"
           }
           Write-Output 'NATIVE_SCALAR_ABI_CLI_RUNTIME_OK'
-      - name: Check AST declaration parser fixtures
-        run: dotnet run --project tests/ast-compile-probe/AstCompileProbe.csproj -c Release -- --type-declaration-parser-only
-      - name: Build pre-migration 0.9.3 reference compiler
-        shell: pwsh
-        run: |
-          $baselinePath = Join-Path $env:RUNNER_TEMP 'xpscript-pre-migration-reference'
-          git fetch --no-tags --depth=1 origin $env:XPSCRIPT_AST_COMPAT_BASELINE_REF
-          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch pre-migration 0.9.3 baseline.' }
-          git worktree add --detach $baselinePath $env:XPSCRIPT_AST_COMPAT_BASELINE_REF
-          if ($LASTEXITCODE -ne 0) { throw 'Could not create pre-migration 0.9.3 baseline worktree.' }
-          dotnet build (Join-Path $baselinePath 'src/XPScript.Compiler/XPScript.Compiler.csproj') -c Release
-          if ($LASTEXITCODE -ne 0) { throw 'Could not build pre-migration 0.9.3 baseline compiler.' }
-          "XPSCRIPT_PUBLISHED_COMPILER=$baselinePath/src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll" >> $env:GITHUB_ENV
-      - name: Compare focused fixtures with pre-migration compiler
-        if: runner.os == 'Linux'
-        shell: pwsh
-        timeout-minutes: 5
-        run: |
-          foreach ($fixture in @('array-storage-bounds', 'redim-fixed-array-next', 'application-crypto', 'file-io-portability', 'increment-compound-operators', 'xml-parity', 'json-runtime', 'date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core', 'operators-arrays')) {
-            ./tests/ast-compat/run-ast-compat.ps1 `
-              -PublishedCompilerPath $env:XPSCRIPT_PUBLISHED_COMPILER `
-              -OnlyName $fixture
-            if ($LASTEXITCODE -ne 0) { throw "Published/AST comparison failed for $fixture." }
-          }
-      - name: Run AST-only Native Unicode CLI regression
-        shell: pwsh
-        timeout-minutes: 5
-        run: ./tests/ast-compat/run-ast-compat.ps1 -OnlyName native-unicode-declaration
-      - name: Verify machine-readable compiler diagnostics
-        if: runner.os == 'Linux'
-        timeout-minutes: 10
-        run: dotnet run --project tests/CompilerMachineInterfaceProbe/CompilerMachineInterfaceProbe.csproj -c Release -- .
       - name: Build focused MCP probe
         run: dotnet build --configuration Release tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj
       - name: Verify native Declare CLI and MCP ABI parity
         timeout-minutes: 5
         shell: pwsh
         run: dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . --native-declare-only
-      - name: Verify Archive capability CLI and MCP scope parity
-        timeout-minutes: 5
-        run: dotnet run --project tests/ArchiveCapabilityProbe/ArchiveCapabilityProbe.csproj -c Release -p:UseSharedCompilation=false
-      - name: Run focused NotesSession surface audit
-        timeout-minutes: 5
-        run: dotnet run --project tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj -c Release -- NotesSession
-      - name: Compare strict validation and compile routes for NotesSession
-        timeout-minutes: 5
-        shell: pwsh
-        run: dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . --notes-session-compile-parity
-      - name: Run AST MCP runtime fixtures (section 1 of 3)
-        timeout-minutes: 5
-        shell: pwsh
-        run: |
-          Write-Output 'AST_MCP_RUNTIME_SECTION_1_START'
-          foreach ($fixture in @('comments-and-rem', 'deftype-runtime-parity', 'array-storage-bounds', 'redim-fixed-array-next', 'shellexecute-shell-meta-next', 'native-unicode-declaration', 'class-method-archive-next', 'archive-iterator', 'variant-forall-array')) {
-            dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
-            if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for tests/ast-compile-probe/$fixture.xps." }
-          }
-          Write-Output 'AST_MCP_RUNTIME_SECTION_1_COMPLETE'
-      - name: Run AST MCP runtime fixtures (section 2 of 3)
-        timeout-minutes: 5
-        shell: pwsh
-        run: |
-          Write-Output 'AST_MCP_RUNTIME_SECTION_2_START'
-          foreach ($fixture in @('notes-session-constructor-forms', 'application-crypto', 'file-io-portability', 'increment-compound-operators', 'xml-parity', 'json-runtime', 'json-reference', 'native-json-regression')) {
-            dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
-            if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for tests/ast-compile-probe/$fixture.xps." }
-          }
-          Write-Output 'AST_MCP_RUNTIME_SECTION_2_COMPLETE'
-      - name: Run AST MCP runtime fixtures (section 3 of 3)
-        timeout-minutes: 5
-        shell: pwsh
-        run: |
-          Write-Output 'AST_MCP_RUNTIME_SECTION_3_START'
-          foreach ($fixture in @('date-runtime-api', 'application-runtime-args', 'array-sort', 'operators-core', 'operators-arrays', 'rest-parameter-attributes', 'ai-tool-callback-lexical-next')) {
-            dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--fixture-only=$fixture"
-            if ($LASTEXITCODE -ne 0) { throw "Focused MCP probe failed for tests/ast-compile-probe/$fixture.xps." }
-          }
-          Write-Output 'AST_MCP_RUNTIME_SECTION_3_COMPLETE'
-      - name: Run AST MCP diagnostic fixtures
-        timeout-minutes: 5
-        shell: pwsh
-        run: |
-          Write-Output 'AST_MCP_DIAGNOSTIC_SECTION_START'
-          foreach ($fixture in @('type-array-nonconstant-bound-error', 'dangling-line-continuation-error', 'core-unsupported-parameter-error', 'json-name-outside-class-error', 'byref-readonly-property-error', 'date-comparison-invalid-next', 'deftype-invalid-range', 'deftype-local-mismatch', 'deftype-function-result-mismatch', 'deftype-class-function-result-mismatch', 'ai-tool-callback-arity-error-next')) {
-            dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . "--diagnostic-fixture-only=$fixture"
-            if ($LASTEXITCODE -ne 0) { throw "Focused MCP diagnostic probe failed for tests/ast-compile-probe/$fixture.xps." }
-          }
-          Write-Output 'AST_MCP_DIAGNOSTIC_SECTION_COMPLETE'

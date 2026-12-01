@@ -79,32 +79,6 @@ public static class AstCompiler
             Environment.NewLine + DatabaseAttachmentRuntimeV3Source.Code;
     }
 
-    private static bool UsesExtendedArchiveConstructor(string source)
-    {
-        var tokens = new Lexer(source).Lex();
-        for (var i = 0; i + 3 < tokens.Count; i++)
-        {
-            if (tokens[i].Kind != SyntaxKind.NewKeyword ||
-                !tokens[i + 1].Text.Equals("Archive", StringComparison.OrdinalIgnoreCase) ||
-                tokens[i + 2].Kind != SyntaxKind.OpenParenToken)
-                continue;
-
-            var depth = 1;
-            var comma = -1;
-            var close = -1;
-            for (var j = i + 3; j < tokens.Count; j++)
-            {
-                if (tokens[j].Kind == SyntaxKind.OpenParenToken) depth++;
-                else if (tokens[j].Kind == SyntaxKind.CloseParenToken && --depth == 0) { close = j; break; }
-                else if (tokens[j].Kind == SyntaxKind.CommaToken && depth == 1) comma = j;
-            }
-
-            if (comma >= 0 && close == comma + 2 && tokens[comma + 1].Kind == SyntaxKind.TrueKeyword)
-                return true;
-        }
-        return false;
-    }
-
     public static Task<string> CompileAsync(string sourcePath, string outputDirectory, CancellationToken cancellationToken = default)
         => CompileAsync(sourcePath, outputDirectory, null, cancellationToken: cancellationToken);
 
@@ -321,7 +295,6 @@ public static class AstCompiler
                     if (sourceCharacters[index] is not ('\r' or '\n')) sourceCharacters[index] = ' ';
             source = new string(sourceCharacters);
         }
-        var usesExtendedArchive = usesArchive && UsesExtendedArchiveConstructor(source);
         AstSystemInventorySupport.WarnForWebExecution(source);
         var usesNetworkTools = Regex.IsMatch(source,
             @"(?i)\bNetwork(?:Tools|PingResult|TraceHop|DnsResult|PortResult|UdpResult|HttpResult|TlsResult|InterfaceInfo|EndpointInfo|HostResult|SubnetInfo|TlsVersionResult|CertificateResult|HttpHeadersResult|HttpSecurityHeadersResult|RedirectResult|BannerResult|PortExposureInfo)\b");
@@ -382,6 +355,11 @@ public static class AstCompiler
         using var outputLock = CompilerDirectoryLock.Acquire(outputDirectory);
         var parser = new DeclarationParser(source, optionBase: optionBase);
         var parsedUnit = parser.ParseCompilationUnit();
+        var usesExtendedArchive = usesArchive && SyntaxNodeTraversal.Descendants(parsedUnit)
+            .OfType<NewExpressionSyntax>()
+            .Any(expression => expression.TypeName.Text.Equals("Archive", StringComparison.OrdinalIgnoreCase) &&
+                expression.Arguments.Count == 2 &&
+                expression.Arguments[1] is LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.TrueKeyword });
         var unit = new CompilationUnitSyntax(parsedUnit.Declarations.Concat(nativeSyntaxDeclarations).ToArray());
         phaseTiming.Mark("lexing_parsing");
         if (parser.Diagnostics.Count > 0)

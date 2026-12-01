@@ -1009,7 +1009,7 @@ The first AST proof of concept is complete when:
     - [x] Clone Type values passed to `ByVal` parameters on procedure entry; `samples/type-byval-copy.xps` verifies callee mutation leaves the caller's value unchanged through CLI and MCP.
     - [x] Compare Type value assignment and ByVal behavior against independent source revision `394720a6`. The reference aliases a scalar Type assignment (`SECOND=:0` instead of `Alice:40`) and lets a ByVal Type mutation update the caller (`11` instead of `10`), contradicting the language-reference copy contract. AST behavior follows the documented contract. The reference also rejects Type-array member indexing and `ReDim` with XPS1012; these are documented AST extensions.
     - [ ] Complete baseline comparison for Type declaration visibility, fixed bounds, `Option Base`, and the remaining supported Type-array shapes. Existing AST/MCP fixtures cover local/module-global, nested, array, self-assignment, multidimensional bounds, and ByVal behavior.
-  - [x] Parse native `Declare ... Lib` declarations as syntax nodes and collect platform library/alias metadata from those nodes instead of removing matched source blocks with a regex. AST binding selects OS/architecture options, validates ByRef parameters with source spans, packages application-local libraries from the parsed nodes, and emits interop wrappers directly from typed parameters. Removed the unused regex platform/safety preprocessors and generated-C# interop rewriter. Windows comparison of `samples/native-scalar-abi.xps` matches the pinned pre-migration compiler. Focused Windows ABI runtime, six-RID option-selection, local-library staging, and CLI/MCP diagnostic/runtime probes pass. The local-library regression caught and fixed a missing AST runtime injection. Permanent Language FullTest runs these checks. OS-specific `libc`/`libSystem` native runtime behavior now has focused Linux/macOS CLI and MCP execution in AST Focused Compatibility; CI results are pending. Loading a real application-local binary remains unverified.
+  - [x] Parse native `Declare ... Lib` declarations as syntax nodes and collect platform library/alias metadata from those nodes instead of removing matched source blocks with a regex. AST binding selects OS/architecture options, validates ByRef parameters with source spans, packages application-local libraries from the parsed nodes, and emits interop wrappers directly from typed parameters. Removed the unused regex platform/safety preprocessors and generated-C# interop rewriter. Windows comparison of `samples/native-scalar-abi.xps` matches the pinned pre-migration compiler. Focused Windows ABI runtime, six-RID option-selection, local-library staging, and CLI/MCP diagnostic/runtime probes pass. The local-library regression caught and fixed a missing AST runtime injection. Permanent Language FullTest runs these checks. AST Focused Compatibility run [46668544273](https://github.com/xpagedeveloper/XPscript/actions/runs/46668544273) passes CLI runtime plus focused CLI/MCP execution against Linux `libc` and macOS `libSystem`. Native ABI behavior is verified on Windows, Linux and macOS. Loading a real application-local binary remains unverified.
   - [x] Move `+=`, `-=`, `*=`, `/=`, `\=`, and `&=` from source rewriting into `AssignmentStatementSyntax` and binder lowering. The shared increment/compound sample passes CLI and MCP runtime. Invalid compound syntax is diagnosed by the parser and invalid known target types by the binder; `compound-invalid-string-numeric.xps` keeps matching CLI/MCP XPS1004 source diagnostics.
   - [x] Move postfix `++`/`--` from source rewriting into `IncrementStatementSyntax` and binder lowering. Preserve Byte overflow by emitting an explicit `CByte` call before the byte runtime overload. The shared increment/compound sample passes CLI and MCP runtime. Malformed increment syntax reports XPS1003 from parser token spans, and its MCP diagnostic probe keeps the operator column.
 - [x] Semantic analysis operates on XPscript syntax/bound nodes in the production AST path.
@@ -1263,7 +1263,7 @@ Current migration checkpoint (2026-10-22, branch `investigate-ast-compiler`):
 - [x] Extend the mutable native class-method ByRef audit to SQLite. `class-method-sqlite-next.xps` now passes an in-memory `XPDBSQLite` instance through a Variant local to a typed ByRef parameter and verifies replacement, retained old-instance ownership, and copy-back after a handled method error; the permanent AST CLI suite expects `AST_SQLITE_CLASS_METHOD_BYREF_OK`. This checkpoint passed in the full AST CLI run. Its final target-source probe separately fails on the existing object-catalog error `FieldRegion (Unsupported)`; this is outside ByRef lowering.
 - [x] Support writable scalar and indexed Get/Let properties as ByRef arguments to AST module procedures and class methods. Receivers and indexes are evaluated once in source order; getters initialize typed temporaries and setters copy back only after successful calls. Duplicate stable locations share one alias, side-effecting receivers are supported, and failing calls leave properties unchanged. Read-only properties remain rejected. `byref-property-next.xps` and `byref-indexed-property-next.xps` cover the paths.
 - [x] Re-run the expanded cross-platform ByRef gate after the indexed-property copy-back change. Run `45816468495` reached `AST_CLI_CHECKPOINT=byref-cross-platform-complete` on Windows, Linux and macOS, including scalar/indexed properties, side-effecting receiver/index evaluation, duplicate aliases, Sub/Function results, JSON array/element mutation and replacement, and no copy-back after a handled failure. The broader Language FullTest is still red after the focused gate: Windows/macOS fail later at the unrelated target-specific generated-source assertion (`run-ast-cli.ps1:2567`), while Linux exceeds the full AST corpus timeout.
-- [>] Temporarily run the ByRef-only regression gate on Linux and macOS for migration-branch pushes while diagnosing the longer Language FullTest failures. The focused workflow is `.github/workflows/byref-linux-macos.yml`; remove it and restore migration-branch Language FullTest pushes once the broader suite is green.
+- [x] Remove the temporary ByRef-only Linux/macOS regression gate after the permanent Windows FullTest passed. ByRef tests are internal and dependency-free, so the extra Linux/macOS workflow was removed and the bounded focused runner is skipped on Unix hosts.
 - [x] Extend provider class-method ByRef coverage without opening database connections. MySQL and SQL Server typed Nothing references can be cleared through ByRef; Supabase REST references verify Variant-backed replacement and copy-back through a handled error without sending requests. The fixture is `class-method-database-next.xps`.
 - [ ] Continue native provider ByRef verification with live service-backed MySQL and SQL Server instances and a live Supabase endpoint. MySQL/SQL Server constructors open their connections immediately, so those service-level checks remain unavailable here; the current fixture verifies their typed ByRef signatures only and Supabase's local REST-object lifecycle only.
 
@@ -2534,10 +2534,35 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   audit and parity evidence.
 - [ ] Complete the supported syntax/runtime compatibility matrix with
   executable coverage and CLI/MCP parity, including each supported OS/target
-  where runtime behavior differs. The current matrix and independent
-  pre-migration comparison remain partial; keep the rollout gate open.
+  where runtime behavior differs. Use Windows for internal, dependency-free
+  syntax/runtime checks; run focused Linux/macOS checks only when a fixture
+  depends on platform-specific or external dependencies. The native ABI
+  fixture is such a case and passes against Linux `libc` and macOS `libSystem`
+  in AST Focused Compatibility run
+  [46668544273](https://github.com/xpagedeveloper/XPscript/actions/runs/46668544273).
+  The current matrix and independent pre-migration comparison remain partial;
+  keep the rollout gate open.
 - [ ] Audit every remaining active source-preparation and compatibility pass
   in `AstCompiler` and its helpers. Remove superseded paths or record a
   concrete host/runtime reason and focused parity evidence for each retained
   pass. Keep the AST-default/legacy-cleanup gate open until that audit and the
   compatibility results above are complete.
+- [x] Reconcile the documented AST debugger-instrumentation gap. The source
+  mapping, breakpoints, stepping, scalar history, completion and runtime-error
+  behavior are implemented for AST-generated output and exercised by
+  `DebuggerCoreProbe` in Language FullTest. This closes the debugger migration
+  gap; the separate AST phase-timing data is for performance analysis and does
+  not indicate a missing debugger path. Keep this regression in Language
+  FullTest; it does not need a separate focused Linux/macOS run because it is
+  dependency-free.
+- [x] Replace the extended Archive runtime's raw-token source scan with
+  `NewExpressionSyntax` inspection through the shared syntax-tree traversal.
+  The Archive probe verifies a string and comment containing
+  `New Archive("data.7z", True)` do not inject the extended runtime, while
+  real extended constructors remain covered by positive runtime-generation
+  checks. The permanent Platform FullTest owns this dependency-free regression.
+- [x] Restrict focused ByRef verification to Windows. The focused cases use
+  only compiler/runtime behavior and have no platform or external dependency;
+  permanent FullTest coverage remains, while the redundant Linux/macOS-only
+  `ByRef Linux and macOS` workflow is removed and the extra focused runner is
+  skipped on Unix hosts.
