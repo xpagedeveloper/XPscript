@@ -185,18 +185,19 @@ internal sealed class ArchiveCapabilityValidator
 
     private static IReadOnlyList<string> ProcedureParameterNames(string line)
     {
-        var header = Regex.Match(line,
-            @"^\s*(?:(?:Public|Private|Protected|Static|Default)\s+)*(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+[A-Za-z_]\w*\s*\((?<parameters>.*)\)",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        if (!header.Success) return [];
-
-        return SplitArguments(header.Groups["parameters"].Value)
-            .Select(parameter => Regex.Match(parameter,
-                @"^(?:(?:Optional|ByVal|ByRef|ParamArray)\s+)*(?<name>[A-Za-z_]\w*)\b",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            .Where(match => match.Success)
-            .Select(match => match.Groups["name"].Value)
-            .ToArray();
+        var source = Regex.IsMatch(line, @"\bProperty\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+            ? $"Class __ArchiveScope{Environment.NewLine}{line}{Environment.NewLine}End Property{Environment.NewLine}End Class"
+            : $"{line}{Environment.NewLine}{(Regex.IsMatch(line, @"\bFunction\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ? "End Function" : "End Sub")}";
+        var declaration = new DeclarationParser(source).ParseCompilationUnit().Declarations
+            .SelectMany(node => node is ClassDeclarationSyntax @class ? @class.Members : [node])
+            .FirstOrDefault();
+        return declaration switch
+        {
+            SubDeclarationSyntax sub => sub.Parameters.Select(parameter => parameter.Identifier.Text).ToArray(),
+            FunctionDeclarationSyntax function => function.Parameters.Select(parameter => parameter.Identifier.Text).ToArray(),
+            PropertyDeclarationSyntax property => property.Parameters.Select(parameter => parameter.Identifier.Text).ToArray(),
+            _ => []
+        };
     }
 
     private static ArchiveMode DetermineMode(string rawArguments, string sourceName, int lineNumber, string original)

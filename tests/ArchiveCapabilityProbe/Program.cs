@@ -112,6 +112,26 @@ var archiveParameterScopeIsolation = await File.ReadAllTextAsync(Path.GetFullPat
     Path.Combine("tests", "ast-compile-probe", "archive-parameter-scope-isolation.xps")));
 await ExpectCompilationSuccess("archive-parameter-scope-isolation", archiveParameterScopeIsolation);
 await ExpectMcpSuccess(archiveParameterScopeIsolation);
+await ExpectCompilationSuccess("archive-optional-typed-parameter-scope", """
+Option Declare
+Dim archive As New Archive("secure.zip", True)
+Sub Main()
+End Sub
+Function UsesArchive(Optional ByVal archive As Variant)
+    Print archive
+End Function
+""");
+await ExpectCompilationSuccess("archive-property-parameter-scope", """
+Option Declare
+Dim archive As New Archive("secure.zip", True)
+Sub Main()
+End Sub
+Class Sample
+    Property Get Entry(archive As Variant)
+        Print archive
+    End Property
+End Class
+""");
 
 await ExpectIteratorSuccess();
 await ExpectChainedEntryAliases();
