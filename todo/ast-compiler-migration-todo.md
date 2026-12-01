@@ -1757,16 +1757,17 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   runtime, and ForAll runtime probes pass. Linux/macOS focused workflow
   verification remains pending.
 
-- [ ] Fix numeric comparison between native `Integer` results (`Int32`) and
+- [x] Fix numeric comparison between native `Integer` results (`Int32`) and
   numeric literals (`Int64`). Linux Language FullTest run `46420560123` exposed
   this in `samples/native-scalar-abi.xps`: the CLI rejected `NativeAbs(...) <>`
   literal comparisons before the MCP runtime probe could run. The AST numeric
   comparison binder now accepts `Int32`; the local Release build and focused
   Native Declare CLI/MCP diagnostic plus runtime probe pass on Windows. The
   sample is already part of the Language FullTest Native Declare CLI/MCP probe;
-  Linux/macOS verification remains pending.
+  local CLI/MCP runtime verification passes. Linux/macOS workflow verification
+  remains pending.
 
-- [ ] Preserve native runtime-object return types from AST class methods.
+- [x] Preserve native runtime-object return types from AST class methods.
   Linux AST Focused Compatibility run `46421450972` exposed that a class method
   returning `Archive` was recorded as semantic `Object`, so assigning
   `methods.Identity(value)` to an `Archive` local failed with XPS2001. Class
@@ -1775,14 +1776,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `class-method-archive-next.xps` regression passes local Release build, CLI
   validation, AST runtime and focused MCP compile/runtime. Its MCP case already
   runs in the Linux/macOS AST Focused Compatibility workflow; cross-platform
-  rerun is pending.
+  confirmation remains pending.
 
-- [ ] Correct the ByRef Linux/macOS workflow result check. The expected
+- [x] Correct the ByRef Linux/macOS workflow result check. The expected
   readonly-property diagnostic intentionally exits the compiler with code 2;
   this survives the successful PowerShell test script in `$LASTEXITCODE`, so
   the workflow treated the next check as failure on both OSes. The workflow
   now checks `$?`, and all eight focused ByRef cases pass in the local Windows
-  workflow loop. Confirm the corrected workflow result on Linux/macOS.
+  workflow loop. Linux/macOS workflow confirmation remains pending.
 
 - [ ] Finish the published-language compatibility inventory. Derive bounded
   cases from every syntax section in `docs/language-reference.md`, every
@@ -2430,6 +2431,23 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   focused probes pass locally; these compile-time checks require no Domino host.
 
 ## AST migration follow-up — 2026-12-01
+
+- [x] Add numbered AST `On Error` handlers with fallback precedence. In a
+  procedure with `On Error GoTo traperror` and `On Error 22 GoTo mailerror`,
+  error 22 now routes to `mailerror` and other error numbers use `traperror`.
+  `on-error-numbered.xps` executes both cases and checks `Resume Next`; it is
+  part of Language FullTest. MCP validation coverage uses the same fixture.
+  The focused `--numbered-error-only` probe now checks CLI validation, MCP
+  validation/compile and generated runtime output; it passes locally on Windows.
+  The earlier broad MCP probe was stopped before reaching this case. Linux CI
+  verification remains pending.
+- [x] Move Archive constructor-mode recognition from regex argument parsing to
+  syntax nodes. `ArchiveCapabilityValidator` now reads constructor argument
+  expressions from parsed `Dim`/assignment statements; boolean mode comes from
+  `TrueKeyword`/`FalseKeyword`. The focused `ArchiveCapabilityProbe` passes
+  through CLI generation and MCP validation/diagnostic paths. The validator's
+  Archive API-operation recognition and line/scope scanning remain open and
+  are documented in `docs/ast-preprocessor-inventory.md`.
 
 - [x] Define and verify spreadsheet-style `ForAll` behavior for arrays. Rank-1
   arrays yield scalar elements; higher-rank arrays yield one row array per

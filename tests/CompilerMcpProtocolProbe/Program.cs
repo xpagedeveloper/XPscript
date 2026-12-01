@@ -610,6 +610,17 @@ if (nativeDeclareFixture)
     return;
 }
 
+if (args.Contains("--numbered-error-only", StringComparer.Ordinal))
+{
+    var errorRepo = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal)) ?? ".");
+    var errorCompiler = args.FirstOrDefault(arg => arg.StartsWith("--compiler=", StringComparison.Ordinal)) is { } errorOverride
+        ? Path.GetFullPath(errorOverride["--compiler=".Length..])
+        : Path.Combine(errorRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
+    await RunFocusedRuntimeProbeAsync(errorRepo, errorCompiler, "on-error-numbered",
+        ["MAIL-22", "AFTER-22", "TRAP-23", "AFTER-23"]);
+    return;
+}
+
 var repo = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
 var probeRoot = Path.Combine(repo, "out", "mcp-probe-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(probeRoot);

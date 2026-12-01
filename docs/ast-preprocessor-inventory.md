@@ -323,7 +323,14 @@ explicit `_` continuation lines, so multiline signatures receive the same
 scope treatment.
 `ArchiveCapabilityProbe` verifies the compile result through both CLI and MCP,
 and AST Focused Compatibility runs that probe on Linux and macOS. The validator
-still performs source scanning before parsing; moving its analysis onto parsed
+now uses `StatementParser` and `NewExpressionSyntax` to recognize
+`Dim ... As New Archive(...)`, typed Archive declarations, and `Set`/assignment
+construction, then reads constructor arguments from expression nodes. Boolean
+constructor options are classified from the `TrueKeyword`/`FalseKeyword` token.
+The focused probe covers ZIP-only and extended constructors, scope shadowing,
+continued and colon-separated declarations, and CLI/MCP diagnostics. Archive
+API-operation recognition, comment/continuation handling, and procedure scope
+discovery still use source scanning; moving that remaining analysis onto parsed
 Archive expressions remains open migration work.
 
 `NetworkToolsObjectPreprocessor` has also been removed. `AstNetworkToolsSupport`

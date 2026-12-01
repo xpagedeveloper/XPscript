@@ -75,6 +75,10 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: dotnet run --project tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj -c Release -- . --native-declare-only
+      - name: Verify numbered On Error routing through CLI and MCP
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj -c Release -- . --numbered-error-only
       - name: Verify AST Type lowering runtime semantics
         timeout-minutes: 10
         shell: pwsh

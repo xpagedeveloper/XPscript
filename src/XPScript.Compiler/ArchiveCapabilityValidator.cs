@@ -111,48 +111,40 @@ internal sealed class ArchiveCapabilityValidator
             var statementStart = currentLineStart + leadingWhitespace;
             foreach (var statement in SplitColonStatements(line))
             {
-                var dimNew = Regex.Match(statement,
-                    @"^Dim\s+(?<name>[A-Za-z_]\w*)\s+As\s+New\s+Archive\s*(?:\((?<args>.*)\))?\s*$",
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                if (dimNew.Success)
+                var parsedStatement = new StatementParser(statement).ParseStatements().FirstOrDefault();
+                if (parsedStatement is DimStatementSyntax dim)
                 {
-                    var name = dimNew.Groups["name"].Value;
+                    var name = dim.IdentifierToken.Text;
                     procedureLocals?.Add(name);
-                    modes[name] = DetermineMode(dimNew.Groups["args"].Value, sourceName, index + 1, original);
-                    passwordConfigured.Remove(name);
+                    if (dim.TypeNameToken?.Text.Equals("Archive", StringComparison.OrdinalIgnoreCase) == true)
+                    {
+                        modes[name] = dim.Initializer is NewExpressionSyntax dimConstruction &&
+                            dimConstruction.TypeName.Text.Equals("Archive", StringComparison.OrdinalIgnoreCase)
+                            ? DetermineMode(dimConstruction.Arguments, sourceName, index + 1, original)
+                            : ArchiveMode.Unknown;
+                        passwordConfigured.Remove(name);
+                    }
+                    else
+                    {
+                        modes.Remove(name);
+                        passwordConfigured.Remove(name);
+                    }
                     continue;
                 }
 
-                var dim = Regex.Match(statement,
-                    @"^Dim\s+(?<name>[A-Za-z_]\w*)\s+As\s+Archive\s*$",
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                if (dim.Success)
+                var assignment = parsedStatement switch
                 {
-                    var name = dim.Groups["name"].Value;
-                    procedureLocals?.Add(name);
-                    modes[name] = ArchiveMode.Unknown;
-                    continue;
-                }
-
-                var otherDim = Regex.Match(statement,
-                    @"^(?:Dim|Static)\s+(?<name>[A-Za-z_]\w*)\b",
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                if (otherDim.Success)
+                    AssignmentStatementSyntax plain => (plain.Target, plain.Expression),
+                    SetStatementSyntax set => (set.Target, set.Expression),
+                    _ => (null, null)
+                };
+                if (assignment.Item1 is NameExpressionSyntax target &&
+                    assignment.Item2 is NewExpressionSyntax assignmentConstruction &&
+                    assignmentConstruction.TypeName.Text.Equals("Archive", StringComparison.OrdinalIgnoreCase) &&
+                    modes.ContainsKey(target.IdentifierToken.Text))
                 {
-                    var name = otherDim.Groups["name"].Value;
-                    procedureLocals?.Add(name);
-                    modes.Remove(name);
-                    passwordConfigured.Remove(name);
-                    continue;
-                }
-
-                var assignment = Regex.Match(statement,
-                    @"^(?:Set\s+)?(?<name>[A-Za-z_]\w*)\s*=\s*New\s+Archive\s*(?:\((?<args>.*)\))?\s*$",
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                if (assignment.Success && modes.ContainsKey(assignment.Groups["name"].Value))
-                {
-                    var name = assignment.Groups["name"].Value;
-                    modes[name] = DetermineMode(assignment.Groups["args"].Value, sourceName, index + 1, original);
+                    var name = target.IdentifierToken.Text;
+                    modes[name] = DetermineMode(assignmentConstruction.Arguments, sourceName, index + 1, original);
                     passwordConfigured.Remove(name);
                 }
             }
@@ -212,15 +204,13 @@ internal sealed class ArchiveCapabilityValidator
     private static int LineNumberAt(string source, int position) =>
         source.AsSpan(0, Math.Clamp(position, 0, source.Length)).Count('\n') + 1;
 
-    private static ArchiveMode DetermineMode(string rawArguments, string sourceName, int lineNumber, string original)
+    private static ArchiveMode DetermineMode(IReadOnlyList<ExpressionSyntax> arguments, string sourceName, int lineNumber, string original)
     {
-        var args = SplitArguments(rawArguments);
-        if (args.Count <= 1) return ArchiveMode.ZipOnly;
-        if (args.Count != 2) return ArchiveMode.Unknown;
+        if (arguments.Count <= 1) return ArchiveMode.ZipOnly;
+        if (arguments.Count != 2) return ArchiveMode.Unknown;
 
-        var extended = args[1].Trim();
-        if (extended.Equals("True", StringComparison.OrdinalIgnoreCase)) return ArchiveMode.Extended;
-        if (extended.Equals("False", StringComparison.OrdinalIgnoreCase)) return ArchiveMode.ZipOnly;
+        if (arguments[1] is LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.TrueKeyword }) return ArchiveMode.Extended;
+        if (arguments[1] is LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.FalseKeyword }) return ArchiveMode.ZipOnly;
 
         throw Diagnostic(sourceName, lineNumber, original,
             "Archive extendedSupport must be the literal True or False so dependencies can be resolved at compile time.");
@@ -362,35 +352,6 @@ internal sealed class ArchiveCapabilityValidator
         return new CompilerException(
             $"{sourceName}({lineNumber},1): {description}{Environment.NewLine}  {masked}",
             diagnosticCode: null, category: "semantic", generatedDiagnostics: [diagnostic]);
-    }
-
-    private static List<string> SplitArguments(string value)
-    {
-        var result = new List<string>();
-        if (string.IsNullOrWhiteSpace(value)) return result;
-        var start = 0;
-        var depth = 0;
-        var inString = false;
-        for (var i = 0; i < value.Length; i++)
-        {
-            var c = value[i];
-            if (c == '"')
-            {
-                if (inString && i + 1 < value.Length && value[i + 1] == '"') { i++; continue; }
-                inString = !inString;
-                continue;
-            }
-            if (inString) continue;
-            if (c == '(') depth++;
-            else if (c == ')') depth--;
-            else if (c == ',' && depth == 0)
-            {
-                result.Add(value[start..i].Trim());
-                start = i + 1;
-            }
-        }
-        result.Add(value[start..].Trim());
-        return result;
     }
 
     private static string StripComment(string line)
