@@ -322,7 +322,6 @@ public static class AstCompiler
             source = new string(sourceCharacters);
         }
         var usesExtendedArchive = usesArchive && UsesExtendedArchiveConstructor(source);
-        var usesNameFile = Regex.IsMatch(source, @"(?im)^\s*Name\s+.+\s+As\s+");
         AstSystemInventorySupport.WarnForWebExecution(source);
         var usesNetworkTools = Regex.IsMatch(source,
             @"(?i)\bNetwork(?:Tools|PingResult|TraceHop|DnsResult|PortResult|UdpResult|HttpResult|TlsResult|InterfaceInfo|EndpointInfo|HostResult|SubnetInfo|TlsVersionResult|CertificateResult|HttpHeadersResult|HttpSecurityHeadersResult|RedirectResult|BannerResult|PortExposureInfo)\b");

@@ -2441,6 +2441,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 
 ## AST migration follow-up — 2026-12-01
 
+- [x] Remove the unused `usesNameFile` raw-source regex from `AstCompiler`.
+  Its local result had no consumers; `Name ... As ...` remains handled by the
+  parser and binder. Windows Release compiler build verifies the cleanup.
+
 - [x] Add numbered AST `On Error` handlers with fallback precedence. In a
   procedure with `On Error GoTo traperror` and `On Error 22 GoTo mailerror`,
   error 22 now routes to `mailerror` and other error numbers use `traperror`.

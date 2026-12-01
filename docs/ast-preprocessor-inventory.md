@@ -44,6 +44,11 @@ tests cover many individual transforms, but this inventory is not yet a
 line-by-line proof that every rewrite has a regression or matches the
 published compiler.
 
+The unused `usesNameFile` regex in `AstCompiler` was removed after confirming
+its local result had no consumers. `Name ... As ...` source syntax is already
+parsed and bound directly; this deletion removes dead feature detection and
+does not change runtime selection.
+
 The unused-output `GeneralSyntaxPreprocessor` and its `DefaultVisibility`
 rewriter were removed. `AstCompiler` had discarded the rewritten text; the
 only required behavior was the empty-`Dim` diagnostic, now owned by
