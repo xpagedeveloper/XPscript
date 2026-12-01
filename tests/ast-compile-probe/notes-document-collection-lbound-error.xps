@@ -1,0 +1,4 @@
+Sub Main()
+    Dim docs As NotesDocumentCollection
+    Print LBound(docs)
+End Sub

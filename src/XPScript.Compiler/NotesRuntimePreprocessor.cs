@@ -29,7 +29,6 @@ internal sealed class NotesRuntimePreprocessor
         var output = new List<string>(lines.Length + 32);
         var notesVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notesVariableTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var notesDocumentCollections = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notesDocuments = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notesItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var replacementIndex = 0;
@@ -44,7 +43,7 @@ internal sealed class NotesRuntimePreprocessor
             {
                 var name = dimNew.Groups[1].Value;
                 var type = dimNew.Groups[2].Value;
-                RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocumentCollections, notesDocuments, notesItems);
+                RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocuments, notesItems);
                 if (type.Equals("NotesSession", StringComparison.OrdinalIgnoreCase))
                 {
                     output.Add(raw);
@@ -60,7 +59,7 @@ internal sealed class NotesRuntimePreprocessor
             {
                 var name = dim.Groups[1].Value;
                 var type = dim.Groups[2].Value;
-                RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocumentCollections, notesDocuments, notesItems);
+                RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocuments, notesItems);
                 output.Add(indent + $"Dim {name} As Variant");
                 output.Add(indent + $"{name} = XPScriptNotes.NothingValue");
                 continue;
@@ -115,22 +114,14 @@ internal sealed class NotesRuntimePreprocessor
                 rewritten = Regex.Replace(rewritten, $@"\b{escaped}\s+Is\s+Nothing\b", $"XPScriptNotes.IsNothing({notesVariable})", RegexOptions.IgnoreCase);
             }
 
-            foreach (var collectionName in notesDocumentCollections)
-            {
-                var escaped = Regex.Escape(collectionName);
-                if (Regex.IsMatch(rewritten, $@"\b(?:LBound|UBound)\s*\(\s*{escaped}\s*(?:,\s*1\s*)?\)", RegexOptions.IgnoreCase)) throw new CompilerException("LBound/UBound are no longer supported for NotesDocumentCollection. Use Count and document navigation methods.");
-                if (Regex.IsMatch(rewritten, $@"\b{escaped}\s*\(", RegexOptions.IgnoreCase)) throw new CompilerException("NotesDocumentCollection index syntax is no longer supported. Use GetDocument, GetFirstDocument, or GetNextDocument.");
-                if (Regex.IsMatch(rewritten, $@"\b{escaped}\.Get\s*\(", RegexOptions.IgnoreCase) || Regex.IsMatch(rewritten, $@"\b{escaped}\.GetNoteIdString\s*\(", RegexOptions.IgnoreCase)) throw new CompilerException("NotesDocumentCollection.Get/GetNoteIdString are no longer supported. Use GetDocument instead.");
-            }
             output.Add(indent + rewritten);
         }
         return string.Join(Environment.NewLine, output);
     }
 
-    private static void RegisterNotesVariable(string name, string type, ISet<string> notesVariables, IDictionary<string, string> notesVariableTypes, ISet<string> documentCollections, ISet<string> documents, ISet<string> items)
+    private static void RegisterNotesVariable(string name, string type, ISet<string> notesVariables, IDictionary<string, string> notesVariableTypes, ISet<string> documents, ISet<string> items)
     {
         notesVariables.Add(name); notesVariableTypes[name] = type;
-        if (type.Equals("NotesDocumentCollection", StringComparison.OrdinalIgnoreCase)) documentCollections.Add(name);
         if (type.Equals("NotesDocument", StringComparison.OrdinalIgnoreCase)) documents.Add(name);
         if (type.Equals("NotesItem", StringComparison.OrdinalIgnoreCase) || type.Equals("NotesRichTextItem", StringComparison.OrdinalIgnoreCase)) items.Add(name);
     }

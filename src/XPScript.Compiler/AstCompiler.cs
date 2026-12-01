@@ -347,11 +347,14 @@ public static class AstCompiler
             @"(?i)\b(?:NotesSession|NotesMail|NotesStream|NotesAgent|NotesDXLImporter|NotesDXLExporter|NotesDatabase|NotesDatabaseAccess|NotesView|NotesNoteCollection|NotesDateTime|NotesName|NotesDocument|NotesDocumentCollection|NotesItem|NotesRichTextItem|NotesRichTextNavigator|NotesRichTextParagraphStyle|NotesRichTextRange|NotesRichTextSection|NotesRichTextStyle|NotesRichTextTab|NotesRichTextTable|NotesRichTextDocLink|NotesMIMEEntity|NotesMIMEHeader|NotesEmbeddedObject|NotesViewEntry|NotesViewEntryCollection)\b");
         if (usesNotesRuntime)
         {
-            if (source.Contains("GetFirstDocumentByKey", StringComparison.OrdinalIgnoreCase))
+            if (source.Contains("GetFirstDocumentByKey", StringComparison.OrdinalIgnoreCase) ||
+                source.Contains("NotesDocumentCollection", StringComparison.OrdinalIgnoreCase))
             {
                 var notesSyntax = new DeclarationParser(source, optionBase: optionBase).ParseCompilationUnit();
                 if (NotesCompatibilityAnalyzer.FindRemovedViewMethod(notesSyntax) is { } removedMethod)
                     throw SyntaxDiagnosticException(removedMethod, sourcePath, source, fullSource);
+                if (NotesCompatibilityAnalyzer.FindUnsupportedDocumentCollectionOperation(notesSyntax) is { } removedCollectionOperation)
+                    throw SyntaxDiagnosticException(removedCollectionOperation, sourcePath, source, fullSource);
             }
             source = new NotesRuntimePreprocessor().Transform(source);
             fullSource = source;

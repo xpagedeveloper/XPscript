@@ -2419,6 +2419,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `notes-view-renamed-method-error.xps` probe passes locally through CLI and
   MCP. Linux and Windows Language FullTest passed on pushed commit `88e9a1aa`
   (workflow runs `46571954700` and `46571954784`).
+- [x] Move removed `NotesDocumentCollection` indexing, `LBound`/`UBound`,
+  `Get` and `GetNoteIdString` checks from per-line regex scans into
+  `NotesCompatibilityAnalyzer`. XPS2009 diagnostics now point at the parsed
+  collection, function or member token. Focused CLI/MCP probes cover every
+  removed form, and a runtime fixture proves comments and strings containing
+  those forms compile and execute. The Release compiler build and all six
+  focused probes pass locally; these compile-time checks require no Domino host.
 
 ## AST migration follow-up — 2026-12-01
 
