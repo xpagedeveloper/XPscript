@@ -2509,8 +2509,16 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `notes-session-core-next.xps` fixture first reproduced the corruption, then
   passed direct CLI generation/execution and focused MCP validation,
   compilation and runtime execution. `NotesFullRuntimeSurfaceAudit` passes;
-  no Notes client is needed. Literal text on mixed code lines and the remaining
-  Notes source rewrites are still open audit items.
+  no Notes client is needed.
+- [x] Preserve inline and mixed-line Notes string literals during source
+  rewrites. The same fixture now reproduces a string containing
+  `document.GetItemValue(field)`, which the document-item rewrite previously
+  changed. The preprocessor masks lexer-identified string spans while applying
+  code rewrites, then restores the original literal text. Compiler Release
+  build, direct CLI execution, focused MCP validation/compile/runtime, and
+  `NotesFullRuntimeSurfaceAudit` pass on Windows. Notes client access is not
+  required. Remaining Notes source rewrites still need individual audit and
+  parity evidence.
 - [ ] Complete the supported syntax/runtime compatibility matrix with
   executable coverage and CLI/MCP parity, including each supported OS/target
   where runtime behavior differs. The current matrix and independent

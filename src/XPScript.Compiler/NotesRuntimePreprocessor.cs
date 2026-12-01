@@ -28,11 +28,17 @@ internal sealed class NotesRuntimePreprocessor
 
         var normalizedSource = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
         var lines = normalizedSource.Split('\n');
-        var multilineStringSpans = new Lexer(normalizedSource).Lex()
-            .Where(token => token.Kind == SyntaxKind.StringToken && token.Text.Length > 0 &&
-                (token.Text[0] is '{' or '|') && token.Text.Contains('\n'))
+        var stringTokens = new Lexer(normalizedSource).Lex()
+            .Where(token => token.Kind == SyntaxKind.StringToken)
+            .ToArray();
+        var stringSpans = stringTokens.Select(token => token.Span).ToArray();
+        var multilineStringSpans = stringTokens
+            .Where(token => token.Text.Length > 0 && (token.Text[0] is '{' or '|') && token.Text.Contains('\n'))
             .Select(token => token.Span)
             .ToArray();
+        var literalMarkerPrefix = "__XPS_NOTES_LITERAL_";
+        while (normalizedSource.Contains(literalMarkerPrefix, StringComparison.OrdinalIgnoreCase))
+            literalMarkerPrefix += "_";
         var lineStarts = new int[lines.Length];
         for (var index = 1; index < lines.Length; index++)
             lineStarts[index] = lineStarts[index - 1] + lines[index - 1].Length + 1;
@@ -54,8 +60,30 @@ internal sealed class NotesRuntimePreprocessor
                 continue;
             }
 
-            var indent = raw[..(raw.Length - raw.TrimStart().Length)];
-            var line = raw.Trim();
+            var maskedRaw = raw;
+            var literalReplacements = new Dictionary<string, string>(StringComparer.Ordinal);
+            var lineStringSpans = stringSpans
+                .Select(span => (Start: Math.Max(span.Start, lineStart), End: Math.Min(span.End, lineEnd)))
+                .Where(span => span.Start < span.End)
+                .OrderByDescending(span => span.Start);
+            foreach (var span in lineStringSpans)
+            {
+                var marker = literalMarkerPrefix + literalReplacements.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "__";
+                var localStart = span.Start - lineStart;
+                var localLength = span.End - span.Start;
+                literalReplacements.Add(marker, maskedRaw.Substring(localStart, localLength));
+                maskedRaw = maskedRaw[..localStart] + marker + maskedRaw[(localStart + localLength)..];
+            }
+
+            void AddLine(string value)
+            {
+                foreach (var (marker, literal) in literalReplacements)
+                    value = value.Replace(marker, literal, StringComparison.Ordinal);
+                output.Add(value);
+            }
+
+            var indent = maskedRaw[..(maskedRaw.Length - maskedRaw.TrimStart().Length)];
+            var line = maskedRaw.Trim();
 
             var dimNew = Regex.Match(line, $@"^Dim\s+([A-Za-z_]\w*)\s+As\s+New\s+({NotesTypePattern})\s*(?:\((.*)\))?\s*$", RegexOptions.IgnoreCase);
             if (dimNew.Success)
@@ -65,11 +93,11 @@ internal sealed class NotesRuntimePreprocessor
                 RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocuments, notesItems);
                 if (type.Equals("NotesSession", StringComparison.OrdinalIgnoreCase))
                 {
-                    output.Add(raw);
+                    AddLine(raw);
                     continue;
                 }
-                output.Add(indent + $"Dim {name} As Variant");
-                output.Add(indent + $"{name} = {CreateExpression(type, dimNew.Groups[3].Value)}");
+                AddLine(indent + $"Dim {name} As Variant");
+                AddLine(indent + $"{name} = {CreateExpression(type, dimNew.Groups[3].Value)}");
                 continue;
             }
 
@@ -79,8 +107,8 @@ internal sealed class NotesRuntimePreprocessor
                 var name = dim.Groups[1].Value;
                 var type = dim.Groups[2].Value;
                 RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocuments, notesItems);
-                output.Add(indent + $"Dim {name} As Variant");
-                output.Add(indent + $"{name} = XPScriptNotes.NothingValue");
+                AddLine(indent + $"Dim {name} As Variant");
+                AddLine(indent + $"{name} = XPScriptNotes.NothingValue");
                 continue;
             }
 
@@ -90,7 +118,7 @@ internal sealed class NotesRuntimePreprocessor
                 notesVariableTypes.TryGetValue(convertMimeAssignment.Groups[1].Value, out var convertMimeType) &&
                 convertMimeType.Equals("NotesSession", StringComparison.OrdinalIgnoreCase))
             {
-                output.Add(indent + $"Call XPScriptNotes.SetConvertMIME({convertMimeAssignment.Groups[1].Value}, {convertMimeAssignment.Groups[2].Value})");
+                AddLine(indent + $"Call XPScriptNotes.SetConvertMIME({convertMimeAssignment.Groups[1].Value}, {convertMimeAssignment.Groups[2].Value})");
                 continue;
             }
 
@@ -98,10 +126,10 @@ internal sealed class NotesRuntimePreprocessor
             if (recycle.Success && notesVariables.Contains(recycle.Groups[1].Value))
             {
                 var name = recycle.Groups[1].Value;
-                output.Add(indent + $"Call XPScriptNotes.RecycleValue({name})");
+                AddLine(indent + $"Call XPScriptNotes.RecycleValue({name})");
                 if (!notesVariableTypes.TryGetValue(name, out var recycledType) ||
                     !recycledType.Equals("NotesSession", StringComparison.OrdinalIgnoreCase))
-                    output.Add(indent + $"{name} = XPScriptNotes.NothingValue");
+                    AddLine(indent + $"{name} = XPScriptNotes.NothingValue");
                 continue;
             }
 
@@ -115,17 +143,17 @@ internal sealed class NotesRuntimePreprocessor
                 rhs = RewriteNothingReturningMembers(rhs, notesVariableTypes);
                 rhs = rhs.Equals("Nothing", StringComparison.OrdinalIgnoreCase) ? "XPScriptNotes.NothingValue" : $"XPScriptNotes.NormalizeObjectResult({rhs})";
                 var temp = "__notesReplacement" + (++replacementIndex).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                output.Add(indent + $"Dim {temp} As Variant");
-                output.Add(indent + $"{temp} = {rhs}");
-                output.Add(indent + $"Call XPScriptNotes.RecycleForReplacement({name}, {temp})");
-                output.Add(indent + $"{name} = {temp}");
+                AddLine(indent + $"Dim {temp} As Variant");
+                AddLine(indent + $"{temp} = {rhs}");
+                AddLine(indent + $"Call XPScriptNotes.RecycleForReplacement({name}, {temp})");
+                AddLine(indent + $"{name} = {temp}");
                 continue;
             }
 
             foreach (var documentName in notesDocuments.OrderByDescending(value => value.Length)) rewritten = RewriteDocumentItemValues(rewritten, documentName);
             foreach (var itemName in notesItems.OrderByDescending(value => value.Length)) rewritten = RewriteNotesItemValues(rewritten, itemName);
             rewritten = RewriteNothingReturningMembers(rewritten, notesVariableTypes);
-            output.Add(indent + rewritten);
+            AddLine(indent + rewritten);
         }
         return string.Join(Environment.NewLine, output);
     }
