@@ -417,6 +417,9 @@ parsed compilation unit instead of a raw-source regex, so matching words in
 comments and string literals do not trigger unnecessary runtime injection.
 `AstBindingProbe` covers comment/string false positives and constructor/result
 type positives in the Windows Language FullTest.
+The traversal also ignores convenience getters that can throw for a valid
+syntax shape (an empty `If` branch); the focused XPImage accessor fixture block
+passes after that regression fix.
 
 `SystemInventoryObjectPreprocessor` has been removed as well. AST binding maps
 `New SystemInventory` to the existing factory and imports its typed member

@@ -12,6 +12,9 @@ if (!AstNetworkToolsSupport.UsesNetworkTools(networkToolsConstruction))
 var networkToolsResult = new DeclarationParser("Sub Main()\nDim host As NetworkHostResult\nEnd Sub").ParseCompilationUnit();
 if (!AstNetworkToolsSupport.UsesNetworkTools(networkToolsResult))
     throw new Exception("NetworkTools result type did not enable the runtime feature.");
+var networkToolsEmptyIf = new DeclarationParser("Sub Main()\nIf True Then\nElse\nEnd If\nEnd Sub").ParseCompilationUnit();
+if (AstNetworkToolsSupport.UsesNetworkTools(networkToolsEmptyIf))
+    throw new Exception("NetworkTools detection failed to safely traverse an empty If branch.");
 
 static ExpressionSyntax Parse(string text)
 {
