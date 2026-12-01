@@ -91,6 +91,37 @@ End Sub
 """);
 
 await ExpectContinuedConstructorMcpDiagnostic();
+const string archiveElseIfIsEncrypted = """
+Option Declare
+Sub Main()
+    Dim archive As New Archive("data.zip")
+    If False Then
+        Print "unused"
+    ElseIf archive.IsEncrypted Then
+        Print "encrypted"
+    End If
+End Sub
+""";
+await ExpectExtendedFailure("archive-elseif-is-encrypted", archiveElseIfIsEncrypted);
+await ExpectCliDiagnostic(archiveElseIfIsEncrypted, expectedLine: 6,
+    expectedDescription: "requires extended archive support");
+await ExpectMcpDiagnostic(archiveElseIfIsEncrypted, expectedLine: 6,
+    expectedDescription: "requires extended archive support");
+const string archiveProtectedMultilineIf = """
+Option Declare
+Sub Main()
+    Dim archive As New Archive("secure.zip", True)
+    If True Then
+        archive.Password = "secret"
+        archive.AddText("payload.txt", "hello")
+    End If
+End Sub
+""";
+await ExpectUnsupportedEncryptedZipWrite("archive-protected-multiline-if", archiveProtectedMultilineIf);
+await ExpectCliDiagnostic(archiveProtectedMultilineIf, expectedLine: 6,
+    expectedDescription: "Password-protected ZIP writing is not supported");
+await ExpectMcpDiagnostic(archiveProtectedMultilineIf, expectedLine: 6,
+    expectedDescription: "Password-protected ZIP writing is not supported");
 
 foreach (var format in new[] { "rar", "bzip2", "lzip", "xz", "zstd" })
     await ExpectUnsupportedCreate(format);
@@ -216,6 +247,22 @@ async Task ExpectMcpDiagnostic(string source, int expectedLine, string expectedD
         || diagnostic.GetProperty("category").GetString() != "semantic"
         || !diagnostic.GetProperty("description").GetString()!.Contains(expectedDescription, StringComparison.Ordinal))
         throw new Exception($"MCP Archive diagnostic mismatch: expected line={expectedLine}, position=1, category=semantic and description containing '{expectedDescription}'; actual={diagnostic.GetRawText()}.");
+}
+
+async Task ExpectCliDiagnostic(string source, int expectedLine, string expectedDescription)
+{
+    try
+    {
+        _ = await GenerateAsync(source, "archive-procedure-source-span.xps");
+        throw new Exception("CLI Archive source-span fixture unexpectedly compiled.");
+    }
+    catch (CompilerException exception)
+    {
+        var diagnostic = exception.GeneratedDiagnostics?.FirstOrDefault();
+        if (diagnostic is null || diagnostic.Line != expectedLine ||
+            !diagnostic.Description.Contains(expectedDescription, StringComparison.Ordinal))
+            throw new Exception($"CLI Archive diagnostic mismatch: expected line={expectedLine} and description containing '{expectedDescription}'; actual={diagnostic?.File}:{diagnostic?.Line}:{diagnostic?.Position} {diagnostic?.Description ?? exception.Message}.");
+    }
 }
 
 async Task ExpectExtendedFailure(string name, string source)

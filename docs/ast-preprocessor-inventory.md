@@ -340,8 +340,16 @@ The focused probe covers ZIP-only and extended constructors, scope shadowing,
 continued and colon-separated declarations, and CLI/MCP diagnostics. Archive
 `Password`, `IsEncrypted`, `Create`, and mutation checks now use parsed member
 accesses and calls, including expressions nested in `Print` and single-line
-`If` statements. Source-line joining/comment handling and procedure-scope
-discovery remain source-based; those are the remaining Archive scanner work.
+`If` statements. Procedure bodies are now read from the same parsed
+`Sub`/`Function`/property/constructor syntax used to discover their spans;
+nested statements and `ElseIf` conditions are visited by source span, so body
+validation no longer joins lines, strips comments, splits colon statements or
+parses each body line a second time. `ArchiveCapabilityProbe` covers the
+`ElseIf archive.IsEncrypted` diagnostic and password-protected mutation inside
+a multiline `If`, including MCP source lines. The source-line fallback remains
+for module-level and class-field Archive declarations, which the declaration
+tree does not expose as procedure statements; moving those declarations into
+syntax is still open work. The probe runs in the permanent Platform FullTest.
 
 `NetworkToolsObjectPreprocessor` has also been removed. `AstNetworkToolsSupport`
 imports members from the base and Phase 2 runtime surface, including generated

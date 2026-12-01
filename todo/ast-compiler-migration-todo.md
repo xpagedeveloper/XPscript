@@ -2453,8 +2453,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `Create`, and archive mutation operations from parsed member/call nodes.
   Boolean mode comes from `TrueKeyword`/`FalseKeyword`. The focused
   `ArchiveCapabilityProbe` passes through CLI generation and MCP
-  validation/diagnostic paths. Source-line joining/comment handling and
-  procedure-scope discovery remain open and are documented in
+  validation/diagnostic paths. Procedure statement bodies now come from the
+  declaration AST and are visited by source span; line joining/comment removal
+  and colon splitting are no longer repeated for procedure code. The focused
+  probe now checks `ElseIf` property access and protected mutation within a
+  multiline `If`, with CLI checks and MCP line assertions. The probe runs in
+  Platform FullTest. Module-level/class-field declaration scanning remains
+  open and is documented in
   `docs/ast-preprocessor-inventory.md`.
 - [x] Prevent Notes runtime inclusion when Notes type names appear only in
   line-start/separator-form comments or string literals. `AstCompiler` now

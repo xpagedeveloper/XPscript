@@ -53,7 +53,9 @@ internal sealed class ArchiveCapabilityValidator
     {
         var normalizedSource = source.Replace("\r\n", "\n").Replace('\r', '\n');
         var lines = normalizedSource.Split('\n');
-        var procedureScopes = GetProcedureScopes(normalizedSource);
+        var compilation = new DeclarationParser(normalizedSource).ParseCompilationUnit();
+        var procedureScopes = GetProcedureScopes(compilation, normalizedSource);
+        var statementsByLine = GetProcedureStatements(compilation, normalizedSource);
         var moduleModes = new Dictionary<string, ArchiveMode>(StringComparer.OrdinalIgnoreCase);
         var modulePasswordConfigured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var modes = moduleModes;
@@ -96,14 +98,25 @@ internal sealed class ArchiveCapabilityValidator
                 continue;
             }
 
-            var logicalLine = JoinContinuedLines(lines, index);
-            var line = StripComment(logicalLine).Trim();
-            if (line.Length == 0) continue;
-
-            foreach (var statement in SplitColonStatements(line))
+            IEnumerable<StatementSyntax> statements;
+            if (procedureLocals is not null)
             {
-                var parsedStatement = new StatementParser(statement).ParseStatements().FirstOrDefault();
-                if (parsedStatement is null) continue;
+                statements = statementsByLine.GetValueOrDefault(index + 1) ?? [];
+            }
+            else
+            {
+                var logicalLine = JoinContinuedLines(lines, index);
+                var line = StripComment(logicalLine).Trim();
+                if (line.Length == 0) continue;
+                statements = SplitColonStatements(line)
+                    .Select(statement => new StatementParser(statement).ParseStatements().FirstOrDefault())
+                    .OfType<StatementSyntax>()
+                    .SelectMany(FlattenStatements)
+                    .ToArray();
+            }
+
+            foreach (var parsedStatement in statements)
+            {
                 if (parsedStatement is DimStatementSyntax dim)
                 {
                     var name = dim.IdentifierToken.Text;
@@ -181,14 +194,59 @@ internal sealed class ArchiveCapabilityValidator
         }
     }
 
-    private static IReadOnlyList<ProcedureScope> GetProcedureScopes(string source)
+    private static IReadOnlyList<ProcedureScope> GetProcedureScopes(CompilationUnitSyntax compilation, string source)
     {
-        var declarations = new DeclarationParser(source).ParseCompilationUnit().Declarations;
-        var procedures = declarations.SelectMany(ProcedureDeclarations).ToArray();
+        var procedures = compilation.Declarations.SelectMany(ProcedureDeclarations).ToArray();
         return procedures.Select(procedure => new ProcedureScope(
             LineNumberAt(source, procedure.Span.Start),
             LineNumberAt(source, Math.Max(procedure.Span.Start, procedure.Span.End - 1)),
             ProcedureParameters(procedure).Select(parameter => parameter.Identifier.Text).ToArray())).ToArray();
+    }
+
+    private static IReadOnlyDictionary<int, IReadOnlyList<StatementSyntax>> GetProcedureStatements(
+        CompilationUnitSyntax compilation, string source) => compilation.Declarations
+        .SelectMany(ProcedureStatements)
+        .SelectMany(FlattenStatements)
+        .GroupBy(statement => LineNumberAt(source, statement.Span.Start))
+        .ToDictionary(group => group.Key,
+            group => (IReadOnlyList<StatementSyntax>)group.OrderBy(statement => statement.Span.Start).ToArray());
+
+    private static IEnumerable<StatementSyntax> ProcedureStatements(SyntaxNode declaration)
+    {
+        if (declaration is ClassDeclarationSyntax @class)
+            return @class.Members.SelectMany(ProcedureStatements);
+
+        return declaration switch
+        {
+            SubDeclarationSyntax sub => sub.Statements.SelectMany(FlattenStatements),
+            FunctionDeclarationSyntax function => function.Statements.SelectMany(FlattenStatements),
+            PropertyDeclarationSyntax property => property.Statements.SelectMany(FlattenStatements),
+            ConstructorDeclarationSyntax constructor => constructor.Statements.SelectMany(FlattenStatements),
+            DestructorDeclarationSyntax destructor => destructor.Statements.SelectMany(FlattenStatements),
+            _ => []
+        };
+    }
+
+    private static IEnumerable<StatementSyntax> FlattenStatements(StatementSyntax statement)
+    {
+        yield return statement;
+        var children = statement switch
+        {
+            IfStatementSyntax conditional => conditional.ThenStatements
+                .Concat(conditional.ElseIfClauses.SelectMany(clause =>
+                    new StatementSyntax[] { new ExpressionStatementSyntax(clause.Condition) }.Concat(clause.Statements)))
+                .Concat(conditional.ElseStatements),
+            ForStatementSyntax loop => loop.Statements,
+            ForAllStatementSyntax loop => loop.Statements,
+            DoStatementSyntax loop => loop.Statements,
+            WhileStatementSyntax loop => loop.Statements,
+            WithStatementSyntax with => with.Statements,
+            SelectStatementSyntax select => select.Cases.SelectMany(clause => clause.Statements),
+            _ => []
+        };
+        foreach (var child in children)
+            foreach (var nested in FlattenStatements(child))
+                yield return nested;
     }
 
     private static IEnumerable<SyntaxNode> ProcedureDeclarations(SyntaxNode declaration)
@@ -305,14 +363,6 @@ internal sealed class ArchiveCapabilityValidator
                 break;
             case IfStatementSyntax conditional:
                 yield return conditional.Condition;
-                foreach (var child in conditional.ThenStatements.Concat(conditional.ElseStatements))
-                    foreach (var nested in StatementExpressions(child)) yield return nested;
-                foreach (var clause in conditional.ElseIfClauses)
-                {
-                    yield return clause.Condition;
-                    foreach (var child in clause.Statements)
-                        foreach (var nested in StatementExpressions(child)) yield return nested;
-                }
                 break;
         }
     }
