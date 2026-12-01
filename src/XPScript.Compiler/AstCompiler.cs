@@ -854,7 +854,7 @@ public static class AstCompiler
             runtimeIdentifier is not ("android-arm64" or "android-x64");
         var guardPlainMain = reportsConsoleErrors && !usesApplication && !runtimeFeatures.Ui &&
             sub is not null && sub.Identifier.Text.Equals("Main", StringComparison.OrdinalIgnoreCase) && sub.Parameters.Count == 0;
-        var usesDatabaseAttachments = Regex.IsMatch(source, @"(?i)\.\s*Attachments\s*\(");
+        var usesDatabaseAttachments = AstHttpDatabaseSupport.UsesAttachments(parsedDeclarations);
         var usesDatabaseDynamicRuntime = AstSqliteSupport.Uses(fullSource) || AstMySqlSupport.Uses(fullSource) || AstHttpDatabaseSupport.Uses(fullSource) ||
             AstMsSqlSupport.Uses(fullSource) || AstSupabaseSupport.Uses(fullSource) ||
             usesDatabaseAttachments;

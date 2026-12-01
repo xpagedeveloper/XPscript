@@ -15,6 +15,12 @@ if (!AstNetworkToolsSupport.UsesNetworkTools(networkToolsResult))
 var networkToolsEmptyIf = new DeclarationParser("Sub Main()\nIf True Then\nElse\nEnd If\nEnd Sub").ParseCompilationUnit();
 if (AstNetworkToolsSupport.UsesNetworkTools(networkToolsEmptyIf))
     throw new Exception("NetworkTools detection failed to safely traverse an empty If branch.");
+var attachmentTextOnly = new DeclarationParser("Sub Main()\nPrint \".Attachments(\"\n' db.Attachments(\"owners\", \"id\", 1)\nEnd Sub").ParseCompilationUnit();
+if (AstHttpDatabaseSupport.UsesAttachments(attachmentTextOnly))
+    throw new Exception("Database attachment detection treated string/comment text as an API call.");
+var attachmentCall = new DeclarationParser("Sub Main()\nDim db As XPDBSQLite\nDim files As XPAttachmentCollection\nSet files = db.Attachments(\"owners\", \"id\", 1)\nEnd Sub").ParseCompilationUnit();
+if (!AstHttpDatabaseSupport.UsesAttachments(attachmentCall))
+    throw new Exception("Database attachment member call did not enable the attachment runtime.");
 
 static ExpressionSyntax Parse(string text)
 {

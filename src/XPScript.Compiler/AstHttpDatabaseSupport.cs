@@ -1,4 +1,5 @@
 using XPScript.Compiler.Binding;
+using XPScript.Compiler.Syntax;
 using Member = XPScript.Compiler.AstNativeObjectSurface.Member;
 
 namespace XPScript.Compiler;
@@ -56,6 +57,10 @@ internal static class AstHttpDatabaseSupport
         new("XPHttpDbDominoRest", "AllowPrivateNetwork", "bool", [], [], false, true, true)
     ];
     internal static bool Uses(string source) => Names.Any(name => AstObjectSupportRegistry.UsesObject(source, name));
+    internal static bool UsesAttachments(CompilationUnitSyntax syntax) =>
+        SyntaxNodeTraversal.Descendants(syntax).OfType<CallExpressionSyntax>()
+            .Any(call => call.Target is MemberAccessExpressionSyntax member &&
+                         member.NameToken.Text.Equals("Attachments", StringComparison.OrdinalIgnoreCase));
     internal static bool OwnsSymbol(string name) => Names.Any(n => name.Equals(n, StringComparison.OrdinalIgnoreCase) || name.StartsWith(n + ".", StringComparison.OrdinalIgnoreCase));
     internal static string? RuntimeType(string name) => name.Equals("XPHttpDbSupabase", StringComparison.OrdinalIgnoreCase) ? "XPScriptHttpDbSupabase" : name.Equals("XPHttpDbDominoRest", StringComparison.OrdinalIgnoreCase) ? "XPScriptHttpDbDominoRest" : null;
     internal static IEnumerable<CompilerSymbolDefinition> Catalog => AstNativeObjectSurface.Catalog(Names, Members, LanguageType);

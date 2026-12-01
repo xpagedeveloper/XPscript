@@ -420,6 +420,11 @@ type positives in the Windows Language FullTest.
 The traversal also ignores convenience getters that can throw for a valid
 syntax shape (an empty `If` branch); the focused XPImage accessor fixture block
 passes after that regression fix.
+Database attachment runtime detection likewise reads parsed member-call nodes
+instead of searching source text; its comment/string false-positive and real
+call cases are in `AstBindingProbe`, while `database-attachments-next.xps`
+executes through both CLI and MCP. `CompilerMcpProtocolProbe` exposes a
+database-attachment-only mode for focused runtime verification.
 
 `SystemInventoryObjectPreprocessor` has been removed as well. AST binding maps
 `New SystemInventory` to the existing factory and imports its typed member

@@ -624,6 +624,16 @@ if (args.Contains("--numbered-error-only", StringComparer.Ordinal))
     return;
 }
 
+if (args.Contains("--database-attachments-only", StringComparer.Ordinal))
+{
+    var attachmentRepo = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal)) ?? ".");
+    var attachmentCompiler = args.FirstOrDefault(arg => arg.StartsWith("--compiler=", StringComparison.Ordinal)) is { } attachmentOverride
+        ? Path.GetFullPath(attachmentOverride["--compiler=".Length..])
+        : Path.Combine(attachmentRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
+    await RunFocusedRuntimeProbeAsync(attachmentRepo, attachmentCompiler, "database-attachments-next", ["DATABASE_ATTACHMENTS_OK"]);
+    return;
+}
+
 var repo = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
 var probeRoot = Path.Combine(repo, "out", "mcp-probe-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(probeRoot);
@@ -2124,6 +2134,7 @@ await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-class-function-res
 await RunFocusedRuntimeProbeAsync(repo, compiler, "notes-const-ast", ["NOTES_CONST_AST_OK"]);
 await RunFocusedRuntimeProbeAsync(repo, compiler, "notes-view-renamed-method-text", ["NOTES_REMOVED_METHOD_TEXT_OK"]);
 await RunFocusedRuntimeProbeAsync(repo, compiler, "notes-document-collection-removed-text", ["docs(1)", "docs.Get(1)", "docs.GetNoteIdString(1)", "LBound(docs)", "UBound(docs, 1)", "NOTES_COLLECTION_TEXT_OK"]);
+await RunFocusedRuntimeProbeAsync(repo, compiler, "database-attachments-next", ["DATABASE_ATTACHMENTS_OK"]);
 var tool = list.GetProperty("result").GetProperty("tools").EnumerateArray().Single(x=>x.GetProperty("name").GetString()=="xpscript_ast_validate");
 var properties = tool.GetProperty("inputSchema").GetProperty("properties");
 if (!properties.TryGetProperty("debug", out var debugProperty) || debugProperty.GetProperty("type").GetString()!="boolean") throw new Exception("MCP validate must expose boolean debug mode.");
