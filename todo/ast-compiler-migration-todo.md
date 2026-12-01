@@ -2442,8 +2442,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   part of Language FullTest. MCP validation coverage uses the same fixture.
   The focused `--numbered-error-only` probe now checks CLI validation, MCP
   validation/compile and generated runtime output; it passes locally on Windows.
-  The earlier broad MCP probe was stopped before reaching this case. Linux CI
-  verification remains pending.
+  The earlier broad MCP probe was stopped before reaching this case. Focused
+  runtime parity is now green locally; Linux Language FullTest and macOS/Ubuntu
+  focused ByRef workflows do not establish this handler behavior on those OSes.
+  The permanent Language FullTest remains the cross-platform runtime check.
 - [x] Move Archive constructor-mode recognition from regex argument parsing to
   syntax nodes. `ArchiveCapabilityValidator` reads constructor arguments from
   parsed `Dim`/assignment statements and reads `Password`, `IsEncrypted`,
