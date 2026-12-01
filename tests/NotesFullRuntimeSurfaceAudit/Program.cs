@@ -57,19 +57,16 @@ var sample = string.Join("\n", samplePaths.Select(File.ReadAllText));
 
 var notesPreprocessor = compiler.GetType("XPScript.Compiler.NotesRuntimePreprocessor", throwOnError: true)!;
 var transformNotes = notesPreprocessor.GetMethod("Transform")!;
-foreach (var ast in new[] { false, true })
-{
-    const string input = "Dim view As NotesView\nDim doc As NotesDocument\nSet doc = view.GetDocumentByKey(\"key\", True)";
-    var transformed = (string)transformNotes.Invoke(Activator.CreateInstance(notesPreprocessor, nonPublic: true), [input, ast])!;
-    if (transformed.Contains("GetFirstDocumentByKey", StringComparison.Ordinal) ||
-        !transformed.Contains("XPScriptNotes.NormalizeObjectResult(view.GetDocumentByKey(", StringComparison.Ordinal))
-        throw new InvalidOperationException("Notes key lookup was renamed or lost Nothing normalization.");
-}
+const string input = "Dim view As NotesView\nDim doc As NotesDocument\nSet doc = view.GetDocumentByKey(\"key\", True)";
+var transformed = (string)transformNotes.Invoke(Activator.CreateInstance(notesPreprocessor, nonPublic: true), [input])!;
+if (transformed.Contains("GetFirstDocumentByKey", StringComparison.Ordinal) ||
+    !transformed.Contains("XPScriptNotes.NormalizeObjectResult(view.GetDocumentByKey(", StringComparison.Ordinal))
+    throw new InvalidOperationException("Notes key lookup was renamed or lost Nothing normalization.");
 Console.WriteLine("NotesView key lookup preprocessing contract: OK");
 
 const string notesSessionConstructors = "Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")\nCall directSession.GetDatabase(\"\", \"names.nsf\")\nCall directSession.Recycle()\nNew NotesSession()\nSet session = New NotesSession(\"notes-runtime\", \"notes.ini\")";
 var constructorsAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [notesSessionConstructors, true])!;
+    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [notesSessionConstructors])!;
 if (!constructorsAfterPreprocessing.Contains("Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")", StringComparison.OrdinalIgnoreCase) ||
     !constructorsAfterPreprocessing.Contains("New NotesSession()", StringComparison.OrdinalIgnoreCase) ||
     !constructorsAfterPreprocessing.Contains("New NotesSession(\"notes-runtime\", \"notes.ini\")", StringComparison.OrdinalIgnoreCase) ||

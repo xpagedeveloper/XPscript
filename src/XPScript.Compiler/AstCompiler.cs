@@ -347,7 +347,7 @@ public static class AstCompiler
             @"(?i)\b(?:NotesSession|NotesMail|NotesStream|NotesAgent|NotesDXLImporter|NotesDXLExporter|NotesDatabase|NotesDatabaseAccess|NotesView|NotesNoteCollection|NotesDateTime|NotesName|NotesDocument|NotesDocumentCollection|NotesItem|NotesRichTextItem|NotesRichTextNavigator|NotesRichTextParagraphStyle|NotesRichTextRange|NotesRichTextSection|NotesRichTextStyle|NotesRichTextTab|NotesRichTextTable|NotesRichTextDocLink|NotesMIMEEntity|NotesMIMEHeader|NotesEmbeddedObject|NotesViewEntry|NotesViewEntryCollection)\b");
         if (usesNotesRuntime)
         {
-            source = new NotesRuntimePreprocessor().Transform(source, preserveAstConstants: true);
+            source = new NotesRuntimePreprocessor().Transform(source);
             fullSource = source;
         }
         var runtimeFeatures = RuntimeFeatures.Detect(fullSource);

@@ -104,6 +104,8 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
             return new BoundCallExpression(null, zeroArgumentFunction, []);
         if (_allowDynamicMembers && name.Equals("Object", StringComparison.OrdinalIgnoreCase))
             return new BoundLiteralExpression(null, typeof(object));
+        if (AstNotesConstSupport.TryGetBareValue(name, out var notesConstant))
+            return new BoundLiteralExpression(notesConstant, typeof(long));
         return Error(syntax.IdentifierToken, CompilerDiagnosticCodes.UnknownSymbol, $"Undefined variable '{name}'.");
     }
 
@@ -418,6 +420,11 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
 
     private BoundExpression BindMemberAccess(MemberAccessExpressionSyntax syntax)
     {
+        if (syntax.Expression is NameExpressionSyntax { IdentifierToken.Text: var typeName } &&
+            typeName.Equals("NotesConst", StringComparison.OrdinalIgnoreCase) &&
+            AstNotesConstSupport.TryGetValue(syntax.NameToken.Text, out var constantValue))
+            return new BoundLiteralExpression(constantValue, typeof(long));
+
         var receiver = Bind(syntax.Expression);
         if (receiver.SemanticType.Name.Equals("ArchiveEntry", StringComparison.OrdinalIgnoreCase) &&
             syntax.NameToken.Text.Equals("IsDirectory", StringComparison.OrdinalIgnoreCase))

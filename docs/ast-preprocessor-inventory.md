@@ -80,6 +80,14 @@ returns it in `warnings`; both retain the same strict `XPS2009` diagnostic.
 The protocol regression checks both routes. This is diagnostic analysis, not a
 source rewrite.
 
+`NotesConst.Member`, `SEARCH_DEPTH` and `SEARCH_BREADTH` are now resolved by
+`ExpressionBinder` as supported AST constants instead of being replaced with
+numeric or qualified source text in `NotesRuntimePreprocessor`. The
+`notes-const-ast.xps` fixture verifies the member and bare constant forms
+through the focused CLI/MCP probe. Remaining Notes declaration, lifecycle and
+value rewrites in `NotesRuntimePreprocessor` are still active and remain part
+of the migration audit.
+
 A further source-tree audit found and removed 17 unreferenced `*Preprocessor`
 classes with no production or test callers. They were not registered with the
 configurable `SourcePreprocessorPipeline`; its built-in factory explicitly

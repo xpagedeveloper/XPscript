@@ -2397,7 +2397,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   fifteen minutes and add explicit start/completion checkpoints. The focused
   image ownership/accessor probe passes locally; wait for the automatically
   triggered cross-platform result before closing this item.
-- [ ] Preserve AST validation warnings when strict binding also fails. The
+- [x] Preserve AST validation warnings when strict binding also fails. The
   Linux Language FullTest exposed that `NotesDocument.Send` compatibility
   warning analysis ran as a line-based preprocessor and could be lost when
   strict binding stopped on an earlier `XPS2009` error. It now analyzes parsed
@@ -2405,8 +2405,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `NotesDocumentSendWarningPreprocessor` was removed. Local Windows CLI
   validation reports the warning on stderr alongside the strict error, and a
   direct MCP validation returns the same warning and error. The permanent MCP
-  protocol probe now asserts both CLI and MCP behavior. Run the focused probe
-  and close this item only after the Linux Language FullTest passes.
+  protocol probe asserts both CLI and MCP behavior. The pushed revision
+  `999d687e` passed Linux Language FullTest.
+- [ ] Move Notes constants from `NotesRuntimePreprocessor` to AST binding.
+  The preprocessor no longer replaces `NotesConst.Member`, `SEARCH_DEPTH` or
+  `SEARCH_BREADTH` references in source text; `ExpressionBinder` resolves the
+  supported constant forms directly. `notes-const-ast.xps` passes local
+  Release CLI validation and the focused MCP runtime probe. Keep this item
+  open until the Language FullTest on Linux is green for the pushed change.
 
 ## AST migration follow-up — 2026-12-01
 
