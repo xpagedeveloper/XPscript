@@ -216,8 +216,10 @@ rewrite altered the literal even though it shared a physical line with code.
 The preprocessor now masks lexer-identified string spans during each physical
 line rewrite and restores the original text afterward. The regression passes
 through direct CLI generation/execution, MCP validation/compile/runtime, and
-`NotesFullRuntimeSurfaceAudit` on Windows. The remaining Notes/API source
-rewrites still require individual audit and parity evidence.
+`NotesFullRuntimeSurfaceAudit` on Windows. AST Focused Compatibility run
+[46649728021](https://github.com/xpagedeveloper/XPscript/actions/runs/46649728021)
+also passes its updated Notes fixture on Linux and macOS. The remaining
+Notes/API source rewrites still require individual audit and parity evidence.
 
 Line continuation is no longer one of those text rewrites. `Lexer` consumes the
 continuation marker and following newline directly, and `DeclarationParser`

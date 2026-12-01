@@ -1809,8 +1809,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   rows. Local Release
   compiler build, CLI validation, and focused MCP compile/runtime passed on
   Windows. The fixture is registered in the permanent Language FullTest MCP
-  validation/runtime probe and the active Linux/macOS focused workflow; those
-  workflow results are still required before closing cross-platform evidence.
+  validation/runtime probe and AST Focused Compatibility. Run
+  `46649728021` passed the MCP runtime fixture sections on Ubuntu and macOS;
+  the Linux job also completed the selected pre-migration comparisons. The
+  permanent Language FullTest executes the CLI-generated artifact, and local
+  Windows CLI execution passes. Prior Linux/macOS focused workflow results
+  cover MCP compile/runtime. No additional cross-platform run is required for
+  this dependency-free case. Broader array/List mutation, aliasing, copy-back,
+  bounds and API compatibility remain open.
 
 - [x] Reconcile and reverify AST debugger instrumentation. `BoundEmissionContext`
   emits source-line markers from bound statement spans; AST emission tracks
@@ -2444,9 +2450,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   validation/compile and generated runtime output; it passes locally on Windows.
   The earlier broad MCP probe was stopped before reaching this case. Focused
   runtime parity is green locally and the numbered-handler CLI/MCP step passed
-  on Ubuntu in Language FullTest run `46628818286`. This workflow has no macOS
-  job; the separate macOS/Ubuntu focused ByRef workflow does not cover this
-  handler behavior. Broader GoTo/Resume and loop interactions remain partial.
+  on Ubuntu in Language FullTest run `46628818286`. Direct CLI execution and
+  focused CLI/MCP runtime parity pass locally on Windows. No additional
+  cross-platform run is needed for this dependency-free behavior. Broader
+  GoTo/Resume and loop interactions remain partial.
 - [x] Move Archive constructor-mode recognition from regex argument parsing to
   syntax nodes. `ArchiveCapabilityValidator` reads constructor arguments from
   parsed `Dim`/assignment statements and reads `Password`, `IsEncrypted`,
@@ -2516,9 +2523,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   changed. The preprocessor masks lexer-identified string spans while applying
   code rewrites, then restores the original literal text. Compiler Release
   build, direct CLI execution, focused MCP validation/compile/runtime, and
-  `NotesFullRuntimeSurfaceAudit` pass on Windows. Notes client access is not
-  required. Remaining Notes source rewrites still need individual audit and
-  parity evidence.
+  `NotesFullRuntimeSurfaceAudit` pass on Windows. AST Focused Compatibility
+  run [46649728021](https://github.com/xpagedeveloper/XPscript/actions/runs/46649728021)
+  also passes on Linux and macOS with the updated fixture. Notes client access
+  is not required. Remaining Notes source rewrites still need individual
+  audit and parity evidence.
 - [ ] Complete the supported syntax/runtime compatibility matrix with
   executable coverage and CLI/MCP parity, including each supported OS/target
   where runtime behavior differs. The current matrix and independent
