@@ -2442,12 +2442,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   The earlier broad MCP probe was stopped before reaching this case. Linux CI
   verification remains pending.
 - [x] Move Archive constructor-mode recognition from regex argument parsing to
-  syntax nodes. `ArchiveCapabilityValidator` now reads constructor argument
-  expressions from parsed `Dim`/assignment statements; boolean mode comes from
-  `TrueKeyword`/`FalseKeyword`. The focused `ArchiveCapabilityProbe` passes
-  through CLI generation and MCP validation/diagnostic paths. The validator's
-  Archive API-operation recognition and line/scope scanning remain open and
-  are documented in `docs/ast-preprocessor-inventory.md`.
+  syntax nodes. `ArchiveCapabilityValidator` reads constructor arguments from
+  parsed `Dim`/assignment statements and reads `Password`, `IsEncrypted`,
+  `Create`, and archive mutation operations from parsed member/call nodes.
+  Boolean mode comes from `TrueKeyword`/`FalseKeyword`. The focused
+  `ArchiveCapabilityProbe` passes through CLI generation and MCP
+  validation/diagnostic paths. Source-line joining/comment handling and
+  procedure-scope discovery remain open and are documented in
+  `docs/ast-preprocessor-inventory.md`.
 
 - [x] Define and verify spreadsheet-style `ForAll` behavior for arrays. Rank-1
   arrays yield scalar elements; higher-rank arrays yield one row array per

@@ -329,9 +329,10 @@ construction, then reads constructor arguments from expression nodes. Boolean
 constructor options are classified from the `TrueKeyword`/`FalseKeyword` token.
 The focused probe covers ZIP-only and extended constructors, scope shadowing,
 continued and colon-separated declarations, and CLI/MCP diagnostics. Archive
-API-operation recognition, comment/continuation handling, and procedure scope
-discovery still use source scanning; moving that remaining analysis onto parsed
-Archive expressions remains open migration work.
+`Password`, `IsEncrypted`, `Create`, and mutation checks now use parsed member
+accesses and calls, including expressions nested in `Print` and single-line
+`If` statements. Source-line joining/comment handling and procedure-scope
+discovery remain source-based; those are the remaining Archive scanner work.
 
 `NetworkToolsObjectPreprocessor` has also been removed. `AstNetworkToolsSupport`
 imports members from the base and Phase 2 runtime surface, including generated

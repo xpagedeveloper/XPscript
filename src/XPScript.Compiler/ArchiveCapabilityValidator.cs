@@ -52,10 +52,6 @@ internal sealed class ArchiveCapabilityValidator
     public void Validate(string source, string sourceName)
     {
         var normalizedSource = source.Replace("\r\n", "\n").Replace('\r', '\n');
-        var stringSpans = new Lexer(normalizedSource).Lex()
-            .Where(token => token.Kind == SyntaxKind.StringToken)
-            .Select(token => token.Span)
-            .ToArray();
         var lines = normalizedSource.Split('\n');
         var procedureScopes = GetProcedureScopes(normalizedSource);
         var moduleModes = new Dictionary<string, ArchiveMode>(StringComparer.OrdinalIgnoreCase);
@@ -63,13 +59,10 @@ internal sealed class ArchiveCapabilityValidator
         var modes = moduleModes;
         var passwordConfigured = modulePasswordConfigured;
         HashSet<string>? procedureLocals = null;
-        var lineStart = 0;
 
         for (var index = 0; index < lines.Length; index++)
         {
             var original = lines[index];
-            var currentLineStart = lineStart;
-            lineStart += original.Length + 1;
 
             var procedureScope = procedureScopes.FirstOrDefault(scope => scope.StartLine == index + 1);
             if (procedureScope is not null)
@@ -107,11 +100,10 @@ internal sealed class ArchiveCapabilityValidator
             var line = StripComment(logicalLine).Trim();
             if (line.Length == 0) continue;
 
-            var leadingWhitespace = original.Length - original.TrimStart().Length;
-            var statementStart = currentLineStart + leadingWhitespace;
             foreach (var statement in SplitColonStatements(line))
             {
                 var parsedStatement = new StatementParser(statement).ParseStatements().FirstOrDefault();
+                if (parsedStatement is null) continue;
                 if (parsedStatement is DimStatementSyntax dim)
                 {
                     var name = dim.IdentifierToken.Text;
@@ -147,26 +139,44 @@ internal sealed class ArchiveCapabilityValidator
                     modes[name] = DetermineMode(assignmentConstruction.Arguments, sourceName, index + 1, original);
                     passwordConfigured.Remove(name);
                 }
-            }
 
-            foreach (var item in modes)
-            {
-                if (item.Value == ArchiveMode.ZipOnly)
+                foreach (var item in modes)
                 {
-                    ValidateZipOnlyUse(item.Key, line, statementStart, stringSpans, sourceName, index + 1, original);
-                    continue;
+                    var accesses = MemberAccesses(parsedStatement).Where(access => IsDirectMemberOf(access, item.Key)).ToArray();
+                    var passwordSet = accesses.Any(access => IsMember(access, "Password") && IsAssignmentTarget(parsedStatement, access));
+                    if (item.Value == ArchiveMode.ZipOnly)
+                    {
+                        if (passwordSet)
+                            throw RequiresExtended(sourceName, index + 1, original, item.Key,
+                                "Archive.Password for ZIP encryption/decryption");
+                        if (accesses.Any(access => IsMember(access, "IsEncrypted")))
+                            throw RequiresExtended(sourceName, index + 1, original, item.Key,
+                                "Archive.IsEncrypted for ZIP encryption detection");
+                        if (TryCreateFormat(parsedStatement, item.Key, out var zipOnlyFormat))
+                        {
+                            if (ReadOnlyCreateFormats.Contains(zipOnlyFormat))
+                                throw UnsupportedCreate(sourceName, index + 1, original, zipOnlyFormat);
+                            if (!zipOnlyFormat.Equals("ZIP", StringComparison.OrdinalIgnoreCase) && ExtendedFormats.Contains(zipOnlyFormat))
+                                throw RequiresExtended(sourceName, index + 1, original, item.Key,
+                                    $"Archive.Create(\"{zipOnlyFormat}\")");
+                        }
+                        continue;
+                    }
+
+                    if (item.Value != ArchiveMode.Extended) continue;
+                    if (TryCreateFormat(parsedStatement, item.Key, out var extendedFormat))
+                    {
+                        if (ReadOnlyCreateFormats.Contains(extendedFormat) ||
+                            (!extendedFormat.Equals("ZIP", StringComparison.OrdinalIgnoreCase) &&
+                             ExtendedFormats.Contains(extendedFormat) && !ExtendedWritableFormats.Contains(extendedFormat)))
+                            throw UnsupportedCreate(sourceName, index + 1, original, extendedFormat);
+                    }
+
+                    if (passwordSet) passwordConfigured.Add(item.Key);
+                    if (passwordConfigured.Contains(item.Key) && IsZipMutation(parsedStatement, item.Key))
+                        throw Diagnostic(sourceName, index + 1, original,
+                            $"Password-protected ZIP writing is not supported. '{item.Key}' can use Password for reading encrypted ZIP archives, but creating or modifying an encrypted ZIP is not supported.");
                 }
-
-                if (item.Value != ArchiveMode.Extended) continue;
-                ValidateExtendedUse(item.Key, line, statementStart, stringSpans, sourceName, index + 1, original);
-
-                var prefix = Regex.Escape(item.Key);
-                if (CodeIsMatch(line, $@"\b{prefix}\s*\.\s*Password\s*=", statementStart, stringSpans))
-                    passwordConfigured.Add(item.Key);
-
-                if (passwordConfigured.Contains(item.Key) && IsZipMutation(prefix, line, statementStart, stringSpans))
-                    throw Diagnostic(sourceName, index + 1, original,
-                        $"Password-protected ZIP writing is not supported. '{item.Key}' can use Password for reading encrypted ZIP archives, but creating or modifying an encrypted ZIP is not supported.");
             }
         }
     }
@@ -216,51 +226,129 @@ internal sealed class ArchiveCapabilityValidator
             "Archive extendedSupport must be the literal True or False so dependencies can be resolved at compile time.");
     }
 
-    private static void ValidateZipOnlyUse(string variableName, string line, int lineStart,
-        IReadOnlyList<TextSpan> stringSpans, string sourceName, int lineNumber, string original)
+    private static bool IsAssignmentTarget(StatementSyntax statement, MemberAccessExpressionSyntax member) => statement switch
     {
-        var prefix = Regex.Escape(variableName);
+        AssignmentStatementSyntax assignment => ReferenceEquals(assignment.Target, member),
+        SetStatementSyntax set => ReferenceEquals(set.Target, member),
+        _ => false
+    };
 
-        if (CodeIsMatch(line, $@"\b{prefix}\s*\.\s*Password\s*=", lineStart, stringSpans))
-            throw RequiresExtended(sourceName, lineNumber, original, variableName,
-                "Archive.Password for ZIP encryption/decryption");
+    private static bool IsDirectMemberOf(MemberAccessExpressionSyntax member, string variableName) =>
+        member.Expression is NameExpressionSyntax name &&
+        name.IdentifierToken.Text.Equals(variableName, StringComparison.OrdinalIgnoreCase);
 
-        if (CodeIsMatch(line, $@"\b{prefix}\s*\.\s*IsEncrypted\b", lineStart, stringSpans))
-            throw RequiresExtended(sourceName, lineNumber, original, variableName,
-                "Archive.IsEncrypted for ZIP encryption detection");
+    private static bool IsMember(MemberAccessExpressionSyntax member, string name) =>
+        member.NameToken.Text.Equals(name, StringComparison.OrdinalIgnoreCase);
 
-        var create = MatchCreate(prefix, line, lineStart, stringSpans);
-        if (!create.Success) return;
+    private static IEnumerable<MemberAccessExpressionSyntax> MemberAccesses(StatementSyntax statement) =>
+        StatementExpressions(statement).SelectMany(DescendantExpressions).OfType<MemberAccessExpressionSyntax>();
 
-        var format = NormalizeFormat(create.Groups["format"].Value);
-        if (ReadOnlyCreateFormats.Contains(format))
-            throw UnsupportedCreate(sourceName, lineNumber, original, format);
-        if (!format.Equals("ZIP", StringComparison.OrdinalIgnoreCase) && ExtendedFormats.Contains(format))
-            throw RequiresExtended(sourceName, lineNumber, original, variableName,
-                $"Archive.Create(\"{format}\")");
+    private static bool TryCreateFormat(StatementSyntax statement, string variableName, out string format)
+    {
+        foreach (var call in StatementExpressions(statement).SelectMany(DescendantExpressions).OfType<CallExpressionSyntax>())
+        {
+            if (call.Target is not MemberAccessExpressionSyntax member || !IsDirectMemberOf(member, variableName) ||
+                !IsMember(member, "Create") || call.Arguments.Count == 0 ||
+                call.Arguments[0] is not LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.StringToken, LiteralToken.Value: string value })
+                continue;
+            format = NormalizeFormat(value);
+            return true;
+        }
+
+        format = string.Empty;
+        return false;
     }
 
-    private static void ValidateExtendedUse(string variableName, string line, int lineStart,
-        IReadOnlyList<TextSpan> stringSpans, string sourceName, int lineNumber, string original)
+    private static bool IsZipMutation(StatementSyntax statement, string variableName)
     {
-        var prefix = Regex.Escape(variableName);
-        var create = MatchCreate(prefix, line, lineStart, stringSpans);
-        if (!create.Success) return;
-
-        var format = NormalizeFormat(create.Groups["format"].Value);
-        if (ReadOnlyCreateFormats.Contains(format))
-            throw UnsupportedCreate(sourceName, lineNumber, original, format);
-
-        if (!format.Equals("ZIP", StringComparison.OrdinalIgnoreCase)
-            && ExtendedFormats.Contains(format)
-            && !ExtendedWritableFormats.Contains(format))
-            throw UnsupportedCreate(sourceName, lineNumber, original, format);
+        foreach (var call in StatementExpressions(statement).SelectMany(DescendantExpressions).OfType<CallExpressionSyntax>())
+        {
+            if (call.Target is not MemberAccessExpressionSyntax member || !IsDirectMemberOf(member, variableName)) continue;
+            if (member.NameToken.Text.Equals("AddFile", StringComparison.OrdinalIgnoreCase) ||
+                member.NameToken.Text.Equals("AddFolder", StringComparison.OrdinalIgnoreCase) ||
+                member.NameToken.Text.Equals("AddText", StringComparison.OrdinalIgnoreCase) ||
+                member.NameToken.Text.Equals("AddBytes", StringComparison.OrdinalIgnoreCase) ||
+                member.NameToken.Text.Equals("Remove", StringComparison.OrdinalIgnoreCase) ||
+                member.NameToken.Text.Equals("Rename", StringComparison.OrdinalIgnoreCase) ||
+                member.NameToken.Text.Equals("Save", StringComparison.OrdinalIgnoreCase)) return true;
+            if (member.NameToken.Text.Equals("Create", StringComparison.OrdinalIgnoreCase) &&
+                (call.Arguments.Count == 0 || call.Arguments[0] is LiteralExpressionSyntax
+                    { LiteralToken.Kind: SyntaxKind.StringToken, LiteralToken.Value: string format } &&
+                 format.Equals("ZIP", StringComparison.OrdinalIgnoreCase))) return true;
+        }
+        return false;
     }
 
-    private static Match MatchCreate(string prefix, string line, int lineStart, IReadOnlyList<TextSpan> stringSpans)
+    private static IEnumerable<ExpressionSyntax> StatementExpressions(StatementSyntax statement)
     {
-        var createPattern = $"\\b{prefix}\\s*\\.\\s*Create\\s*(?:\\(\\s*)?\"(?<format>[^\"]+)\"";
-        return CodeMatch(line, createPattern, lineStart, stringSpans);
+        switch (statement)
+        {
+            case AssignmentStatementSyntax assignment:
+                yield return assignment.Target;
+                yield return assignment.Expression;
+                break;
+            case SetStatementSyntax set:
+                yield return set.Target;
+                yield return set.Expression;
+                break;
+            case CallStatementSyntax call:
+                yield return call.Expression;
+                break;
+            case ExpressionStatementSyntax expression:
+                yield return expression.Expression;
+                break;
+            case RuntimeFileStatementSyntax runtime:
+                foreach (var argument in runtime.Arguments) yield return argument;
+                break;
+            case FileOutputStatementSyntax fileOutput:
+                foreach (var value in fileOutput.Values) yield return value;
+                break;
+            case IfStatementSyntax conditional:
+                yield return conditional.Condition;
+                foreach (var child in conditional.ThenStatements.Concat(conditional.ElseStatements))
+                    foreach (var nested in StatementExpressions(child)) yield return nested;
+                foreach (var clause in conditional.ElseIfClauses)
+                {
+                    yield return clause.Condition;
+                    foreach (var child in clause.Statements)
+                        foreach (var nested in StatementExpressions(child)) yield return nested;
+                }
+                break;
+        }
+    }
+
+    private static IEnumerable<ExpressionSyntax> DescendantExpressions(ExpressionSyntax expression)
+    {
+        yield return expression;
+        switch (expression)
+        {
+            case MemberAccessExpressionSyntax member:
+                foreach (var child in DescendantExpressions(member.Expression)) yield return child;
+                break;
+            case CallExpressionSyntax call:
+                foreach (var child in DescendantExpressions(call.Target)) yield return child;
+                foreach (var argument in call.Arguments)
+                    foreach (var child in DescendantExpressions(argument)) yield return child;
+                break;
+            case BinaryExpressionSyntax binary:
+                foreach (var child in DescendantExpressions(binary.Left)) yield return child;
+                foreach (var child in DescendantExpressions(binary.Right)) yield return child;
+                break;
+            case UnaryExpressionSyntax unary:
+                foreach (var child in DescendantExpressions(unary.Operand)) yield return child;
+                break;
+            case ParenthesizedExpressionSyntax parenthesized:
+                foreach (var child in DescendantExpressions(parenthesized.Expression)) yield return child;
+                break;
+            case IndexExpressionSyntax index:
+                foreach (var child in DescendantExpressions(index.Expression)) yield return child;
+                foreach (var child in DescendantExpressions(index.Index)) yield return child;
+                break;
+            case ArrayExpressionSyntax array:
+                foreach (var item in array.Elements)
+                    foreach (var child in DescendantExpressions(item)) yield return child;
+                break;
+        }
     }
 
     private static string NormalizeFormat(string value) => value.Trim().TrimStart('.').ToUpperInvariant();
@@ -302,27 +390,6 @@ internal sealed class ArchiveCapabilityValidator
         var finalStatement = line[start..].Trim();
         if (!Regex.IsMatch(finalStatement, @"^Rem\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             yield return finalStatement;
-    }
-
-    private static bool IsZipMutation(string prefix, string line, int lineStart, IReadOnlyList<TextSpan> stringSpans)
-    {
-        if (CodeIsMatch(line,
-            $@"\b{prefix}\s*\.\s*(?:AddFile|AddFolder|AddText|AddBytes|Remove|Rename|Save)\b", lineStart, stringSpans))
-            return true;
-
-        var createPattern = $"\\b{prefix}\\s*\\.\\s*Create\\s*(?:\\(\\s*)?(?:\"ZIP\")?";
-        return CodeIsMatch(line, createPattern, lineStart, stringSpans);
-    }
-
-    private static bool CodeIsMatch(string source, string pattern, int sourceOffset, IReadOnlyList<TextSpan> stringSpans) =>
-        CodeMatch(source, pattern, sourceOffset, stringSpans).Success;
-
-    private static Match CodeMatch(string source, string pattern, int sourceOffset, IReadOnlyList<TextSpan> stringSpans)
-    {
-        foreach (Match match in Regex.Matches(source, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            if (!stringSpans.Any(span => sourceOffset + match.Index >= span.Start && sourceOffset + match.Index < span.End))
-                return match;
-        return Match.Empty;
     }
 
     private static CompilerException RequiresExtended(string sourceName, int lineNumber, string original, string variableName, string feature) =>
