@@ -343,7 +343,8 @@ public static class AstCompiler
         // particular, NotesMail is valid without an explicit NotesSession
         // variable, so gating runtime emission on NotesSession alone leaves
         // the binder with a type that the generated program cannot resolve.
-        var usesNotesRuntime = Regex.IsMatch(fullSource,
+        var notesCodeOnly = PreprocessorFeatureGate.CodeOnly(fullSource);
+        var usesNotesRuntime = Regex.IsMatch(notesCodeOnly,
             @"(?i)\b(?:NotesSession|NotesMail|NotesStream|NotesAgent|NotesDXLImporter|NotesDXLExporter|NotesDatabase|NotesDatabaseAccess|NotesView|NotesNoteCollection|NotesDateTime|NotesName|NotesDocument|NotesDocumentCollection|NotesItem|NotesRichTextItem|NotesRichTextNavigator|NotesRichTextParagraphStyle|NotesRichTextRange|NotesRichTextSection|NotesRichTextStyle|NotesRichTextTab|NotesRichTextTable|NotesRichTextDocLink|NotesMIMEEntity|NotesMIMEHeader|NotesEmbeddedObject|NotesViewEntry|NotesViewEntryCollection)\b");
         if (usesNotesRuntime)
         {

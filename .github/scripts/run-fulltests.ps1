@@ -123,6 +123,10 @@ if ($Suite -eq 'language') {
     throw "AST numbered On Error handler routing failed.`n$($numberedErrorHandlers.Output)"
   }
   Write-Host 'END AST numbered On Error handler routing'
+  Write-Host 'BEGIN AST Notes runtime text-only dependency gate'
+  $notesTextOnly = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-runtime-text-only-next') $compileTimeoutMilliseconds 'AST Notes runtime text-only CLI/MCP parity'
+  if ($notesTextOnly.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=notes-runtime-text-only-next') { throw 'AST Notes runtime text-only dependency check did not complete.' }
+  Write-Host 'END AST Notes runtime text-only dependency gate'
   $baselineWorktree = $null
   $baselineCompiler = $env:XPSCRIPT_LEGACY_COMPILER_PATH
   try {

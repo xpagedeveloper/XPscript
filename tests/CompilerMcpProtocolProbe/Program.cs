@@ -521,6 +521,7 @@ if (focusedFixture is not null)
         "module-nested-type-value-copy" => new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" },
         "type-byval-copy" => new[] { "10" },
         "module-array-default-private" => new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" },
+        "notes-runtime-text-only-next" => new[] { "NotesDocument NotesDatabase NotesItem" },
         "notes-const-ast" => new[] { "NOTES_CONST_AST_OK" },
         "notes-view-renamed-method-text" => new[] { "NOTES_REMOVED_METHOD_TEXT_OK" },
         "notes-document-collection-removed-text" => new[] { "docs(1)", "docs.Get(1)", "docs.GetNoteIdString(1)", "LBound(docs)", "UBound(docs, 1)", "NOTES_COLLECTION_TEXT_OK" },

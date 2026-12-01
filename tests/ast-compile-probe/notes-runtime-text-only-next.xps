@@ -1,0 +1,5 @@
+Option Declare
+Sub Main()
+    Rem NotesMail and NotesSession should not load the Notes runtime
+    Print "NotesDocument NotesDatabase NotesItem"
+End Sub

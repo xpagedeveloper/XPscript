@@ -7,6 +7,36 @@ using XPScript.Compiler.Binding;
 using XPScript.Compiler.Emission;
 using XPScript.Compiler.Syntax;
 
+async Task VerifyNotesRuntimeTextOnlyAsync()
+{
+    var fixtureRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (fixtureRoot is not null && !File.Exists(Path.Combine(fixtureRoot.FullName, "AstCompileProbe.csproj")))
+        fixtureRoot = fixtureRoot.Parent;
+    var fixture = Path.Combine((fixtureRoot ?? throw new Exception("AST probe fixture directory not found.")).FullName,
+        "notes-runtime-text-only-next.xps");
+    var output = Path.Combine(Path.GetTempPath(), "xpscript-notes-text-only-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(output);
+    try
+    {
+        var generatedSource = string.Empty;
+        try
+        {
+            await AstCompiler.CompileWithGeneratedSourceTransformAsync(
+                fixture, output, "linux-x64",
+                generated => { generatedSource = generated; throw new InvalidOperationException("NOTES_TEXT_ONLY_SOURCE_CAPTURED"); });
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "NOTES_TEXT_ONLY_SOURCE_CAPTURED") { }
+        if (!generatedSource.Contains("NotesDocument NotesDatabase NotesItem", StringComparison.Ordinal) ||
+            generatedSource.Contains("internal static class XPScriptNotes\n", StringComparison.Ordinal))
+            throw new InvalidOperationException("Notes names in comments or string literals incorrectly selected the Notes runtime, or string content was changed.");
+        Console.WriteLine("AST_NOTES_RUNTIME_TEXT_ONLY_OK");
+    }
+    finally
+    {
+        try { Directory.Delete(output, recursive: true); } catch { }
+    }
+}
+
 void VerifyTypeDeclarationParser()
 {
     const string source = "Option Base 1\nPublic Type Customer\n  Name As String\n  Scores(1 To 3, 2) As Integer\nEnd Type\n";
@@ -182,6 +212,11 @@ if (typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.XPScriptTransp
     throw new Exception("Legacy transpiler or migrated Type preprocessor remains in the compiler assembly.");
 Console.WriteLine("AST_LEGACY_REMOVAL_GUARDS_OK");
 if (args.Contains("--legacy-guards-only")) return;
+if (args.Contains("--notes-runtime-text-only"))
+{
+    await VerifyNotesRuntimeTextOnlyAsync();
+    return;
+}
 if (args.Contains("--type-declaration-parser-only"))
 {
     VerifyTypeDeclarationParser();
@@ -538,6 +573,8 @@ finally
 {
     try { Directory.Delete(schemaFreeOutput, recursive: true); } catch { }
 }
+
+await VerifyNotesRuntimeTextOnlyAsync();
 
 var schemaEnabledFixture = Path.Combine(fixtureRoot.FullName, "dependency-schema-enabled-next.xps");
 schemaEnabledFixture = Path.GetFullPath(schemaEnabledFixture);

@@ -95,6 +95,15 @@ through the focused CLI/MCP probe. Remaining Notes declaration, lifecycle and
 value rewrites in `NotesRuntimePreprocessor` are still active and remain part
 of the migration audit.
 
+Notes runtime dependency detection now strips comments and string contents
+before checking for Notes type names. A source containing Notes names only in
+`Rem` comments and a quoted message no longer injects the Notes runtime. The
+`notes-runtime-text-only-next.xps` generated-source probe verifies runtime
+omission and literal preservation; the focused MCP runtime probe verifies
+that CLI and MCP both execute the message unchanged. This removes a false
+positive from source-based feature detection; detection itself remains a
+pre-parser compatibility concern and Notes API transforms remain open work.
+
 A further source-tree audit found and removed 17 unreferenced `*Preprocessor`
 classes with no production or test callers. They were not registered with the
 configurable `SourcePreprocessorPipeline`; its built-in factory explicitly
