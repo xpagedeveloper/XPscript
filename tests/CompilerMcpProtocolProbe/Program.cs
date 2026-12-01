@@ -1782,6 +1782,9 @@ if (optionBaseValidation.GetProperty("result").GetProperty("structuredContent").
 var errorHandlingSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", "on-error-error.xps"));
 var errorHandlingValidation = await CallAsync(new {jsonrpc="2.0",id=36,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=errorHandlingSource,filename="on-error-error.xps"}}});
 if (errorHandlingValidation.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("AST MCP rejected On Error Resume Next.");
+var numberedErrorHandlingSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", "on-error-numbered.xps"));
+var numberedErrorHandlingValidation = await CallAsync(new {jsonrpc="2.0",id=36_1,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=numberedErrorHandlingSource,filename="on-error-numbered.xps"}}});
+if (numberedErrorHandlingValidation.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("AST MCP rejected numbered On Error handlers.");
 var resumeSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", "resume-error.xps"));
 var resumeValidation = await CallAsync(new {jsonrpc="2.0",id=37,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=resumeSource,filename="resume-error.xps"}}});
 if (resumeValidation.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("AST MCP rejected Resume syntax.");

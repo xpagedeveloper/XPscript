@@ -884,7 +884,8 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             return new BoundOnErrorStatement(BoundErrorHandlerMode.ResumeNext, null);
         if (syntax.TargetToken is { Text: "0" })
             return new BoundOnErrorStatement(BoundErrorHandlerMode.Disable, null);
-        return new BoundOnErrorStatement(BoundErrorHandlerMode.GoToLabel, syntax.TargetToken?.Text);
+        return new BoundOnErrorStatement(BoundErrorHandlerMode.GoToLabel, syntax.TargetToken?.Text,
+            syntax.ErrorNumberToken is null ? null : int.Parse(syntax.ErrorNumberToken.Text, System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private BoundStatement BindResume(ResumeStatementSyntax syntax) => syntax.TargetToken?.Kind switch

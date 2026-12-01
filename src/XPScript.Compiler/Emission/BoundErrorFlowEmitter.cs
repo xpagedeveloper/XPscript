@@ -14,7 +14,7 @@ internal sealed class BoundErrorFlowEmitter
     private readonly List<string> _storage = [];
     private readonly BoundExpressionEmitter _expressions = new();
     private BoundEmissionContext _output = null!;
-    private string _pc = "", _next = "", _mode = "", _handler = "", _active = "", _fault = "", _after = "";
+    private string _pc = "", _next = "", _mode = "", _handler = "", _handlers = "", _active = "", _fault = "", _after = "";
 
     public string Emit(IReadOnlyList<BoundStatement> statements) => Build(statements, null, null).Code;
     public BoundEmissionResult EmitMapped(IReadOnlyList<BoundStatement> statements, string source, string path,
@@ -28,7 +28,7 @@ internal sealed class BoundErrorFlowEmitter
         _output = new BoundEmissionContext(statements, source, path, sourceMap, trackSourceLines);
         _expressions.UseTemporaryProvider(_output.Temporary);
         _pc = _output.Temporary(); _next = _output.Temporary(); _mode = _output.Temporary();
-        _handler = _output.Temporary(); _active = _output.Temporary(); _fault = _output.Temporary(); _after = _output.Temporary();
+        _handler = _output.Temporary(); _handlers = _output.Temporary(); _active = _output.Temporary(); _fault = _output.Temporary(); _after = _output.Temporary();
         var entry = Sequence(statements, -1, -1);
         foreach (var declaration in BoundStatementTraversal.Descendants(statements).OfType<BoundVariableDeclarationStatement>()
                      .Where(item => item.Local.StaticStorageName is null))
@@ -41,6 +41,7 @@ internal sealed class BoundErrorFlowEmitter
         }
         foreach (var storage in _storage) _output.Write(storage, 0);
         _output.Write($"int {_pc} = {entry}, {_next} = -1, {_mode} = 0, {_handler} = -1, {_fault} = -1, {_after} = -1;", 0);
+        _output.Write($"var {_handlers} = new Dictionary<int, int>();", 0);
         _output.Write($"bool {_active} = false;", 0);
         _output.Write($"while ({_pc} >= 0)", 0);
         _output.Write("{", 0);
@@ -63,8 +64,10 @@ internal sealed class BoundErrorFlowEmitter
         _output.Write($"if ({_mode} == 0 || {_active}) throw;", 2);
         var sourceLine = source is null ? _pc : $"({_pc} switch {{ {string.Join(", ", _instructions.Select((instruction, id) => $"{id} => {SourceTextMap.GetPosition(source, instruction.Source.Span?.Start ?? 0).Line}"))}, _ => 0 }})";
         _output.Write($"XPScriptErrorRuntime.Capture(LSExtendedErrorRuntime.Normalize({exception}), {sourceLine});", 2);
+        var errorNumber = _output.Temporary();
+        _output.Write($"var {errorNumber} = XPScriptErrorRuntime.Err;", 2);
         _output.Write($"if ({_mode} == 1) {_pc} = {_next};", 2);
-        _output.Write($"else {{ {_fault} = {_pc}; {_after} = {_next}; {_active} = true; {_pc} = {_handler}; }}", 2);
+        _output.Write($"else {{ {_fault} = {_pc}; {_after} = {_next}; {_active} = true; {_pc} = {_handlers}.TryGetValue({errorNumber}, out var __xps_numbered_handler) ? __xps_numbered_handler : {_handler}; }}", 2);
         _output.Write("}", 1); _output.Write("}", 0);
         foreach (var helper in _expressions.ByRefCallHelpers)
             _output.Write(helper, 0);
@@ -109,7 +112,9 @@ internal sealed class BoundErrorFlowEmitter
                 return Add(statement, next, indent =>
                 {
                     Write($"{_mode} = {(handler.Mode == BoundErrorHandlerMode.Disable ? 0 : handler.Mode == BoundErrorHandlerMode.ResumeNext ? 1 : 2)};", indent, statement);
-                    if (handler.Target is not null) Write($"{_handler} = {Target(handler.Target)};", indent, statement);
+                    if (handler.Target is not null && handler.ErrorNumber is int number)
+                        Write($"{_handlers}[{number}] = {Target(handler.Target)};", indent, statement);
+                    else if (handler.Target is not null) Write($"{_handler} = {Target(handler.Target)};", indent, statement);
                 });
             case BoundResumeStatement resume:
                 return Add(statement, next, indent =>

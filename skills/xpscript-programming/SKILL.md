@@ -597,7 +597,7 @@ Print "Error " & CStr(Err) & ": " & Error$
 
 Use `On Error Resume Next` only when the program intentionally handles an expected failure immediately afterward.
 
-Experimental `ast-compile` supports `On Error Resume Next`, `On Error GoTo label`, `On Error GoTo 0`, `Resume`, `Resume Next` and `Resume label`. Handling applies after activation in the current procedure. `Resume` retries the failing statement; repair its cause first. `Resume Next` continues after that statement, including a failing procedure call. `Resume label` continues at a label in the same procedure. A failure in an active handler propagates to the caller; `Resume` without a handled error fails at runtime. CLI and MCP share this compilation path.
+Experimental `ast-compile` supports `On Error Resume Next`, `On Error GoTo label`, `On Error number GoTo label`, `On Error GoTo 0`, `Resume`, `Resume Next` and `Resume label`. A numbered handler catches only its matching error number; the unnumbered `On Error GoTo label` is the fallback for other errors. Handling applies after activation in the current procedure. `Resume` retries the failing statement; repair its cause first. `Resume Next` continues after that statement, including a failing procedure call. `Resume label` continues at a label in the same procedure. A failure in an active handler propagates to the caller; `Resume` without a handled error fails at runtime. CLI and MCP share this compilation path.
 
 ## Cross-platform rules
 

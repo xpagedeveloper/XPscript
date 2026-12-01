@@ -1309,6 +1309,9 @@ public sealed class StatementParser
     {
         var onKeyword = NextToken();
         var errorKeyword = Match(SyntaxKind.ErrorKeyword);
+        SyntaxToken? errorNumber = null;
+        if (Current.Kind == SyntaxKind.NumberToken)
+            errorNumber = NextToken();
         if (Current.Kind == SyntaxKind.GoToKeyword)
         {
             var goToKeyword = NextToken();
@@ -1317,12 +1320,12 @@ public sealed class StatementParser
                 target = NextToken();
             else
                 target = Match(SyntaxKind.IdentifierToken);
-            return new OnErrorStatementSyntax(onKeyword, errorKeyword, goToKeyword, target);
+            return new OnErrorStatementSyntax(onKeyword, errorKeyword, goToKeyword, target, errorNumber);
         }
 
         var resumeKeyword = Match(SyntaxKind.ResumeKeyword);
         var nextKeyword = Match(SyntaxKind.NextKeyword);
-        return new OnErrorStatementSyntax(onKeyword, errorKeyword, resumeKeyword, nextKeyword);
+        return new OnErrorStatementSyntax(onKeyword, errorKeyword, resumeKeyword, nextKeyword, errorNumber);
     }
 
     private StatementSyntax ParseResumeStatement()

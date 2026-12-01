@@ -114,6 +114,15 @@ function Test-ArchiveReadOnlyBzip2 {
 }
 
 if ($Suite -eq 'language') {
+  Write-Host 'BEGIN AST numbered On Error handler routing'
+  $numberedErrorHandlers = Run-Xps ./tests/ast-compile-probe/on-error-numbered.xps on-error-numbered
+  if ($numberedErrorHandlers.Output -notmatch '(?m)^MAIL-22\r?$' -or
+      $numberedErrorHandlers.Output -notmatch '(?m)^TRAP-23\r?$' -or
+      $numberedErrorHandlers.Output -notmatch '(?m)^AFTER-22\r?$' -or
+      $numberedErrorHandlers.Output -notmatch '(?m)^AFTER-23\r?$') {
+    throw "AST numbered On Error handler routing failed.`n$($numberedErrorHandlers.Output)"
+  }
+  Write-Host 'END AST numbered On Error handler routing'
   $baselineWorktree = $null
   $baselineCompiler = $env:XPSCRIPT_LEGACY_COMPILER_PATH
   try {

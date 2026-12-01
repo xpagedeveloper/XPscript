@@ -82,7 +82,7 @@ Procedure parameters default to `ByRef`. A writable argument aliases its caller 
 | `GoTo` | `GoTo label` | label in current procedure. | Jumps to a label. | [core-language.xps](../samples/core-language.xps) |
 | `GoSub` | `GoSub label` | label in current procedure. | Calls a label block and returns with `Return`. The AST compiler lowers label blocks to generated local helpers, preserving access to the calling procedure's locals. Prefer a Sub or Function for new code. See [GoSub lowering](ast-gosub-lowering.md). | [core-language.xps](../samples/core-language.xps) |
 | `Return` | `Return` | none | Returns from a GoSub label block to the calling statement. | [core-language.xps](../samples/core-language.xps) |
-| `On Error GoTo` | `On Error GoTo label` | error-handler label. | Installs procedure error handler. | [core-language.xps](../samples/core-language.xps) |
+| `On Error GoTo` | `On Error GoTo label` or `On Error number GoTo label` | optional error number and handler label. | Installs a fallback handler or a handler for one error number. A matching numbered handler takes precedence over the fallback. | [core-language.xps](../samples/core-language.xps), [on-error-numbered.xps](../tests/ast-compile-probe/on-error-numbered.xps) |
 | `On Error Resume Next` | `On Error Resume Next` | none | Continues at the next statement after runtime errors. | [nested-resume-targets.xps](../samples/nested-resume-targets.xps) |
 | `Resume` | `Resume [Next|label]` | optional resume target. | Resumes after a handled error. | [nested-resume-targets.xps](../samples/nested-resume-targets.xps) |
 | `Error` | `Error number [, description]` | error number and optional description. | Raises an XPScript runtime error. | [core-language.xps](../samples/core-language.xps) |

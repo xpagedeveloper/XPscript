@@ -1,0 +1,18 @@
+Sub Main()
+    Call CheckError(22)
+    Call CheckError(23)
+End Sub
+
+Sub CheckError(errorCode As Integer)
+    On Error GoTo traperror
+    On Error 22 GoTo mailerror
+    Error errorCode, "check"
+    Print "AFTER-" & CStr(errorCode)
+    Exit Sub
+mailerror:
+    Print "MAIL-" & CStr(Err)
+    Resume Next
+traperror:
+    Print "TRAP-" & CStr(Err)
+    Resume Next
+End Sub
