@@ -296,8 +296,7 @@ public static class AstCompiler
             source = new string(sourceCharacters);
         }
         AstSystemInventorySupport.WarnForWebExecution(source);
-        var usesNetworkTools = Regex.IsMatch(source,
-            @"(?i)\bNetwork(?:Tools|PingResult|TraceHop|DnsResult|PortResult|UdpResult|HttpResult|TlsResult|InterfaceInfo|EndpointInfo|HostResult|SubnetInfo|TlsVersionResult|CertificateResult|HttpHeadersResult|HttpSecurityHeadersResult|RedirectResult|BannerResult|PortExposureInfo)\b");
+        var usesNetworkTools = AstNetworkToolsSupport.UsesNetworkTools(parsedDeclarations);
         var fullSource = source;
         var removedSaxCode = AstObjectSupportRegistry.RemoveStringsAndComments(fullSource);
         if (Regex.IsMatch(removedSaxCode, @"(?i)\b(?:NotesSAXParser|NotesSAXAttributeList|NotesSAXException)\b"))

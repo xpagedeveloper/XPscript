@@ -412,7 +412,11 @@ properties from positional record results. `NetworkTools` construction,
 declared result types, member calls and `Set` assignments now bind directly
 through AST. Platform FullTest runs the local NetworkTools smoke programs
 through CLI, and MCP executes `networktools-local-safe.xps` with the same
-success marker.
+success marker. Runtime feature detection also uses identifier tokens from the
+parsed compilation unit instead of a raw-source regex, so matching words in
+comments and string literals do not trigger unnecessary runtime injection.
+`AstBindingProbe` covers comment/string false positives and constructor/result
+type positives in the Windows Language FullTest.
 
 `SystemInventoryObjectPreprocessor` has been removed as well. AST binding maps
 `New SystemInventory` to the existing factory and imports its typed member

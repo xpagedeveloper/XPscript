@@ -31,6 +31,10 @@ internal static class AstNetworkToolsSupport
 
     internal static string? RuntimeType(string name) => RuntimeTypes.TryGetValue(name.Trim(), out var runtime) ? runtime : null;
 
+    internal static bool UsesNetworkTools(XPScript.Compiler.Syntax.CompilationUnitSyntax syntax) =>
+        XPScript.Compiler.Syntax.SyntaxNodeTraversal.IdentifierTokens(syntax)
+            .Any(token => RuntimeTypes.ContainsKey(token.Text));
+
     internal static void Import(SymbolTable symbols)
     {
         var root = CSharpSyntaxTree.ParseText(NetworkToolsPhase2RuntimePostProcessor.AstApiSurfaceSource).GetRoot();

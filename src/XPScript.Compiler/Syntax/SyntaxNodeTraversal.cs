@@ -5,6 +5,24 @@ namespace XPScript.Compiler.Syntax;
 
 internal static class SyntaxNodeTraversal
 {
+    public static IEnumerable<SyntaxToken> IdentifierTokens(SyntaxNode root)
+    {
+        foreach (var node in Descendants(root))
+        foreach (var property in node.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public))
+        {
+            if (property.GetIndexParameters().Length != 0)
+                continue;
+
+            var value = property.GetValue(node);
+            if (value is SyntaxToken token && token.Kind == SyntaxKind.IdentifierToken)
+                yield return token;
+            else if (value is IEnumerable children)
+                foreach (var item in children)
+                    if (item is SyntaxToken childToken && childToken.Kind == SyntaxKind.IdentifierToken)
+                        yield return childToken;
+        }
+    }
+
     public static IEnumerable<SyntaxNode> Descendants(SyntaxNode root)
     {
         ArgumentNullException.ThrowIfNull(root);

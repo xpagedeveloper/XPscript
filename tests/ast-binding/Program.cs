@@ -3,6 +3,16 @@ using XPScript.Compiler.Emission;
 using XPScript.Compiler.Syntax;
 using XPScript.Compiler;
 
+var networkToolsTextOnly = new DeclarationParser("Sub Main()\nPrint \"NetworkTools NetworkHostResult\"\n' NetworkPingResult\nEnd Sub").ParseCompilationUnit();
+if (AstNetworkToolsSupport.UsesNetworkTools(networkToolsTextOnly))
+    throw new Exception("NetworkTools feature detection treated a string or comment as executable syntax.");
+var networkToolsConstruction = new DeclarationParser("Sub Main()\nDim net As New NetworkTools\nEnd Sub").ParseCompilationUnit();
+if (!AstNetworkToolsSupport.UsesNetworkTools(networkToolsConstruction))
+    throw new Exception("NetworkTools construction did not enable the runtime feature.");
+var networkToolsResult = new DeclarationParser("Sub Main()\nDim host As NetworkHostResult\nEnd Sub").ParseCompilationUnit();
+if (!AstNetworkToolsSupport.UsesNetworkTools(networkToolsResult))
+    throw new Exception("NetworkTools result type did not enable the runtime feature.");
+
 static ExpressionSyntax Parse(string text)
 {
     var parser = new ExpressionParser(text);
