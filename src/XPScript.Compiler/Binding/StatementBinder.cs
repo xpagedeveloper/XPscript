@@ -697,7 +697,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             _diagnostics.AddRange(binder.Diagnostics);
             return new BoundForAllStatement(new BoundNameExpression(alias), collection, body);
         }
-        if (!collection.SemanticType.IsList && !collection.SemanticType.IsArray && !collection.Type.IsArray && collection.Type != typeof(string)
+        if (!collection.SemanticType.IsList && !collection.SemanticType.IsArray && !collection.SemanticType.IsEnumerable && !collection.Type.IsArray && collection.Type != typeof(string)
             && !string.Equals(collection.SemanticType.Name, "XPJsonArray", StringComparison.OrdinalIgnoreCase)
             && !collection.SemanticType.IsVariant && !(_allowDynamicMembers && collection.Type == typeof(object)))
         {
@@ -721,6 +721,8 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         {
             var aliasType = multiDimensionalArray
                 ? XpTypeSymbol.Variant
+                : collection.SemanticType.IsEnumerable
+                ? collection.SemanticType.ElementType ?? XpTypeSymbol.Variant
                 : collection.Type.IsArray
                 ? collection.SemanticType.ElementType ?? XpTypeSymbol.FromClr(collection.Type.GetElementType()!)
                 : collection.Type == typeof(string)

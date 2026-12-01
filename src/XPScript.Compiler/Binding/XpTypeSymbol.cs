@@ -5,6 +5,7 @@ public enum XpTypeShape
     Scalar,
     Array,
     List,
+    Enumerable,
     ReferenceCell
 }
 
@@ -27,6 +28,7 @@ public sealed record XpTypeSymbol(
     public bool IsNothing => string.Equals(Name, "Nothing", StringComparison.OrdinalIgnoreCase) && Shape == XpTypeShape.Scalar;
     public bool IsArray => Shape == XpTypeShape.Array;
     public bool IsList => Shape == XpTypeShape.List;
+    public bool IsEnumerable => Shape == XpTypeShape.Enumerable;
     public bool IsReferenceCell => Shape == XpTypeShape.ReferenceCell;
 
     // Compiler-owned heap storage; not an XPscript source-language type.
@@ -47,4 +49,7 @@ public sealed record XpTypeSymbol(
 
     public static XpTypeSymbol ListOf(XpTypeSymbol elementType) =>
         new("List As " + elementType.Name, typeof(object), elementType, XpTypeShape.List);
+
+    public static XpTypeSymbol EnumerableOf(XpTypeSymbol elementType) =>
+        new("Enumerable As " + elementType.Name, typeof(System.Collections.IEnumerable), elementType, XpTypeShape.Enumerable);
 }

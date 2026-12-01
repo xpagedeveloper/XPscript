@@ -353,7 +353,7 @@ The compiler supports ranked whole-array parameters (`values()` / `values(,)`) i
 
 AST fixed bounds accept signed constants (`Dim values(-3 To -1) As Long`). Variant sharing and matching typed-array assignments preserve physical bounds and shared element mutations; ask LBound/UBound after replacement rather than assuming the original declaration's bounds. Typed Variant array conversion requires exact element type/rank and leaves an old target unchanged on error. String arrays and Erase retain empty-string defaults, including nonzero/multidimensional bounds. These storage rules do not enable whole-array constructor parameters.
 
-`ForAll` is the single first-class iteration model for supported iterable values. Use the same syntax for one-dimensional arrays, Lists, JSON arrays/enumerables, XML collections, database row/result collections, filesystem arrays, other runtime enumerable values, and XPscript classes that expose an iterator.
+`ForAll` is the single first-class iteration model for supported iterable values. Use the same syntax for one-dimensional and multidimensional arrays, Lists, JSON arrays/enumerables, XML collections, database row/result collections, filesystem arrays, other runtime enumerable values, and XPscript classes that expose an iterator.
 
 ```xpscript
 files = Files("src", "*.xps", True)
@@ -363,7 +363,7 @@ ForAll file In files
 End ForAll
 ```
 
-Only one-dimensional arrays can be used with `ForAll`. Multidimensional arrays are not flattened and raise runtime error 13; use explicit nested `For` loops for their dimensions.
+One-dimensional arrays yield one scalar element per iteration. A multidimensional array yields one row array per first-dimension index; the remaining dimensions become columns flattened in row-major order. Use a `Variant` loop variable for each row. When a collection expression is a `Variant`, arrays of any rank use those array rules, while a non-array value is visited once as a single item. A `Variant` containing a JSON array is iterated as an array.
 
 Lists retain their tag/value alias semantics under `ForAll`. Do not treat an XPscript List as an ordinary array when code relies on `ListTag`, `IsElement`, or keyed list access.
 
@@ -652,7 +652,7 @@ Before presenting code as valid XPscript, check:
 - Every variable required by `Option Declare` is declared.
 - Every class construction uses `New`.
 - Optional arguments match documented signatures.
-- `ForAll` is used only with supported iterables and never with multidimensional arrays.
+- `ForAll` uses supported iterable types; multidimensional arrays yield rows, and non-array Variants yield one item.
 - Iterable user classes expose public parameterless `Iterator()` returning another iterable.
 - Function return values use XPscript semantics.
 - File/directory recursion is bounded where appropriate.
@@ -713,5 +713,5 @@ Class methods may call a sibling or inherited Function returning a declared user
 
 For REST error responses, use `Response.Problem(status, title, detail)` or `Response.problem(status, title, detail)`. The status can be a literal, Integer or Long variable and must be 400–599. Invalid or overflowing status values are rejected before the response is changed. Response helpers write to the active response and are called as statements. See `docs/rest-api.md` and `samples/web-rest-api.xps`.
 
-In an AST web route, store `Request.FileFirst(name)` in a `Variant` and check `Is Nothing` before calling `Bytes()` or `Text()` on the upload. Use `ForAll` with `Request.Files()` for all uploads or `Request.Files(name)` for one form field. See `docs/web.md`.
+In an AST web route, store `Request.FileFirst(name)` in a `Variant` and check `Is Nothing` before calling `Bytes()` or `Text()` on the upload. Pass `Request.Files()` directly to `ForAll` for all uploads or `Request.Files(name)` for one form field; assigning the collection to a `Variant` applies the single-item rule for non-array Variants. See `docs/web.md`.
 UIForm controls also share a component model on every platform: set a unique `Id`, read `Type`, and traverse `Parent`. Use `form.Components`, `form.GetComponentById(id)`, and `form.GetComponentsByType(type)` to inspect the control tree. A field placed in a named grid has that grid as `Parent`, and the grid's parent is the form.

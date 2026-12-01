@@ -90,6 +90,8 @@ public sealed class SymbolTable
             var semanticParameterTypes = definition.Parameters.Select(parameter => ResolveSemanticType(parameter.Type)).ToArray();
             var returnType = ResolveRuntimeType(definition.ReturnType);
             var semanticReturnType = definition.ReturnType is null ? null : ResolveSemanticType(definition.ReturnType);
+            if (definition.Name.Equals("Request.Files", StringComparison.OrdinalIgnoreCase))
+                semanticReturnType = XpTypeSymbol.EnumerableOf(XpTypeSymbol.Variant);
             Declare(new FunctionSymbol(definition.Name, returnType, parameterTypes, semanticReturnType, semanticParameterTypes));
             // The shared catalog records Optional parameters textually, while
             // this legacy symbol shape stores only CLR parameter arrays. Keep

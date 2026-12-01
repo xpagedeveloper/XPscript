@@ -22,6 +22,8 @@ End ForAll
 
 The compiler/runtime routes these through the same `ForAll` enumeration path. APIs should expose enumerable values rather than invent API-specific loop statements.
 
+In web routes, pass `Request.Files()` or `Request.Files(name)` directly to `ForAll` to visit uploaded files. The direct calls are typed as enumerable collections for iteration. If assigned to a `Variant` first, the non-array Variant rule applies and that Variant is one item.
+
 ## XPscript classes
 
 A user class becomes iterable by exposing:

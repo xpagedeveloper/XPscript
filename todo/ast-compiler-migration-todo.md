@@ -2407,3 +2407,34 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   CLI and MCP results and diagnostic details. The six focused spreadsheet
   validation cases pass locally with matching CLI/MCP results. Close this item
   only after the Language FullTest passes on Linux.
+
+## AST migration follow-up — 2026-12-01
+
+- [x] Define and verify spreadsheet-style `ForAll` behavior for arrays. Rank-1
+  arrays yield scalar elements; higher-rank arrays yield one row array per
+  first-dimension index, with remaining dimensions flattened into row-major
+  columns. A Variant containing any array uses those rules; a non-array
+  Variant is visited once, including strings and Nothing. The permanent
+  `variant-forall-array.xps` fixture covers typed and Variant arrays, JSON
+  arrays, scalars and two-/three-dimensional rows through CLI and MCP.
+- [x] Preserve direct `Request.Files()` iteration under the non-array Variant
+  rule. The Platform FullTest exposed HTTP 500 on Windows and Linux because the
+  symbol catalog described this collection-returning API as Variant, causing
+  the loop to treat the whole upload collection as one item. The binder now
+  retains its enumerable element shape for both `Request.Files()` overloads.
+  Local `WebRestApiSmoke` and MCP `variant-forall-array` probes pass. The
+  failing automatic Platform FullTest was run `46543050460`; verify a green
+  cross-platform result on the follow-up commit before closing regression
+  verification.
+- [x] Reconcile the debugger-instrumentation status. AST-generated programs
+  are instrumented and exercised by `DebuggerCoreProbe` in Language FullTest;
+  this is not an outstanding migration blocker.
+- [ ] Complete the supported syntax/runtime compatibility matrix with
+  executable coverage and CLI/MCP parity, including each supported OS/target
+  where runtime behavior differs. The current matrix and independent
+  pre-migration comparison remain partial; keep the rollout gate open.
+- [ ] Audit every remaining active source-preparation and compatibility pass
+  in `AstCompiler` and its helpers. Remove superseded paths or record a
+  concrete host/runtime reason and focused parity evidence for each retained
+  pass. Keep the AST-default/legacy-cleanup gate open until that audit and the
+  compatibility results above are complete.
