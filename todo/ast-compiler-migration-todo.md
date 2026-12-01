@@ -2498,8 +2498,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   operator handles the Notes `Nothing` reference sentinel. The core-only Notes
   fixture passes via CLI, and Notes FullTest now checks CLI/MCP validation,
   MCP compilation and generated runtime output without requiring a Notes
-  client. `NotesFullRuntimeSurfaceAudit` verifies source preservation. Other
-  Notes declaration, lifecycle, member and value rewrites remain open.
+  client. `NotesFullRuntimeSurfaceAudit` verifies source preservation. On
+  pushed commit `def3962c`, Notes FullTest passed on Windows, Linux and macOS
+  (run `46639523290`); AST Focused Compatibility passed on Linux and macOS
+  (run `46639509979`). Other Notes declaration, lifecycle, member and value
+  rewrites remain open.
 - [ ] Complete the supported syntax/runtime compatibility matrix with
   executable coverage and CLI/MCP parity, including each supported OS/target
   where runtime behavior differs. The current matrix and independent
