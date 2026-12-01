@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
@@ -25,7 +26,16 @@ internal sealed class NotesRuntimePreprocessor
         ArgumentNullException.ThrowIfNull(source);
         if (!source.Contains("Notes", StringComparison.OrdinalIgnoreCase)) return source;
 
-        var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        var normalizedSource = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        var lines = normalizedSource.Split('\n');
+        var multilineStringSpans = new Lexer(normalizedSource).Lex()
+            .Where(token => token.Kind == SyntaxKind.StringToken && token.Text.Length > 0 &&
+                (token.Text[0] is '{' or '|') && token.Text.Contains('\n'))
+            .Select(token => token.Span)
+            .ToArray();
+        var lineStarts = new int[lines.Length];
+        for (var index = 1; index < lines.Length; index++)
+            lineStarts[index] = lineStarts[index - 1] + lines[index - 1].Length + 1;
         var output = new List<string>(lines.Length + 32);
         var notesVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notesVariableTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -33,8 +43,17 @@ internal sealed class NotesRuntimePreprocessor
         var notesItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var replacementIndex = 0;
 
-        foreach (var raw in lines)
+        for (var index = 0; index < lines.Length; index++)
         {
+            var raw = lines[index];
+            var lineStart = lineStarts[index];
+            var lineEnd = lineStart + raw.Length;
+            if (multilineStringSpans.Any(span => span.Start < lineStart && span.End >= lineEnd))
+            {
+                output.Add(raw);
+                continue;
+            }
+
             var indent = raw[..(raw.Length - raw.TrimStart().Length)];
             var line = raw.Trim();
 

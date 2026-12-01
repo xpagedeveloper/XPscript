@@ -203,6 +203,16 @@ probe too. `NotesFullRuntimeSurfaceAudit` asserts that the preprocessor leaves
 the identity expression intact. Other Notes-specific source transformations
 remain open audit work.
 
+`NotesRuntimePreprocessor` now obtains multiline `StringToken` spans from the
+lexer and leaves physical lines wholly inside those literals untouched. The
+core-only `notes-session-core-next.xps` regression contains a line that looks
+like `Dim fake As NotesItem` inside a multiline value; before the fix that line
+was rewritten and the runtime assertion failed. The fixture now passes through
+direct CLI generation/execution and the focused MCP validation/compile/runtime
+probe without a Notes client. This closes the multiline literal corruption
+case; line-based Notes/API rewrites and literal text on mixed code lines remain
+open audit work.
+
 Line continuation is no longer one of those text rewrites. `Lexer` consumes the
 continuation marker and following newline directly, and `DeclarationParser`
 passes a physical newline when scanning individual declaration-boundary lines

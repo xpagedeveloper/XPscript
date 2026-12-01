@@ -2503,6 +2503,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   (run `46639523290`); AST Focused Compatibility passed on Linux and macOS
   (run `46639509979`). Other Notes declaration, lifecycle, member and value
   rewrites remain open.
+- [x] Prevent Notes source preprocessing from changing multiline string body
+  lines. The lexer now supplies `StringToken` spans, and the Notes preprocessor
+  preserves physical lines wholly inside multiline literals. The core-only
+  `notes-session-core-next.xps` fixture first reproduced the corruption, then
+  passed direct CLI generation/execution and focused MCP validation,
+  compilation and runtime execution. `NotesFullRuntimeSurfaceAudit` passes;
+  no Notes client is needed. Literal text on mixed code lines and the remaining
+  Notes source rewrites are still open audit items.
 - [ ] Complete the supported syntax/runtime compatibility matrix with
   executable coverage and CLI/MCP parity, including each supported OS/target
   where runtime behavior differs. The current matrix and independent
