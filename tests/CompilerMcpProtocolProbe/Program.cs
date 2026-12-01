@@ -148,7 +148,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
 }
 
 async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath, string fixtureName, string expectedCode, int expectedLine, int expectedColumn,
-    string? expectedConstruct = null, string? foundToken = null)
+    string? expectedConstruct = null, string? foundToken = null, string? expectedWarning = null)
 {
     var root = Path.Combine(repository, "out", "mcp-focused-diagnostic-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(root);
@@ -188,6 +188,9 @@ async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath
         });
         var structured = response.GetProperty("result").GetProperty("structuredContent");
         var mcpError = structured.GetProperty("errors")[0];
+        if (expectedWarning is not null &&
+            !structured.GetProperty("warnings").EnumerateArray().Any(warning => warning.GetProperty("description").GetString()!.StartsWith(expectedWarning, StringComparison.Ordinal)))
+            throw new Exception($"MCP {fixtureName} warning missing: {structured}");
         if (expectedConstruct is not null)
         {
             var mcpProperties = mcpError.GetProperty("properties").EnumerateArray().ToArray();
@@ -210,16 +213,24 @@ async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath
         using var cli = Process.Start(cliStart) ?? throw new Exception("Could not start focused CLI diagnostic validation.");
         var stdoutTask = cli.StandardOutput.ReadToEndAsync();
         var cliStderrTask = cli.StandardError.ReadToEndAsync();
-        await cli.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+        try { await cli.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+        catch (TimeoutException)
+        {
+            cli.Kill(entireProcessTree: true);
+            throw new Exception($"Focused CLI diagnostic validation exceeded 30 seconds for {fixtureName}.");
+        }
         await Task.WhenAll(stdoutTask, cliStderrTask);
         using var cliDocument = JsonDocument.Parse(await stdoutTask);
         var cliErrors = cliDocument.RootElement.GetProperty("errors");
+        var cliStderr = await cliStderrTask;
         if (cli.ExitCode == 0 || structured.GetProperty("result").GetString() == "ok" ||
             mcpError.GetProperty("diagnosticCode").GetString() != expectedCode ||
             mcpError.GetProperty("line").GetInt32() != expectedLine || mcpError.GetProperty("position").GetInt32() != expectedColumn ||
             cliErrors.GetArrayLength() != 1 || cliErrors[0].GetProperty("diagnosticCode").GetString() != expectedCode ||
             cliErrors[0].GetProperty("line").GetInt32() != expectedLine || cliErrors[0].GetProperty("position").GetInt32() != expectedColumn)
             throw new Exception($"CLI/MCP focused diagnostic mismatch. CLI={await stdoutTask}; MCP={structured}");
+        if (expectedWarning is not null && !cliStderr.Contains(expectedWarning, StringComparison.Ordinal))
+            throw new Exception($"CLI {fixtureName} warning missing: {cliStderr}");
         if (expectedConstruct is not null)
         {
             var cliProperties = cliErrors[0].GetProperty("properties").EnumerateArray().ToArray();
@@ -554,6 +565,7 @@ if (focusedDiagnosticFixture is not null)
         "core-unsupported-parameter-error" => (Code: "XPS1012", Line: 1, Column: 10),
         "json-name-outside-class-error" => (Code: "XPS1012", Line: 1, Column: 1),
         "ai-tool-callback-arity-error-next" => (Code: "XPS2012", Line: 6, Column: 61),
+        "notes-document-send-surface" => (Code: "XPS2009", Line: 10, Column: 71),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
     var expectedConstruct = focusedDiagnosticFixture switch
@@ -569,8 +581,11 @@ if (focusedDiagnosticFixture is not null)
         "core-unsupported-parameter-error" => "ByVal ByRef value As Integer",
         _ => null
     };
+    var expectedWarning = focusedDiagnosticFixture == "notes-document-send-surface"
+        ? "NotesDocument.Send attachForm=True is not supported."
+        : null;
     await RunFocusedDiagnosticProbeAsync(focusedRepo, focusedCompiler, focusedDiagnosticFixture,
-        diagnostic.Code, diagnostic.Line, diagnostic.Column, expectedConstruct, foundToken);
+        diagnostic.Code, diagnostic.Line, diagnostic.Column, expectedConstruct, foundToken, expectedWarning);
     return;
 }
 
@@ -2068,6 +2083,8 @@ var nonzeroRedimResult=nonzeroRedimValidation.GetProperty("result");
 if (nonzeroRedimResult.GetProperty("isError").GetBoolean() || nonzeroRedimResult.GetProperty("structuredContent").GetProperty("result").GetString() != "ok")
     throw new Exception("AST MCP rejected implemented dynamic non-zero ReDim bounds.");
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "date-comparison-invalid-next", "XPS1007", 4, 26);
+await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-document-send-surface", "XPS2009", 10, 71,
+    expectedWarning: "NotesDocument.Send attachForm=True is not supported.");
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-invalid-range", "XPS1012", 1, 8);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-local-mismatch", "XPS2001", 5, 14);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-function-result-mismatch", "XPS2001", 4, 14);

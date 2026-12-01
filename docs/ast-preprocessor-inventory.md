@@ -71,6 +71,15 @@ comparison, `Not`, `Is`, string-delimiter, and line-continuation rewrites were
 not part of the active AST pipeline; `Lexer`, `ExpressionParser`, and binder
 logic own those forms.
 
+`NotesDocumentSendWarningPreprocessor` was replaced with
+`NotesDocumentSendWarningAnalyzer`, which examines parsed declaration and call
+nodes before a cached artifact can return. This keeps the `Send(True)` warning
+available even when strict validation stops on another unsupported Notes
+member first. CLI validation reports the warning on stderr and MCP validation
+returns it in `warnings`; both retain the same strict `XPS2009` diagnostic.
+The protocol regression checks both routes. This is diagnostic analysis, not a
+source rewrite.
+
 A further source-tree audit found and removed 17 unreferenced `*Preprocessor`
 classes with no production or test callers. They were not registered with the
 configurable `SourcePreprocessorPipeline`; its built-in factory explicitly

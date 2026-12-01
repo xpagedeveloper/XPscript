@@ -2398,15 +2398,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   image ownership/accessor probe passes locally; wait for the automatically
   triggered cross-platform result before closing this item.
 - [ ] Preserve AST validation warnings when strict binding also fails. The
-  Linux Language FullTest caught that `xpscript_ast_validate` discarded a
-  previously collected `NotesDocument.Send` compatibility warning when the
-  same Notes fixture correctly produced strict `XPS2009` member diagnostics.
-  The intended response now carries both `errors` and `warnings`, and the MCP
-  probe checks that contract. The local protocol probe passed this check and
-  later exposed stale spreadsheet-validation expectations; those now compare
-  CLI and MCP results and diagnostic details. The six focused spreadsheet
-  validation cases pass locally with matching CLI/MCP results. Close this item
-  only after the Language FullTest passes on Linux.
+  Linux Language FullTest exposed that `NotesDocument.Send` compatibility
+  warning analysis ran as a line-based preprocessor and could be lost when
+  strict binding stopped on an earlier `XPS2009` error. It now analyzes parsed
+  declaration/call nodes before the persistent cache lookup; the obsolete
+  `NotesDocumentSendWarningPreprocessor` was removed. Local Windows CLI
+  validation reports the warning on stderr alongside the strict error, and a
+  direct MCP validation returns the same warning and error. The permanent MCP
+  protocol probe now asserts both CLI and MCP behavior. Run the focused probe
+  and close this item only after the Linux Language FullTest passes.
 
 ## AST migration follow-up — 2026-12-01
 

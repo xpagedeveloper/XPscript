@@ -250,6 +250,9 @@ public static class AstCompiler
         IReadOnlySet<string> userDefinedValueTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (Regex.IsMatch(source, @"(?im)^\s*.*\b(?:Dim|Static|Sub|Function|Class|Type|Enum|Property)\b.*(?:\b__\w+|\bApplication\b|\bBody\b)"))
             new ReservedIdentifierPreprocessor().Validate(source, sourcePath);
+        if (source.Contains("NotesDocument", StringComparison.OrdinalIgnoreCase) &&
+            source.Contains(".Send", StringComparison.OrdinalIgnoreCase))
+            NotesDocumentSendWarningAnalyzer.Report(new DeclarationParser(source, optionBase: optionBase).ParseCompilationUnit());
         var cachedArtifact = PersistentAstCompilationCache.TryGet(outputDirectory, sourcePath, source, includeResult,
             runtimeIdentifier, securityMode, restricted, sourceRoots, sourcePreprocessors, embedAssets, emitSourceOnly,
             generatedSourceTransform is not null);
@@ -259,7 +262,6 @@ public static class AstCompiler
             phaseTiming.Write(sourcePath);
             return cachedArtifact;
         }
-        new NotesDocumentSendWarningPreprocessor().Transform(source);
         try
         {
             // Keep declaration-level overload diagnostics identical to the
