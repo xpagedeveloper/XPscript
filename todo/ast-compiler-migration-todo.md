@@ -2474,8 +2474,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   first-dimension index, with remaining dimensions flattened into row-major
   columns. A Variant containing any array uses those rules; a non-array
   Variant is visited once, including strings and Nothing. The permanent
-  `variant-forall-array.xps` fixture covers typed and Variant arrays, JSON
-  arrays, scalars and two-/three-dimensional rows through CLI and MCP.
+  `variant-forall-array.xps` fixture covers Integer, String, Boolean, Double,
+  Byte and Variant-element arrays, Variant-held JSON arrays,
+  scalar/string/Nothing values, and two-/three-dimensional rows through CLI
+  and MCP. The permanent Language FullTest now separately executes the
+  CLI-generated artifact and the focused MCP probe executes the MCP-generated
+  artifact. Both focused routes pass locally on Windows; the active
+  Linux/macOS workflow remains the cross-platform verification gate.
 - [x] Preserve direct `Request.Files()` iteration under the non-array Variant
   rule. The Platform FullTest exposed HTTP 500 on Windows and Linux because the
   symbol catalog described this collection-returning API as Variant, causing

@@ -98,8 +98,8 @@ its element type. A multidimensional array yields row arrays as described
 above. Any non-array value is treated as one item, including strings and
 `Nothing`. JSON array objects held in a Variant are also enumerated as arrays.
 The regression `tests/ast-compile-probe/variant-forall-array.xps` covers
-integer and string arrays, JSON arrays, scalar/string/`Nothing` values, and
-two- and three-dimensional row iteration.
+Integer, String, Boolean, Double, Byte and Variant-element arrays, JSON arrays,
+scalar/string/`Nothing` values, and two- and three-dimensional row iteration.
 
 ## Filesystem collections
 

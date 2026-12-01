@@ -209,6 +209,10 @@ if (Should-Run 'language') {
   if ($jsonParseScope.ExitCode -ne 0 -or $jsonParseScope.Output -notmatch '(?m)^JSONPARSE_MEMBER_SCOPE_OK\r?$') { throw "JsonParse member scope regression: $($jsonParseScope.Output)" }
   $functionNotByRef = Run-Xps ./samples/function-not-byref-regression.xps function-not-byref-regression
   if ($functionNotByRef.Output -notmatch 'FUNCTION-NOT-BYREF=OK') { throw 'Boolean default-ByRef function under Not regression failed.' }
+  Write-Host 'BEGIN AST Variant ForAll array CLI runtime'
+  $variantForAllArray = Run-Xps ./tests/ast-compile-probe/variant-forall-array.xps variant-forall-array
+  if ($variantForAllArray.Output -notmatch '(?m)^VARIANT_FORALL_OK\r?$') { throw "AST Variant ForAll array CLI runtime failed.`n$($variantForAllArray.Output)" }
+  Write-Host 'END AST Variant ForAll array CLI runtime'
   $byrefCrossPlatform = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1') 600000 'AST ByRef cross-platform regression'
   if ($byrefCrossPlatform.ExitCode -ne 0 -or $byrefCrossPlatform.Output -notmatch 'AST_CLI_CHECKPOINT=byref-cross-platform-complete') { throw "AST ByRef cross-platform regression failed: $($byrefCrossPlatform.Output)" }
   $arraySignatures = Invoke-Bounded 'pwsh' @('-File','./tests/ast-compile-probe/run-ast-array-signature.ps1') 180000 'AST array parameter syntax and explicit migration guards'
