@@ -288,8 +288,11 @@ no source rewrite; `archive-iterator.xps` verifies mixed-case access and
 properties plus `Set` assignment through CLI and MCP. `ArchiveObjectPreprocessor`
 has been removed. The AST compiler invokes `ArchiveCapabilityValidator` without
 changing the source; `ArchiveEntry.IsDirectory` rejection is an AST binding
-diagnostic. Capability validation still scans source text before parsing and
-remains an open syntax-owned validation migration item. The scanner now uses
+diagnostic. Capability validation still scans Archive constructors and API
+operations in source text before parsing and remains an open syntax-owned
+validation migration item. Procedure boundaries and parameter names now come
+from parsed declaration spans and parameter nodes, so comments or strings
+cannot affect Archive scope transitions. The scanner now uses
 lexer string-token spans when recognizing Archive API expressions: a quoted
 message containing text such as `archive.Password =` or
 `archive.Create(""gzip"")` must not trigger a capability diagnostic. The

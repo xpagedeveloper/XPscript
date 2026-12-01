@@ -6,6 +6,8 @@ namespace XPScript.Compiler;
 
 internal sealed class ArchiveCapabilityValidator
 {
+    private sealed record ProcedureScope(int StartLine, int EndLine, IReadOnlyList<string> Parameters);
+
     private enum ArchiveMode
     {
         Unknown,
@@ -55,6 +57,7 @@ internal sealed class ArchiveCapabilityValidator
             .Select(token => token.Span)
             .ToArray();
         var lines = normalizedSource.Split('\n');
+        var procedureScopes = GetProcedureScopes(normalizedSource);
         var moduleModes = new Dictionary<string, ArchiveMode>(StringComparer.OrdinalIgnoreCase);
         var modulePasswordConfigured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var modes = moduleModes;
@@ -68,12 +71,13 @@ internal sealed class ArchiveCapabilityValidator
             var currentLineStart = lineStart;
             lineStart += original.Length + 1;
 
-            if (IsProcedureStart(original))
+            var procedureScope = procedureScopes.FirstOrDefault(scope => scope.StartLine == index + 1);
+            if (procedureScope is not null)
             {
                 modes = new Dictionary<string, ArchiveMode>(moduleModes, StringComparer.OrdinalIgnoreCase);
                 passwordConfigured = new HashSet<string>(modulePasswordConfigured, StringComparer.OrdinalIgnoreCase);
                 procedureLocals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var name in ProcedureParameterNames(JoinContinuedLines(lines, index)))
+                foreach (var name in procedureScope.Parameters)
                 {
                     procedureLocals.Add(name);
                     modes.Remove(name);
@@ -82,7 +86,7 @@ internal sealed class ArchiveCapabilityValidator
                 continue;
             }
 
-            if (procedureLocals is not null && IsProcedureEnd(original))
+            if (procedureLocals is not null && procedureScopes.Any(scope => scope.EndLine == index + 1))
             {
                 foreach (var name in moduleModes.Keys.ToArray())
                 {
@@ -175,30 +179,38 @@ internal sealed class ArchiveCapabilityValidator
         }
     }
 
-    private static bool IsProcedureStart(string line) => Regex.IsMatch(line,
-        @"^\s*(?:(?:Public|Private|Protected|Static|Default)\s+)*(?:Sub|Function|Property\s+(?:Get|Let|Set))\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static bool IsProcedureEnd(string line) => Regex.IsMatch(line,
-        @"^\s*End\s+(?:Sub|Function|Property)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static IReadOnlyList<string> ProcedureParameterNames(string line)
+    private static IReadOnlyList<ProcedureScope> GetProcedureScopes(string source)
     {
-        var source = Regex.IsMatch(line, @"\bProperty\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
-            ? $"Class __ArchiveScope{Environment.NewLine}{line}{Environment.NewLine}End Property{Environment.NewLine}End Class"
-            : $"{line}{Environment.NewLine}{(Regex.IsMatch(line, @"\bFunction\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ? "End Function" : "End Sub")}";
-        var declaration = new DeclarationParser(source).ParseCompilationUnit().Declarations
-            .SelectMany(node => node is ClassDeclarationSyntax @class ? @class.Members : [node])
-            .FirstOrDefault();
-        return declaration switch
-        {
-            SubDeclarationSyntax sub => sub.Parameters.Select(parameter => parameter.Identifier.Text).ToArray(),
-            FunctionDeclarationSyntax function => function.Parameters.Select(parameter => parameter.Identifier.Text).ToArray(),
-            PropertyDeclarationSyntax property => property.Parameters.Select(parameter => parameter.Identifier.Text).ToArray(),
-            _ => []
-        };
+        var declarations = new DeclarationParser(source).ParseCompilationUnit().Declarations;
+        var procedures = declarations.SelectMany(ProcedureDeclarations).ToArray();
+        return procedures.Select(procedure => new ProcedureScope(
+            LineNumberAt(source, procedure.Span.Start),
+            LineNumberAt(source, Math.Max(procedure.Span.Start, procedure.Span.End - 1)),
+            ProcedureParameters(procedure).Select(parameter => parameter.Identifier.Text).ToArray())).ToArray();
     }
+
+    private static IEnumerable<SyntaxNode> ProcedureDeclarations(SyntaxNode declaration)
+    {
+        if (declaration is ClassDeclarationSyntax @class)
+        {
+            return @class.Members.SelectMany(ProcedureDeclarations);
+        }
+
+        return declaration is SubDeclarationSyntax or FunctionDeclarationSyntax or PropertyDeclarationSyntax
+            or ConstructorDeclarationSyntax or DestructorDeclarationSyntax ? [declaration] : [];
+    }
+
+    private static IReadOnlyList<ParameterSyntax> ProcedureParameters(SyntaxNode declaration) => declaration switch
+    {
+        SubDeclarationSyntax sub => sub.Parameters,
+        FunctionDeclarationSyntax function => function.Parameters,
+        PropertyDeclarationSyntax property => property.Parameters,
+        ConstructorDeclarationSyntax constructor => constructor.Parameters,
+        _ => []
+    };
+
+    private static int LineNumberAt(string source, int position) =>
+        source.AsSpan(0, Math.Clamp(position, 0, source.Length)).Count('\n') + 1;
 
     private static ArchiveMode DetermineMode(string rawArguments, string sourceName, int lineNumber, string original)
     {

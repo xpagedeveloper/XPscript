@@ -65,6 +65,19 @@ Sub Main()
     archive.AddText("payload.txt", "hello")
 End Sub
 """);
+const string encryptedArchiveProcedureScope = """
+Option Declare
+Sub Main()
+    Dim archive As New Archive("secure.zip", True)
+    archive.Password = "secret"
+    Print "End Sub"
+    ' End Sub
+    archive.AddText("payload.txt", "hello")
+End Sub
+""";
+await ExpectUnsupportedEncryptedZipWrite("archive-end-keyword-literal-scope", encryptedArchiveProcedureScope);
+await ExpectMcpDiagnostic(encryptedArchiveProcedureScope, expectedLine: 7,
+    expectedDescription: "Password-protected ZIP writing is not supported");
 
 await ExpectSuccess(
     "extended-gzip",
@@ -165,44 +178,44 @@ Sub Main()
         "rar")
 End Sub
 """, expectedLine: 4);
+}
 
-    async Task ExpectMcpDiagnostic(string source, int expectedLine)
+async Task ExpectMcpDiagnostic(string source, int expectedLine, string expectedDescription = "is not supported for writing")
+{
+    var request = JsonSerializer.Serialize(new
     {
-        var request = JsonSerializer.Serialize(new
+        jsonrpc = "2.0",
+        id = 1,
+        method = "tools/call",
+        @params = new
         {
-            jsonrpc = "2.0",
-            id = 1,
-            method = "tools/call",
-            @params = new
-            {
-                name = "xpscript_ast_validate",
-                arguments = new { source, filename = "archive-continued-constructor.xps" }
-            }
-        });
-        var originalInput = Console.In;
-        var originalOutput = Console.Out;
-        using var capturedOutput = new StringWriter();
-        try
-        {
-            Console.SetIn(new StringReader(request + Environment.NewLine));
-            Console.SetOut(capturedOutput);
-            await CompilerMcpServer.RunAsync([]);
+            name = "xpscript_ast_validate",
+            arguments = new { source, filename = "archive-continued-constructor.xps" }
         }
-        finally
-        {
-            Console.SetIn(originalInput);
-            Console.SetOut(originalOutput);
-        }
-
-        using var response = JsonDocument.Parse(capturedOutput.ToString());
-        var diagnostic = response.RootElement.GetProperty("result").GetProperty("structuredContent")
-            .GetProperty("errors")[0];
-        if (diagnostic.GetProperty("line").GetInt32() != expectedLine
-            || diagnostic.GetProperty("position").GetInt32() != 1
-            || diagnostic.GetProperty("category").GetString() != "semantic"
-            || !diagnostic.GetProperty("description").GetString()!.Contains("is not supported for writing", StringComparison.Ordinal))
-            throw new Exception($"MCP Archive diagnostic mismatch: expected line={expectedLine}, position=1, category=semantic and unsupported-write description; actual={diagnostic.GetRawText()}.");
+    });
+    var originalInput = Console.In;
+    var originalOutput = Console.Out;
+    using var capturedOutput = new StringWriter();
+    try
+    {
+        Console.SetIn(new StringReader(request + Environment.NewLine));
+        Console.SetOut(capturedOutput);
+        await CompilerMcpServer.RunAsync([]);
     }
+    finally
+    {
+        Console.SetIn(originalInput);
+        Console.SetOut(originalOutput);
+    }
+
+    using var response = JsonDocument.Parse(capturedOutput.ToString());
+    var diagnostic = response.RootElement.GetProperty("result").GetProperty("structuredContent")
+        .GetProperty("errors")[0];
+    if (diagnostic.GetProperty("line").GetInt32() != expectedLine
+        || diagnostic.GetProperty("position").GetInt32() != 1
+        || diagnostic.GetProperty("category").GetString() != "semantic"
+        || !diagnostic.GetProperty("description").GetString()!.Contains(expectedDescription, StringComparison.Ordinal))
+        throw new Exception($"MCP Archive diagnostic mismatch: expected line={expectedLine}, position=1, category=semantic and description containing '{expectedDescription}'; actual={diagnostic.GetRawText()}.");
 }
 
 async Task ExpectExtendedFailure(string name, string source)
