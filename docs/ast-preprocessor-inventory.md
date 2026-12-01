@@ -191,6 +191,18 @@ there because executing NotesSession initialization requires a configured
 Notes/Domino host. Other Notes-specific source transformations remain open
 audit work.
 
+Notes variable `Is Nothing` and `Is Not Nothing` expressions are no longer
+rewritten as text by `NotesRuntimePreprocessor`. The normal parsed binary
+expression binder/emitter uses `LSObjectIdentityRuntime`, which recognizes the
+`ILSObjectReference` Nothing sentinel used by Notes values. The core-only
+`notes-session-core-next.xps` fixture verifies an uninitialized Notes variable
+at runtime without initializing a Notes/Domino client; the focused MCP probe
+validates through CLI and MCP, compiles through MCP, and runs its generated
+artifact. Notes FullTest retains the existing CLI run and now runs this parity
+probe too. `NotesFullRuntimeSurfaceAudit` asserts that the preprocessor leaves
+the identity expression intact. Other Notes-specific source transformations
+remain open audit work.
+
 Line continuation is no longer one of those text rewrites. `Lexer` consumes the
 continuation marker and following newline directly, and `DeclarationParser`
 passes a physical newline when scanning individual declaration-boundary lines

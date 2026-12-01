@@ -299,6 +299,10 @@ if (Should-Run 'notes') {
   if ($notesCoreAst.ExitCode -ne 0) { exit $notesCoreAst.ExitCode }
   $notesCoreAstRun = Invoke-Bounded 'dotnet' @("$notesCoreAstPath/Generated.dll") $runtimeTimeoutMilliseconds 'Core-only Notes AST run'
   if ($notesCoreAstRun.ExitCode -ne 0 -or $notesCoreAstRun.Output.Trim() -ne 'NOTES_SESSION_CORE_OK') { throw 'Core-only Notes AST regression failed.' }
+  Write-Host 'BEGIN Notes Is Nothing AST CLI/MCP parity'
+  $notesNothingParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-session-core-next') $compileTimeoutMilliseconds 'Notes Is Nothing AST CLI/MCP parity'
+  if ($notesNothingParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=notes-session-core-next') { throw 'Notes Is Nothing CLI/MCP parity probe did not complete.' }
+  Write-Host 'END Notes Is Nothing AST CLI/MCP parity'
   foreach ($sample in @('notes-dxl-import-export-surface','notes-stream-runtime-test','notes-view-key-runtime-test','notes-richtext-numeric-setters-runtime-test','notes-item-array-runtime-test','notes-dxl-log-runtime-test','notes-modified-documents-runtime-test','notes-computewithform-byref-runtime-test','notes-full-domino-runtime-test','notes-mail-surface','notes-mail-no-mime-surface')) {
     $source = "./samples/$sample.xps"
     $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$source,'-o',"./out/fulltest/ast-$sample",'--runtime=false','--debug') $compileTimeoutMilliseconds "Notes AST compile $source"

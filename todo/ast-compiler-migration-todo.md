@@ -2492,6 +2492,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 - [x] Reconcile the debugger-instrumentation status. AST-generated programs
   are instrumented and exercised by `DebuggerCoreProbe` in Language FullTest;
   this is not an outstanding migration blocker.
+- [x] Move Notes `Is Nothing`/`Is Not Nothing` compatibility rewriting to the
+  AST expression path. `NotesRuntimePreprocessor` no longer replaces those
+  expressions by line regex; the existing binder/emitter object-identity
+  operator handles the Notes `Nothing` reference sentinel. The core-only Notes
+  fixture passes via CLI, and Notes FullTest now checks CLI/MCP validation,
+  MCP compilation and generated runtime output without requiring a Notes
+  client. `NotesFullRuntimeSurfaceAudit` verifies source preservation. Other
+  Notes declaration, lifecycle, member and value rewrites remain open.
 - [ ] Complete the supported syntax/runtime compatibility matrix with
   executable coverage and CLI/MCP parity, including each supported OS/target
   where runtime behavior differs. The current matrix and independent

@@ -57,11 +57,12 @@ var sample = string.Join("\n", samplePaths.Select(File.ReadAllText));
 
 var notesPreprocessor = compiler.GetType("XPScript.Compiler.NotesRuntimePreprocessor", throwOnError: true)!;
 var transformNotes = notesPreprocessor.GetMethod("Transform")!;
-const string input = "Dim view As NotesView\nDim doc As NotesDocument\nSet doc = view.GetDocumentByKey(\"key\", True)";
+const string input = "Dim view As NotesView\nDim doc As NotesDocument\nSet doc = view.GetDocumentByKey(\"key\", True)\nIf doc Is Nothing Then Print \"nothing\"";
 var transformed = (string)transformNotes.Invoke(Activator.CreateInstance(notesPreprocessor, nonPublic: true), [input])!;
 if (transformed.Contains("GetFirstDocumentByKey", StringComparison.Ordinal) ||
-    !transformed.Contains("XPScriptNotes.NormalizeObjectResult(view.GetDocumentByKey(", StringComparison.Ordinal))
-    throw new InvalidOperationException("Notes key lookup was renamed or lost Nothing normalization.");
+    !transformed.Contains("XPScriptNotes.NormalizeObjectResult(view.GetDocumentByKey(", StringComparison.Ordinal) ||
+    !transformed.Contains("doc Is Nothing", StringComparison.Ordinal))
+    throw new InvalidOperationException("Notes key lookup or Nothing identity expression was unexpectedly rewritten.");
 Console.WriteLine("NotesView key lookup preprocessing contract: OK");
 
 const string notesSessionConstructors = "Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")\nCall directSession.GetDatabase(\"\", \"names.nsf\")\nCall directSession.Recycle()\nNew NotesSession()\nSet session = New NotesSession(\"notes-runtime\", \"notes.ini\")";
