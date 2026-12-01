@@ -522,6 +522,7 @@ if (focusedFixture is not null)
         "type-byval-copy" => new[] { "10" },
         "module-array-default-private" => new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" },
         "notes-const-ast" => new[] { "NOTES_CONST_AST_OK" },
+        "notes-view-renamed-method-text" => new[] { "NOTES_REMOVED_METHOD_TEXT_OK" },
         "ai-tool-callback-lexical-next" => new[] { ".AddFunction(\"fake\", \"description\", \"MissingStringCallback\")", "AI_TOOL_CALLBACK_LEXICAL_OK" },
         "operators-core" => new[] { "POW=8", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "LIKE_BINARY=OK", "LIKE_DIGITS=OK", "NOTBITS=-4" },
         "operators-arrays" => new[] { "LIKE-DIGITS=OK", "LIKE-QUESTION=OK", "LIKE-RANGE=OK", "LIKE-NEGATE=OK", "BRACE=Hello \"Fredrik\"", "BAR=Hello | Fredrik", "LINE-CONTINUE", "POW=64", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4", "TYPEDARRAY=1:4:One|Two|Three|Four", "REDIM=One|Two|Three|Four|Five", "APPEND=1:6:One|Two|Three|Four|Five|Six", "GETINDEX=5", "GETINDEX-MISS-NULL=OK", "EXPLODE=A|a|B|b|B", "UNIQUE=A|B", "SLICE=a|B|b", "SPLICE-REMOVED=a|B", "SPLICE-ARRAY=A|X|Y|b|B" },
@@ -567,6 +568,7 @@ if (focusedDiagnosticFixture is not null)
         "json-name-outside-class-error" => (Code: "XPS1012", Line: 1, Column: 1),
         "ai-tool-callback-arity-error-next" => (Code: "XPS2012", Line: 6, Column: 61),
         "notes-document-send-surface" => (Code: "XPS2009", Line: 10, Column: 71),
+        "notes-view-renamed-method-error" => (Code: "XPS2009", Line: 4, Column: 15),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
     var expectedConstruct = focusedDiagnosticFixture switch
@@ -2086,11 +2088,13 @@ if (nonzeroRedimResult.GetProperty("isError").GetBoolean() || nonzeroRedimResult
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "date-comparison-invalid-next", "XPS1007", 4, 26);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-document-send-surface", "XPS2009", 10, 71,
     expectedWarning: "NotesDocument.Send attachForm=True is not supported.");
+await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-view-renamed-method-error", "XPS2009", 4, 15);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-invalid-range", "XPS1012", 1, 8);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-local-mismatch", "XPS2001", 5, 14);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-function-result-mismatch", "XPS2001", 4, 14);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-class-function-result-mismatch", "XPS2001", 5, 18);
 await RunFocusedRuntimeProbeAsync(repo, compiler, "notes-const-ast", ["NOTES_CONST_AST_OK"]);
+await RunFocusedRuntimeProbeAsync(repo, compiler, "notes-view-renamed-method-text", ["NOTES_REMOVED_METHOD_TEXT_OK"]);
 var tool = list.GetProperty("result").GetProperty("tools").EnumerateArray().Single(x=>x.GetProperty("name").GetString()=="xpscript_ast_validate");
 var properties = tool.GetProperty("inputSchema").GetProperty("properties");
 if (!properties.TryGetProperty("debug", out var debugProperty) || debugProperty.GetProperty("type").GetString()!="boolean") throw new Exception("MCP validate must expose boolean debug mode.");

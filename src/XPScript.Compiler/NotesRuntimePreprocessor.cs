@@ -76,9 +76,6 @@ internal sealed class NotesRuntimePreprocessor
                 continue;
             }
 
-            if (Regex.IsMatch(rewritten, @"\.GetFirstDocumentByKey\s*\(", RegexOptions.IgnoreCase))
-                throw new CompilerException("NotesView.GetFirstDocumentByKey has been renamed to NotesView.GetDocumentByKey.");
-
             var recycle = Regex.Match(rewritten, @"^(?:Call\s+)?([A-Za-z_]\w*)\.Recycle\s*\(\s*\)\s*$", RegexOptions.IgnoreCase);
             if (recycle.Success && notesVariables.Contains(recycle.Groups[1].Value))
             {

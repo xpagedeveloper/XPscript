@@ -1,0 +1,9 @@
+Option Declare
+Sub Main()
+    Dim view As NotesView
+    Dim text As String
+
+    text = "GetFirstDocumentByKey("
+    ' view.GetFirstDocumentByKey("key")
+    Print "NOTES_REMOVED_METHOD_TEXT_OK"
+End Sub

@@ -2389,14 +2389,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   regression. The focused Windows `AstLexerProbe` now passes. The Windows
   compile job had not exposed it because it compiles XPscript programs; lexer
   unit assertions run in Language FullTest.
-- [ ] Fix the macOS XP Runtime FullTest timeout in the image ownership section.
+- [x] Fix the macOS XP Runtime FullTest timeout in the image ownership section.
   The compiler build and earlier runtime sections pass, but the 20-case image
   probe exceeded its five-minute outer bound while still compiling constructor
   fixtures on the macOS 26 ARM runner. This is a test-harness time limit, not a
   compiler diagnostic or failing image assertion. Raise the bounded section to
   fifteen minutes and add explicit start/completion checkpoints. The focused
-  image ownership/accessor probe passes locally; wait for the automatically
-  triggered cross-platform result before closing this item.
+  image ownership/accessor probe passes locally; the macOS FullTest on
+  `999d687e` completed successfully.
 - [x] Preserve AST validation warnings when strict binding also fails. The
   Linux Language FullTest exposed that `NotesDocument.Send` compatibility
   warning analysis ran as a line-based preprocessor and could be lost when
@@ -2407,12 +2407,17 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   direct MCP validation returns the same warning and error. The permanent MCP
   protocol probe asserts both CLI and MCP behavior. The pushed revision
   `999d687e` passed Linux Language FullTest.
-- [ ] Move Notes constants from `NotesRuntimePreprocessor` to AST binding.
+- [x] Move Notes constants from `NotesRuntimePreprocessor` to AST binding.
   The preprocessor no longer replaces `NotesConst.Member`, `SEARCH_DEPTH` or
   `SEARCH_BREADTH` references in source text; `ExpressionBinder` resolves the
   supported constant forms directly. `notes-const-ast.xps` passes local
-  Release CLI validation and the focused MCP runtime probe. Keep this item
-  open until the Language FullTest on Linux is green for the pushed change.
+  Release CLI validation and the focused MCP runtime probe. The pushed change
+  `0ae4b11f` passed Linux Language FullTest and Windows Language FullTest.
+- [ ] Move removed `NotesView.GetFirstDocumentByKey` validation from line
+  scanning to parsed syntax. The AST analyzer reports the existing `XPS2009`
+  error at the member token and ignores comments and strings. The focused
+  `notes-view-renamed-method-error.xps` probe passes locally through CLI and
+  MCP. Close this item after the pushed Language FullTest is green.
 
 ## AST migration follow-up — 2026-12-01
 
@@ -2429,9 +2434,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   the loop to treat the whole upload collection as one item. The binder now
   retains its enumerable element shape for both `Request.Files()` overloads.
   Local `WebRestApiSmoke` and MCP `variant-forall-array` probes pass. The
-  failing automatic Platform FullTest was run `46543050460`; verify a green
-  cross-platform result on the follow-up commit before closing regression
-  verification.
+  failing automatic Platform FullTest was run `46543050460`; the follow-up
+  Platform FullTest on `999d687e` passed on Windows and Linux.
 - [x] Reconcile the debugger-instrumentation status. AST-generated programs
   are instrumented and exercised by `DebuggerCoreProbe` in Language FullTest;
   this is not an outstanding migration blocker.

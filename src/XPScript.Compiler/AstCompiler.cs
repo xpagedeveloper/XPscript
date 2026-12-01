@@ -252,7 +252,7 @@ public static class AstCompiler
             new ReservedIdentifierPreprocessor().Validate(source, sourcePath);
         if (source.Contains("NotesDocument", StringComparison.OrdinalIgnoreCase) &&
             source.Contains(".Send", StringComparison.OrdinalIgnoreCase))
-            NotesDocumentSendWarningAnalyzer.Report(new DeclarationParser(source, optionBase: optionBase).ParseCompilationUnit());
+            NotesCompatibilityAnalyzer.Report(new DeclarationParser(source, optionBase: optionBase).ParseCompilationUnit());
         var cachedArtifact = PersistentAstCompilationCache.TryGet(outputDirectory, sourcePath, source, includeResult,
             runtimeIdentifier, securityMode, restricted, sourceRoots, sourcePreprocessors, embedAssets, emitSourceOnly,
             generatedSourceTransform is not null);
@@ -347,6 +347,12 @@ public static class AstCompiler
             @"(?i)\b(?:NotesSession|NotesMail|NotesStream|NotesAgent|NotesDXLImporter|NotesDXLExporter|NotesDatabase|NotesDatabaseAccess|NotesView|NotesNoteCollection|NotesDateTime|NotesName|NotesDocument|NotesDocumentCollection|NotesItem|NotesRichTextItem|NotesRichTextNavigator|NotesRichTextParagraphStyle|NotesRichTextRange|NotesRichTextSection|NotesRichTextStyle|NotesRichTextTab|NotesRichTextTable|NotesRichTextDocLink|NotesMIMEEntity|NotesMIMEHeader|NotesEmbeddedObject|NotesViewEntry|NotesViewEntryCollection)\b");
         if (usesNotesRuntime)
         {
+            if (source.Contains("GetFirstDocumentByKey", StringComparison.OrdinalIgnoreCase))
+            {
+                var notesSyntax = new DeclarationParser(source, optionBase: optionBase).ParseCompilationUnit();
+                if (NotesCompatibilityAnalyzer.FindRemovedViewMethod(notesSyntax) is { } removedMethod)
+                    throw SyntaxDiagnosticException(removedMethod, sourcePath, source, fullSource);
+            }
             source = new NotesRuntimePreprocessor().Transform(source);
             fullSource = source;
         }

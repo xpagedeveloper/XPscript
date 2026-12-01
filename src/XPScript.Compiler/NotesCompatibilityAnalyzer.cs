@@ -4,7 +4,7 @@ using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
-internal static class NotesDocumentSendWarningAnalyzer
+internal static class NotesCompatibilityAnalyzer
 {
     private const string Warning =
         "NotesDocument.Send attachForm=True is not supported. " +
@@ -30,6 +30,27 @@ internal static class NotesDocumentSendWarningAnalyzer
                 memberName.Equals("Send", StringComparison.OrdinalIgnoreCase) &&
                 call.Arguments.FirstOrDefault() is LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.TrueKeyword }))
             CompilerDiagnosticMode.ReportWarning(Warning);
+    }
+
+    public static SyntaxDiagnostic? FindRemovedViewMethod(CompilationUnitSyntax syntax)
+    {
+        var nodes = Descendants(syntax).ToArray();
+        foreach (var call in nodes.OfType<CallExpressionSyntax>())
+        {
+            if (call.Target is not MemberAccessExpressionSyntax
+                {
+                    NameToken.Text: var methodName
+                } member ||
+                !methodName.Equals("GetFirstDocumentByKey", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            return new SyntaxDiagnostic(
+                CompilerDiagnosticCodes.UnknownMember,
+                "NotesView.GetFirstDocumentByKey has been renamed to NotesView.GetDocumentByKey.",
+                member.NameToken.Span);
+        }
+
+        return null;
     }
 
     private static IEnumerable<SyntaxNode> Descendants(SyntaxNode root)

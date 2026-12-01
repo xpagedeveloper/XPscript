@@ -80,6 +80,13 @@ returns it in `warnings`; both retain the same strict `XPS2009` diagnostic.
 The protocol regression checks both routes. This is diagnostic analysis, not a
 source rewrite.
 
+The removed `NotesView.GetFirstDocumentByKey` check now examines parsed calls
+in Notes source and reports `XPS2009` at the member token. The
+`notes-view-renamed-method-error.xps` diagnostic probe compares CLI and MCP
+code, line and column. This avoids rejecting the old method name when it only
+appears in a comment or string. The line-scanning rejection was removed from
+`NotesRuntimePreprocessor`.
+
 `NotesConst.Member`, `SEARCH_DEPTH` and `SEARCH_BREADTH` are now resolved by
 `ExpressionBinder` as supported AST constants instead of being replaced with
 numeric or qualified source text in `NotesRuntimePreprocessor`. The
