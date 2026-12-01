@@ -2413,11 +2413,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   supported constant forms directly. `notes-const-ast.xps` passes local
   Release CLI validation and the focused MCP runtime probe. The pushed change
   `0ae4b11f` passed Linux Language FullTest and Windows Language FullTest.
-- [ ] Move removed `NotesView.GetFirstDocumentByKey` validation from line
+- [x] Move removed `NotesView.GetFirstDocumentByKey` validation from line
   scanning to parsed syntax. The AST analyzer reports the existing `XPS2009`
   error at the member token and ignores comments and strings. The focused
   `notes-view-renamed-method-error.xps` probe passes locally through CLI and
-  MCP. Close this item after the pushed Language FullTest is green.
+  MCP. Linux and Windows Language FullTest passed on pushed commit `88e9a1aa`
+  (workflow runs `46571954700` and `46571954784`).
 
 ## AST migration follow-up — 2026-12-01
 
