@@ -2443,9 +2443,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   The focused `--numbered-error-only` probe now checks CLI validation, MCP
   validation/compile and generated runtime output; it passes locally on Windows.
   The earlier broad MCP probe was stopped before reaching this case. Focused
-  runtime parity is now green locally; Linux Language FullTest and macOS/Ubuntu
-  focused ByRef workflows do not establish this handler behavior on those OSes.
-  The permanent Language FullTest remains the cross-platform runtime check.
+  runtime parity is green locally and the numbered-handler CLI/MCP step passed
+  on Ubuntu in Language FullTest run `46628818286`. This workflow has no macOS
+  job; the separate macOS/Ubuntu focused ByRef workflow does not cover this
+  handler behavior. Broader GoTo/Resume and loop interactions remain partial.
 - [x] Move Archive constructor-mode recognition from regex argument parsing to
   syntax nodes. `ArchiveCapabilityValidator` reads constructor arguments from
   parsed `Dim`/assignment statements and reads `Password`, `IsEncrypted`,
