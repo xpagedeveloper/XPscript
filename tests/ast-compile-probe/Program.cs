@@ -27,6 +27,7 @@ async Task VerifyNotesRuntimeTextOnlyAsync()
         }
         catch (InvalidOperationException ex) when (ex.Message == "NOTES_TEXT_ONLY_SOURCE_CAPTURED") { }
         if (!generatedSource.Contains("NotesDocument NotesDatabase NotesItem", StringComparison.Ordinal) ||
+            !generatedSource.Contains("COLON_REM_OK", StringComparison.Ordinal) ||
             generatedSource.Contains("internal static class XPScriptNotes\n", StringComparison.Ordinal))
             throw new InvalidOperationException("Notes names in comments or string literals incorrectly selected the Notes runtime, or string content was changed.");
         Console.WriteLine("AST_NOTES_RUNTIME_TEXT_ONLY_OK");

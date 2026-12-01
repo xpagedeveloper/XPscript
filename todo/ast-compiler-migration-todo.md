@@ -2457,11 +2457,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   procedure-scope discovery remain open and are documented in
   `docs/ast-preprocessor-inventory.md`.
 - [x] Prevent Notes runtime inclusion when Notes type names appear only in
-  comments or string literals. `AstCompiler` now applies the existing code-only
-  source filter before Notes runtime feature detection. The generated-source
-  check confirms the Notes runtime is omitted while string content is retained;
-  the focused CLI/MCP runtime probe passes locally on Windows. This closes a
-  dependency false positive, not the remaining Notes source-rewrite audit.
+  line-start/separator-form comments or string literals. `AstCompiler` now
+  applies the existing code-only source filter before Notes runtime feature
+  detection. The generated-source check confirms the Notes runtime is omitted
+  while string content is retained; the focused CLI/MCP runtime probe passes
+  locally on Windows. This closes a dependency false positive, not the
+  remaining Notes source-rewrite audit.
 
 - [x] Define and verify spreadsheet-style `ForAll` behavior for arrays. Rank-1
   arrays yield scalar elements; higher-rank arrays yield one row array per

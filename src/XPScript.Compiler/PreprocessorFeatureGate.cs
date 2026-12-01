@@ -60,7 +60,7 @@ internal static class PreprocessorFeatureGate
 
         return System.Text.RegularExpressions.Regex.Replace(
             new string(output),
-            @"(?im)^[ \t]*Rem\b[^\r\n]*",
+            @"(?im)(?:^[ \t]*|(?<=:)[ \t]*)Rem\b[^\r\n]*",
             string.Empty,
             System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     }

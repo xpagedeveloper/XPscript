@@ -97,7 +97,7 @@ of the migration audit.
 
 Notes runtime dependency detection now strips comments and string contents
 before checking for Notes type names. A source containing Notes names only in
-`Rem` comments and a quoted message no longer injects the Notes runtime. The
+line-start or separator-form (`: Rem`) comments and a quoted message no longer injects the Notes runtime. The
 `notes-runtime-text-only-next.xps` generated-source probe verifies runtime
 omission and literal preservation; the focused MCP runtime probe verifies
 that CLI and MCP both execute the message unchanged. This removes a false
