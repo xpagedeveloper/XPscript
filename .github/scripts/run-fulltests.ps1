@@ -237,6 +237,47 @@ if (Should-Run 'language') {
     }
     Write-Host "AST_CLI_SHARD_OK=$($shard.Name)"
   }
+  Write-Host 'FULLTEST_CHECKPOINT=ast-finalizer-seam-start'
+  $finalizerFixture = (Resolve-Path './tests/ast-compile-probe/class-lifecycle.xps').Path
+  $finalizerTestTarget = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-finalizer-seam'
+  $finalizerNormalTarget = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-finalizer-normal'
+  $previousFinalizerMode = $env:XPSCRIPT_AST_FINALIZER_TEST
+  try {
+    $env:XPSCRIPT_AST_FINALIZER_TEST = '1'
+    $finalizerTestCompile = Invoke-Bounded 'dotnet' @($compilerDll, 'ast-compile', $finalizerFixture, '-o', $finalizerTestTarget, '--debug') 180000 'AST finalizer test-seam compile'
+  } finally {
+    if ($null -eq $previousFinalizerMode) { Remove-Item Env:\XPSCRIPT_AST_FINALIZER_TEST -ErrorAction SilentlyContinue }
+    else { $env:XPSCRIPT_AST_FINALIZER_TEST = $previousFinalizerMode }
+  }
+  if ($finalizerTestCompile.ExitCode -ne 0) { throw "AST finalizer test-seam compilation failed.`n$($finalizerTestCompile.Output)" }
+  $previousFinalizerMode = $env:XPSCRIPT_AST_FINALIZER_TEST
+  try {
+    $env:XPSCRIPT_AST_FINALIZER_TEST = '1'
+    $finalizerTestRun = Invoke-Bounded 'dotnet' @((Join-Path $finalizerTestTarget 'Generated.dll')) 30000 'AST finalizer test-seam execution'
+  } finally {
+    if ($null -eq $previousFinalizerMode) { Remove-Item Env:\XPSCRIPT_AST_FINALIZER_TEST -ErrorAction SilentlyContinue }
+    else { $env:XPSCRIPT_AST_FINALIZER_TEST = $previousFinalizerMode }
+  }
+  if ($finalizerTestRun.ExitCode -ne 0 -or $finalizerTestRun.Output -notmatch 'AST_FINALIZER_SEAM_ENABLED') { throw "AST finalizer test seam was not enabled.`n$($finalizerTestRun.Output)" }
+  $previousFinalizerMode = $env:XPSCRIPT_AST_FINALIZER_TEST
+  try {
+    Remove-Item Env:\XPSCRIPT_AST_FINALIZER_TEST -ErrorAction SilentlyContinue
+    $finalizerNormalCompile = Invoke-Bounded 'dotnet' @($compilerDll, 'ast-compile', $finalizerFixture, '-o', $finalizerNormalTarget, '--debug') 180000 'AST normal finalizer compile'
+  } finally {
+    if ($null -eq $previousFinalizerMode) { Remove-Item Env:\XPSCRIPT_AST_FINALIZER_TEST -ErrorAction SilentlyContinue }
+    else { $env:XPSCRIPT_AST_FINALIZER_TEST = $previousFinalizerMode }
+  }
+  if ($finalizerNormalCompile.ExitCode -ne 0) { throw "AST normal finalizer compilation failed.`n$($finalizerNormalCompile.Output)" }
+  $previousFinalizerMode = $env:XPSCRIPT_AST_FINALIZER_TEST
+  try {
+    $env:XPSCRIPT_AST_FINALIZER_TEST = '1'
+    $finalizerNormalRun = Invoke-Bounded 'dotnet' @((Join-Path $finalizerNormalTarget 'Generated.dll')) 30000 'AST normal finalizer execution'
+  } finally {
+    if ($null -eq $previousFinalizerMode) { Remove-Item Env:\XPSCRIPT_AST_FINALIZER_TEST -ErrorAction SilentlyContinue }
+    else { $env:XPSCRIPT_AST_FINALIZER_TEST = $previousFinalizerMode }
+  }
+  if ($finalizerNormalRun.ExitCode -ne 0 -or $finalizerNormalRun.Output -match 'AST_FINALIZER_SEAM_ENABLED') { throw "AST finalizer test seam leaked into a normal compile.`n$($finalizerNormalRun.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=ast-finalizer-seam-complete'
   $astLexer = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-lexer/AstLexerProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST lexer and compatibility regression'
   if ($astLexer.ExitCode -ne 0) { exit $astLexer.ExitCode }
   $astBinding = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-binding/AstBindingProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST semantic binder regression'

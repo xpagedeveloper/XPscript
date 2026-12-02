@@ -1012,6 +1012,9 @@ The first AST proof of concept is complete when:
   - [x] Parse native `Declare ... Lib` declarations as syntax nodes and collect platform library/alias metadata from those nodes instead of removing matched source blocks with a regex. AST binding selects OS/architecture options, validates ByRef parameters with source spans, packages application-local libraries from the parsed nodes, and emits interop wrappers directly from typed parameters. Removed the unused regex platform/safety preprocessors and generated-C# interop rewriter. Windows comparison of `samples/native-scalar-abi.xps` matches the pinned pre-migration compiler. Focused Windows ABI runtime, six-RID option-selection, local-library staging, and CLI/MCP diagnostic/runtime probes pass. The local-library regression caught and fixed a missing AST runtime injection. Permanent Language FullTest runs these checks. AST Focused Compatibility run [46668544273](https://github.com/xpagedeveloper/XPscript/actions/runs/46668544273) passes CLI runtime plus focused CLI/MCP execution against Linux `libc` and macOS `libSystem`. Native ABI behavior is verified on Windows, Linux and macOS. Loading a real application-local binary remains unverified.
   - [x] Move NetworkTools runtime-feature detection from a raw-source regex to identifier tokens from the already parsed compilation unit. Strings/comments containing NetworkTools names no longer trigger runtime injection; constructor and result-type references still do. `AstBindingProbe` covers false-positive and positive cases in Windows Language FullTest. The shared syntax traversal now skips throwing convenience getters for valid empty `If` branches; the XPImage `image-property-set.xps` FullTest regression reproduced that failure and its focused Windows fixture block passes after the fix.
   - [x] Move database attachment runtime-feature detection from a source regex to parsed member-call nodes. The dependency-free `AstBindingProbe` covers string/comment false positives and real `Attachments(...)` calls; `database-attachments-next.xps` now executes through CLI and MCP, with a focused MCP-probe mode for this dependency-backed runtime path.
+  - [ ] Move JSON schema and UI form schema runtime selection from source regex/object scans to parsed identifier and member-call nodes. `AstBindingProbe` now covers comments/strings and positive API references, and the AST binding probe builds cleanly. Runtime verification is pending: Windows Application Control blocked execution of the freshly built probe/compiler (`0x800711C7`), so the existing JSON schema transitive-runtime fixture has not yet been rerun on this revision.
+  - [ ] Move UI dialog runtime selection from a source regex to parsed identifier tokens. `AstBindingProbe` covers comment/string false positives and a real `ShowDialog` call; focused runtime verification remains pending with the blocked Windows execution route.
+  - [ ] Move SystemInventory runtime-provider inclusion from source object scans to parsed identifier tokens. `AstBindingProbe` now covers comment/string false positives and a real constructor; runtime CLI/MCP verification remains pending with the blocked Windows execution route.
   - [x] Move `+=`, `-=`, `*=`, `/=`, `\=`, and `&=` from source rewriting into `AssignmentStatementSyntax` and binder lowering. The shared increment/compound sample passes CLI and MCP runtime. Invalid compound syntax is diagnosed by the parser and invalid known target types by the binder; `compound-invalid-string-numeric.xps` keeps matching CLI/MCP XPS1004 source diagnostics.
   - [x] Move postfix `++`/`--` from source rewriting into `IncrementStatementSyntax` and binder lowering. Preserve Byte overflow by emitting an explicit `CByte` call before the byte runtime overload. The shared increment/compound sample passes CLI and MCP runtime. Malformed increment syntax reports XPS1003 from parser token spans, and its MCP diagnostic probe keeps the operator column.
 - [x] Semantic analysis operates on XPscript syntax/bound nodes in the production AST path.
@@ -2542,13 +2545,50 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   fixture is such a case and passes against Linux `libc` and macOS `libSystem`
   in AST Focused Compatibility run
   [46668544273](https://github.com/xpagedeveloper/XPscript/actions/runs/46668544273).
-  The current matrix and independent pre-migration comparison remain partial;
-  keep the rollout gate open.
+  The matrix now calls out identifier reservation scopes and numeric literals
+  separately: reserved-name coverage currently demonstrates `__xp_state` but
+  does not prove every documented restricted/allowed scope. Added focused
+  decimal-suffix and both size-multiplication/input-overflow fixtures plus
+  CLI/MCP diagnostic parity checks; the affected parser probe builds, but
+  these new executions remain pending Windows Application Control permission.
+  Windows Code Integrity events confirm the WDAC `VerifiedAndReputableDesktop`
+  policy `{0283ac0f-fff1-49ae-ada1-8a933130cad6}` rejects unsigned
+  `AstBindingProbe.dll` and `xpscriptc.dll`; compiler and probe project builds
+  pass, but runtime results are not green. The device administrator must
+  approve a trusted signing/build path before those Windows executions can be
+  recorded. Broader independent pre-migration and CLI/MCP comparisons remain
+  partial; keep the rollout gate open.
+- [ ] Verify the AST runtime-feature selection slice through CLI and MCP.
+  The main AST compiler now derives feature flags and CSV/spreadsheet runtime
+  selection from parsed syntax, with module-level fields represented by a
+  temporary narrow extraction because the declaration parser omits globals.
+  `AstBindingProbe` covers comments/strings, positive APIs, unrelated variable
+  names and module-level database types. Compiler, binding-probe and MCP-probe
+  projects build with zero warnings/errors. The new
+  `runtime-feature-selection.xps` fixture is registered in CLI shard 6 and the
+  MCP focused runtime probe, but executing it remains blocked by the WDAC
+  policy recorded above. The browser WASM bridge still uses the source-string
+  detector for extracted procedure bodies and remains a separate migration
+  item.
+- [ ] Verify the AST lifecycle, parsed-cache and finalizer-seam regressions in
+  the Windows Language FullTest before consolidating their manual workflows.
+  Their focused Linux-only dispatch workflows were moved to Windows because
+  these checks are dependency-free; the native ABI workflow remains on Linux
+  and macOS because it exercises each operating system's native library. The
+  finalizer-seam check now runs in the Language FullTest script, but neither
+  this nor the migrated Windows workflows has a new green result yet. Keep the
+  focused workflows until the destination coverage is verified green.
 - [ ] Audit every remaining active source-preparation and compatibility pass
   in `AstCompiler` and its helpers. Remove superseded paths or record a
   concrete host/runtime reason and focused parity evidence for each retained
-  pass. Keep the AST-default/legacy-cleanup gate open until that audit and the
-  compatibility results above are complete.
+  pass. The current inventory explicitly tracks the pre-parse
+  `ReservedIdentifierPreprocessor`, the `RuntimeFeatures.Detect(string)` path
+  still used by the browser WASM bridge, the module-field extraction used by
+  AST runtime-feature selection, Archive module/class-field fallback, and
+  Notes declaration/lifecycle/member transforms. Their use of source text is
+  still open work rather than a retained-path justification. Keep the
+  AST-default/legacy-cleanup gate open until that audit and the compatibility
+  results above are complete.
 - [x] Reconcile the documented AST debugger-instrumentation gap. The source
   mapping, breakpoints, stepping, scalar history, completion and runtime-error
   behavior are implemented for AST-generated output and exercised by

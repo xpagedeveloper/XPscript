@@ -1,3 +1,5 @@
+using XPScript.Compiler.Syntax;
+
 namespace XPScript.Compiler;
 
 public readonly record struct RuntimeFeatures(
@@ -71,5 +73,45 @@ public readonly record struct RuntimeFeatures(
             Spreadsheet: AstSpreadsheetSupport.UsesSpreadsheet(source),
             NetworkTools: PreprocessorFeatureGate.ContainsTypeReference(code, "NetworkTools", "NetworkPingResult", "NetworkTraceHop", "NetworkDnsResult", "NetworkPortResult", "NetworkUdpResult", "NetworkHttpResult", "NetworkTlsResult", "NetworkInterfaceInfo", "NetworkEndpointInfo"),
             Image: PreprocessorFeatureGate.ContainsTypeReference(code, "XPImage") || PreprocessorFeatureGate.ContainsCall(code, "XPImage.Load", "XPImage.FromBytes", "XPImage.FromBase64"));
+    }
+
+    internal static RuntimeFeatures Detect(CompilationUnitSyntax syntax)
+    {
+        ArgumentNullException.ThrowIfNull(syntax);
+
+        var httpDatabase = AstRuntimeFeatureSupport.HasTypePrefixReference(syntax, "XPHttpDb") ||
+                           AstRuntimeFeatureSupport.HasTypeReference(syntax, "XPDbSupabase");
+        // XPDB is the common, case-insensitive prefix for every database backend.
+        var database = httpDatabase || AstRuntimeFeatureSupport.HasTypePrefixReference(syntax, "XPDB");
+        var jsonSchema = AstRuntimeFeatureSupport.HasTypeReference(syntax, "XPJsonSchema", "XPJsonValidationResult") ||
+                         AstRuntimeFeatureSupport.HasCall(syntax, "XPJsonSchema.Parse", "XPJsonSchema.FromJson");
+
+        return new RuntimeFeatures(
+            Http: AstRuntimeFeatureSupport.HasTypeReference(syntax, "XPHttpClient", "XPHttpResponse", "NotesHTTPRequest", "XPNotesHTTPRequest"),
+            Json: AstRuntimeFeatureSupport.HasTypeReference(
+                  syntax, "XPJsonDocument", "XPJsonObject", "XPJsonArray", "XPJsonElement", "XPJSONNavigator") ||
+                  AstRuntimeFeatureSupport.HasCall(
+                      syntax, "XPJsonDocument.Parse", "JsonParse", "JsonStringify", "JsonEncode", "JsonDecode"),
+            JsonSchema: jsonSchema,
+            Xml: AstRuntimeFeatureSupport.HasTypePrefixReference(syntax, "XPXml") ||
+                 AstRuntimeFeatureSupport.HasCall(syntax, "XPXmlDocument.Parse", "XmlParse", "XmlStringify", "XmlEscape"),
+            Csv: AstSpreadsheetSupport.UsesWorksheetCsv(syntax) || AstRuntimeFeatureSupport.HasTypePrefixReference(syntax, "XPCsv") ||
+                 AstRuntimeFeatureSupport.HasCall(
+                     syntax, "XPCsvDocument.Parse", "XPCsvDocument.ParseBytes", "XPCsvDocument.Load", "CsvParse", "CsvParseBytes",
+                     "CsvStringify", "CsvEscape"),
+            Database: database,
+            HttpDatabase: httpDatabase,
+            Sqlite: AstRuntimeFeatureSupport.HasTypeReference(syntax, "XPDBSQLite"),
+            MsSql: AstRuntimeFeatureSupport.HasTypeReference(syntax, "XPDbMsSql"),
+            Attachments: database && AstRuntimeFeatureSupport.HasCall(syntax, "Attachments"),
+            Ui: AstRuntimeFeatureSupport.HasTypeReference(syntax, "UIForm", "UIListView"),
+            Ai: AstRuntimeFeatureSupport.HasIdentifier(syntax, "XPAi", "XPAiResponse", "XPAITool"),
+            Archive: AstRuntimeFeatureSupport.HasTypeReference(syntax, "Archive", "ArchiveEntry"),
+            Spreadsheet: AstSpreadsheetSupport.UsesSpreadsheet(syntax),
+            NetworkTools: AstRuntimeFeatureSupport.HasTypeReference(syntax,
+                "NetworkTools", "NetworkPingResult", "NetworkTraceHop", "NetworkDnsResult", "NetworkPortResult",
+                "NetworkUdpResult", "NetworkHttpResult", "NetworkTlsResult", "NetworkInterfaceInfo", "NetworkEndpointInfo"),
+            Image: AstRuntimeFeatureSupport.HasTypeReference(syntax, "XPImage") ||
+                   AstRuntimeFeatureSupport.HasCall(syntax, "XPImage.Load", "XPImage.FromBytes", "XPImage.FromBase64"));
     }
 }

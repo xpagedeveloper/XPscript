@@ -49,6 +49,22 @@ tests cover many individual transforms, but this inventory is not yet a
 line-by-line proof that every rewrite has a regression or matches the
 published compiler.
 
+The audit has also identified remaining source-driven gates beyond the
+object-specific rewrite passes. `ReservedIdentifierPreprocessor.Validate`
+scans declaration lines before parsing and the persistent compilation-cache
+lookup; its reserved-name rules should be validated from parsed declarations
+without allowing a cache hit to skip diagnostics. The main AST compiler now
+uses `RuntimeFeatures.Detect(CompilationUnitSyntax)` for runtime injection and
+target restrictions. It adds parsed module-field declarations through a small
+source extraction because `DeclarationParser` does not yet represent those
+globals. The string overload remains in `BrowserWasmServerBridgePlan`, where
+the bridge currently passes extracted procedure-body text; move that caller
+to parsed procedure bodies before deleting the source detector. `ArchiveCapabilityValidator`
+retains a source-line fallback for module and class-field declarations, while
+Notes declaration/lifecycle/member transforms remain active before parsing.
+These are individually tracked audit items, not justifications to keep
+source-based ownership permanently.
+
 The unused `usesNameFile` regex in `AstCompiler` was removed after confirming
 its local result had no consumers. `Name ... As ...` source syntax is already
 parsed and bound directly; this deletion removes dead feature detection and
@@ -425,6 +441,22 @@ instead of searching source text; its comment/string false-positive and real
 call cases are in `AstBindingProbe`, while `database-attachments-next.xps`
 executes through both CLI and MCP. `CompilerMcpProtocolProbe` exposes a
 database-attachment-only mode for focused runtime verification.
+JSON schema runtime selection and UI form schema call detection now also use
+parsed identifier and member-call nodes rather than source regex/object scans;
+the dependency-free binder probe covers false-positive and positive references.
+UI dialog runtime inclusion now uses parsed identifier tokens rather than a
+source regex; its comment/string false-positive and real-call cases are also
+covered by `AstBindingProbe`.
+SystemInventory runtime-provider inclusion likewise uses parsed identifier
+tokens; the existing server-host warning still checks source annotations to
+identify web execution context. Runtime-feature flags and CSV/spreadsheet
+runtime snippets in the main AST compiler now use parsed types, calls and
+identifier nodes; module-level fields are currently represented by a narrow
+pre-parser extraction until the parser owns those declarations. Source-fragment
+detection remains in the browser WASM bridge and still needs CLI/MCP and
+generated-runtime parity evidence on the updated path. The
+`runtime-feature-selection.xps` fixture exercises generated CSV, spreadsheet
+and JSON providers through CLI and MCP compilation/runtime paths.
 
 `SystemInventoryObjectPreprocessor` has been removed as well. AST binding maps
 `New SystemInventory` to the existing factory and imports its typed member

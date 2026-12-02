@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using XPScript.Compiler.Binding;
+using XpsCompilationUnitSyntax = XPScript.Compiler.Syntax.CompilationUnitSyntax;
 
 namespace XPScript.Compiler;
 
@@ -49,9 +50,17 @@ internal static class AstSpreadsheetSupport
     internal static bool IsReadOnly(string owner, string name) => Members.Any(m => m.IsProperty && !m.Writable && m.Owner.Equals(owner, StringComparison.OrdinalIgnoreCase) && m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
     internal static bool UsesWorksheetCsv(string source) => Names.Any(n => AstObjectSupportRegistry.UsesObject(source, n)) &&
         System.Text.RegularExpressions.Regex.IsMatch(AstObjectSupportRegistry.RemoveStringsAndComments(source), @"(?i)\.\s*ToCsv\s*\(");
+    internal static bool UsesWorksheetCsv(XpsCompilationUnitSyntax syntax) =>
+        AstRuntimeFeatureSupport.HasIdentifier(syntax, Names) && AstRuntimeFeatureSupport.HasMemberCall(syntax, "ToCsv");
     internal static bool UsesSpreadsheet(string source) => Names.Any(n => AstObjectSupportRegistry.UsesObject(source, n)) ||
         AstCsvSupport.Names.Any(n => AstObjectSupportRegistry.UsesObject(source, n)) && System.Text.RegularExpressions.Regex.IsMatch(
             AstObjectSupportRegistry.RemoveStringsAndComments(source), @"(?i)\.\s*(?:ToSpreadsheet|FromWorksheet)\s*\(");
+    internal static bool UsesSpreadsheet(XpsCompilationUnitSyntax syntax) =>
+        AstRuntimeFeatureSupport.HasIdentifier(syntax, Names) ||
+        AstRuntimeFeatureSupport.HasIdentifier(syntax, AstCsvSupport.Names) &&
+        AstRuntimeFeatureSupport.HasMemberCall(syntax, "ToSpreadsheet", "FromWorksheet");
     internal static string RuntimeCode(string source) => UsesSpreadsheet(source)
         ? SpreadsheetRuntimeSource.CoreCode + (AstCsvSupport.UsesDocument(source) ? SpreadsheetCsvInteropRuntimeSource.Code : "") : "";
+    internal static string RuntimeCode(XpsCompilationUnitSyntax syntax) => UsesSpreadsheet(syntax)
+        ? SpreadsheetRuntimeSource.CoreCode + (AstCsvSupport.UsesDocument(syntax) ? SpreadsheetCsvInteropRuntimeSource.Code : "") : "";
 }

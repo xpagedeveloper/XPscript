@@ -107,24 +107,51 @@ public sealed class Lexer
 
             var numericText = _text[start.._position];
             var multiplier = 1L;
-            if (!isDecimal && Current is 'k' or 'K' or 'm' or 'M' or 'g' or 'G')
+            var suffix = Current is 'k' or 'K' or 'm' or 'M' or 'g' or 'G'
+                ? _text.Substring(_position, Math.Min(2, _text.Length - _position))
+                : string.Empty;
+            var hasSizeSuffix = suffix.Equals("kb", StringComparison.OrdinalIgnoreCase) ||
+                                suffix.Equals("mb", StringComparison.OrdinalIgnoreCase) ||
+                                suffix.Equals("gb", StringComparison.OrdinalIgnoreCase);
+            if (hasSizeSuffix)
             {
-                var suffix = _text.Substring(_position, Math.Min(2, _text.Length - _position));
-                multiplier = suffix.ToLowerInvariant() switch
+                if (isDecimal)
                 {
-                    "kb" => 1024L,
-                    "mb" => 1024L * 1024L,
-                    "gb" => 1024L * 1024L * 1024L,
-                    _ => 1L
-                };
-                if (multiplier != 1L)
                     _position += 2;
+                    _diagnostics.Add(new LexerDiagnostic("XPS1012",
+                        "Size suffixes are only valid on integer literals.", Span(start, _position - start)));
+                }
+                else
+                {
+                    multiplier = suffix.ToLowerInvariant() switch
+                    {
+                        "kb" => 1024L,
+                        "mb" => 1024L * 1024L,
+                        "gb" => 1024L * 1024L * 1024L,
+                        _ => 1L
+                    };
+                    _position += 2;
+                }
             }
 
             var text = _text[start.._position];
-            object? value = isDecimal
-                ? double.TryParse(numericText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var doubleValue) ? doubleValue : null
-                : long.TryParse(numericText, NumberStyles.None, CultureInfo.InvariantCulture, out var longValue) ? TryScale(longValue, multiplier) : null;
+            object? value;
+            if (isDecimal)
+            {
+                value = double.TryParse(numericText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var doubleValue) ? doubleValue : null;
+            }
+            else if (!long.TryParse(numericText, NumberStyles.None, CultureInfo.InvariantCulture, out var longValue))
+            {
+                value = null;
+                if (multiplier != 1L)
+                    _diagnostics.Add(new LexerDiagnostic("XPS1012", "Size literal is outside the Long range.", Span(start, text.Length)));
+            }
+            else
+            {
+                value = TryScale(longValue, multiplier);
+                if (multiplier != 1L && value is null)
+                    _diagnostics.Add(new LexerDiagnostic("XPS1012", "Size literal is outside the Long range.", Span(start, text.Length)));
+            }
             return new SyntaxToken(SyntaxKind.NumberToken, text, value, Span(start, text.Length));
         }
 

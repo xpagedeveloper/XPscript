@@ -1,4 +1,4 @@
-name: AST Parsed Syntax Cache (Linux)
+name: AST Parsed Syntax Cache (Windows)
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   ast-parsed-cache:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6

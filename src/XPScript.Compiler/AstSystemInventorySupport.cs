@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using XPScript.Compiler.Binding;
+using XPScript.Compiler.Syntax;
 using Member = XPScript.Compiler.AstNativeObjectSurface.Member;
 
 namespace XPScript.Compiler;
@@ -55,10 +56,12 @@ internal static class AstSystemInventorySupport
         "string" => "String", "bool" => "Boolean", _ => type.TrimEnd('?')
     };
 
-    internal static bool Uses(string source) => Names.Any(name => AstObjectSupportRegistry.UsesObject(source, name));
-    internal static void WarnForWebExecution(string source)
+    internal static bool Uses(CompilationUnitSyntax syntax) =>
+        SyntaxNodeTraversal.IdentifierTokens(syntax).Any(token => Names.Contains(token.Text, StringComparer.OrdinalIgnoreCase));
+
+    internal static void WarnForWebExecution(string source, CompilationUnitSyntax syntax)
     {
-        if (Uses(source) && WebExecutionMarker.IsMatch(source))
+        if (Uses(syntax) && WebExecutionMarker.IsMatch(source))
             Console.Error.WriteLine(
                 "warning: SystemInventory executes on the server for this web target. " +
                 "The returned inventory describes the server host, not the client device.");

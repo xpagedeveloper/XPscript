@@ -1,4 +1,5 @@
 using XPScript.Compiler.Binding;
+using XPScript.Compiler.Syntax;
 using Member = XPScript.Compiler.AstNativeObjectSurface.Member;
 
 namespace XPScript.Compiler;
@@ -42,6 +43,23 @@ internal static class AstJsonValidationSupport
         new("XPJsonValidationResult", "GetError", "XPJsonObject", ["object"], ["index"], false, false, false),
         new("XPJsonValidationResult", "Json", "XPJsonDocument", [], [], false, true, false)
     ];
+    private static readonly HashSet<string> RuntimeIndicators = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "XPJsonSchema", "XPJsonValidationResult", "XPScriptJsonSchema", "XPScriptJsonValidationResult",
+        "HasValidationSchema", "SetValidationSchema", "ValidateData", "IsDataValid"
+    };
+    private static readonly HashSet<string> UiSchemaIndicators = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "LoadForm", "SaveForm", "PutForm"
+    };
+
+    internal static bool UsesRuntime(CompilationUnitSyntax syntax) =>
+        SyntaxNodeTraversal.IdentifierTokens(syntax).Any(token => RuntimeIndicators.Contains(token.Text));
+
+    internal static bool UsesUiFormSchema(CompilationUnitSyntax syntax) =>
+        SyntaxNodeTraversal.Descendants(syntax).OfType<CallExpressionSyntax>()
+            .Any(call => call.Target is MemberAccessExpressionSyntax member && UiSchemaIndicators.Contains(member.NameToken.Text));
+
     internal static bool OwnsSymbol(string name) => name.Equals("XPJsonSchema", StringComparison.OrdinalIgnoreCase) || name.StartsWith("XPJsonSchema.", StringComparison.OrdinalIgnoreCase) || name.Equals("XPJsonValidationResult", StringComparison.OrdinalIgnoreCase) || name.StartsWith("XPJsonValidationResult.", StringComparison.OrdinalIgnoreCase);
     internal static string? RuntimeType(string name) => name.Equals("XPJsonSchema", StringComparison.OrdinalIgnoreCase) ? "XPScriptJsonSchema" : name.Equals("XPJsonValidationResult", StringComparison.OrdinalIgnoreCase) ? "XPScriptJsonValidationResult" : null;
     internal static IEnumerable<CompilerSymbolDefinition> Catalog => AstNativeObjectSurface.Catalog(Names, Members, LanguageType);

@@ -295,7 +295,7 @@ public static class AstCompiler
                     if (sourceCharacters[index] is not ('\r' or '\n')) sourceCharacters[index] = ' ';
             source = new string(sourceCharacters);
         }
-        AstSystemInventorySupport.WarnForWebExecution(source);
+        AstSystemInventorySupport.WarnForWebExecution(source, parsedDeclarations);
         var usesNetworkTools = AstNetworkToolsSupport.UsesNetworkTools(parsedDeclarations);
         var fullSource = source;
         var removedSaxCode = AstObjectSupportRegistry.RemoveStringsAndComments(fullSource);
@@ -331,21 +331,16 @@ public static class AstCompiler
             source = new NotesRuntimePreprocessor().Transform(source);
             fullSource = source;
         }
-        var runtimeFeatures = RuntimeFeatures.Detect(fullSource);
+        var runtimeSyntax = AstRuntimeFeatureSupport.ParseForRuntimeFeatureDetection(fullSource, optionBase);
+        var runtimeFeatures = RuntimeFeatures.Detect(runtimeSyntax);
         if (usesNetworkTools)
             runtimeFeatures = runtimeFeatures with { NetworkTools = true };
         var targetRestriction = runtimeFeatures.UnavailableFor(activeTarget).FirstOrDefault();
         if (!string.IsNullOrWhiteSpace(targetRestriction.Symbol))
             throw TargetUnavailable(targetRestriction.Symbol, activeTarget, targetRestriction.AllowedTargets, targetRestriction.Detail);
         var usesAi = runtimeFeatures.Ai;
-        // Detect direct source references to the schema types and validation API.
-        var usesJsonSchemaRuntime = Regex.IsMatch(source + Environment.NewLine + fullSource, @"(?i)\b(?:XPJsonSchema|XPJsonValidationResult|XPScriptJsonSchema|XPScriptJsonValidationResult|HasValidationSchema|SetValidationSchema|ValidateData|IsDataValid)\b") ||
-            AstObjectSupportRegistry.UsesObject(source, "XPJsonSchema") ||
-            AstObjectSupportRegistry.UsesObject(source, "XPJsonValidationResult") ||
-            AstObjectSupportRegistry.UsesObject(fullSource, "XPJsonSchema") ||
-            AstObjectSupportRegistry.UsesObject(fullSource, "XPJsonValidationResult");
-        var usesUIFormSchema = usesJsonSchemaRuntime ||
-            Regex.IsMatch(fullSource, @"(?i)\.\s*(?:LoadForm|SaveForm|PutForm)\s*\(");
+        var usesJsonSchemaRuntime = AstJsonValidationSupport.UsesRuntime(runtimeSyntax);
+        var usesUIFormSchema = usesJsonSchemaRuntime || AstJsonValidationSupport.UsesUiFormSchema(runtimeSyntax);
         if (AstObjectSupportRegistry.UsesUnsupportedObject(source, out var definition))
         {
             RejectUnsupported(sourcePath, source, $@"(?i)\b{Regex.Escape(definition!.Name)}\b", definition.Message ?? "The XP object is not implemented by the AST compiler.");
@@ -1141,7 +1136,7 @@ using XpJsonArray = XPScriptJsonArray;
 using XpJsonElement = XPScriptJsonElement;
 {{AstJsonRuntimeSource.Code}}
 {{AstPrintFormattingRuntimeSource.Code}}
-{{(Regex.IsMatch(fullSource, @"(?i)\b(ShowDialog|LoadFileDialog|OpenFileDialog|SaveFileDialog|ShowToast)\b") ? UIDialogRuntimeSource.Code : "")}}
+{{(AstDialogSupport.UsesRuntime(runtimeSyntax) ? UIDialogRuntimeSource.Code : "")}}
 {{(runtimeFeatures.Ui ? UIExtensionRuntimeSource.Code + (AstObjectSupportRegistry.UsesObject(fullSource, "UIListView") ? UIListViewRuntimeSource.Code : "") + (usesUIFormSchema ? Environment.NewLine + UIFormValidationRuntimeSource.Code : "") : "")}}
 {{(usesArchive ? ArchiveRuntimeSource.Code + ArchiveMemoryRuntimeSource.Code + ArchiveIteratorRuntimeSource.Code : "")}}
 {{(usesExtendedArchive ? ArchiveExtendedReaderRuntimeSource.Code + ArchiveExtendedWriterRuntimeSource.Code + ArchiveExtendedWriterFactoryRuntimeSource.Code : "")}}
@@ -1152,11 +1147,11 @@ using XpJsonElement = XPScriptJsonElement;
 {{OperatorArrayCompatibilityRuntimeSource.Code}}
 {{VariantIndexRuntimeSource.Code}}
 {{AstImageSupport.RuntimeCode(fullSource)}}
-{{AstCsvSupport.RuntimeCode(fullSource)}}
+{{AstCsvSupport.RuntimeCode(runtimeSyntax)}}
 {{AstXmlSupport.RuntimeCode(fullSource)}}
-{{AstSpreadsheetSupport.RuntimeCode(fullSource)}}
+{{AstSpreadsheetSupport.RuntimeCode(runtimeSyntax)}}
 {{AstApplicationSupport.RuntimeCode(fullSource)}}
-{{(AstSystemInventorySupport.Uses(fullSource) ? SystemInventoryRuntimeSource.Code : "")}}
+{{(AstSystemInventorySupport.Uses(runtimeSyntax) ? SystemInventoryRuntimeSource.Code : "")}}
 {{(usesDatabaseDynamicRuntime ? CaseInsensitiveDynamicObjectRuntimeSource.Code : "")}}
 {{(AstSqliteSupport.Uses(fullSource) ? SqliteDbRuntimeSource.Code : "")}}
 {{(AstMsSqlSupport.Uses(fullSource) ? MsSqlDbRuntimeSource.Code : "")}}
@@ -1212,7 +1207,7 @@ internal sealed class LSConsoleRuntime
 }
 internal static class Program
 {
-    {{(AstObjectSupportRegistry.UsesObject(fullSource, "XPImage") || AstSpreadsheetSupport.UsesSpreadsheet(fullSource) ? "static Program() { XPScriptFileSystemRuntime.SetScriptDirectory(" + Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(Path.GetDirectoryName(Path.GetFullPath(sourcePath))!, true) + "); }" : "") + finalizerStartup}}
+    {{(AstObjectSupportRegistry.UsesObject(fullSource, "XPImage") || AstSpreadsheetSupport.UsesSpreadsheet(runtimeSyntax) ? "static Program() { XPScriptFileSystemRuntime.SetScriptDirectory(" + Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(Path.GetDirectoryName(Path.GetFullPath(sourcePath))!, true) + "); }" : "") + finalizerStartup}}
     private static readonly bool OptionCompareNoCase = {{optionCompareNoCase.ToString().ToLowerInvariant()}};
     public static bool True = true;
     public static bool False = false;
