@@ -2,7 +2,9 @@ using System.Diagnostics;
 using XPScript.Web.Compiler;
 using XPScript.Web.Runtime;
 
-var root = Path.Combine(Path.GetTempPath(), "xps-browser-wasm-smoke-" + Guid.NewGuid().ToString("N"));
+var tempRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEMP_ROOT");
+var root = Path.Combine(string.IsNullOrWhiteSpace(tempRoot) ? Path.GetTempPath() : tempRoot,
+    "xps-browser-wasm-smoke-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 try
 {

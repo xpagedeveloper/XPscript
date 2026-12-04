@@ -4,7 +4,9 @@ using System.Runtime.InteropServices;
 
 async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, string fixtureName, string[] expected, bool execute = true)
 {
-    var root = Path.Combine(repository, "out", "mcp-focused-runtime-" + Guid.NewGuid().ToString("N"));
+    var tempRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEMP_ROOT");
+    var root = Path.Combine(string.IsNullOrWhiteSpace(tempRoot) ? Path.Combine(repository, "out") : tempRoot,
+        "mcp-focused-runtime-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(root);
     var serverStart = new ProcessStartInfo("dotnet")
     {
@@ -522,6 +524,7 @@ if (focusedFixture is not null)
         "module-nested-type-value-copy" => new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" },
         "type-byval-copy" => new[] { "10" },
         "module-array-default-private" => new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" },
+        "runtime-feature-selection" => new[] { "AST_RUNTIME_FEATURE_SELECTION_OK" },
         "notes-runtime-text-only-next" => new[] { "NotesDocument NotesDatabase NotesItem", "COLON_REM_OK" },
         "notes-session-core-next" => new[] { "NOTES_SESSION_CORE_OK" },
         "notes-const-ast" => new[] { "NOTES_CONST_AST_OK" },

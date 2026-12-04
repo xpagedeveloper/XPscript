@@ -1,0 +1,16 @@
+Sub Main()
+    Dim csv As New XPCsvDocument("id;name" & Application.NewLine & "1;Åsa", ";")
+    If csv.RowCount <> 1 Or csv.Rows[0].Get("name") <> "Åsa" Then Exit Sub
+
+    Dim book As New XPSpreadsheet
+    Dim sheet As XPWorksheet
+    Set sheet = book.AddWorksheet("Data")
+    sheet.Cell("A1").Value = "Åsa"
+    If sheet.Cell("A1").Text <> "Åsa" Then Exit Sub
+
+    Dim schema As XPJsonSchema
+    Dim result As XPJsonValidationResult
+    Set schema = XPJsonSchema.Parse("true")
+    Set result = schema.Validate(123)
+    If result.Valid Then Print "AST_RUNTIME_FEATURE_SELECTION_OK"
+End Sub

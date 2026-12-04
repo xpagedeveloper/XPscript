@@ -2565,11 +2565,16 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `AstBindingProbe` covers comments/strings, positive APIs, unrelated variable
   names and module-level database types. Compiler, binding-probe and MCP-probe
   projects build with zero warnings/errors. The new
-  `runtime-feature-selection.xps` fixture is registered in CLI shard 6 and the
-  MCP focused runtime probe, but executing it remains blocked by the WDAC
-  policy recorded above. The browser WASM bridge still uses the source-string
-  detector for extracted procedure bodies and remains a separate migration
-  item.
+  `tests/ast-compile-probe/runtime-feature-selection.xps` now combines CSV,
+  spreadsheet and JSON-schema providers and is registered in CLI shard 6 and
+  the MCP focused runtime probe; Windows CLI compilation and execution passed
+  on 2026-12-04. MCP verification remains blocked: its CLI validation stopped
+  at XPS7006 because `icacls.exe` could not secure the compiler temporary
+  workspace, so MCP runtime parity is not green. Browser-WASM bridge feature
+  detection now parses extracted procedure bodies as AST syntax, including
+  `Application.Crypto`; AstBindingProbe and the full WebBrowserWasmSmoke pass
+  on Windows. The separate Windows MCP execution prerequisite still needs
+  resolution before this slice can be marked done.
 - [ ] Verify the AST lifecycle, parsed-cache and finalizer-seam regressions in
   the Windows Language FullTest before consolidating their manual workflows.
   Their focused Linux-only dispatch workflows were moved to Windows because

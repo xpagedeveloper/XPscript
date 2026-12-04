@@ -237,6 +237,12 @@ if (Should-Run 'language') {
     }
     Write-Host "AST_CLI_SHARD_OK=$($shard.Name)"
   }
+  Write-Host 'BEGIN AST runtime-feature selection CLI/MCP runtime'
+  $runtimeFeatureSelection = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.','--fixture-only=runtime-feature-selection',"--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST runtime-feature selection CLI/MCP runtime'
+  if ($runtimeFeatureSelection.ExitCode -ne 0 -or $runtimeFeatureSelection.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=runtime-feature-selection') {
+    throw "AST runtime-feature selection CLI/MCP runtime regression failed.`n$($runtimeFeatureSelection.Output)"
+  }
+  Write-Host 'END AST runtime-feature selection CLI/MCP runtime'
   Write-Host 'FULLTEST_CHECKPOINT=ast-finalizer-seam-start'
   $finalizerFixture = (Resolve-Path './tests/ast-compile-probe/class-lifecycle.xps').Path
   $finalizerTestTarget = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-finalizer-seam'
@@ -283,7 +289,7 @@ if (Should-Run 'language') {
   $astBinding = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-binding/AstBindingProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST semantic binder regression'
   if ($astBinding.ExitCode -ne 0) { exit $astBinding.ExitCode }
   if ($astBinding.Output -notmatch 'AST_BINDING_NOTES_NATIVE_ROUTES_OK') { throw 'AST native Notes routing regression missing.' }
-  foreach ($marker in @('AST_BINDING_APPLICATION_NATIVE_OK','AST_BINDING_SPREADSHEET_NATIVE_OK','AST_BINDING_HTTP_NATIVE_OK','AST_BINDING_XML_NATIVE_OK','AST_BINDING_CSV_NATIVE_OK','AST_BINDING_RECEIVER_DIAGNOSTICS_OK','AST_BINDING_DECLARED_CALL_DIAGNOSTICS_OK','AST_BINDING_TYPE_DIAGNOSTICS_OK','AST_BINDING_COLLECTION_TYPES_OK','AST_BINDING_VARIANT_SEMANTICS_OK','AST_BINDING_OBJECT_SEMANTICS_OK','AST_BINDING_NULL_EMPTY_NOTHING_SEMANTICS_OK')) {
+  foreach ($marker in @('AST_BINDING_APPLICATION_NATIVE_OK','AST_BINDING_SPREADSHEET_NATIVE_OK','AST_BINDING_HTTP_NATIVE_OK','AST_BINDING_XML_NATIVE_OK','AST_BINDING_CSV_NATIVE_OK','AST_BINDING_RECEIVER_DIAGNOSTICS_OK','AST_BINDING_DECLARED_CALL_DIAGNOSTICS_OK','AST_BINDING_TYPE_DIAGNOSTICS_OK','AST_BINDING_COLLECTION_TYPES_OK','AST_BINDING_VARIANT_SEMANTICS_OK','AST_BINDING_OBJECT_SEMANTICS_OK','AST_BINDING_NULL_EMPTY_NOTHING_SEMANTICS_OK','AST_BINDING_BRIDGE_RUNTIME_FEATURE_DETECTION_OK')) {
     if ($astBinding.Output -notmatch $marker) { throw "AST semantic binder regression missing: $marker" }
   }
   $emission = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-emission/AstEmissionProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'bound C# emission'

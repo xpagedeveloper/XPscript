@@ -48,6 +48,12 @@ internal static class AstRuntimeFeatureSupport
                 _ => false
             });
 
+    internal static bool UsesApplicationCrypto(CompilationUnitSyntax syntax) =>
+        SyntaxNodeTraversal.Descendants(syntax).OfType<MemberAccessExpressionSyntax>().Any(member =>
+            member.NameToken.Text.Equals("Crypto", StringComparison.OrdinalIgnoreCase) &&
+            member.Expression is NameExpressionSyntax name &&
+            name.IdentifierToken.Text.Equals("Application", StringComparison.OrdinalIgnoreCase));
+
     private static IEnumerable<string> TypeReferences(CompilationUnitSyntax syntax)
     {
         foreach (var node in SyntaxNodeTraversal.Descendants(syntax))

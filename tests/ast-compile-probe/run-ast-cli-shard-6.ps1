@@ -157,6 +157,16 @@ if ($LASTEXITCODE -ne 0 -or ($spreadsheetResult -join "`n") -notmatch 'AST_SPREA
 }
 Write-Host 'AST_SPREADSHEET_TRANSITIVE_RUNTIME_OK'
 
+Write-AstCliCheckpoint 'shard-6-runtime-feature-selection'
+$runtimeFeatureOutput = Join-Path $output 'runtime-feature-selection'
+dotnet $context.Compiler ast-compile (Join-Path $PSScriptRoot 'runtime-feature-selection.xps') -o $runtimeFeatureOutput --debug
+if ($LASTEXITCODE -ne 0) { throw 'Shard 6 runtime-feature selection compilation failed for tests/ast-compile-probe/runtime-feature-selection.xps.' }
+$runtimeFeatureResult = @(dotnet (Join-Path $runtimeFeatureOutput 'Generated.dll'))
+if ($LASTEXITCODE -ne 0 -or ($runtimeFeatureResult -join "`n") -notmatch 'AST_RUNTIME_FEATURE_SELECTION_OK') {
+    throw 'Shard 6 runtime-feature selection execution failed for tests/ast-compile-probe/runtime-feature-selection.xps.'
+}
+Write-Host 'AST_RUNTIME_FEATURE_SELECTION_OK'
+
 Write-AstCliCheckpoint 'shard-6-platform-runtime'
 $platformOutput = Join-Path $output 'platform-runtime'
 dotnet $context.Compiler ast-compile (Join-Path $PSScriptRoot 'platform-transitive-runtime-next.xps') -o $platformOutput

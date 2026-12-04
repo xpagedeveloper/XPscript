@@ -59,10 +59,13 @@ internal sealed record BrowserWasmServerBridgePlan(
         }
 
         var remote = new HashSet<ProcedureBlock>();
+        var runtimeFeatures = new Dictionary<ProcedureBlock, RuntimeFeatures>();
         foreach (var procedure in procedures)
         {
             var body = BodyText(lines, procedure);
-            if (!HasServerRuntimeFeature(body) && !HasServerSideMarker(body)) continue;
+            var features = DetectAstRuntimeFeatures(body);
+            runtimeFeatures.Add(procedure, features);
+            if (!HasServerRuntimeFeature(features) && !HasServerSideMarker(body)) continue;
             ValidateRemoteProcedure(procedure);
             remote.Add(procedure);
 
@@ -141,43 +144,21 @@ internal sealed record BrowserWasmServerBridgePlan(
         return new BrowserWasmServerBridgePlan(
             browser.ToString(),
             manifest,
-            remote.Any(x => RuntimeFeatures.Detect(BodyText(lines, x)).Ai),
-            remote.Any(x => RuntimeFeatures.Detect(BodyText(lines, x)).Sqlite) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDBSQLite", StringComparison.OrdinalIgnoreCase)),
-            remote.Any(x => RuntimeFeatures.Detect(BodyText(lines, x)).MsSql) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDbMsSql", StringComparison.OrdinalIgnoreCase)));
+            remote.Any(x => runtimeFeatures[x].Ai),
+            remote.Any(x => runtimeFeatures[x].Sqlite) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDBSQLite", StringComparison.OrdinalIgnoreCase)),
+            remote.Any(x => runtimeFeatures[x].MsSql) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDbMsSql", StringComparison.OrdinalIgnoreCase)));
     }
 
-    private static bool HasServerRuntimeFeature(string source)
+    private static RuntimeFeatures DetectAstRuntimeFeatures(string source) =>
+        RuntimeFeatures.DetectAst("Sub __XpsBridgeRuntimeFeatureDetection()" + Environment.NewLine + source + Environment.NewLine + "End Sub");
+
+    private static bool HasServerRuntimeFeature(RuntimeFeatures features)
     {
-        var features = RuntimeFeatures.Detect(source);
-        return features.Ai || features.Sqlite || features.MsSql || ContainsApplicationCryptoCode(source);
+        return features.Ai || features.Sqlite || features.MsSql || features.UsesApplicationCrypto;
     }
 
     private static bool HasServerSideMarker(string source) =>
         SpinnerDelayMarker.IsMatch(source);
-
-    private static bool ContainsApplicationCryptoCode(string source)
-    {
-        foreach (var line in source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
-        {
-            var clean = StripComment(line);
-            var code = new StringBuilder(clean.Length);
-            var inString = false;
-            for (var i = 0; i < clean.Length; i++)
-            {
-                if (clean[i] == '"')
-                {
-                    if (inString && i + 1 < clean.Length && clean[i + 1] == '"') { code.Append("  "); i++; continue; }
-                    inString = !inString;
-                    code.Append(' ');
-                    continue;
-                }
-                code.Append(inString ? ' ' : clean[i]);
-            }
-            if (Regex.IsMatch(code.ToString(), @"\bApplication\.Crypto\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-                return true;
-        }
-        return false;
-    }
 
     private static IReadOnlyList<ProcedureBlock> ParseProcedures(string[] lines)
     {

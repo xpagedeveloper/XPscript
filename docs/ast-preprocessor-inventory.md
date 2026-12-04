@@ -452,11 +452,16 @@ tokens; the existing server-host warning still checks source annotations to
 identify web execution context. Runtime-feature flags and CSV/spreadsheet
 runtime snippets in the main AST compiler now use parsed types, calls and
 identifier nodes; module-level fields are currently represented by a narrow
-pre-parser extraction until the parser owns those declarations. Source-fragment
-detection remains in the browser WASM bridge and still needs CLI/MCP and
-generated-runtime parity evidence on the updated path. The
-`runtime-feature-selection.xps` fixture exercises generated CSV, spreadsheet
-and JSON providers through CLI and MCP compilation/runtime paths.
+pre-parser extraction until the parser owns those declarations. Browser-WASM
+bridge feature detection now parses each extracted procedure body as AST
+syntax, including `Application.Crypto`, rather than scanning its text. The AST
+binding probe and full WebBrowserWasmSmoke pass on Windows. CLI runtime
+selection passes for the combined CSV, spreadsheet and JSON-schema fixture;
+its MCP runtime check remains blocked by XPS7006 while securing the temporary
+workspace ACL. The
+`tests/ast-compile-probe/runtime-feature-selection.xps` exercises generated
+CSV, spreadsheet and JSON-schema providers together through CLI and MCP
+compilation/runtime paths.
 
 `SystemInventoryObjectPreprocessor` has been removed as well. AST binding maps
 `New SystemInventory` to the existing factory and imports its typed member

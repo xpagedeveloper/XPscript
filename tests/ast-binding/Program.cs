@@ -777,3 +777,25 @@ if (nullScalarBinder.Diagnostics.Count != 1 || nullScalarBinder.Diagnostics[0].C
     throw new InvalidOperationException("NULL must not be assignable to a typed scalar.");
 
 Console.WriteLine("AST_BINDING_NULL_EMPTY_NOTHING_SEMANTICS_OK");
+
+var inertBridgeRuntimeFeatures = RuntimeFeatures.DetectAst("""
+Sub Main()
+    Print "XPAi XPDBSQLite XPDbMsSql Application.Crypto.Encrypt"
+    ' XPAi XPDBSQLite XPDbMsSql Application.Crypto.Encrypt
+End Sub
+""");
+if (inertBridgeRuntimeFeatures.Ai || inertBridgeRuntimeFeatures.Sqlite || inertBridgeRuntimeFeatures.MsSql ||
+    inertBridgeRuntimeFeatures.UsesApplicationCrypto)
+    throw new InvalidOperationException("Browser bridge runtime-feature detection treated comment or string text as executable syntax.");
+
+var activeBridgeRuntimeFeatures = RuntimeFeatures.DetectAst("""
+Sub Main()
+    Dim ai As New XPAi
+    Dim database As New XPDBSQLite("bridge.db")
+    Print Application.Crypto.Encrypt("value", "password")
+End Sub
+""");
+if (!activeBridgeRuntimeFeatures.Ai || !activeBridgeRuntimeFeatures.Sqlite || !activeBridgeRuntimeFeatures.UsesApplicationCrypto)
+    throw new InvalidOperationException("Browser bridge runtime-feature detection missed parsed server-only API references.");
+
+Console.WriteLine("AST_BINDING_BRIDGE_RUNTIME_FEATURE_DETECTION_OK");

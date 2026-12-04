@@ -20,6 +20,8 @@ public readonly record struct RuntimeFeatures(
     bool NetworkTools = false,
     bool Image = false)
 {
+    public bool UsesApplicationCrypto { get; init; }
+
     public bool RequiresHttp => Http || HttpDatabase || Attachments || Ui;
     public bool RequiresJson => Json || JsonSchema || RequiresHttp || Database || Attachments || Ui || Image || Csv;
     public bool RequiresHttpDatabaseTypes => HttpDatabase || Attachments;
@@ -75,6 +77,13 @@ public readonly record struct RuntimeFeatures(
             Image: PreprocessorFeatureGate.ContainsTypeReference(code, "XPImage") || PreprocessorFeatureGate.ContainsCall(code, "XPImage.Load", "XPImage.FromBytes", "XPImage.FromBase64"));
     }
 
+    public static RuntimeFeatures DetectAst(string source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var syntax = AstRuntimeFeatureSupport.ParseForRuntimeFeatureDetection(source);
+        return Detect(syntax) with { UsesApplicationCrypto = AstRuntimeFeatureSupport.UsesApplicationCrypto(syntax) };
+    }
+
     internal static RuntimeFeatures Detect(CompilationUnitSyntax syntax)
     {
         ArgumentNullException.ThrowIfNull(syntax);
@@ -112,6 +121,9 @@ public readonly record struct RuntimeFeatures(
                 "NetworkTools", "NetworkPingResult", "NetworkTraceHop", "NetworkDnsResult", "NetworkPortResult",
                 "NetworkUdpResult", "NetworkHttpResult", "NetworkTlsResult", "NetworkInterfaceInfo", "NetworkEndpointInfo"),
             Image: AstRuntimeFeatureSupport.HasTypeReference(syntax, "XPImage") ||
-                   AstRuntimeFeatureSupport.HasCall(syntax, "XPImage.Load", "XPImage.FromBytes", "XPImage.FromBase64"));
+                   AstRuntimeFeatureSupport.HasCall(syntax, "XPImage.Load", "XPImage.FromBytes", "XPImage.FromBase64"))
+        {
+            UsesApplicationCrypto = AstRuntimeFeatureSupport.UsesApplicationCrypto(syntax)
+        };
     }
 }
