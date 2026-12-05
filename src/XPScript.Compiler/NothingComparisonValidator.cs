@@ -1,101 +1,75 @@
-using System.Text;
-using System.Text.RegularExpressions;
+using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
 internal sealed class NothingComparisonValidator
 {
-    private static readonly Regex InvalidComparison = new(
-        @"(?ix)(?:\bNothing\b\s*(?<op><>|=)|(?<op><>|=)\s*\bNothing\b)",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
-    private static readonly Regex OptionalNothingDefault = new(
-        @"(?ix)\bOptional\b[^,)]*?=\s*Nothing\b",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
-    private static readonly Regex SetNothingAssignment = new(
-        @"(?ix)\bSet\b[^:=\r\n]*=\s*Nothing\b",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
-    private static readonly Regex DirectNothingAssignment = new(
-        @"(?ix)^\s*(?:Let\s+)?[A-Z_]\w*(?:\s*(?:\([^\r\n]*\)|\.[A-Z_]\w*))*\s*=\s*Nothing\b",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
     public void Validate(string source, string sourceName)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);
 
+        var unit = new DeclarationParser(source).ParseCompilationUnit();
+        var comparison = SyntaxNodeTraversal.Descendants(unit)
+            .OfType<BinaryExpressionSyntax>()
+            .Where(expression => expression.OperatorToken.Kind is SyntaxKind.EqualsToken or SyntaxKind.LessGreaterToken)
+            .Where(expression => IsNothingLiteral(expression.Left) || IsNothingLiteral(expression.Right))
+            .OrderBy(expression => expression.Span.Start)
+            .FirstOrDefault();
+        if (comparison is null)
+            return;
+
+        var nothingOnLeft = IsNothingLiteral(comparison.Left);
+        var start = nothingOnLeft ? comparison.Left.Span.Start : comparison.OperatorToken.Span.Start;
+        var end = nothingOnLeft ? comparison.OperatorToken.Span.End : comparison.Right.Span.End;
+        var (line, column) = GetLineAndColumn(source, start);
+        var (endLine, endColumn) = GetLineAndColumn(source, end);
         var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
-        for (var i = 0; i < lines.Length; i++)
+        var sourceLine = lines[Math.Clamp(line - 1, 0, lines.Length - 1)];
+        var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(sourceLine).TrimEnd();
+        var op = comparison.OperatorToken.Text;
+        var message = $"Nothing cannot be compared with '{op}'. Use 'Is Nothing' or 'Is Not Nothing' for object references.";
+        var diagnostic = new CompileDiagnostic
         {
-            var masked = MaskStringsAndComment(lines[i]);
-            if (masked.Trim().Length == 0)
-                continue;
-
-            masked = OptionalNothingDefault.Replace(masked, match => new string(' ', match.Length));
-            masked = SetNothingAssignment.Replace(masked, match => new string(' ', match.Length));
-            masked = DirectNothingAssignment.Replace(masked, match => new string(' ', match.Length));
-            var match = InvalidComparison.Match(masked);
-            if (!match.Success)
-                continue;
-
-            var op = match.Groups["op"].Value;
-            var message = $"Nothing cannot be compared with '{op}'. Use 'Is Nothing' or 'Is Not Nothing' for object references.";
-            var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(lines[i]).TrimEnd();
-            var position = match.Index + 1;
-            var diagnostic = new CompileDiagnostic
-            {
-                File = sourceName,
-                Line = i + 1,
-                Position = position,
-                EndLine = i + 1,
-                EndColumn = position + match.Length,
-                Description = message,
-                DiagnosticCode = CompilerDiagnosticCodes.InvalidNothingComparison,
-                Category = "syntax",
-                Properties =
-                [
-                    new() { Name = "foundOperator", Value = op },
-                    new() { Name = "expectedConstruct", Value = "Is Nothing or Is Not Nothing" }
-                ],
-                SourceCode = safeSource,
-                MarkedCode = safeSource + Environment.NewLine + new string(' ', Math.Max(0, position - 1)) + "^"
-            };
-            throw new CompilerException(message, CompilerDiagnosticCodes.InvalidNothingComparison, "syntax", [diagnostic]);
-        }
+            File = sourceName,
+            Line = line,
+            Position = column,
+            EndLine = endLine,
+            EndColumn = endColumn,
+            Description = message,
+            DiagnosticCode = CompilerDiagnosticCodes.InvalidNothingComparison,
+            Category = "syntax",
+            Properties =
+            [
+                new() { Name = "foundOperator", Value = op },
+                new() { Name = "expectedConstruct", Value = "Is Nothing or Is Not Nothing" }
+            ],
+            SourceCode = safeSource,
+            MarkedCode = safeSource + Environment.NewLine + new string(' ', Math.Max(0, column - 1)) + "^"
+        };
+        throw new CompilerException(message, CompilerDiagnosticCodes.InvalidNothingComparison, "syntax", [diagnostic]);
     }
 
-    private static string MaskStringsAndComment(string line)
+    private static bool IsNothingLiteral(ExpressionSyntax expression) => expression switch
     {
-        var output = new StringBuilder(line.Length);
-        var inString = false;
+        LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.NothingKeyword } => true,
+        ParenthesizedExpressionSyntax parenthesized => IsNothingLiteral(parenthesized.Expression),
+        _ => false
+    };
 
-        for (var i = 0; i < line.Length; i++)
+    private static (int Line, int Column) GetLineAndColumn(string source, int offset)
+    {
+        offset = Math.Clamp(offset, 0, source.Length);
+        var line = 1;
+        var lineStart = 0;
+        for (var index = 0; index < offset; index++)
         {
-            var c = line[i];
-            if (c == '"')
+            if (source[index] == '\n')
             {
-                output.Append(' ');
-                if (inString && i + 1 < line.Length && line[i + 1] == '"')
-                {
-                    output.Append(' ');
-                    i++;
-                    continue;
-                }
-                inString = !inString;
-                continue;
+                line++;
+                lineStart = index + 1;
             }
-
-            if (!inString && c == '\'')
-            {
-                output.Append(' ', line.Length - i);
-                break;
-            }
-
-            output.Append(inString ? ' ' : c);
         }
-
-        return output.ToString();
+        return (line, offset - lineStart + 1);
     }
 }
