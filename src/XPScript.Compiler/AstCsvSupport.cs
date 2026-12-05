@@ -41,27 +41,12 @@ internal static class AstCsvSupport
         "XPCSVROWCOLLECTION" => XpTypeSymbol.User("XPCsvRow"), "XPCSVCOLUMNCOLLECTION" => XpTypeSymbol.User("XPCsvColumn"), _ => null
     };
     internal static XpTypeSymbol? IterationType(string name) => name.Equals("XPCsvRow", StringComparison.OrdinalIgnoreCase) ? null : IndexType(name);
-    internal static bool UsesCsv(string source) => AstSpreadsheetSupport.UsesWorksheetCsv(source) || Names.Any(name => AstObjectSupportRegistry.UsesObject(source, name)) ||
-        new[] { "CsvParse", "CsvParseBytes", "CsvStringify", "CsvEscape" }.Any(name => AstObjectSupportRegistry.UsesObject(source, name));
     internal static bool UsesCsv(XpsCompilationUnitSyntax syntax) => AstSpreadsheetSupport.UsesWorksheetCsv(syntax) ||
         AstRuntimeFeatureSupport.HasIdentifier(syntax, Names) ||
         AstRuntimeFeatureSupport.HasIdentifier(syntax, "CsvParse", "CsvParseBytes", "CsvStringify", "CsvEscape");
-    internal static bool UsesDocument(string source) => AstSpreadsheetSupport.UsesWorksheetCsv(source) || Names.Any(name => AstObjectSupportRegistry.UsesObject(source, name)) ||
-        new[] { "CsvParse", "CsvParseBytes", "CsvStringify" }.Any(name => AstObjectSupportRegistry.UsesObject(source, name));
     internal static bool UsesDocument(XpsCompilationUnitSyntax syntax) => AstSpreadsheetSupport.UsesWorksheetCsv(syntax) ||
         AstRuntimeFeatureSupport.HasIdentifier(syntax, Names) ||
         AstRuntimeFeatureSupport.HasIdentifier(syntax, "CsvParse", "CsvParseBytes", "CsvStringify");
-    internal static string RuntimeCode(string source)
-    {
-        if (!UsesCsv(source)) return "";
-        if (UsesDocument(source)) return NativeCsvRuntimeSource.Code + Environment.NewLine + CsvFileRuntimeSource.Code;
-        // CsvEscape alone does not need a document/parser/file runtime. Reuse
-        // the original method nodes, retaining their shared helper dependencies.
-        var functions = Classes.Single(c => c.Identifier.ValueText == "XPScriptNativeCsv");
-        var methods = functions.Members.OfType<MethodDeclarationSyntax>().Where(m =>
-            m.Identifier.ValueText is "Escape" or "RequireDelimiter" or "ScalarText" or "EscapeField");
-        return functions.WithMembers(SyntaxFactory.List<MemberDeclarationSyntax>(methods)).NormalizeWhitespace().ToFullString();
-    }
     internal static string RuntimeCode(XpsCompilationUnitSyntax syntax)
     {
         if (!UsesCsv(syntax)) return "";

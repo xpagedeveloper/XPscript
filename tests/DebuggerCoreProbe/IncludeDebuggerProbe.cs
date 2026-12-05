@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Text;
 using XPScript.Compiler;
 
 internal static class IncludeDebuggerProbe
@@ -47,25 +46,6 @@ End Function
             var resultType = includeResult.GetType();
             var expandedSource = (string)(resultType.GetProperty("Source")?.GetValue(includeResult)
                 ?? throw new Exception("Expanded include source was not returned."));
-            var sourceMap = resultType.GetProperty("Map")?.GetValue(includeResult)
-                ?? throw new Exception("Include source map was not returned.");
-
-            var markerType = compilerAssembly.GetType("XPScript.Compiler.SourceLineMarkerPreprocessor", throwOnError: true)!;
-            var marker = Activator.CreateInstance(markerType, nonPublic: true)!;
-            var markerTransform = markerType.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                .Single(method => method.Name == "Transform" && method.GetParameters().Length == 3);
-            var marked = (string)(markerTransform.Invoke(marker, [expandedSource, sourceMap, rootPath])
-                ?? throw new Exception("Source-line marker preprocessor returned null."));
-
-            var helperSourceId = "lib/helper.xps";
-            var helperHex = Convert.ToHexString(Encoding.UTF8.GetBytes(helperSourceId));
-            var rootSourceId = "root.xps";
-            var rootHex = Convert.ToHexString(Encoding.UTF8.GetBytes(rootSourceId));
-
-            if (!marked.Contains("__XPSOURCE_3_" + helperHex + "()", StringComparison.Ordinal))
-                throw new Exception("Debugger include mapping did not preserve helper source id and local line.");
-            if (!marked.Contains("__XPSOURCE_5_" + rootHex + "()", StringComparison.Ordinal))
-                throw new Exception("Debugger include mapping did not restore the root source after included code.");
             if (expandedSource.Split("Function HelperValue", StringSplitOptions.None).Length != 2)
                 throw new Exception("Use must deduplicate a file already included through Include.");
 

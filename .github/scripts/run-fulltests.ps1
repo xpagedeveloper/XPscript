@@ -4,13 +4,21 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$fullTestOutputRoot = if (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEST_OUTPUT_ROOT)) {
+  [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT)
+} elseif (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEMP_ROOT)) {
+  Join-Path $env:XPSCRIPT_TEMP_ROOT 'fulltest-output'
+} else {
+  [System.IO.Path]::GetFullPath((Join-Path (Get-Location) 'out/fulltest'))
+}
+$env:XPSCRIPT_TEST_OUTPUT_ROOT = $fullTestOutputRoot
 $fullTestTempRoot = Join-Path (Get-Location) 'out/fulltest-temp'
 if ([string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEMP_ROOT)) {
   $env:XPSCRIPT_TEMP_ROOT = $fullTestTempRoot
 }
 New-Item -ItemType Directory -Force -Path $env:XPSCRIPT_TEMP_ROOT | Out-Null
 $compilerDll = (Resolve-Path './src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll').Path
-New-Item -ItemType Directory -Force -Path ./out/fulltest | Out-Null
+New-Item -ItemType Directory -Force -Path $fullTestOutputRoot | Out-Null
 $runtimeTimeoutMilliseconds = 50000
 $compileTimeoutMilliseconds = if ($IsWindows) { 180000 } else { 60000 }
 
@@ -71,13 +79,13 @@ function Invoke-Bounded([string] $fileName, [string[]] $arguments, [int] $timeou
   }
 }
 function Compile-Xps([string] $source, [string] $name) {
-  $outputPath = "./out/fulltest/$name"
+  $outputPath = Join-Path $fullTestOutputRoot $name
   Write-Host "FULLTEST_COMPILE=$name"
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$source,'-o',$outputPath,'--runtime=false','--debug') $compileTimeoutMilliseconds "compile $source"
   if ($r.ExitCode -ne 0) { exit $r.ExitCode }
 }
 function Invoke-CompiledXps([string] $name, [string[]] $arguments, [string] $label) {
-  $assembly = (Resolve-Path "./out/fulltest/$name/Generated.dll").Path
+  $assembly = (Resolve-Path (Join-Path (Join-Path $fullTestOutputRoot $name) 'Generated.dll')).Path
   return Invoke-Bounded 'dotnet' (@($assembly) + $arguments) $runtimeTimeoutMilliseconds $label
 }
 function Run-Xps([string] $source, [string] $name, [string[]] $arguments = @()) {
@@ -102,7 +110,7 @@ function Test-ArchiveReadOnlyBzip2 {
   # BZip2("archive-read-only-format"), generated with Python's standard bz2
   # implementation. Keep the fixture independent of the reader under test
   # and of externally installed compression tools.
-  $fixtureRoot = Join-Path (Get-Location) 'out/fulltest/archive-read-only-fixtures'
+  $fixtureRoot = Join-Path $fullTestOutputRoot 'archive-read-only-fixtures'
   New-Item -ItemType Directory -Force -Path $fixtureRoot | Out-Null
   $fixture = Join-Path $fixtureRoot 'payload.txt.bz2'
   $extracted = Join-Path $fixtureRoot 'bzip2-extracted.txt'
@@ -129,6 +137,9 @@ if ($Suite -eq 'language') {
   Write-Host 'END AST Notes runtime text-only dependency gate'
   $baselineWorktree = $null
   $baselineCompiler = $env:XPSCRIPT_LEGACY_COMPILER_PATH
+  $compatibilityOutputRoot = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-compat-output'
+  $previousTestOutputRoot = $env:XPSCRIPT_TEST_OUTPUT_ROOT
+  $env:XPSCRIPT_TEST_OUTPUT_ROOT = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-cli-output'
   try {
     if (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_AST_COMPAT_BASELINE_REF)) {
       $baselineRef = $env:XPSCRIPT_AST_COMPAT_BASELINE_REF
@@ -136,7 +147,7 @@ if ($Suite -eq 'language') {
       $baselineTempRoot = if (-not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { $env:RUNNER_TEMP }
         elseif (-not [string]::IsNullOrWhiteSpace($env:TEMP)) { $env:TEMP }
         elseif (-not [string]::IsNullOrWhiteSpace($env:TMPDIR)) { $env:TMPDIR }
-        else { Join-Path (Get-Location).Path 'out/ast-compat-baseline-temp' }
+        else { Join-Path $fullTestTempRoot 'ast-compat-baseline-temp' }
       New-Item -ItemType Directory -Force -Path $baselineTempRoot | Out-Null
       $baselineWorktree = Join-Path $baselineTempRoot "xpscript-ast-compat-$($baselineRef.Substring(0,12))"
       if (Test-Path -LiteralPath $baselineWorktree) { throw "AST compatibility baseline path already exists: $baselineWorktree" }
@@ -152,7 +163,7 @@ if ($Suite -eq 'language') {
       Write-Host "AST_COMPAT_PRE_MIGRATION_BASELINE=$baselineRef"
     }
 
-    $compatibilityArguments = @('-NoProfile','-File','./tests/ast-compat/run-ast-compat.ps1')
+    $compatibilityArguments = @('-NoProfile','-File','./tests/ast-compat/run-ast-compat.ps1','-OutputRoot',$compatibilityOutputRoot)
     if (-not [string]::IsNullOrWhiteSpace($baselineCompiler)) {
       $compatibilityArguments += @('-PublishedCompilerPath',$baselineCompiler)
     }
@@ -160,7 +171,7 @@ if ($Suite -eq 'language') {
     if ($compatibility.ExitCode -ne 0 -or $compatibility.Output -notmatch 'AST compatibility baseline passed') {
       throw "Pre-migration main/AST compatibility corpus regression failed.`n$($compatibility.Output)"
     }
-    $diagnosticArguments = @('-NoProfile','-File','./tests/ast-compat/run-diagnostic-compat.ps1')
+    $diagnosticArguments = @('-NoProfile','-File','./tests/ast-compat/run-diagnostic-compat.ps1','-OutputRoot',$compatibilityOutputRoot)
     if (-not [string]::IsNullOrWhiteSpace($baselineCompiler)) {
       $diagnosticArguments += @('-PublishedCompilerPath',$baselineCompiler)
     }
@@ -171,6 +182,7 @@ if ($Suite -eq 'language') {
       throw "Pre-migration main/AST diagnostic compatibility failed.`n$($diagnosticCompatibility.Output)"
     }
   } finally {
+    $env:XPSCRIPT_TEST_OUTPUT_ROOT = $previousTestOutputRoot
     if ($baselineWorktree -and (Test-Path -LiteralPath $baselineWorktree)) {
       $remove = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','remove','--force',$baselineWorktree) 120000 'remove pre-migration main reference worktree'
       if ($remove.ExitCode -ne 0) { Write-Warning "Could not remove pre-migration main reference worktree: $($remove.Output)" }
@@ -197,7 +209,7 @@ if (Should-Run 'language') {
   }
   Write-Host 'END AST debugger source map, breakpoints, stepping and value history'
   Write-Host 'BEGIN AST DefType syntax diagnostics'
-  $invalidDefType = Invoke-Bounded 'dotnet' @($compilerDll, 'ast-compile', './samples/core-invalid-deftype-range-error.xps', '-o', './out/fulltest/core-invalid-deftype-range-error', '--runtime=false', '--debug') $compileTimeoutMilliseconds 'AST invalid DefType range'
+  $invalidDefType = Invoke-Bounded 'dotnet' @($compilerDll, 'ast-compile', './samples/core-invalid-deftype-range-error.xps', '-o', (Join-Path $fullTestOutputRoot 'core-invalid-deftype-range-error'), '--runtime=false', '--debug') $compileTimeoutMilliseconds 'AST invalid DefType range'
   if ($invalidDefType.TimedOut -or $invalidDefType.ExitCode -eq 0 -or
       $invalidDefType.Output -notmatch 'XPS1012' -or
       $invalidDefType.Output -notmatch 'core-invalid-deftype-range-error\.xps:1:' -or
@@ -299,21 +311,21 @@ if (Should-Run 'language') {
   if ($astCompile.ExitCode -ne 0 -or $astCompile.Output -notmatch 'AST_XPS_COMPILE_OK') { throw 'AST XPscript compile probe failed.' }
   if ($astCompile.Output -notmatch 'AST_COMPILATION_UNIT_OK') { throw 'AST compilation-unit regression failed.' }
   # Keep incompatible override signature regression first while inheritance semantics are active.
-  $overrideBad = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/class-override-signature-error.xps','-o','./out/fulltest/class-override-signature-error','--runtime=false','--debug') $compileTimeoutMilliseconds 'incompatible class override diagnostic'
+  $overrideBad = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/class-override-signature-error.xps','-o',(Join-Path $fullTestOutputRoot 'class-override-signature-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'incompatible class override diagnostic'
   if ($overrideBad.ExitCode -eq 0) { throw 'Incompatible class override unexpectedly compiled.' }
   if ($overrideBad.Output -notmatch 'XPS2007' -or $overrideBad.Output -notmatch 'incompatible override') { throw 'Incompatible class override did not produce XPS2007.' }
   $overrideGood = Run-Xps ./samples/class-override-signature-ok.xps class-override-signature-ok
   if ($overrideGood.Output -notmatch "(?m)^7\s*$") { throw 'Compatible class override regression failed.' }
 
   # Cover property overrides separately from method overrides.
-  $propertyOverrideBad = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/class-property-override-signature-error.xps','-o','./out/fulltest/class-property-override-signature-error','--runtime=false','--debug') $compileTimeoutMilliseconds 'incompatible property override diagnostic'
+  $propertyOverrideBad = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/class-property-override-signature-error.xps','-o',(Join-Path $fullTestOutputRoot 'class-property-override-signature-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'incompatible property override diagnostic'
   if ($propertyOverrideBad.ExitCode -eq 0) { throw 'Incompatible property override unexpectedly compiled.' }
   if ($propertyOverrideBad.Output -notmatch 'XPS2007' -or $propertyOverrideBad.Output -notmatch 'incompatible override') { throw 'Incompatible property override did not produce XPS2007.' }
   $propertyOverrideGood = Run-Xps ./samples/class-property-override-signature-ok.xps class-property-override-signature-ok
   if ($propertyOverrideGood.Output -notmatch "(?m)^base:child\s*$") { throw 'Compatible property override regression failed.' }
 
   # Keep the smallest Parent visibility regression first while inheritance semantics are active.
-  $parentPrivate = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/class-parent-private-error.xps','-o','./out/fulltest/class-parent-private-error','--runtime=false','--debug') $compileTimeoutMilliseconds 'Parent private access diagnostic'
+  $parentPrivate = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/class-parent-private-error.xps','-o',(Join-Path $fullTestOutputRoot 'class-parent-private-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Parent private access diagnostic'
   if ($parentPrivate.ExitCode -eq 0) { throw 'Parent private access unexpectedly compiled.' }
   if ($parentPrivate.Output -notmatch 'XPS2009' -or $parentPrivate.Output -notmatch 'Private base member') { throw 'Parent private access did not produce XPS2009.' }
 
@@ -327,7 +339,7 @@ if (Should-Run 'language') {
   if ($isNothing.Output -notmatch 'IS-NOTHING=OK') { throw 'Is Nothing unary-Not rewrite regression failed.' }
 
   # Keep the smallest regression for the latest compiler failure first.
-  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/function-result-name-conflict-error.xps','-o','./out/fulltest/function-result-name-conflict-error','--runtime=false','--debug') $compileTimeoutMilliseconds 'function result name conflict'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/function-result-name-conflict-error.xps','-o',(Join-Path $fullTestOutputRoot 'function-result-name-conflict-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'function result name conflict'
   if ($r.ExitCode -eq 0) { throw 'Function result name conflict unexpectedly compiled.' }
   if ($r.Output -notmatch 'XPS2014' -or $r.Output -notmatch 'conflicts with the function result name') { throw 'Function result name conflict did not produce XPS2014.' }
 
@@ -341,11 +353,11 @@ if (Should-Run 'language') {
 
 if (Should-Run 'notes') {
   Write-Host '=== NOTES FULLTEST ==='
-  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/notes-document-send-surface.xps','-o','./out/fulltest/ast-notes-send','--runtime=false','--debug') $compileTimeoutMilliseconds 'NotesDocument.Send diagnostics'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/notes-document-send-surface.xps','-o',(Join-Path $fullTestOutputRoot 'ast-notes-send'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'NotesDocument.Send diagnostics'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   if ($r.Output -notmatch 'warning: NotesDocument\.Send attachForm=True is not supported') { throw 'Expected NotesDocument.Send attachForm compiler warning was not emitted.' }
   # A core-only Notes program must compile without activating MIME dependencies
   # or initializing an installed Notes client. This also covers server companions.
-  $notesCoreAstPath = './out/fulltest/notes-session-core-ast'
+  $notesCoreAstPath = Join-Path $fullTestOutputRoot 'notes-session-core-ast'
   $notesCoreAst = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/notes-session-core-next.xps','-o',$notesCoreAstPath,'--debug') $compileTimeoutMilliseconds 'Core-only Notes AST compile'
   if ($notesCoreAst.ExitCode -ne 0) { exit $notesCoreAst.ExitCode }
   $notesCoreAstRun = Invoke-Bounded 'dotnet' @("$notesCoreAstPath/Generated.dll") $runtimeTimeoutMilliseconds 'Core-only Notes AST run'
@@ -354,12 +366,15 @@ if (Should-Run 'notes') {
   $notesNothingParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-session-core-next') $compileTimeoutMilliseconds 'Notes Is Nothing AST CLI/MCP parity'
   if ($notesNothingParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=notes-session-core-next') { throw 'Notes Is Nothing CLI/MCP parity probe did not complete.' }
   Write-Host 'END Notes Is Nothing AST CLI/MCP parity'
+  $notesTypedLocalsParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-session-identity') $compileTimeoutMilliseconds 'Typed Notes local CLI/MCP compile parity'
+  if ($notesTypedLocalsParity.Output -notmatch 'MCP_FOCUSED_COMPILE_OK fixture=notes-session-identity') { throw 'Typed Notes local CLI/MCP compile parity probe did not complete.' }
+  Write-Host 'TYPED_NOTES_LOCAL_CLI_MCP_COMPILE_PARITY_OK'
   foreach ($sample in @('notes-dxl-import-export-surface','notes-stream-runtime-test','notes-view-key-runtime-test','notes-richtext-numeric-setters-runtime-test','notes-item-array-runtime-test','notes-dxl-log-runtime-test','notes-modified-documents-runtime-test','notes-computewithform-byref-runtime-test','notes-full-domino-runtime-test','notes-mail-surface','notes-mail-no-mime-surface')) {
     $source = "./samples/$sample.xps"
-    $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$source,'-o',"./out/fulltest/ast-$sample",'--runtime=false','--debug') $compileTimeoutMilliseconds "Notes AST compile $source"
+    $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$source,'-o',(Join-Path $fullTestOutputRoot "ast-$sample"),'--runtime=false','--debug') $compileTimeoutMilliseconds "Notes AST compile $source"
     if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   }
-  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj','-c','Release','--','./samples/notes-database-query-access-runtime-test.xps','./out/fulltest/notes-query-access') $compileTimeoutMilliseconds 'Notes QueryAccess surface'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj','-c','Release','--','./samples/notes-database-query-access-runtime-test.xps',(Join-Path $fullTestOutputRoot 'notes-query-access')) $compileTimeoutMilliseconds 'Notes QueryAccess surface'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   if (-not $IsWindows -and $env:RUNNER_OS -eq 'Linux') { $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj','-c','Release','--','NotesSession','NotesDocument','NotesDatabase','NotesDatabaseAccess','NotesDXLImporter','NotesDXLExporter') $compileTimeoutMilliseconds 'Notes surface audit'; if ($r.ExitCode -ne 0) { exit $r.ExitCode } }
   Write-Host 'NOTES_FULLTEST: passed'
 }
@@ -393,7 +408,7 @@ if (Should-Run 'runtime') {
   }
   Write-Host 'FULLTEST_CHECKPOINT=console-error-complete'
   foreach ($case in @(@('array-storage-bounds','ARRAY_STORAGE_BOUNDS_OK'), @('class-constructor-list','LIST_CONSTRUCTORS_OK'), @('class-constructor-variant','VARIANT_CONSTRUCTORS_OK'), @('class-constructor-native','NATIVE_CONSTRUCTORS_OK'))) {
-    $target = "./out/fulltest/ast-$($case[0])"
+    $target = Join-Path $fullTestOutputRoot "ast-$($case[0])"
     $compiled = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',"./tests/ast-compile-probe/$($case[0]).xps",'-o',$target) 180000 "AST constructor $($case[0])"
     if ($compiled.ExitCode -ne 0) { throw "AST constructor compilation failed: $($case[0])" }
     $executed = Invoke-Bounded 'dotnet' @("$target/Generated.dll") 30000 "AST constructor execution $($case[0])"
@@ -405,7 +420,11 @@ if (Should-Run 'runtime') {
   if ($imageGetters.Output -notmatch 'AST_IMAGE_ARRAY_BYTE_INTEROP_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_INDEXED_PROPERTY_OK') { throw 'AST native Byte array/indexed image property regression missing.' }
   Write-Host 'FULLTEST_CHECKPOINT=ast-image-ownership-complete'
   $applicationAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstApplicationRuntimeProbe','-c','Release') 180000 'native Application AST/normal runtime, services, metadata and diagnostics'
-  if ($applicationAst.ExitCode -ne 0 -or $applicationAst.Output -notmatch 'AST_APPLICATION_RUNTIME_OK' -or $applicationAst.Output -notmatch 'AST_FRAMEWORK_CACHE_IDENTITY_OK') { throw 'Native Application runtime parity or framework cache invalidation failed.' }
+  if ($applicationAst.ExitCode -ne 0 -or $applicationAst.Output -notmatch 'AST_APPLICATION_RUNTIME_OK' -or $applicationAst.Output -notmatch 'AST_FRAMEWORK_CACHE_IDENTITY_OK' -or $applicationAst.Output -notmatch 'AST_APPLICATION_ICON_SNAPSHOT_OK') { throw 'Native Application runtime parity, icon snapshot dependency, or framework cache invalidation failed.' }
+  Write-Host 'FULLTEST_CHECKPOINT=application-ui-metadata-start'
+  $applicationUi = Invoke-Bounded 'dotnet' @('run','--project','./tests/ApplicationUiMetadataProbe','-c','Release') 300000 'Application UI AST metadata, icon validation and Windows executable output'
+  if ($applicationUi.ExitCode -ne 0 -or $applicationUi.Output -notmatch 'APPLICATION-UI-METADATA=OK') { throw 'Application UI AST metadata regression failed: tests/ApplicationUiMetadataProbe/Program.cs' }
+  Write-Host 'FULLTEST_CHECKPOINT=application-ui-metadata-complete'
   foreach ($applicationProbe in @('ApplicationRuntimeIsolationProbe','ApplicationRuntimeConcurrencyProbe')) {
     $probe = Invoke-Bounded 'dotnet' @('run','--project',"./tests/$applicationProbe",'-c','Release') 180000 $applicationProbe
     if ($probe.ExitCode -ne 0) { throw "$applicationProbe failed." }
@@ -421,7 +440,7 @@ if (Should-Run 'runtime') {
   if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_HTTP_ACCESSORS_OK' -or $httpAst.Output -notmatch 'AST_HTTP_TLS_RUNTIME_OK') { throw 'Native HTTP accessor/TLS runtime regression failed.' }
   $generatedDependencies = Invoke-Bounded 'dotnet' @('run','--project','./tests/GeneratedDependencyProbe/GeneratedDependencyProbe.csproj','-c','Release') 240000 'generated addon packages, native runtime assets and exact license graph'
   if ($generatedDependencies.ExitCode -ne 0 -or $generatedDependencies.Output -notmatch 'GENERATED_DEPENDENCIES_OK') { throw 'Generated addon dependency packaging regression failed.' }
-  $imageFixtureDirectory = Join-Path (Resolve-Path './out/fulltest').Path ('xpimage-' + [Guid]::NewGuid().ToString('N'))
+  $imageFixtureDirectory = Join-Path (Resolve-Path $fullTestOutputRoot).Path ('xpimage-' + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Force -Path $imageFixtureDirectory | Out-Null
   $imageFixture = Join-Path $imageFixtureDirectory 'xpimage-parity.xps'
   Copy-Item './tests/ast-compile-probe/xpimage-parity.xps' $imageFixture
@@ -444,11 +463,14 @@ if (Should-Run 'runtime') {
   # Run the actively developed JSON Schema regression next.
   $jsonSchema = Run-Xps ./samples/xpjsonschema-runtime.xps xpjsonschema-runtime
   if ($jsonSchema.Output -notmatch 'XPJSONSCHEMA-RUNTIME=OK') { throw 'XPJsonSchema runtime regression did not complete.' }
+  $jsonSchemaMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xpjsonschema-runtime') $compileTimeoutMilliseconds 'AST JSON Schema CLI/MCP runtime parity'
+  if ($jsonSchemaMcp.ExitCode -ne 0 -or $jsonSchemaMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xpjsonschema-runtime') { throw "AST JSON Schema CLI/MCP runtime regression failed: $($jsonSchemaMcp.Output)" }
   $jsonSchemaBoolean = Run-Xps ./samples/xpjsonschema-boolean-runtime.xps xpjsonschema-boolean-runtime
   if ($jsonSchemaBoolean.Output -notmatch 'XPJSONSCHEMA-BOOLEAN-RUNTIME=OK') { throw 'XPJsonSchema boolean-schema regression did not complete.' }
-  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj','-c','Release','--','./out/spreadsheet-security-fixtures') $compileTimeoutMilliseconds 'Spreadsheet security fixtures'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $spreadsheetFixtureRoot = Join-Path $fullTestOutputRoot 'spreadsheet-security-fixtures'
+  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj','-c','Release','--',$spreadsheetFixtureRoot) $compileTimeoutMilliseconds 'Spreadsheet security fixtures'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   Compile-Xps ./samples/xpspreadsheet-security-reject.xps xpspreadsheet-security-reject
-  foreach ($fixture in @('malformed.xlsx','missing-workbook.xlsx','too-many-parts.xlsx','oversized-part.xlsx')) { Expect-XpsFailure xpspreadsheet-security-reject @("../../out/spreadsheet-security-fixtures/$fixture") "XLSX $fixture" }
+  foreach ($fixture in @('malformed.xlsx','missing-workbook.xlsx','too-many-parts.xlsx','oversized-part.xlsx')) { Expect-XpsFailure xpspreadsheet-security-reject @((Join-Path $spreadsheetFixtureRoot $fixture)) "XLSX $fixture" }
   foreach ($sample in @('xpspreadsheet-basic','xpspreadsheet-worksheets','xpspreadsheet-ranges','xpspreadsheet-formatting','xpspreadsheet-autofilter','xpspreadsheet-csv-interop')) { Run-Xps "./demo/spreadsheet/$sample.xps" $sample | Out-Null }
   if (-not $IsWindows) {
     $xlsx = Get-ChildItem -Path . -Filter 'xpspreadsheet-basic.xlsx' -File -Recurse | Select-Object -First 1; if ($null -eq $xlsx) { throw 'XPSpreadsheet round-trip did not create expected XLSX.' }
@@ -484,7 +506,7 @@ if (Should-Run 'platform') {
   # transpiler emits platform-specific nullable/unreachable diagnostics for
   # this intentionally guarded bootstrap script, so it is not the useful
   # compatibility gate here.
-  $androidAst = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./Android/setup-android-dev.xps','-o','./out/fulltest/android-setup-dev-ast') $compileTimeoutMilliseconds 'AST compile Android setup'
+  $androidAst = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./Android/setup-android-dev.xps','-o',(Join-Path $fullTestOutputRoot 'android-setup-dev-ast')) $compileTimeoutMilliseconds 'AST compile Android setup'
   if ($androidAst.ExitCode -ne 0) { throw 'AST Android setup compilation failed.' }
   Write-Host 'BEGIN AST desktop and web state scope isolation'
   $stateScopes = Invoke-Bounded 'dotnet' @('run','--project','./tests/StateScopeObjectProbe/StateScopeObjectProbe.csproj','-c','Release') 300000 'AST state scope isolation'
@@ -506,14 +528,14 @@ if (Should-Run 'platform') {
   $shellExecutePressure = Run-Xps ./samples/shellexecute-pressure.xps shellexecute-pressure
   if ($shellExecutePressure.Output -notmatch 'SHELLEXECUTE-PRESSURE=OK') { throw 'ShellExecute stdout/stderr pressure regression did not complete.' }
   # Focused first regression: keep the most recently failing corrupt ZIP behavior at the front of the platform suite.
-  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveSecurityFixtures/ArchiveSecurityFixtures.csproj','-c','Release','--','./out/archive-security-fixtures') $compileTimeoutMilliseconds 'Archive corrupt stream fixture first'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $archiveFixtureRoot = Join-Path $fullTestOutputRoot 'archive-security-fixtures'
+  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveSecurityFixtures/ArchiveSecurityFixtures.csproj','-c','Release','--',$archiveFixtureRoot) $compileTimeoutMilliseconds 'Archive corrupt stream fixture first'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   Compile-Xps ./demo/archive/archive-corrupt-stream-regression.xps archive-corrupt-stream-regression
-  $archiveFixtureRoot = (Resolve-Path './out/archive-security-fixtures').Path
   Expect-XpsFailure archive-corrupt-stream-regression @((Join-Path $archiveFixtureRoot 'corrupt-stream.zip')) 'corrupt compressed stream focused regression'
   Expect-XpsFailure archive-corrupt-stream-regression @((Join-Path $archiveFixtureRoot 'incorrect-size-metadata.zip')) 'incorrect archive size metadata focused regression'
   # Focused replacement-failure regression: a failed save must leave the original ZIP byte-for-byte unchanged.
   if ($IsWindows) {
-    $replacementPath = './out/fulltest/archive-replacement-failure.zip'
+    $replacementPath = Join-Path $fullTestOutputRoot 'archive-replacement-failure.zip'
     if (Test-Path $replacementPath) { Remove-Item -Force $replacementPath }
     Compress-Archive -Path './README.md' -DestinationPath $replacementPath
     $replacementHashBefore = (Get-FileHash $replacementPath -Algorithm SHA256).Hash
@@ -531,9 +553,9 @@ if (Should-Run 'platform') {
     }
   }
   # Focused extraction-commit rollback regression: a failed commit must restore the destination.
-  $rollbackArchive = './out/fulltest/archive-extraction-rollback.zip'
-  $rollbackSource = './out/fulltest/archive-extraction-rollback-source'
-  $rollbackTarget = './out/fulltest/archive-extraction-rollback-target'
+  $rollbackArchive = Join-Path $fullTestOutputRoot 'archive-extraction-rollback.zip'
+  $rollbackSource = Join-Path $fullTestOutputRoot 'archive-extraction-rollback-source'
+  $rollbackTarget = Join-Path $fullTestOutputRoot 'archive-extraction-rollback-target'
   Remove-Item -Recurse -Force $rollbackSource,$rollbackTarget -ErrorAction SilentlyContinue
   Remove-Item -Force $rollbackArchive -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force $rollbackSource,$rollbackTarget | Out-Null
@@ -553,8 +575,8 @@ if (Should-Run 'platform') {
   if ((Get-Content -Raw (Join-Path $rollbackTarget 'b-existing.txt')) -ne 'original') { throw 'Failed Archive extraction did not restore an overwritten file.' }
   if (-not (Test-Path (Join-Path $rollbackTarget 'z-blocked.txt') -PathType Container)) { throw 'Failed Archive extraction changed the blocking destination directory.' }
   # Practical large-file Archive regression: round-trip a 16 MiB file and verify it byte-for-byte.
-  $largeSource = [System.IO.Path]::GetFullPath('./out/fulltest/archive-large-source.bin')
-  $largeExtract = [System.IO.Path]::GetFullPath('./out/fulltest/archive-large-extract')
+  $largeSource = Join-Path $fullTestOutputRoot 'archive-large-source.bin'
+  $largeExtract = Join-Path $fullTestOutputRoot 'archive-large-extract'
   Remove-Item -Recurse -Force $largeExtract -ErrorAction SilentlyContinue
   $largeBytes = New-Object byte[] (16MB)
   for ($i = 0; $i -lt $largeBytes.Length; $i += 4096) { $largeBytes[$i] = [byte](($i / 4096) % 251) }
@@ -582,8 +604,7 @@ if (Should-Run 'platform') {
   Write-Host 'FULLTEST_CHECKPOINT=archive-capability-probe-start'
   $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveCapabilityProbe/ArchiveCapabilityProbe.csproj','-c','Release','-p:UseSharedCompilation=false') $compileTimeoutMilliseconds 'Archive compiler probes'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   Write-Host 'FULLTEST_CHECKPOINT=archive-capability-probe-complete'
-  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveSecurityFixtures/ArchiveSecurityFixtures.csproj','-c','Release','--','./out/archive-security-fixtures') $compileTimeoutMilliseconds 'Archive security fixtures'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
-  $archiveFixtureRoot = (Resolve-Path './out/archive-security-fixtures').Path
+  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveSecurityFixtures/ArchiveSecurityFixtures.csproj','-c','Release','--',$archiveFixtureRoot) $compileTimeoutMilliseconds 'Archive security fixtures'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   foreach ($sample in @('archive-zip','archive-memory','archive-iterator','archive-edge-cases')) { Run-Xps "./demo/archive/$sample.xps" $sample | Out-Null }
   $archiveCaseSensitivity = Run-Xps './demo/archive/archive-case-sensitivity-regression.xps' archive-case-sensitivity-regression
   if ($archiveCaseSensitivity.Output -notmatch 'ARCHIVE_LITERAL=ARCHIVE\.Path' -or $archiveCaseSensitivity.Output -notmatch 'ARCHIVE_CASE_SENSITIVITY=OK') { throw "Archive case-sensitivity and literal-preservation regression failed: $($archiveCaseSensitivity.Output)" }
@@ -592,10 +613,10 @@ if (Should-Run 'platform') {
   $archiveIteratorMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=archive-iterator') $compileTimeoutMilliseconds 'AST Archive iterator alias CLI/MCP parity'
   if ($archiveIteratorMcp.ExitCode -ne 0 -or $archiveIteratorMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=archive-iterator') { throw "Archive iterator alias CLI/MCP regression failed: $($archiveIteratorMcp.Output)" }
   Run-Xps ./demo/archive/archive-security-fixtures.xps archive-security-fixtures @((Join-Path $archiveFixtureRoot 'duplicate-names.zip'),$archiveFixtureRoot) | Out-Null
-  $astArchiveOutput = './out/fulltest/archive-memory-ast'
+  $astArchiveOutput = Join-Path $fullTestOutputRoot 'archive-memory-ast'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./demo/archive/archive-memory.xps','-o',$astArchiveOutput) $compileTimeoutMilliseconds 'AST Archive memory compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $r = Invoke-Bounded 'dotnet' @((Join-Path $astArchiveOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST Archive memory runtime'; if ($r.ExitCode -ne 0 -or $r.Output -notmatch 'Format: ZIP' -or $r.Output -notmatch 'Files: 2' -or $r.Output -notmatch 'hello from memory') { throw 'AST Archive memory regression did not complete.' }
-  $astExtendedArchiveOutput = './out/fulltest/archive-extended-memory-ast'
+  $astExtendedArchiveOutput = Join-Path $fullTestOutputRoot 'archive-extended-memory-ast'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./demo/archive/archive-extended-memory.xps','-o',$astExtendedArchiveOutput) $compileTimeoutMilliseconds 'AST extended Archive memory compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $r = Invoke-Bounded 'dotnet' @((Join-Path $astExtendedArchiveOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST extended Archive memory runtime'; if ($r.ExitCode -ne 0 -or $r.Output -notmatch 'ARCHIVE_EXTENDED_MEMORY_OK') { throw 'AST extended Archive memory regression did not complete.' }
   Compile-Xps ./demo/archive/archive-security-reject-zip.xps archive-security-reject-zip
@@ -615,47 +636,52 @@ if (Should-Run 'platform') {
   Expect-XpsFailure archive-security-reject-extended @((Join-Path $archiveFixtureRoot 'traversal.tar')) 'extended TAR path traversal'
   Expect-XpsFailure archive-security-reject-extended @((Join-Path $archiveFixtureRoot 'absolute.tar')) 'extended TAR absolute path'
   Expect-XpsFailure archive-security-reject-extended @((Join-Path $archiveFixtureRoot 'symlink-entry.tar')) 'extended TAR symbolic link entry'
-  if (Test-Path './out/archive-security-fixtures/extraction-symlink-ready.txt') { Compile-Xps ./demo/archive/archive-security-reject-extract.xps archive-security-reject-extract; Expect-XpsFailure archive-security-reject-extract @((Join-Path $archiveFixtureRoot 'extraction-symlink.zip'),(Join-Path $archiveFixtureRoot 'extract-root')) 'destination symbolic link extraction'; if (Test-Path './out/archive-security-fixtures/outside/escape.txt') { throw 'Archive extraction escaped through destination symbolic link' } }
+  if (Test-Path (Join-Path $archiveFixtureRoot 'extraction-symlink-ready.txt')) { Compile-Xps ./demo/archive/archive-security-reject-extract.xps archive-security-reject-extract; Expect-XpsFailure archive-security-reject-extract @((Join-Path $archiveFixtureRoot 'extraction-symlink.zip'),(Join-Path $archiveFixtureRoot 'extract-root')) 'destination symbolic link extraction'; if (Test-Path (Join-Path $archiveFixtureRoot 'outside/escape.txt')) { throw 'Archive extraction escaped through destination symbolic link' } }
   foreach ($sample in @('archive-extended-memory','archive-extended-memory-write','archive-gzip','archive-rebuild','archive-targzip','archive-compressed-tar','archive-format-detection')) { Run-Xps "./demo/archive/$sample.xps" $sample | Out-Null }
   Run-Xps ./samples/application-runtime.xps application-runtime @('fulltest') | Out-Null
   foreach ($sample in @('networktools-native-local-smoke','networktools-phase2-local-smoke')) { Run-Xps "./samples/$sample.xps" $sample | Out-Null }
-  $astNetworkOutput = './out/fulltest/networktools-ast-safe'
+  $astNetworkOutput = Join-Path $fullTestOutputRoot 'networktools-ast-safe'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/networktools-local-safe.xps','-o',$astNetworkOutput) $compileTimeoutMilliseconds 'AST NetworkTools safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $astNetworkRun = Invoke-Bounded 'dotnet' @((Join-Path $astNetworkOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST NetworkTools safe runtime'
   if ($astNetworkRun.ExitCode -ne 0 -or $astNetworkRun.Output -notmatch 'NETWORKTOOLS_AST_SAFE_OK') { throw 'AST NetworkTools safe regression did not complete.' }
   $astNetworkMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=networktools-local-safe') $compileTimeoutMilliseconds 'AST NetworkTools CLI/MCP runtime parity'
   if ($astNetworkMcp.ExitCode -ne 0 -or $astNetworkMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=networktools-local-safe') { throw "AST NetworkTools CLI/MCP regression failed: $($astNetworkMcp.Output)" }
-  $astHttpDbOutput = './out/fulltest/http-database-ast-safe'
+  $astHttpDbOutput = Join-Path $fullTestOutputRoot 'http-database-ast-safe'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/http-database-native-safe.xps','-o',$astHttpDbOutput) $compileTimeoutMilliseconds 'AST HTTP database safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $astHttpDbRun = Invoke-Bounded 'dotnet' @((Join-Path $astHttpDbOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST HTTP database safe runtime'
   if ($astHttpDbRun.ExitCode -ne 0 -or $astHttpDbRun.Output -notmatch 'HTTP_DATABASE_AST_SAFE_OK') { throw 'AST HTTP database safe regression did not complete.' }
-  $astMsSqlAliasOutput = './out/fulltest/mssql-alias-ast-safe'
+  $astMsSqlAliasOutput = Join-Path $fullTestOutputRoot 'mssql-alias-ast-safe'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/mssql-alias-native-safe.xps','-o',$astMsSqlAliasOutput) $compileTimeoutMilliseconds 'AST MSSQL alias safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $astMsSqlAliasRun = Invoke-Bounded 'dotnet' @((Join-Path $astMsSqlAliasOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST MSSQL alias safe runtime'
   if ($astMsSqlAliasRun.ExitCode -ne 0 -or $astMsSqlAliasRun.Output -notmatch 'MSSQL_ALIAS_AST_SAFE_OK') { throw 'AST MSSQL alias safe regression did not complete.' }
-  $astAiToolOutput = './out/fulltest/ai-tool-ast-safe'
+  $astAiToolOutput = Join-Path $fullTestOutputRoot 'ai-tool-ast-safe'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/ai-tool-native-safe.xps','-o',$astAiToolOutput) $compileTimeoutMilliseconds 'AST AI tool safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $astAiToolRun = Invoke-Bounded 'dotnet' @((Join-Path $astAiToolOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST AI tool safe runtime'
   if ($astAiToolRun.ExitCode -ne 0 -or $astAiToolRun.Output -notmatch 'AI_TOOL_AST_SAFE_OK') { throw 'AST AI tool safe regression did not complete.' }
-  $astValidationOutput = './out/fulltest/json-validation-result-ast-safe'
+  $astValidationOutput = Join-Path $fullTestOutputRoot 'json-validation-result-ast-safe'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/json-validation-result-native-safe.xps','-o',$astValidationOutput) $compileTimeoutMilliseconds 'AST JSON validation result safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $astValidationRun = Invoke-Bounded 'dotnet' @((Join-Path $astValidationOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST JSON validation result safe runtime'
   if ($astValidationRun.ExitCode -ne 0 -or $astValidationRun.Output -notmatch 'JSON_VALIDATION_RESULT_AST_SAFE_OK') { throw 'AST JSON validation result safe regression did not complete.' }
-  $astShellOutput = './out/fulltest/shell-result-ast-safe'
+  $astShellOutput = Join-Path $fullTestOutputRoot 'shell-result-ast-safe'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/shell-result-native-safe.xps','-o',$astShellOutput) $compileTimeoutMilliseconds 'AST shell result safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $astShellRun = Invoke-Bounded 'dotnet' @((Join-Path $astShellOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST shell result safe runtime'
   if ($astShellRun.ExitCode -ne 0 -or $astShellRun.Output -notmatch 'SHELL_RESULT_AST_SAFE_OK') { throw 'AST shell result safe regression did not complete.' }
-  $astPathOutput = './out/fulltest/path-value-ast-safe'
+  $astPathOutput = Join-Path $fullTestOutputRoot 'path-value-ast-safe'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/path-value-native-safe.xps','-o',$astPathOutput) $compileTimeoutMilliseconds 'AST path value safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $astPathRun = Invoke-Bounded 'dotnet' @((Join-Path $astPathOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST path value safe runtime'
   if ($astPathRun.ExitCode -ne 0 -or $astPathRun.Output -notmatch 'PATH_VALUE_AST_SAFE_OK') { throw 'AST path value safe regression did not complete.' }
-  $astFileInfoOutput = './out/fulltest/file-info-ast-safe'
+  $astFileInfoOutput = Join-Path $fullTestOutputRoot 'file-info-ast-safe'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/file-info-native-safe.xps','-o',$astFileInfoOutput) $compileTimeoutMilliseconds 'AST file info safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   $astFileInfoRun = Invoke-Bounded 'dotnet' @((Join-Path $astFileInfoOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST file info safe runtime'
   if ($astFileInfoRun.ExitCode -ne 0 -or $astFileInfoRun.Output -notmatch 'FILE_INFO_AST_SAFE_OK') { throw 'AST file info safe regression did not complete.' }
   Run-Xps ./samples/systeminventory-local-smoke.xps systeminventory-local-smoke | Out-Null
   $systemInventoryMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=systeminventory-local-smoke') $compileTimeoutMilliseconds 'AST SystemInventory CLI/MCP runtime parity'
   if ($systemInventoryMcp.ExitCode -ne 0 -or $systemInventoryMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=systeminventory-local-smoke') { throw "AST SystemInventory CLI/MCP regression failed: $($systemInventoryMcp.Output)" }
+  $uiDialogOutput = Join-Path $fullTestOutputRoot 'ui-dialog-functions-ast'
+  $uiDialogCli = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/ui-dialog-functions.xps','-o',$uiDialogOutput,'--runtime=false','--debug') $compileTimeoutMilliseconds 'AST desktop dialog CLI compile'
+  if ($uiDialogCli.ExitCode -ne 0) { throw "AST desktop dialog CLI compile failed: $($uiDialogCli.Output)" }
+  $uiDialogMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=ui-dialog-functions') $compileTimeoutMilliseconds 'AST desktop dialog CLI/MCP compile parity'
+  if ($uiDialogMcp.ExitCode -ne 0 -or $uiDialogMcp.Output -notmatch 'MCP_FOCUSED_COMPILE_OK fixture=ui-dialog-functions') { throw "AST desktop dialog CLI/MCP compile regression failed: $($uiDialogMcp.Output)" }
   Write-Host 'PLATFORM_FULLTEST: passed'
 }
 

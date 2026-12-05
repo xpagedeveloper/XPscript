@@ -288,12 +288,12 @@ internal static class CompilerBuildEnvironment
         var usesMsSql = code.Contains("XPScriptDbMsSql", StringComparison.Ordinal);
         var usesSupabaseDb = code.Contains("XPScriptDbSupabase", StringComparison.Ordinal);
         var stagedIconName = StageApplicationIcon(source, root, runtimeIdentifier);
-        var product = ReadBuildMarker(source, ApplicationObjectPreprocessor.BuildProductMarker);
-        var company = ReadBuildMarker(source, ApplicationObjectPreprocessor.BuildCompanyMarker);
-        var version = ReadBuildMarker(source, ApplicationObjectPreprocessor.BuildVersionMarker);
-        var copyright = ReadBuildMarker(source, ApplicationObjectPreprocessor.BuildCopyrightMarker);
-        var fileDescription = ReadBuildMarker(source, ApplicationObjectPreprocessor.BuildFileDescriptionMarker);
-        var comments = ReadBuildMarker(source, ApplicationObjectPreprocessor.BuildCommentsMarker);
+        var product = ReadBuildMarker(source, ApplicationBuildMetadataMarkers.BuildProductMarker);
+        var company = ReadBuildMarker(source, ApplicationBuildMetadataMarkers.BuildCompanyMarker);
+        var version = ReadBuildMarker(source, ApplicationBuildMetadataMarkers.BuildVersionMarker);
+        var copyright = ReadBuildMarker(source, ApplicationBuildMetadataMarkers.BuildCopyrightMarker);
+        var fileDescription = ReadBuildMarker(source, ApplicationBuildMetadataMarkers.BuildFileDescriptionMarker);
+        var comments = ReadBuildMarker(source, ApplicationBuildMetadataMarkers.BuildCommentsMarker);
         if (usesMySql) { File.AppendAllText(generatedSource, Environment.NewLine + Environment.NewLine + MySqlDbRuntimeSource.Code + Environment.NewLine); CompilerPathSecurity.HardenTemporaryFile(generatedSource); }
         if (usesMsSql && !source.Contains("internal sealed class XPScriptDbMsSql", StringComparison.Ordinal)) { File.AppendAllText(generatedSource, Environment.NewLine + Environment.NewLine + MsSqlDbRuntimeSource.Code + Environment.NewLine); CompilerPathSecurity.HardenTemporaryFile(generatedSource); }
         if (usesSupabaseDb && !source.Contains("internal sealed class XPScriptDbSupabase", StringComparison.Ordinal)) { File.AppendAllText(generatedSource, Environment.NewLine + Environment.NewLine + SupabaseDbRuntimeSource.Code + Environment.NewLine); CompilerPathSecurity.HardenTemporaryFile(generatedSource); }
@@ -369,9 +369,9 @@ internal static class CompilerBuildEnvironment
     private static string? StageApplicationIcon(string generatedSource, string root, string runtimeIdentifier)
     {
         if (!runtimeIdentifier.StartsWith("win-", StringComparison.OrdinalIgnoreCase)) return null;
-        var markerIndex = generatedSource.IndexOf(ApplicationObjectPreprocessor.BuildIconMarker, StringComparison.Ordinal);
+        var markerIndex = generatedSource.IndexOf(ApplicationBuildMetadataMarkers.BuildIconMarker, StringComparison.Ordinal);
         if (markerIndex < 0) return null;
-        var valueStart = markerIndex + ApplicationObjectPreprocessor.BuildIconMarker.Length;
+        var valueStart = markerIndex + ApplicationBuildMetadataMarkers.BuildIconMarker.Length;
         var valueEnd = generatedSource.IndexOfAny(['\r', '\n'], valueStart);
         var path = (valueEnd < 0 ? generatedSource[valueStart..] : generatedSource[valueStart..valueEnd]).Trim().TrimEnd('"', '\'', '/', '*', ' ', ';', ')');
         if (path.Length == 0) return null;

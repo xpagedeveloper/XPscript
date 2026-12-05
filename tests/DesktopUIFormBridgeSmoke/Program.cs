@@ -79,7 +79,11 @@ if (root.GetProperty("values").GetProperty("age").ValueKind != JsonValueKind.Num
 if (root.GetProperty("values").GetProperty("enabled").ValueKind != JsonValueKind.True)
     throw new InvalidOperationException("Desktop UIForm Boolean result mismatch.");
 
-var workspace = Path.GetFullPath(Path.Combine("out", "desktop-uiform-bridge", Guid.NewGuid().ToString("N")));
+var configuredOutputRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEST_OUTPUT_ROOT");
+var workspaceRoot = string.IsNullOrWhiteSpace(configuredOutputRoot)
+    ? Path.Combine("temptest", "sessions")
+    : configuredOutputRoot;
+var workspace = Path.GetFullPath(Path.Combine(workspaceRoot, "desktop-uiform-bridge-" + Guid.NewGuid().ToString("N")));
 Directory.CreateDirectory(workspace);
 
 async Task<string> GenerateAsync(string sourceText, string filename)

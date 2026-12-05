@@ -3,6 +3,137 @@ using XPScript.Compiler.Emission;
 using XPScript.Compiler.Syntax;
 using XPScript.Compiler;
 
+var unsupportedTopLevelSyntax = new DeclarationParser("Call DoThing()\n").ParseCompilationUnit();
+if (unsupportedTopLevelSyntax.TopLevelStatements.Count != 1)
+    throw new Exception("A module-level call was not retained as parsed syntax.");
+var unsupportedObject = AstObjectSupportRegistry.Objects.FirstOrDefault(item =>
+    item.Route == AstObjectSupportRegistry.CompilationRoute.Unsupported);
+if (unsupportedObject is not null)
+{
+    var unsupportedTypeSyntax = new DeclarationParser(
+        $"Sub Main()\nDim item As {unsupportedObject.Name}\nEnd Sub").ParseCompilationUnit();
+    if (!AstObjectSupportRegistry.UsesUnsupportedObjectSyntax(unsupportedTypeSyntax, out var unsupportedType, out var unsupportedTypeSpan) ||
+        unsupportedType?.Name != unsupportedObject.Name || unsupportedTypeSpan.Length != unsupportedObject.Name.Length)
+        throw new Exception("Unsupported object type was not recognized from parsed syntax.");
+    var unsupportedCallSyntax = new DeclarationParser($"Call {unsupportedObject.Name}()\n").ParseCompilationUnit();
+    if (!AstObjectSupportRegistry.UsesUnsupportedObjectSyntax(unsupportedCallSyntax, out _, out _))
+        throw new Exception("Unsupported object in a module-level statement was not recognized from parsed syntax.");
+    var unsupportedTextOnlySyntax = new DeclarationParser(
+        $"Sub Main()\nPrint \"{unsupportedObject.Name}\"\nEnd Sub\n' {unsupportedObject.Name}\n").ParseCompilationUnit();
+    if (AstObjectSupportRegistry.UsesUnsupportedObjectSyntax(unsupportedTextOnlySyntax, out _, out _))
+        throw new Exception("Unsupported object detection treated a string or comment as executable syntax.");
+}
+Console.WriteLine("AST_BINDING_UNSUPPORTED_OBJECT_SYNTAX_OK");
+var sourceGateTextOnly = new DeclarationParser(
+    "Sub Main()\nPrint \"NotesMail XPImage NotesSAXParser\"\nEnd Sub\n' NotesDatabase\n").ParseCompilationUnit();
+if (AstRuntimeFeatureSupport.FindIdentifierIncludingTopLevel(
+        sourceGateTextOnly, "NotesMail", "NotesDatabase", "XPImage", "NotesSAXParser") is not null)
+    throw new Exception("Compiler source gates treated string/comment identifiers as executable syntax.");
+var sourceGateTopLevel = new DeclarationParser("Call NotesMail()\n").ParseCompilationUnit();
+if (AstRuntimeFeatureSupport.FindIdentifierIncludingTopLevel(sourceGateTopLevel, "NotesMail") is not { Text: "NotesMail" })
+    throw new Exception("Compiler source gates missed a module-level identifier.");
+Console.WriteLine("AST_BINDING_SOURCE_GATE_IDENTIFIERS_OK");
+var httpTextOnlySyntax = new DeclarationParser(
+    "Sub Main()\nPrint \"XPHttpClient.GetAsync() LoadForm()\"\nEnd Sub\n' XPHttpRequest\n").ParseCompilationUnit();
+if (AstHttpSupport.RuntimeCode(httpTextOnlySyntax).Length != 0)
+    throw new Exception("HTTP runtime selection treated string/comment text as an API use.");
+var httpAsyncTopLevelSyntax = new DeclarationParser(
+    "Dim client As New XPHttpClient\nCall client.GetAsync(\"https://example.invalid\", \"done\")\n").ParseCompilationUnit();
+if (!AstHttpSupport.RuntimeCode(httpAsyncTopLevelSyntax).Contains(AsyncHttpRuntimeSource.Code, StringComparison.Ordinal))
+    throw new Exception("Top-level HTTP async calls did not select the async runtime.");
+var httpFormTopLevelSyntax = new DeclarationParser(
+    "Dim client As New XPHttpClient\nCall client.LoadForm(form, \"https://example.invalid\")\n").ParseCompilationUnit();
+var httpFormRuntime = AstHttpSupport.RuntimeCode(httpFormTopLevelSyntax);
+if (!httpFormRuntime.Contains(HttpClientExtendedRuntimeSource.FormCode, StringComparison.Ordinal) ||
+    !httpFormRuntime.Contains(HttpUiFormRuntimeSource.Code, StringComparison.Ordinal))
+    throw new Exception("Top-level HTTP form calls did not select the form runtime.");
+var httpRuntimeWorkspace = Path.Combine(
+    Environment.GetEnvironmentVariable("XPSCRIPT_TEMP_ROOT") ?? throw new Exception("Focused wrapper temp root is not configured."),
+    "http-runtime-emission");
+Directory.CreateDirectory(httpRuntimeWorkspace);
+var httpRuntimeFixture = Path.GetFullPath(Path.Combine("tests", "ast-compile-probe", "http-async-uiform-next.xps"));
+var httpRuntimeGenerated = await AstCompiler.GenerateSourceAsync(httpRuntimeFixture, httpRuntimeWorkspace);
+if (!httpRuntimeGenerated.Contains(AsyncHttpRuntimeSource.Code, StringComparison.Ordinal) ||
+    !httpRuntimeGenerated.Contains(HttpUiFormRuntimeSource.Code, StringComparison.Ordinal))
+    throw new Exception("AstCompiler did not emit async and form runtimes for the HTTP compatibility fixture.");
+Console.WriteLine("AST_BINDING_HTTP_RUNTIME_SELECTION_OK");
+var xmlTextOnlySyntax = new DeclarationParser(
+    "Sub Main()\nPrint \"XPXmlDocument XmlParse XmlEscape\"\nEnd Sub\n' XPXmlNode\n").ParseCompilationUnit();
+if (AstXmlSupport.RuntimeCode(xmlTextOnlySyntax).Length != 0)
+    throw new Exception("XML runtime selection treated string/comment text as an API use.");
+var xmlDocumentSyntax = new DeclarationParser("Sub Main()\nDim document As XPXmlDocument\nEnd Sub\n").ParseCompilationUnit();
+if (!AstXmlSupport.RuntimeCode(xmlDocumentSyntax).Contains(NativeXmlRuntimeSource.Code, StringComparison.Ordinal))
+    throw new Exception("Parsed XML document types did not select the native XML runtime.");
+var xmlRuntimeFixture = Path.GetFullPath(Path.Combine("tests", "ast-compile-probe", "class-method-xml-next.xps"));
+var xmlRuntimeGenerated = await AstCompiler.GenerateSourceAsync(xmlRuntimeFixture, httpRuntimeWorkspace);
+if (!xmlRuntimeGenerated.Contains(NativeXmlRuntimeSource.Code, StringComparison.Ordinal))
+    throw new Exception("AstCompiler did not emit the XML runtime for the XML compatibility fixture.");
+Console.WriteLine("AST_BINDING_XML_RUNTIME_SELECTION_OK");
+var runtimeProviderTextOnlySyntax = new DeclarationParser(
+    "Sub Main()\nPrint \"Application.Crypto XPImage XPDBSQLite XPDbMySql XPDbMsSql XPDbSupabase XPHttpDbSupabase NotesHTTPRequest\"\nEnd Sub\n' Application.Secrets XPImage XPDBSQLite XPDbMySql XPDbMsSql XPDbSupabase XPHttpDbDominoRest XPNotesHTTPRequest\n").ParseCompilationUnit();
+if (AstApplicationSupport.RuntimeCode(runtimeProviderTextOnlySyntax).Length != 0 ||
+    AstImageSupport.RuntimeCode(runtimeProviderTextOnlySyntax).Length != 0 ||
+    AstSqliteSupport.Uses(runtimeProviderTextOnlySyntax) || AstMySqlSupport.Uses(runtimeProviderTextOnlySyntax) ||
+    AstMsSqlSupport.Uses(runtimeProviderTextOnlySyntax) || AstSupabaseSupport.Uses(runtimeProviderTextOnlySyntax) ||
+    AstHttpDatabaseSupport.Uses(runtimeProviderTextOnlySyntax) || AstNotesJsonSupport.Uses(runtimeProviderTextOnlySyntax))
+    throw new Exception("Runtime provider selection treated string or comment text as an API use.");
+var applicationCryptoSyntax = new DeclarationParser(
+    "Sub Main()\nPrint Application.Crypto.Hash(\"value\")\nEnd Sub\n").ParseCompilationUnit();
+if (!AstApplicationSupport.UsesApplication(applicationCryptoSyntax) ||
+    !AstApplicationSupport.RuntimeCode(applicationCryptoSyntax).Contains(ApplicationCryptoRuntimeSource.Code, StringComparison.Ordinal))
+    throw new Exception("Parsed Application.Crypto access did not select the crypto runtime.");
+var processStateSyntax = new DeclarationParser("Sub Main()\nPrint Process.State.Count\nEnd Sub\n").ParseCompilationUnit();
+if (!AstApplicationSupport.UsesApplication(processStateSyntax))
+    throw new Exception("Parsed Process.State access did not select the Application runtime.");
+var runtimeProviderTypeSyntax = new DeclarationParser(
+    "Sub Main()\nDim image As XPImage\nDim sqlite As XPDBSQLite\nDim mysql As XPDbMySql\nDim mssql As XPDbMsSql\nDim supabase As XPDbSupabase\nDim httpdb As XPHttpDbSupabase\nDim notesHttp As NotesHTTPRequest\nEnd Sub\n").ParseCompilationUnit();
+if (AstImageSupport.RuntimeCode(runtimeProviderTypeSyntax).Length == 0 ||
+    !AstSqliteSupport.Uses(runtimeProviderTypeSyntax) || !AstMySqlSupport.Uses(runtimeProviderTypeSyntax) ||
+    !AstMsSqlSupport.Uses(runtimeProviderTypeSyntax) || !AstSupabaseSupport.Uses(runtimeProviderTypeSyntax) ||
+    !AstHttpDatabaseSupport.Uses(runtimeProviderTypeSyntax) || !AstNotesJsonSupport.Uses(runtimeProviderTypeSyntax))
+    throw new Exception("Parsed runtime provider type did not select its runtime.");
+var applicationRuntimeGenerated = await AstCompiler.GenerateSourceAsync(
+    Path.GetFullPath(Path.Combine("samples", "application-crypto.xps")), httpRuntimeWorkspace);
+if (!applicationRuntimeGenerated.Contains(ApplicationCryptoRuntimeSource.Code, StringComparison.Ordinal))
+    throw new Exception("AstCompiler did not emit the Application.Crypto runtime for its compatibility sample.");
+var imageRuntimeGenerated = await AstCompiler.GenerateSourceAsync(
+    Path.GetFullPath(Path.Combine("tests", "ast-compile-probe", "xpimage-runtime.xps")), httpRuntimeWorkspace);
+if (!imageRuntimeGenerated.Contains(XPImageRuntimeSource.Code, StringComparison.Ordinal))
+    throw new Exception("AstCompiler did not emit the XPImage runtime for its compatibility fixture.");
+var sqliteRuntimeGenerated = await AstCompiler.GenerateSourceAsync(
+    Path.GetFullPath(Path.Combine("tests", "ast-compile-probe", "class-method-sqlite-next.xps")), httpRuntimeWorkspace);
+if (!sqliteRuntimeGenerated.Contains(SqliteDbRuntimeSource.Code, StringComparison.Ordinal))
+    throw new Exception("AstCompiler did not emit the SQLite runtime for its compatibility fixture.");
+var notesSendWarnings = new List<string>();
+using (CompilerDiagnosticMode.Push(debug: false, warningSink: notesSendWarnings.Add))
+{
+    await AstCompiler.GenerateSourceAsync(Path.GetFullPath(Path.Combine("samples", "notes-document-send-surface.xps")), httpRuntimeWorkspace);
+}
+if (!notesSendWarnings.Any(warning => warning.StartsWith("NotesDocument.Send attachForm=True is not supported.", StringComparison.Ordinal)))
+    throw new Exception("Parsed NotesDocument.Send compatibility analysis did not preserve its warning.");
+var notesTextOnlyWarnings = new List<string>();
+using (CompilerDiagnosticMode.Push(debug: false, warningSink: notesTextOnlyWarnings.Add))
+{
+    await AstCompiler.GenerateSourceAsync(Path.GetFullPath(Path.Combine("tests", "ast-compile-probe", "notes-runtime-text-only-next.xps")), httpRuntimeWorkspace);
+}
+if (notesTextOnlyWarnings.Count != 0)
+    throw new Exception("Notes compatibility analysis reported a warning for Notes names inside strings/comments.");
+Console.WriteLine("AST_BINDING_RUNTIME_PROVIDER_SELECTION_OK");
+var optionCompareTextOnlySyntax = new DeclarationParser(
+    "Sub Main()\nPrint \"Option Compare NoCase\"\n' Option Compare NoCase\nEnd Sub\n").ParseCompilationUnit();
+if (optionCompareTextOnlySyntax.Declarations.OfType<OptionCompareDeclarationSyntax>().Any())
+    throw new Exception("Option Compare detection treated a string or comment as a compiler option.");
+var optionCompareSyntax = new DeclarationParser("Option Compare NoCase\nSub Main()\nPrint \"a\" = \"A\"\nEnd Sub\n").ParseCompilationUnit();
+if (optionCompareSyntax.Declarations.OfType<OptionCompareDeclarationSyntax>().SingleOrDefault() is not { IsNoCase: true })
+    throw new Exception("Option Compare NoCase was not retained as parsed declaration syntax.");
+var optionCompareSourcePath = Path.Combine(httpRuntimeWorkspace, "option-compare-no-case.xps");
+await File.WriteAllTextAsync(optionCompareSourcePath, "Option Compare NoCase\nSub Main()\nPrint \"a\" = \"A\"\nEnd Sub\n");
+var optionCompareGenerated = await AstCompiler.GenerateSourceAsync(
+    optionCompareSourcePath, Path.Combine(httpRuntimeWorkspace, "option-compare-generated"));
+if (!optionCompareGenerated.Contains("OptionCompareNoCase = true", StringComparison.Ordinal))
+    throw new Exception("AstCompiler did not emit Option Compare NoCase behavior from parsed syntax.");
+Console.WriteLine("AST_BINDING_OPTION_COMPARE_SYNTAX_OK");
+
 var networkToolsTextOnly = new DeclarationParser("Sub Main()\nPrint \"NetworkTools NetworkHostResult\"\n' NetworkPingResult\nEnd Sub").ParseCompilationUnit();
 if (AstNetworkToolsSupport.UsesNetworkTools(networkToolsTextOnly))
     throw new Exception("NetworkTools feature detection treated a string or comment as executable syntax.");
@@ -797,5 +928,50 @@ End Sub
 """);
 if (!activeBridgeRuntimeFeatures.Ai || !activeBridgeRuntimeFeatures.Sqlite || !activeBridgeRuntimeFeatures.UsesApplicationCrypto)
     throw new InvalidOperationException("Browser bridge runtime-feature detection missed parsed server-only API references.");
+
+var inertDialogRuntimeFeatures = RuntimeFeatures.DetectAst("""
+Sub Main()
+    Print "ShowDialog"
+    ' LoadFileDialog
+End Sub
+""");
+var activeDialogRuntimeFeatures = RuntimeFeatures.DetectAst("""
+Sub Main()
+    Print ShowDialog("message")
+End Sub
+""");
+if (inertDialogRuntimeFeatures.Ui || !activeDialogRuntimeFeatures.Ui)
+    throw new InvalidOperationException("UI dialog runtime-feature selection must follow executable syntax and include the shared UI runtime only when needed.");
+
+const string legacyModalBridgeFixture = """
+internal sealed partial class XPScriptUIForm
+{
+    public string ShowDialog()
+    {
+        if (!XPScriptUIWebAdapter.IsAvailable)
+            return "OK";
+    }
+
+    private XPScriptUIField AddField(object? name) => new();
+}
+""";
+var modalBridgeInstalled = UIFormModalBridgeInstaller.InstallModalBridge(legacyModalBridgeFixture);
+var modalBridgeInstalledTwice = UIFormModalBridgeInstaller.InstallModalBridge(modalBridgeInstalled);
+if (!string.Equals(modalBridgeInstalled, modalBridgeInstalledTwice, StringComparison.Ordinal))
+    throw new InvalidOperationException("Installing the UIForm modal bridge twice must preserve generated source.");
+
+var moduleFieldRuntimeFeatures = RuntimeFeatures.DetectAst("""
+Public database As XPDBSQLite
+Public schema As XPJsonSchema
+Public csv As XPCsvDocument
+Sub Main()
+    Print "XPDBSQLite XPJsonSchema XPCsvDocument"
+End Sub
+""");
+if (!moduleFieldRuntimeFeatures.Sqlite || !moduleFieldRuntimeFeatures.JsonSchema || !moduleFieldRuntimeFeatures.Csv)
+    throw new InvalidOperationException("Runtime-feature detection missed declared module-field types in parsed syntax.");
+const string moduleFieldFeatureSource = "Public database As XPDBSQLite\nPublic schema As XPJsonSchema\nPublic csv As XPCsvDocument\n";
+if (RuntimeFeatures.Detect(moduleFieldFeatureSource) != RuntimeFeatures.DetectAst(moduleFieldFeatureSource))
+    throw new InvalidOperationException("RuntimeFeatures.Detect must use the AST detector as its single implementation.");
 
 Console.WriteLine("AST_BINDING_BRIDGE_RUNTIME_FEATURE_DETECTION_OK");

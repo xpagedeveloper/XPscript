@@ -66,6 +66,64 @@ void VerifyTypeDeclarationParser()
     Console.WriteLine("AST_TYPE_DECLARATION_PARSE_OK");
 }
 
+void VerifyReservedIdentifierSyntax()
+{
+    var validatorType = typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.ReservedIdentifierPreprocessor")
+        ?? throw new InvalidOperationException("Reserved identifier validator was not compiled into Compiler.Core.");
+    var validator = Activator.CreateInstance(validatorType, nonPublic: true)
+        ?? throw new InvalidOperationException("Could not create reserved identifier validator.");
+    var validate = validatorType.GetMethod("Validate", BindingFlags.Instance | BindingFlags.Public)
+        ?? throw new InvalidOperationException("Reserved identifier syntax validation method was not found.");
+
+    var invalidCases = new[]
+    {
+        (Name: "local", Source: "Sub Main()\n    Dim __xp_state As Integer\nEnd Sub\n", Line: 2, Column: 9, Token: "__xp_state"),
+        (Name: "module-global", Source: "Public Application As String\n", Line: 1, Column: 8, Token: "Application"),
+        (Name: "parameter", Source: "Sub Main(Body As String)\nEnd Sub\n", Line: 1, Column: 10, Token: "Body"),
+        (Name: "class", Source: "Class XPJsonDocument\nEnd Class\n", Line: 1, Column: 7, Token: "XPJsonDocument"),
+        (Name: "enum", Source: "Enum XPJsonDocument\nEnd Enum\n", Line: 1, Column: 6, Token: "XPJsonDocument"),
+        (Name: "function", Source: "Function Application() As String\nEnd Function\n", Line: 1, Column: 10, Token: "Application"),
+        (Name: "property", Source: "Class ReservedPropertyScope\n    Public Property Get Body() As String\n        Body = \"\"\n    End Property\nEnd Class\n", Line: 2, Column: 25, Token: "Body")
+    };
+
+    foreach (var testCase in invalidCases)
+    {
+        var parser = new DeclarationParser(testCase.Source);
+        var syntax = parser.ParseCompilationUnit();
+        try
+        {
+            validate.Invoke(validator, [syntax, testCase.Source, testCase.Name + ".xps"]);
+            throw new InvalidOperationException($"Reserved {testCase.Name} identifier was accepted.");
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is CompilerException compilerException)
+        {
+            var diagnostic = compilerException.GeneratedDiagnostics.SingleOrDefault()
+                ?? throw new InvalidOperationException($"Reserved {testCase.Name} diagnostic was missing.");
+            var foundToken = diagnostic.Properties?.SingleOrDefault(property => property.Name == "foundToken")?.Value;
+            var expectedConstruct = diagnostic.Properties?.SingleOrDefault(property => property.Name == "expectedConstruct")?.Value;
+            if (compilerException.DiagnosticCode != "XPS1012" || diagnostic.Line != testCase.Line ||
+                diagnostic.Position != testCase.Column || foundToken != testCase.Token ||
+                expectedConstruct != "non-reserved identifier" || diagnostic.File != testCase.Name + ".xps")
+                throw new InvalidOperationException($"Reserved {testCase.Name} diagnostic mismatch: {diagnostic.File}:{diagnostic.Line}:{diagnostic.Position} {foundToken}");
+        }
+    }
+
+    const string allowedSource = "Class MemberScope\n    Public Application As String\n    Public Body As String\nEnd Class\nPublic Type FieldScope\n    Application As String\n    Body As String\nEnd Type\n";
+    var allowedParser = new DeclarationParser(allowedSource);
+    var allowedSyntax = allowedParser.ParseCompilationUnit();
+    if (allowedParser.Diagnostics.Count != 0)
+        throw new InvalidOperationException("Allowed Application/Body receiver-member syntax did not parse.");
+    validate.Invoke(validator, [allowedSyntax, allowedSource, "allowed-members.xps"]);
+
+    const string inertSource = "' Application Body XPJsonDocument\nSub Main()\n    Print \"Application Body XPJsonDocument\"\nEnd Sub\n";
+    var inertParser = new DeclarationParser(inertSource);
+    var inertSyntax = inertParser.ParseCompilationUnit();
+    if (inertParser.Diagnostics.Count != 0)
+        throw new InvalidOperationException("Inert reserved-name text did not parse.");
+    validate.Invoke(validator, [inertSyntax, inertSource, "inert-text.xps"]);
+    Console.WriteLine("AST_RESERVED_IDENTIFIER_SYNTAX_OK");
+}
+
 void VerifyRestParameterAttributeParser()
 {
     const string source = "Sub Main([FromRoute] ByVal id As Integer, [FromQuery] ByVal verbose As Boolean, [FromHeader:\"X-Request-Id\"] ByVal requestId As String, [FromCookie:\"client-id\"] ByVal clientId As String, [FromBody] ByVal payload As String)\nEnd Sub\n";
@@ -223,6 +281,11 @@ if (args.Contains("--type-declaration-parser-only"))
     VerifyTypeDeclarationParser();
     VerifyDefTypeDeclarationParser();
     await VerifyDefTypeNativeEmissionAsync();
+    return;
+}
+if (args.Contains("--reserved-identifier-syntax-only"))
+{
+    VerifyReservedIdentifierSyntax();
     return;
 }
 if (args.Contains("--rest-parameter-attributes-only"))

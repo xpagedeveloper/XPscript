@@ -282,7 +282,17 @@ public sealed class BoundExpressionEmitter
         }
         if (call.Function.NativeParameterTypes is { } nativeTypes)
         {
-            var nativeArguments = call.Arguments.Select((arg, i) => AstImageSupport.ConvertArgument(Emit(arg), nativeTypes[i]));
+            var nativeArguments = call.Arguments.Select((arg, i) =>
+            {
+                var modifier = call.Function.NativeParameterModifiers?[i] switch
+                {
+                    "ref" => "ref ",
+                    "out" => "out ",
+                    "in" => "in ",
+                    _ => ""
+                };
+                return modifier + AstImageSupport.ConvertArgument(Emit(arg), nativeTypes[i]);
+            });
             if (call.Function.NativeReceiverArgument && call.Target is BoundMemberAccessExpression extension)
                 nativeArguments = nativeArguments.Prepend(Emit(extension.Receiver));
             return $"{(call.Function.NativeTargetName ?? Emit(call.Target!))}({string.Join(", ", nativeArguments)})";

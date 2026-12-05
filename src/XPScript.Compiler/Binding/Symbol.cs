@@ -125,11 +125,14 @@ public sealed record FunctionSymbol(
     // candidates. An explicit source overload has precedence when both match.
     public bool IsOptionalForwarding { get; init; }
     public bool IsUserDefined { get; init; }
+    public IReadOnlyList<string>? ParameterNames { get; init; }
+    public IReadOnlyList<string>? ParameterTypeNames { get; init; }
     public bool IsUserConstructor { get; init; }
     public int? RequiredConstructorArgumentCount { get; init; }
     public bool IsPrivateConstructor { get; init; }
     public string? UserConstructorTag { get; init; }
     public IReadOnlyList<string>? NativeParameterTypes { get; init; }
+    public IReadOnlyList<string>? NativeParameterModifiers { get; init; }
     public bool IsNativeStatic { get; init; }
     public string? NativeTargetName { get; set; }
     public string? EmittedMemberName { get; init; }

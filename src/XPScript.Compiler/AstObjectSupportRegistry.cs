@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
@@ -147,17 +148,32 @@ internal static class AstObjectSupportRegistry
 
     public static bool UsesUnsupportedObject(string source, out ObjectDefinition? definition)
     {
-        var code = RemoveStringsAndComments(source);
+        var syntax = new DeclarationParser(source).ParseCompilationUnit();
+        return UsesUnsupportedObjectSyntax(syntax, out definition, out _);
+    }
+
+    public static bool UsesUnsupportedObjectSyntax(
+        CompilationUnitSyntax syntax,
+        out ObjectDefinition? definition,
+        out TextSpan occurrence)
+    {
+        var firstIdentifierByName = new Dictionary<string, SyntaxToken>(StringComparer.OrdinalIgnoreCase);
+        foreach (var token in AstRuntimeFeatureSupport.IdentifierTokensIncludingTopLevel(syntax)
+                     .OrderBy(token => token.Span.Start))
+            firstIdentifierByName.TryAdd(token.Text, token);
+
         foreach (var candidate in Objects.Where(item => item.Route != CompilationRoute.Ast))
         {
-            if (Regex.IsMatch(code, $@"(?i)\b{Regex.Escape(candidate.Name)}\b"))
+            if (firstIdentifierByName.TryGetValue(candidate.Name, out var token))
             {
                 definition = candidate;
+                occurrence = token.Span;
                 return true;
             }
         }
 
         definition = null;
+        occurrence = default;
         return false;
     }
 

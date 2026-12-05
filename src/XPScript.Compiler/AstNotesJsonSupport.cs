@@ -29,10 +29,7 @@ internal static class AstNotesJsonSupport
     internal static bool IsCompatibilityType(string name) => false;
     // The language is case-insensitive; all-caps XPJSON object/array/element
     // spellings therefore resolve to the canonical native AST symbols.
-    internal static bool Uses(string source) =>
-        Names.Where(name => name is "NotesHTTPRequest" or "XPNotesHTTPRequest")
-            .Any(name => AstObjectSupportRegistry.UsesObject(source, name)) ||
-        false;
+    internal static bool Uses(XPScript.Compiler.Syntax.CompilationUnitSyntax syntax) => AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(syntax, Names);
     private static string LanguageType(string type) => type.TrimEnd('?') switch
     {
         "object" or "System.Object" => "Variant",

@@ -2,12 +2,22 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Runtime.InteropServices;
 
+string GetProbeRoot(string repository, string key)
+{
+    var configuredRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEMP_ROOT");
+    var parent = string.IsNullOrWhiteSpace(configuredRoot)
+        ? Path.Combine(repository, "temptest", "sessions")
+        : Path.GetFullPath(configuredRoot);
+    var root = key == "runtime" && !string.IsNullOrWhiteSpace(configuredRoot)
+        ? parent
+        : Path.Combine(parent, key[..1] + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    return root;
+}
+
 async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, string fixtureName, string[] expected, bool execute = true)
 {
-    var tempRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEMP_ROOT");
-    var root = Path.Combine(string.IsNullOrWhiteSpace(tempRoot) ? Path.Combine(repository, "out") : tempRoot,
-        "mcp-focused-runtime-" + Guid.NewGuid().ToString("N"));
-    Directory.CreateDirectory(root);
+    var root = GetProbeRoot(repository, "runtime");
     var serverStart = new ProcessStartInfo("dotnet")
     {
         RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -62,8 +72,11 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         "archive-iterator" => Path.Combine("demo", "archive", "archive-iterator.xps"),
         "notes-session-constructor-forms" => Path.Combine("tests", "ast-compile-probe", "notes-session-constructor-forms.xps"),
         "notes-session-core-next" => Path.Combine("tests", "ast-compile-probe", "notes-session-core-next.xps"),
+        "notes-session-identity" => Path.Combine("tests", "ast-compile-probe", "notes-session-identity.xps"),
         "networktools-local-safe" => Path.Combine("tests", "ast-compile-probe", "networktools-local-safe.xps"),
         "systeminventory-local-smoke" => Path.Combine("samples", "systeminventory-local-smoke.xps"),
+        "xpjsonschema-runtime" => Path.Combine("samples", "xpjsonschema-runtime.xps"),
+        "ui-dialog-functions" => Path.Combine("samples", "ui-dialog-functions.xps"),
         "type-array-member-index" => Path.Combine("tests", "ast-compile-probe", "type-array-member-index.xps"),
         "type-array-fixed-multidimensional" => Path.Combine("tests", "ast-compile-probe", "type-array-fixed-multidimensional.xps"),
         "type-nested-value-copy" => Path.Combine("samples", "type-nested-value-copy.xps"),
@@ -153,8 +166,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
 async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath, string fixtureName, string expectedCode, int expectedLine, int expectedColumn,
     string? expectedConstruct = null, string? foundToken = null, string? expectedWarning = null)
 {
-    var root = Path.Combine(repository, "out", "mcp-focused-diagnostic-" + Guid.NewGuid().ToString("N"));
-    Directory.CreateDirectory(root);
+    var root = GetProbeRoot(repository, "diagnostic");
     var serverStart = new ProcessStartInfo("dotnet")
     {
         RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -276,8 +288,7 @@ async Task RunFocusedDeftypeProbeAsync(string repository, string compilerPath)
     if (cliApp.ExitCode != 0 || !cliStdout.Contains("DEFTYPE_NATIVE_SIGNATURE=OK", StringComparison.Ordinal))
         throw new Exception($"DefType CLI runtime mismatch: exit={cliApp.ExitCode}, output={cliStdout}, stderr={cliStderr}");
 
-    var root = Path.Combine(Path.GetTempPath(), "mcp-deftype-runtime-" + Guid.NewGuid().ToString("N"));
-    Directory.CreateDirectory(root);
+    var root = GetProbeRoot(repository, "deftype");
     var serverStart = new ProcessStartInfo("dotnet") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = repository };
     serverStart.Environment["XPSCRIPT_TEMP_ROOT"] = root;
     serverStart.ArgumentList.Add(compilerPath);
@@ -316,8 +327,7 @@ async Task RunFocusedDeftypeProbeAsync(string repository, string compilerPath)
 
 async Task RunNotesSessionCompileParityAsync(string repository, string compilerPath)
 {
-    var root = Path.Combine(repository, "out", "mcp-notes-session-compile-parity-" + Guid.NewGuid().ToString("N"));
-    Directory.CreateDirectory(root);
+    var root = GetProbeRoot(repository, "notes");
     var fixturePath = Path.Combine(repository, "tests", "ast-compile-probe", "notes-session-dynamic-member-compile.xps");
     var source = await File.ReadAllTextAsync(fixturePath);
     async Task<(int ExitCode, string Stdout, string Stderr)> RunCliAsync(params string[] arguments)
@@ -519,11 +529,15 @@ if (focusedFixture is not null)
         "archive-iterator" => new[] { "FILE=root.txt", "FILE=folder/child.txt", "ARCHIVE_ITERATOR=OK" },
         "networktools-local-safe" => new[] { "NETWORKTOOLS_AST_SAFE_OK" },
         "systeminventory-local-smoke" => new[] { "SYSTEMINVENTORY_LOCAL_SMOKE_PASS" },
+        "xpjsonschema-runtime" => new[] { "XPJSONSCHEMA-RUNTIME=OK" },
+        "ui-dialog-functions" => Array.Empty<string>(),
+        "notes-session-identity" => Array.Empty<string>(),
         "type-value-copy" => new[] { "FIRST=Changed:99", "SECOND=Alice:40" },
         "type-nested-value-copy" => new[] { "NAME=Fredrik", "CITY=Linkoping", "CODE=A", "VALUE=10" },
         "module-nested-type-value-copy" => new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" },
         "type-byval-copy" => new[] { "10" },
         "module-array-default-private" => new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" },
+        "initialized-module-date-builtins-next" => new[] { "1899-12-30 12:34:56", "2026-10-31 00:00:00", "1899-12-30 12:34:56", "2026" },
         "runtime-feature-selection" => new[] { "AST_RUNTIME_FEATURE_SELECTION_OK" },
         "notes-runtime-text-only-next" => new[] { "NotesDocument NotesDatabase NotesItem", "COLON_REM_OK" },
         "notes-session-core-next" => new[] { "NOTES_SESSION_CORE_OK" },
@@ -539,7 +553,9 @@ if (focusedFixture is not null)
         "application-newline" => new[] { "NEWLINE_BEGIN", "A", "B", "NEWLINE_END" },
         _ => throw new ArgumentException("Unknown focused runtime fixture: " + focusedFixture)
     };
-    var execute = !focusedFixture.Equals("notes-session-constructor-forms", StringComparison.OrdinalIgnoreCase);
+    var execute = !focusedFixture.Equals("notes-session-constructor-forms", StringComparison.OrdinalIgnoreCase) &&
+        !focusedFixture.Equals("ui-dialog-functions", StringComparison.OrdinalIgnoreCase) &&
+        !focusedFixture.Equals("notes-session-identity", StringComparison.OrdinalIgnoreCase);
     await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected, execute);
     return;
 }
@@ -573,6 +589,14 @@ if (focusedDiagnosticFixture is not null)
         "deftype-class-function-result-mismatch" => (Code: "XPS2001", Line: 5, Column: 18),
         "core-unsupported-parameter-error" => (Code: "XPS1012", Line: 1, Column: 10),
         "json-name-outside-class-error" => (Code: "XPS1012", Line: 1, Column: 1),
+        "reserved-identifier-error" => (Code: "XPS1012", Line: 2, Column: 9),
+        "reserved-identifier-application-local-error" => (Code: "XPS1012", Line: 2, Column: 9),
+        "reserved-identifier-body-parameter-error" => (Code: "XPS1012", Line: 1, Column: 10),
+        "reserved-identifier-type-error" => (Code: "XPS1012", Line: 1, Column: 7),
+        "reserved-identifier-module-global-error" => (Code: "XPS1012", Line: 1, Column: 8),
+        "reserved-identifier-enum-error" => (Code: "XPS1012", Line: 1, Column: 6),
+        "reserved-identifier-function-error" => (Code: "XPS1012", Line: 1, Column: 10),
+        "reserved-identifier-property-error" => (Code: "XPS1012", Line: 2, Column: 25),
         "ai-tool-callback-arity-error-next" => (Code: "XPS2012", Line: 6, Column: 61),
         "notes-document-send-surface" => (Code: "XPS2009", Line: 10, Column: 71),
         "notes-view-renamed-method-error" => (Code: "XPS2009", Line: 4, Column: 15),
@@ -588,12 +612,21 @@ if (focusedDiagnosticFixture is not null)
         "type-array-nonconstant-bound-error" => "integer constant array bound",
         "dangling-line-continuation-error" => "following source line",
         "core-unsupported-parameter-error" => "parameter declaration",
+        "reserved-identifier-error" or "reserved-identifier-application-local-error" or "reserved-identifier-body-parameter-error" or "reserved-identifier-type-error" or "reserved-identifier-module-global-error" or "reserved-identifier-enum-error" or "reserved-identifier-function-error" or "reserved-identifier-property-error" => "non-reserved identifier",
         _ => null
     };
     var foundToken = focusedDiagnosticFixture switch
     {
         "dangling-line-continuation-error" => "_",
         "core-unsupported-parameter-error" => "ByVal ByRef value As Integer",
+        "reserved-identifier-error" => "__xp_state",
+        "reserved-identifier-application-local-error" => "Application",
+        "reserved-identifier-body-parameter-error" => "Body",
+        "reserved-identifier-type-error" => "XPJsonDocument",
+        "reserved-identifier-module-global-error" => "Application",
+        "reserved-identifier-enum-error" => "XPJsonDocument",
+        "reserved-identifier-function-error" => "Application",
+        "reserved-identifier-property-error" => "Body",
         _ => null
     };
     var expectedWarning = focusedDiagnosticFixture == "notes-document-send-surface"
@@ -638,8 +671,7 @@ if (args.Contains("--database-attachments-only", StringComparer.Ordinal))
 }
 
 var repo = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
-var probeRoot = Path.Combine(repo, "out", "mcp-probe-" + Guid.NewGuid().ToString("N"));
-Directory.CreateDirectory(probeRoot);
+var probeRoot = GetProbeRoot(repo, "probe");
 var probeOutput = Path.Combine(probeRoot, "published-output");
 // Optional compiler path lets independent verification runs use isolated builds.
 var compiler = args.Length > 1 ? Path.GetFullPath(args[1])
@@ -1461,7 +1493,7 @@ foreach (var derivedConstructorFailureFixture in new[] { "class-constructor-deri
     var result = await CallAsync(new { jsonrpc = "2.0", id = derivedConstructorFailureFixture, method = "tools/call", @params = new { name = "xpscript_ast_validate", arguments = new { source, filename = derivedConstructorFailureFixture + ".xps" } } });
     if (result.GetProperty("result").GetProperty("structuredContent").GetProperty("result").GetString() != "ok") throw new Exception("Derived constructor failure validation failed: " + result);
 }
-foreach (var initializedModuleFixture in new[] { "initialized-module-byref-next", "initialized-module-boolean-next", "initialized-module-string-next", "initialized-module-reference-next", "initialized-module-reference-new-next", "initialized-module-reference-args-next", "initialized-module-date-next" })
+foreach (var initializedModuleFixture in new[] { "initialized-module-byref-next", "initialized-module-boolean-next", "initialized-module-string-next", "initialized-module-reference-next", "initialized-module-reference-new-next", "initialized-module-reference-args-next", "initialized-module-date-next", "initialized-module-date-builtins-next" })
 {
     var source = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe", initializedModuleFixture + ".xps"));
     var result = await CallAsync(new { jsonrpc="2.0",id=initializedModuleFixture,method="tools/call",@params=new { name="xpscript_ast_validate",arguments=new { source,filename=initializedModuleFixture+".xps" } } });

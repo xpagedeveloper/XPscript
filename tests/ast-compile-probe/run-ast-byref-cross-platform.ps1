@@ -11,7 +11,8 @@ $compiler = if ([string]::IsNullOrWhiteSpace($CompilerPath)) {
     [System.IO.Path]::GetFullPath($CompilerPath)
 }
 if (-not (Test-Path -LiteralPath $compiler)) { throw "Compiler DLL not found: $compiler" }
-$output = Join-Path $root ('out/ast-byref-cross-platform/' + [Guid]::NewGuid().ToString('N'))
+$outputBase = if ($env:XPSCRIPT_TEST_OUTPUT_ROOT) { [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT) } else { Join-Path $root 'out' }
+$output = Join-Path $outputBase ('ast-byref-cross-platform/' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 
 function Invoke-Fixture([string]$name, [string]$expected, [switch]$Debug) {

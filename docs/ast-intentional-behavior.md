@@ -31,6 +31,22 @@ partial or misleading C# program for features whose lowering is not complete:
 The diagnostic keeps the XPscript filename and source span. MCP exposes the
 same structured diagnostic as the CLI.
 
+## Documented AST language extensions
+
+- Integer size suffixes `kb`, `mb` and `gb` scale an integer by powers of
+  1024 and produce a `Long`. The independent source-built 0.9.3 compiler at
+  revision `394720a6` rejects these forms; the AST behavior is a documented
+  extension. Decimal suffixes and values outside the `Long` range receive a
+  mapped `XPS1012` diagnostic. `size-literals.xps` verifies the three valid
+  suffixes through CLI runtime; temporary CLI/MCP checks verify the invalid
+  diagnostic locations.
+- `Application` and `Body` are restricted declaration names in scopes where
+  they collide with runtime values, but remain legal as class members and
+  user-Type fields when accessed through a receiver. The independent 0.9.3
+  compiler rejects the positive member-scope fixture at `Public Application`;
+  the AST behavior follows the documented scope rule and is verified by
+  `reserved-identifier-member-scope.xps`.
+
 ## Deliberately deferred semantics
 
 Complete error-handler transfer semantics and a small set of unknown native

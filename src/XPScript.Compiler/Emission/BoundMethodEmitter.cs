@@ -142,5 +142,5 @@ public sealed class BoundMethodEmitter
         ? "System.Array"
         : BoundExpressionEmitter.RuntimeObjectType(type.Name) ??
           (type.RuntimeType == typeof(object) && !type.IsVariant && !type.IsObject && !type.IsNothing && !type.IsNull && !type.IsEmpty
-              ? "Xp" + type.Name : CSharpType(type.RuntimeType));
+              ? AstObjectSupportRegistry.NotesRuntimeType(type.Name) ?? "Xp" + type.Name : CSharpType(type.RuntimeType));
 }

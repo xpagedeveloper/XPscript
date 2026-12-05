@@ -19,6 +19,7 @@ function Get-AuditPaths([string[]]$Pathspecs) {
     $paths = @(git -C $Root -c core.quotePath=false ls-files --cached --others --exclude-standard -- $Pathspecs)
     if ($LASTEXITCODE -ne 0) { throw 'Failed to enumerate repository files for the API-surface audit.' }
     return @($paths | Where-Object {
+        (Test-Path -LiteralPath (Join-Path $Root $_)) -and
         $_ -notmatch '(^|/)(?:out|graphify-out|bin|obj)/' -and $_ -notmatch '(^|/)\.'
     } | ForEach-Object { Join-Path $Root $_ })
 }
@@ -84,7 +85,12 @@ foreach ($item in $unique) {
         }
     }
 }
-$generatedPath = Join-Path $Root 'out/api-surface-generated-fixtures.json'
+$generatedRoot = if (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEST_OUTPUT_ROOT)) {
+    [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT)
+} else {
+    Join-Path $Root 'out'
+}
+$generatedPath = Join-Path $generatedRoot 'api-surface-generated-fixtures.json'
 New-Item -ItemType Directory -Force -Path (Split-Path $generatedPath) | Out-Null
 $generatedFixtures | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $generatedPath -Encoding UTF8
 Write-Host ("API_SURFACE_DOCUMENTED_MEMBERS=" + $unique.Count)

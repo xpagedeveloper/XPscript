@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using XPScript.Compiler.Binding;
+using XpsCompilationUnitSyntax = XPScript.Compiler.Syntax.CompilationUnitSyntax;
 
 namespace XPScript.Compiler;
 
@@ -60,14 +61,16 @@ internal static class AstXmlSupport
     };
     internal static bool IsUpcast(string source, string target) => source.Equals("XPXmlElement", StringComparison.OrdinalIgnoreCase) &&
         target.Equals("XPXmlNode", StringComparison.OrdinalIgnoreCase);
-    internal static bool UsesXml(string source) => Names.Any(name => AstObjectSupportRegistry.UsesObject(source, name)) ||
-        new[] { "XmlParse", "XmlStringify", "XmlEscape" }.Any(name => AstObjectSupportRegistry.UsesObject(source, name));
-    internal static bool UsesDocument(string source) => Names.Any(name => AstObjectSupportRegistry.UsesObject(source, name)) ||
-        new[] { "XmlParse", "XmlStringify" }.Any(name => AstObjectSupportRegistry.UsesObject(source, name));
-    internal static string RuntimeCode(string source)
+    internal static bool UsesXml(XpsCompilationUnitSyntax syntax) =>
+        AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(syntax, Names) ||
+        AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(syntax, "XmlParse", "XmlStringify", "XmlEscape");
+    internal static bool UsesDocument(XpsCompilationUnitSyntax syntax) =>
+        AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(syntax, Names) ||
+        AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(syntax, "XmlParse", "XmlStringify");
+    internal static string RuntimeCode(XpsCompilationUnitSyntax syntax)
     {
-        if (!UsesXml(source)) return "";
-        if (UsesDocument(source)) return NativeXmlRuntimeSource.Code;
+        if (!UsesXml(syntax)) return "";
+        if (UsesDocument(syntax)) return NativeXmlRuntimeSource.Code;
         var functions = Classes.Single(c => c.Identifier.ValueText == "XPScriptNativeXml");
         return functions.WithMembers(SyntaxFactory.List<MemberDeclarationSyntax>(functions.Members.OfType<MethodDeclarationSyntax>()
             .Where(m => m.Identifier.ValueText == "Escape"))).NormalizeWhitespace().ToFullString();

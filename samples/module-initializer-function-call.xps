@@ -1,0 +1,19 @@
+Option Declare
+
+Dim initialValue As Long = GetInitialValue()
+Dim nextValue As Long = initialValue + 1
+Dim label As String = GetLabel()
+
+Function GetInitialValue() As Long
+    GetInitialValue = 41
+End Function
+
+Function GetLabel() As String
+    GetLabel = "initialized"
+End Function
+
+Sub Main()
+    Print initialValue
+    Print nextValue
+    Print label
+End Sub

@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $root = Resolve-Path (Join-Path $PSScriptRoot "../..")
-$compatTempRoot = Join-Path $root "out/ast-compat-temp"
+$compatTempRoot = if ([string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEMP_ROOT)) { Join-Path $root "out/ast-compat-temp" } else { Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-compat-temp' }
 if ([string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEMP_ROOT)) {
     $env:XPSCRIPT_TEMP_ROOT = $compatTempRoot
 }
@@ -19,7 +19,9 @@ $compiler = if ([string]::IsNullOrWhiteSpace($CompilerPath)) {
     [System.IO.Path]::GetFullPath($CompilerPath)
 }
 if (-not (Test-Path -LiteralPath $compiler)) { throw "Compiler DLL not found: $compiler" }
-$outRoot = if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
+$outRoot = if ([string]::IsNullOrWhiteSpace($OutputRoot) -and -not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEST_OUTPUT_ROOT)) {
+    [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT)
+} elseif ([string]::IsNullOrWhiteSpace($OutputRoot)) {
     Join-Path $root "out/ast-compat"
 } else {
     [System.IO.Path]::GetFullPath($OutputRoot)
@@ -200,7 +202,11 @@ foreach ($test in $tests) {
             $referenceOutputName = "reference-" + $test.Name
             if ($IsWindows) { $referenceOutputName += ".exe" }
             $referenceOutput = Join-Path $outRoot $referenceOutputName
-            $referenceCompile = Invoke-BoundedReferenceCompiler $publishedCompiler @('compile', $source, '-o', $referenceOutput) $root 120000
+            $referenceSourceDirectory = Join-Path $outRoot "reference-source-$($test.Name)"
+            New-Item -ItemType Directory -Force -Path $referenceSourceDirectory | Out-Null
+            $referenceSource = Join-Path $referenceSourceDirectory (Split-Path -Leaf $source)
+            Copy-Item -LiteralPath $source -Destination $referenceSource -Force
+            $referenceCompile = Invoke-BoundedReferenceCompiler $publishedCompiler @('compile', (Split-Path -Leaf $referenceSource), '-o', $referenceOutput) $referenceSourceDirectory 120000
             if ($referenceCompile.ExitCode -ne 0) {
                 throw "Reference compiler failed to compile $($test.Name), exit code $($referenceCompile.ExitCode)`n$($referenceCompile.Output)"
             }

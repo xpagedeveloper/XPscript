@@ -18,6 +18,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 # Normalize the process working directory so the suite behaves the same when
 # invoked from CI, an IDE, or an arbitrary caller directory.
 Set-Location -LiteralPath $root
+$outputRoot = if ($env:XPSCRIPT_TEST_OUTPUT_ROOT) { $env:XPSCRIPT_TEST_OUTPUT_ROOT } else { Join-Path $root 'out' }
 # Keep generated compiler workspaces inside the repository during the probe so
 # constrained Windows sandboxes cannot redirect them to an inaccessible profile.
 # Each suite invocation gets an isolated restore/build workspace. Reusing a
@@ -25,7 +26,7 @@ Set-Location -LiteralPath $root
 # probes report false incompatibility errors.
 $configuredTempRoot = $env:XPSCRIPT_TEMP_ROOT
 if ([string]::IsNullOrWhiteSpace($configuredTempRoot)) {
-    $env:XPSCRIPT_TEMP_ROOT = Join-Path $root ('out/ast-test-temp-' + [Guid]::NewGuid().ToString('N'))
+    $env:XPSCRIPT_TEMP_ROOT = Join-Path $outputRoot ('ast-test-temp-' + [Guid]::NewGuid().ToString('N'))
 }
 $null = New-Item -ItemType Directory -Force -Path $env:XPSCRIPT_TEMP_ROOT
 $compiler = if ([string]::IsNullOrWhiteSpace($CompilerPath)) {
@@ -35,7 +36,6 @@ $compiler = if ([string]::IsNullOrWhiteSpace($CompilerPath)) {
 }
 if (-not (Test-Path -LiteralPath $compiler)) { throw "Compiler DLL not found: $compiler" }
 $source = Join-Path $PSScriptRoot 'cli-main.xps'
-$outputRoot = if ($env:XPSCRIPT_TEST_OUTPUT_ROOT) { $env:XPSCRIPT_TEST_OUTPUT_ROOT } else { Join-Path $root 'out' }
 $cliContext = Get-AstCliContext -ProbeRoot $root -ProbeScriptRoot $PSScriptRoot -CompilerPath $CompilerPath -OutputRoot $outputRoot
 $root = $cliContext.Root
 $compiler = $cliContext.Compiler
@@ -801,7 +801,8 @@ $fileAttributesResult = dotnet (Join-Path $fileAttributesOutput 'Generated.dll')
 if ($LASTEXITCODE -ne 0 -or ($fileAttributesResult -join "`n") -ne 'FILE_ATTRIBUTES_AST_OK') { throw 'AST GetFileAttr regression failed.' }
 Write-Host 'AST_FILE_ATTRIBUTES_OK'
 $fileCopyNameOutput = Join-Path $output 'file-copy-name-next'
-New-Item -ItemType Directory -Force -Path 'out/ast-filecopy-test' | Out-Null
+$fileCopyTestRoot = Join-Path $outputRoot 'ast-filecopy-test'
+New-Item -ItemType Directory -Force -Path $fileCopyTestRoot | Out-Null
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'file-copy-name-next.xps') -o $fileCopyNameOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST FileCopy/Name compilation failed.' }
 $fileCopyNameResult = dotnet (Join-Path $fileCopyNameOutput 'Generated.dll')
@@ -1782,6 +1783,12 @@ if ($LASTEXITCODE -ne 0) { throw 'AST initialized Date module storage compilatio
 $initializedDateResult = dotnet (Join-Path $initializedDateOutput 'Generated.dll')
 if ($LASTEXITCODE -ne 0 -or ($initializedDateResult -join "`n") -notmatch '2026') { throw 'AST initialized Date module ByRef storage failed.' }
 Write-Host 'AST_INITIALIZED_DATE_MODULE_STORAGE_OK'
+$initializedDateBuiltinsOutput = Join-Path $output 'initialized-module-date-builtins-next'
+dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'initialized-module-date-builtins-next.xps') -o $initializedDateBuiltinsOutput --debug
+if ($LASTEXITCODE -ne 0) { throw 'AST initialized Date builtin module storage compilation failed.' }
+$initializedDateBuiltinsResult = dotnet (Join-Path $initializedDateBuiltinsOutput 'Generated.dll')
+if ($LASTEXITCODE -ne 0 -or ($initializedDateBuiltinsResult -join "`n") -ne "1899-12-30 12:34:56`n2026-10-31 00:00:00`n1899-12-30 12:34:56`n2026") { throw 'AST initialized Date builtin module storage failed.' }
+Write-Host 'AST_INITIALIZED_DATE_BUILTINS_OK'
 $initializedDateNormalizationOutput = Join-Path $output 'initialized-module-date-normalization-next'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'initialized-module-date-normalization-next.xps') -o $initializedDateNormalizationOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST initialized Date normalization compilation failed.' }

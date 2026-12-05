@@ -34,8 +34,10 @@ operations before `DeclarationParser`:
   library/alias options are selected from the syntax nodes, and the nodes are
   retained in the compilation unit for symbol binding and wrapper emission;
 - applies object-specific compatibility transforms for Notes and related
-  runtime surfaces; Archive capability checks run separately as source
-  validation without rewriting XPscript;
+  runtime surfaces; Archive capability checks now consume the parsed
+  compilation unit and sequence state from declaration/statement source spans;
+  source text is retained only to render diagnostics. The Archive/ArchiveEntry
+  gate selects those checks from parsed type-reference nodes;
 - converts selected file/binary-I/O statements,
   `$`-suffixed built-ins and a small number of host
   attributes into AST-recognized forms or explicit AST runtime calls.
@@ -51,19 +53,90 @@ published compiler.
 
 The audit has also identified remaining source-driven gates beyond the
 object-specific rewrite passes. `ReservedIdentifierPreprocessor.Validate`
-scans declaration lines before parsing and the persistent compilation-cache
-lookup; its reserved-name rules should be validated from parsed declarations
-without allowing a cache hit to skip diagnostics. The main AST compiler now
-uses `RuntimeFeatures.Detect(CompilationUnitSyntax)` for runtime injection and
-target restrictions. It adds parsed module-field declarations through a small
-source extraction because `DeclarationParser` does not yet represent those
-globals. The string overload remains in `BrowserWasmServerBridgePlan`, where
-the bridge currently passes extracted procedure-body text; move that caller
-to parsed procedure bodies before deleting the source detector. `ArchiveCapabilityValidator`
-retains a source-line fallback for module and class-field declarations, while
-Notes declaration/lifecycle/member transforms remain active before parsing.
+now checks parsed declarations before persistent cache lookup; the focused
+Windows syntax probe, all eight restricted-scope CLI/MCP diagnostic fixtures,
+and the allowed class-member/user-type-field runtime fixture pass. The fixture
+uses the supported `Error` statement for its failure assertions.
+`NothingComparisonValidator` now inspects parsed equality/inequality nodes
+instead of scanning source lines. It retains the `XPS1002` code, source span,
+and structured properties while correctly distinguishing `= Nothing` in a
+module initializer from an invalid comparison. The existing machine-interface
+probe passes, and a one-off CLI runtime plus MCP compile check covers the module
+initializer case.
+`DeclarationParser` now represents module-global field declarators and Enum
+headers/members, allowing AST reserved-name validation, enum value emission and
+runtime-feature selection to consume syntax nodes without synthetic-procedure
+or raw enum-body extraction.
+`AstCompiler` parses class/type declarations before semantic binding. The
+line-scanning `SourceTypeValidator` has been removed. `ExpressionBinder` now
+reports `XPS2002` for user-procedure arity mismatches and `XPS2003` for an
+unambiguous user-procedure argument-type mismatch, using parsed call and
+parameter nodes. Optional forwarding signatures supply the accepted arity
+range; parameter names and structured diagnostic properties come from syntax.
+A focused Windows probe passed a clean Release build and compared CLI/MCP code,
+locations, and structured properties for required and optional arity plus a
+typed argument mismatch. A diagnostic parity run against the preserved
+pre-migration compiler also passed for root and included-file arity/type errors,
+including matching code, category, message, physical file, line, and column.
+That run found and fixed an include remapping heuristic that matched names from
+diagnostic messages and could move a call-site type error onto an included
+procedure declaration. Argument-count diagnostics now retain the legacy
+column-one location/category, and expected type names come from parameter
+syntax (for example, `Integer`, not CLR `Int64`). Optional omission validates
+through AST CLI and MCP. The legacy optional fixture reaches a later generated
+source `CS1504` lookup failure in this environment, so its legacy execution is
+not counted as passed. The broader compatibility audit remains open.
+`ClassOverloadValidator` now consumes parsed class nodes for member conflicts
+and override signatures. Its field/property conflict, method/property override
+and transitive-inheritance CLI fixtures pass on Windows, including matching
+`XPS2007` diagnostics. Parent visibility now resolves parsed `Parent.Member`
+accesses against parsed base-class members; the Windows CLI fixtures pass for
+private and missing members, retaining `XPS2009` at the member source span.
+Duplicate-signature collection and overload-call resolution now read parsed
+class/procedure, parameter, call and argument nodes. Argument type checks use
+literal/name/call syntax instead of scanning source text. Focused Windows AST
+CLI and MCP probes preserve `XPS2006` duplicate declarations, `XPS2004`
+no-match and `XPS2005` ambiguity diagnostics, including source lines. The
+class-overload validator no longer scans source lines for XPscript constructs.
+Its removed-SAX rejection, Android XPImage restriction, Notes runtime gate, and
+unsupported-object guard now inspect parsed identifier tokens, including
+retained top-level statements; rejection diagnostics use the selected token span.
+`AstSpreadsheetSupport` and `AstCsvSupport` no longer keep unused string/regex
+runtime-selection overloads; the compiler emitter uses their syntax-only paths.
+The public `RuntimeFeatures.Detect(string)` entry point now delegates to
+`DetectAst`, preserving its API while removing the duplicate source scanner.
+`BrowserWasmServerBridgePlan` derives runtime flags from the parsed extracted procedure bodies. `RuntimeFeatures.Ui` includes the shared UI runtime when parsed dialog or toast APIs are used; comments and string literals alone do not select it. The focused Windows binding probe verifies both cases, and the desktop dialog CLI/MCP compile fixture caught a missing `XPScriptUI` type that was fixed by selecting the shared UI runtime. `AstCompiler` detects Archive/ArchiveEntry use from parsed type-reference nodes, including top-level statements, before invoking `ArchiveCapabilityValidator`; comments and literals do not activate the validator or Archive runtime. `ArchiveCapabilityValidator` now reads module field declarations, including `As New Archive(...)`, and top-level executable statements from syntax nodes. Source-line scanning and reparsing have been
+removed. Parsed class spans exclude class headers and fields. Class-field
+Archive state comes from parsed fields and constructor assignments; direct
+`If`/`ElseIf`/`Else` branches are merged when every reachable path agrees on
+the mode, and password assignment is conservatively merged across paths. The
+focused Windows validation now rejects an unsupported RAR write after matching
+extended Archive construction in both conditional branches. Loops, `Select`,
+`With`, helper-mediated assignments and divergent constructor outcomes remain
+unknown to the validator. Multiple constructors whose Archive field modes
+agree now preserve that mode; password configuration merges conservatively
+across constructors. The historical compiler does not support Archive class
+fields, so this is AST capability validation rather than legacy parity.
+`AstHttpSupport` now selects the optional async and UI-form HTTP
+runtimes from parsed identifier and member-call nodes; its source-regex runtime
+selection path has been removed. Notes declaration/lifecycle/member transforms
+remain active before parsing. Uninitialized typed Notes module fields and
+declaration-form `As New NotesSession` fields now stay as parsed declarations
+and use AST module storage/member binding; other initialized module fields,
+constructor/lifecycle expansions and Variant-backed member fallbacks remain
+in the active audit.
 These are individually tracked audit items, not justifications to keep
 source-based ownership permanently.
+
+The unused legacy `UIExtensionDesktopPostProcessor.Transform` composite was
+removed after a production and test caller audit found no invocations. AST
+compilation already installs its UIForm model, lifecycle, field, callback, and
+web transforms directly. The shared modal bridge installer remains because
+`AstCompiler` calls it for desktop and Android generation; it now returns
+unchanged output when the bridge is already present. The Windows
+`AstBindingProbe` applies it twice and verifies identical output. This cleanup
+removes the duplicate composite path; it does not close the separate active
+generated-source adapter audit.
 
 The unused `usesNameFile` regex in `AstCompiler` was removed after confirming
 its local result had no consumers. `Name ... As ...` source syntax is already
@@ -121,14 +194,9 @@ through the focused CLI/MCP probe. Remaining Notes declaration, lifecycle and
 value rewrites in `NotesRuntimePreprocessor` are still active and remain part
 of the migration audit.
 
-Notes runtime dependency detection now strips comments and string contents
-before checking for Notes type names. A source containing Notes names only in
-line-start or separator-form (`: Rem`) comments and a quoted message no longer injects the Notes runtime. The
-`notes-runtime-text-only-next.xps` generated-source probe verifies runtime
-omission and literal preservation; the focused MCP runtime probe verifies
-that CLI and MCP both execute the message unchanged. This removes a false
-positive from source-based feature detection; detection itself remains a
-pre-parser compatibility concern and Notes API transforms remain open work.
+The active `AstCompiler` Notes runtime gate reads parsed identifier tokens, so Notes names found only in comments or strings do not inject the runtime. The `notes-runtime-text-only-next.xps` generated-source fixture checks runtime omission and literal preservation; the focused MCP probe also checks unchanged CLI/MCP runtime output. The unused `NotesRuntimeFeatures.Detect(string)` source scanner and its call/comment-scanning helpers were removed after confirming there were no production or test callers. `NotesRuntimePreprocessor` now preserves uninitialized procedure-local declarations for ten generated Notes runtime classes, including `NotesDateTime` and `NotesAgent`, keeping their declared types instead of lowering them to `Variant`; `AstNotesRuntimeSurfaceSupport` imports overload-expanded signatures from those generated runtime classes into the AST symbol table, preserving C# `ref`/`out` modifiers. `NotesFullRuntimeSurfaceAudit` verifies the core runtime class members. The client-free `notes-session-core-next.xps` fixture passes CLI/MCP execution, and `notes-session-identity.xps` exercises the typed surfaces and lifecycle syntax through CLI/MCP compile parity, including NotesDateTime `IsValidDate`/`SetNow`, NotesAgent `Name`/`Trigger`, typed `Values`/`GetItemValue` reads and Nothing-returning member normalization. The Windows Notes FullTest passed on 2026-12-05 with these extensions. A broader typed expansion caused native `int`/AST `long` mismatches in the DXL FullTest, so those additional Notes types remain on the Variant path until native numeric conversions are handled. Actual Notes API runtime remains host-dependent. Other initialized module fields, constructor forms beyond the covered session cases, Variant-backed Notes value reads, and Variant-backed `ConvertMIME` assignments remain active audit work.
+
+Application UI and executable metadata are now selected from parsed assignment nodes. The AST compiler emits build markers from literal right-hand-side values, including assignments in top-level statements. The compilation snapshot reuses the parsed unit to stage `Application.Icon` dependencies; it no longer runs `ApplicationObjectPreprocessor` or rewrites XPscript source for metadata. `ApplicationUiMetadataProbe` covers icon metadata, missing/empty icons, and Windows executable output; its focused Windows wrapper run passed. `AstApplicationRuntimeProbe` verifies icon dependency inclusion and ignores comment/string-only mentions; its focused Windows run passed. Both probes are wired into XP Runtime FullTest, which passed on Windows on 2026-12-05 with both Application checkpoints green. The Language FullTest also passed on Windows, including CLI/MCP runtime-feature selection. The wider pre-parse pass audit remains open.
 
 A further source-tree audit found and removed 17 unreferenced `*Preprocessor`
 classes with no production or test callers. They were not registered with the
@@ -206,11 +274,50 @@ overloads; `NotesRuntimePreprocessor` no longer rewrites this expression form.
 `NotesFullRuntimeSurfaceAudit` asserts that preprocessing retains it for the
 parser. Declaration-form `Dim session As New NotesSession(...)` is now retained
 for the parser as well. `StatementBinder` gives that NotesSession construction
-the same Variant local semantics as before, while the preprocessor still scans
-the declaration to register lifecycle and member-rewrite metadata for following
-statements. `NotesFullRuntimeSurfaceAudit` asserts that the declaration,
-following `GetDatabase` call and `Recycle` call survive or are normalized as
-expected. A focused parity probe compares strict CLI/MCP validation diagnostics
+the same Variant local semantics as before. `NotesRuntimePreprocessor` now
+recognizes typed Notes `Dim` and `As New` declarations from
+`DimStatementSyntax`/module-field nodes, then uses that syntax-derived metadata
+for subsequent lifecycle/member rewrites. Module-field selection uses the
+parsed declarator span directly, independent of source whitespace after `Dim`.
+Its early-use gate also checks parsed identifiers against the known Notes type
+catalog, so Notes names appearing only in comments or strings return the exact
+original source without line-ending normalization.
+Standalone `Recycle()` calls are recognized from `CallStatementSyntax` or
+`ExpressionStatementSyntax`, including top-level statements parsed directly
+when no procedure owns them. For the eight typed Notes local types, the call
+remains syntax for AST binding; `StatementBinder` resolves the imported native
+member and `BoundStatementEmitter` emits recycle-and-clear behavior for child
+objects while preserving NotesSession lifetime behavior. Variant-backed locals
+retain the compatibility helper rewrite.
+Standalone `NotesSession.ConvertMIME` assignments are recognized from `AssignmentStatementSyntax`. Typed local assignments remain syntax for the binder and write through the imported runtime property. Variant-backed assignments retain the `SetConvertMIME` helper rewrite, with the right-hand side passing through the recursive Notes item/document value syntax rewrite.
+Notes `Set` assignments are selected from `SetStatementSyntax` with a
+simple-name target and expression span. For the ten typed local types, the
+assignment remains syntax for the binder; the emitter evaluates the value
+once, recycles the previous reference, and maps the Notes `Nothing` sentinel
+to a typed null. The Variant compatibility path retains its helper sequence.
+`NotesFullRuntimeSurfaceAudit` verifies typed `Set Nothing` preservation and
+the identity fixture covers typed replacement and recycle through CLI/MCP
+compile parity. Typed local Nothing-returning Notes methods and properties now
+remain syntax through preprocessing and are normalized by `ExpressionBinder`
+using the generated runtime surface. The audit verifies the preprocessor
+boundary, the identity fixture compiles through CLI/MCP, and Windows Notes
+FullTest passed on 2026-12-05. Variant-backed Nothing normalization remains in
+the compatibility rewrite. Notes item values and document item values still use recursive source rewriting selected from syntax nodes before binding, including nested/indexed reads and `Set` right-hand sides. `ConvertMIME` remains rewritten only for Variant-backed receivers; the typed local path now binds the property directly. The existing
+`notes-session-ast-first-slice.xps` compiled successfully through the AST CLI;
+its runtime remains part of the manual Domino integration gate.
+`NotesItem.Values(index)`, `NotesItem.Values`, and
+`NotesDocument.GetItemValue(name)` reads in statements and `Set` right-hand
+sides are recognized from call/member-access syntax and rewritten recursively
+using syntax spans. Document item indexing such as
+`document.GetItemValue(name)(index)` is handled by this path. Assignment targets
+and string literals are preserved. Removing these rewrites requires direct
+binder support for values after local type normalization and module-field
+typing; that migration remains open.
+Notes `Set` ownership normalization remains as a line-oriented expansion after
+the AST has identified its target and right-hand-side expression.
+`NotesFullRuntimeSurfaceAudit` asserts that the declaration, following
+`GetDatabase` call and `Recycle` call survive or are normalized as expected. A
+focused parity probe compares strict CLI/MCP validation diagnostics
 and successful CLI/MCP compilation for a source containing the dynamic call.
 This removes the constructor source expansion only;
 Notes lifecycle, member and other source transformations remain open audit
@@ -360,32 +467,22 @@ no source rewrite; `archive-iterator.xps` verifies mixed-case access and
 properties plus `Set` assignment through CLI and MCP. `ArchiveObjectPreprocessor`
 has been removed. The AST compiler invokes `ArchiveCapabilityValidator` without
 changing the source; `ArchiveEntry.IsDirectory` rejection is an AST binding
-diagnostic. Capability validation still scans Archive constructors and API
-operations in source text before parsing and remains an open syntax-owned
-validation migration item. Procedure boundaries and parameter names now come
-from parsed declaration spans and parameter nodes, so comments or strings
-cannot affect Archive scope transitions. The scanner now uses
-lexer string-token spans when recognizing Archive API expressions: a quoted
-message containing text such as `archive.Password =` or
-`archive.Create(""gzip"")` must not trigger a capability diagnostic. The
-focused probe verifies this through AST generation, the CLI compatibility
-runner records the pre-migration false positive as an intentional AST
-correction, and the MCP runtime probe checks identical output. This fixes the
-string-literal false positive but does not move the validator itself into the
-parsed syntax tree. The source validator now joins explicit `_` line
-continuations when recognizing Archive constructor declarations, so extended
-format capability checks cannot be bypassed by splitting `New Archive(...,
-True)` across lines. `ArchiveCapabilityProbe` covers a continued constructor
-and confirms unsupported RAR writing still receives the normal compile-time
-diagnostic. The MCP probe and CLI JSON check both preserve the same source
-line, column and semantic category. Moving the capability analysis onto
-parsed Archive expressions remains open migration work.
-The constructor scan also splits colon-separated statements outside quoted
-strings; a same-line `New Archive(..., True) : archive.Create("rar")` keeps
-the intended unsupported-write diagnostic instead of misclassifying the
-constructor argument.
-Archive API calls now use the same joined logical line, so an explicitly
-continued `archive.Create( _` call cannot bypass the unsupported-format check.
+diagnostic. `DeclarationParser` retains unowned module-level statements as
+syntax nodes, including colon-separated and explicitly continued statements.
+`ArchiveCapabilityValidator` now consumes the compilation unit already parsed
+by `AstCompiler`; its state walk is driven by parsed declaration/statement
+events and no longer reparses or scans XPscript source lines. Source text is
+used only to render diagnostics. It reads procedure bodies, module fields,
+class fields, and top-level statements from parsed syntax. A single
+unconditional class constructor can seed field mode and
+password state for other methods. Identical known modes across multiple
+constructors also seed method state; differing modes remain unknown.
+Conditional and nested branches inside a uniquely resolved, zero-argument class `Sub` helper are analyzed and merged; the focused Archive probe covers a constructor calling such a helper whose branches agree on ZIP mode, then verifies password rejection from another method. Helpers with arguments, ambiguous/recursive resolution, unsupported loops/`Select`/`With`, and divergent constructor outcomes remain unknown. The focused Archive probe covers
+continued and colon-separated module statements, class-field password
+rejection, and protected writes across methods, alongside existing CLI/MCP
+diagnostics and source-line assertions. Multiline top-level control-flow
+blocks are still parsed as separate source statements rather than one nested
+statement tree.
 The separate extended-runtime feature gate no longer lexes raw source for
 `New Archive(..., True)`: it checks parsed `NewExpressionSyntax` nodes through
 the shared `SyntaxNodeTraversal`. `archive-api-text-literals.xps` puts that
@@ -417,10 +514,20 @@ nested statements and `ElseIf` conditions are visited by source span, so body
 validation no longer joins lines, strips comments, splits colon statements or
 parses each body line a second time. `ArchiveCapabilityProbe` covers the
 `ElseIf archive.IsEncrypted` diagnostic and password-protected mutation inside
-a multiline `If`, including MCP source lines. The source-line fallback remains
-for module-level and class-field Archive declarations, which the declaration
-tree does not expose as procedure statements; moving those declarations into
-syntax is still open work. The probe runs in the permanent Platform FullTest.
+a multiline `If`, including MCP source lines. Module-level Archive declarations
+now use `ModuleFieldDeclaratorSyntax`, including `As New Archive(...)`
+constructor arguments; unowned module-level executable lines are retained as
+statement syntax. Top-level multiline block `If` statements are now sliced as
+one input to `StatementParser`, retained as nested syntax, and their parser
+diagnostics are propagated to the compilation unit. Nested block `If`
+boundaries are tracked so the archive validator can inspect statements inside
+the block by their actual source lines. The focused archive probe covers a
+module-level Archive password assignment inside a multiline `If`.
+The parser groups top-level multiline `If`, `Select Case`, `For`, `ForAll`,
+`Do`, `While`, and `With` blocks; the probe exercises nested `If`, `For`,
+`Select Case`, `ForAll`, `Do`, `While`, and `With` Archive assignments.
+Conditional/indirect class-field flows remain open. The probe runs in the
+permanent Platform FullTest.
 
 `NetworkToolsObjectPreprocessor` has also been removed. `AstNetworkToolsSupport`
 imports members from the base and Phase 2 runtime surface, including generated
@@ -441,24 +548,60 @@ instead of searching source text; its comment/string false-positive and real
 call cases are in `AstBindingProbe`, while `database-attachments-next.xps`
 executes through both CLI and MCP. `CompilerMcpProtocolProbe` exposes a
 database-attachment-only mode for focused runtime verification.
+Notes compatibility warnings and removed-member diagnostics now run directly
+against the already parsed syntax tree instead of using source-text gates and
+parsing a second time. `AstBindingProbe` confirms the `NotesDocument.Send(True)`
+warning remains present and Notes names in strings/comments do not produce it.
 JSON schema runtime selection and UI form schema call detection now also use
 parsed identifier and member-call nodes rather than source regex/object scans;
 the dependency-free binder probe covers false-positive and positive references.
 UI dialog runtime inclusion now uses parsed identifier tokens rather than a
 source regex; its comment/string false-positive and real-call cases are also
 covered by `AstBindingProbe`.
+The remaining main-emitter object runtime selection for XPImage, Application
+subfeatures, SQLite, MySQL, SQL Server, Supabase, HTTP databases and Notes HTTP
+compatibility now also consumes the parsed compilation unit. Application
+namespace selection uses parsed qualified member-access nodes. `AstBindingProbe`
+checks that strings/comments do not select these providers, that declarations
+and real member accesses do, and that generated output includes the
+Application.Crypto, XPImage and SQLite runtime bodies. The focused probe passes
+on Windows; the wider CLI/MCP and cross-platform runtime audit remains open.
 SystemInventory runtime-provider inclusion likewise uses parsed identifier
 tokens; the existing server-host warning still checks source annotations to
 identify web execution context. Runtime-feature flags and CSV/spreadsheet
-runtime snippets in the main AST compiler now use parsed types, calls and
-identifier nodes; module-level fields are currently represented by a narrow
-pre-parser extraction until the parser owns those declarations. Browser-WASM
+runtime snippets in the main AST compiler now use parsed types, calls,
+identifier nodes and module-field declarators. Module-array declarations now
+retain their array marker, element type and dimension tokens in syntax nodes;
+`AstCompiler` uses those nodes for array storage and rank selection instead of
+re-discovering the declarations with a source regex. The `samples/module-arrays.xps`
+CLI runtime sample and the dynamic module-array regression both pass on Windows.
+Module-field discovery and symbol registration now use parser nodes as well;
+module initializer expressions are now parsed from tokens into expression
+nodes, and the supported literal, `Nothing`, `New`, `DateNumber`, `DateValue`
+and `TimeValue` shapes are classified and emitted from those nodes. Direct
+Date fields also support `TimeNumber`, `DateValue`, `TimeValue` and `Date()`
+initializers; the combined Windows CLI regression passes. The initialized
+user-class DateValue/TimeValue regressions pass on Windows as well. The
+remaining initializer compatibility shapes and ByRef/storage behavior still
+need a complete parity audit. Module-level `Const` declarations now retain their
+identifier, optional type and value in `ApplicationConstDeclarationSyntax`;
+`AstCompiler` emits constants from those nodes, and the module/local constant
+runtime samples pass on Windows. The broader initializer classification and
+parity audit remains open. Browser-WASM
 bridge feature detection now parses each extracted procedure body as AST
 syntax, including `Application.Crypto`, rather than scanning its text. The AST
-binding probe and full WebBrowserWasmSmoke pass on Windows. CLI runtime
+binding probe and the bounded Windows WebBrowserWasmSmoke passed on 2026-12-05
+with .NET SDK 10.0.404 and the installed `wasm-tools` workload; the smoke
+covered seven bridge app roots. An earlier publish attempt failed to resolve
+`System.Runtime.InteropServices.RuntimeInformation.wasm`, but that failure did
+not recur in the later passing run. CLI runtime
 selection passes for the combined CSV, spreadsheet and JSON-schema fixture;
-its MCP runtime check remains blocked by XPS7006 while securing the temporary
-workspace ACL. The
+the focused Windows MCP runtime fixture and the full
+`CompilerMcpProtocolProbe` also pass when `XPSCRIPT_TEMP_ROOT` is the wrapper's
+unique directory under `temptest/sessions`. The extra nested
+`mcp-focused-runtime-<GUID>` level previously produced XPS7006. Compiler ACL
+hardening remains enabled. The harness adjustment is currently local and
+uncommitted per the user's instruction not to commit tests. The
 `tests/ast-compile-probe/runtime-feature-selection.xps` exercises generated
 CSV, spreadsheet and JSON-schema providers together through CLI and MCP
 compilation/runtime paths.
@@ -492,6 +635,11 @@ the parsed source. The parser supplies its value to fixed `Dim` bounds and
 The old `AstCompiler` regex that removed the declaration and rewrote local
 bounds is gone. CLI and MCP regressions cover local, multidimensional, module
 and Type-array bounds plus source locations.
+
+`Option Compare NoCase` is likewise retained as `OptionCompareDeclarationSyntax`;
+the emitter no longer scans the expanded source with a directive regex. The
+Windows `AstBindingProbe` checks string/comment exclusion, parsed declaration
+shape and the emitted case-insensitive comparison flag.
 
 Assignments between declared `Type` values are now lowered by the AST binder
 to a generated deep-copy helper. The helper clones nested Type instances and

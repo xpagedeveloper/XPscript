@@ -1,4 +1,5 @@
 using XPScript.Compiler.Binding;
+using XPScript.Compiler.Syntax;
 using Member = XPScript.Compiler.AstNativeObjectSurface.Member;
 
 namespace XPScript.Compiler;
@@ -34,7 +35,7 @@ internal static class AstMsSqlSupport
         new("XPDbMsSql", "MaxRows", "int", [], [], false, true, true)
     ];
 
-    internal static bool Uses(string source) => AstObjectSupportRegistry.UsesObject(source, "XPDbMsSql");
+    internal static bool Uses(CompilationUnitSyntax syntax) => AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(syntax, "XPDbMsSql");
     internal static bool OwnsSymbol(string name) => name.Equals("XPDbMsSql", StringComparison.OrdinalIgnoreCase) || name.StartsWith("XPDbMsSql.", StringComparison.OrdinalIgnoreCase);
     internal static string? RuntimeType(string name) => name.Equals("XPDbMsSql", StringComparison.OrdinalIgnoreCase) ? "XPScriptDbMsSql" : null;
     internal static IEnumerable<CompilerSymbolDefinition> Catalog => AstNativeObjectSurface.Catalog(Names, Members, LanguageType);

@@ -3,9 +3,13 @@ using System.IO.Compression;
 using System.Text;
 
 var repo = Path.GetFullPath(args.Length == 0 ? "." : args[0]);
-var output = Path.Combine(repo, "out", "spreadsheet-ast-probe", Guid.NewGuid().ToString("N"));
+var outputRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEST_OUTPUT_ROOT") ?? Path.Combine(repo, "temptest", "sessions");
+var output = Path.Combine(outputRoot, "spreadsheet-ast-probe-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(output);
+var succeeded = false;
 var compiler = Path.Combine(repo, "src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll");
+try
+{
 foreach (var name in new[] { "spreadsheet-runtime", "spreadsheet-reference", "spreadsheet-unused", "spreadsheet-csv-inferred", "spreadsheet-tocsv-inferred", "spreadsheet-fromworksheet" })
 {
     var source = Copy(name, Path.Combine(repo, "tests/ast-compile-probe", name + ".xps"), "ast");
@@ -115,6 +119,15 @@ if ((await Run("dotnet", [Path.Combine(output, "external/Generated.dll")], outpu
 var after = await File.ReadAllBytesAsync(external);
 if (!before.SequenceEqual(after)) throw new Exception("External workbook bytes changed.");
 Console.WriteLine("AST_SPREADSHEET_RUNTIME_OK");
+succeeded = true;
+}
+finally
+{
+    if (succeeded)
+    {
+        try { Directory.Delete(output, recursive: true); } catch { }
+    }
+}
 
 string Copy(string name, string source, string mode)
 {

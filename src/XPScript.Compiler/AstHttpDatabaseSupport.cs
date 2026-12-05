@@ -56,7 +56,7 @@ internal static class AstHttpDatabaseSupport
         new("XPHttpDbDominoRest", "Timeout", "double", [], [], false, true, true),
         new("XPHttpDbDominoRest", "AllowPrivateNetwork", "bool", [], [], false, true, true)
     ];
-    internal static bool Uses(string source) => Names.Any(name => AstObjectSupportRegistry.UsesObject(source, name));
+    internal static bool Uses(CompilationUnitSyntax syntax) => AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(syntax, Names);
     internal static bool UsesAttachments(CompilationUnitSyntax syntax) =>
         SyntaxNodeTraversal.Descendants(syntax).OfType<CallExpressionSyntax>()
             .Any(call => call.Target is MemberAccessExpressionSyntax member &&

@@ -1,5 +1,4 @@
 using XPScript.Compiler.Syntax;
-using System.Text.RegularExpressions;
 
 namespace XPScript.Compiler;
 
@@ -7,29 +6,53 @@ internal static class AstRuntimeFeatureSupport
 {
     internal static CompilationUnitSyntax ParseForRuntimeFeatureDetection(string source, int? optionBase = null)
     {
-        var sourceTree = new DeclarationParser(source, optionBase: optionBase).ParseCompilationUnit();
-        var moduleSource = AstModuleFieldSupport.DeclarationSource(PreprocessorFeatureGate.CodeOnly(source));
-        var moduleFields = Regex.Matches(moduleSource,
-                @"(?im)^[ \t]*(?:Public|Private)[ \t]+(?!(?:Sub|Function|Property|Class|Type|Enum|Declare|Const)\b)(?<declaration>[A-Za-z_]\w*(?:[ \t]*\([^\r\n)]*\))?[ \t]+As[ \t]+[A-Za-z_]\w*)")
-            .Cast<Match>()
-            .Select(match => "Dim " + match.Groups["declaration"].Value)
-            .ToArray();
-        if (moduleFields.Length == 0)
-            return sourceTree;
-
-        var moduleTree = new DeclarationParser(
-            "Sub __XpsRuntimeFeatureModuleFields()" + Environment.NewLine +
-            string.Join(Environment.NewLine, moduleFields) + Environment.NewLine +
-            "End Sub", optionBase: optionBase).ParseCompilationUnit();
-        return new CompilationUnitSyntax(sourceTree.Declarations.Concat(moduleTree.Declarations).ToArray());
+        return new DeclarationParser(source, optionBase: optionBase).ParseCompilationUnit();
     }
 
     internal static bool HasIdentifier(CompilationUnitSyntax syntax, params string[] names) =>
         SyntaxNodeTraversal.IdentifierTokens(syntax)
             .Any(token => names.Contains(token.Text, StringComparer.OrdinalIgnoreCase));
 
+    internal static IEnumerable<SyntaxToken> IdentifierTokensIncludingTopLevel(CompilationUnitSyntax syntax) =>
+        SyntaxNodeTraversal.IdentifierTokens(syntax)
+            .Concat(syntax.TopLevelStatements.SelectMany(SyntaxNodeTraversal.IdentifierTokens));
+
+    internal static SyntaxToken? FindIdentifierIncludingTopLevel(CompilationUnitSyntax syntax, params string[] names)
+    {
+        var candidates = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return IdentifierTokensIncludingTopLevel(syntax)
+            .Where(token => candidates.Contains(token.Text))
+            .OrderBy(token => token.Span.Start)
+            .Select(token => (SyntaxToken?)token)
+            .FirstOrDefault();
+    }
+
+    internal static bool HasIdentifierIncludingTopLevel(CompilationUnitSyntax syntax, params string[] names) =>
+        FindIdentifierIncludingTopLevel(syntax, names) is not null;
+
+    internal static bool HasQualifiedReferenceIncludingTopLevel(CompilationUnitSyntax syntax, params string[] names)
+    {
+        var candidates = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return SyntaxNodeTraversal.Descendants(syntax).OfType<MemberAccessExpressionSyntax>()
+            .Concat(syntax.TopLevelStatements.SelectMany(SyntaxNodeTraversal.Descendants).OfType<MemberAccessExpressionSyntax>())
+            .Any(member => candidates.Contains(QualifiedName(member)));
+    }
+
+    private static string QualifiedName(ExpressionSyntax expression) => expression switch
+    {
+        NameExpressionSyntax name => name.IdentifierToken.Text,
+        MemberAccessExpressionSyntax member => QualifiedName(member.Expression) + "." + member.NameToken.Text,
+        ParenthesizedExpressionSyntax parenthesized => QualifiedName(parenthesized.Expression),
+        _ => string.Empty
+    };
+
     internal static bool HasTypeReference(CompilationUnitSyntax syntax, params string[] names) =>
         TypeReferences(syntax).Any(type => names.Contains(type, StringComparer.OrdinalIgnoreCase));
+
+    internal static bool HasTypeReferenceIncludingTopLevel(CompilationUnitSyntax syntax, params string[] names) =>
+        TypeReferences(syntax).Concat(syntax.TopLevelStatements.SelectMany(statement =>
+                TypeReferences(SyntaxNodeTraversal.Descendants(statement))))
+            .Any(type => names.Contains(type, StringComparer.OrdinalIgnoreCase));
 
     internal static bool HasTypePrefixReference(CompilationUnitSyntax syntax, string prefix) =>
         TypeReferences(syntax).Any(type => type.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
@@ -48,15 +71,28 @@ internal static class AstRuntimeFeatureSupport
                 _ => false
             });
 
+    internal static bool HasMemberCallIncludingTopLevel(CompilationUnitSyntax syntax, params string[] names) =>
+        SyntaxNodeTraversal.Descendants(syntax).OfType<CallExpressionSyntax>()
+            .Concat(syntax.TopLevelStatements.SelectMany(SyntaxNodeTraversal.Descendants).OfType<CallExpressionSyntax>())
+            .Any(call => call.Target switch
+            {
+                MemberAccessExpressionSyntax member => names.Contains(member.NameToken.Text, StringComparer.OrdinalIgnoreCase),
+                ImplicitMemberAccessExpressionSyntax member => names.Contains(member.NameToken.Text, StringComparer.OrdinalIgnoreCase),
+                _ => false
+            });
+
     internal static bool UsesApplicationCrypto(CompilationUnitSyntax syntax) =>
         SyntaxNodeTraversal.Descendants(syntax).OfType<MemberAccessExpressionSyntax>().Any(member =>
             member.NameToken.Text.Equals("Crypto", StringComparison.OrdinalIgnoreCase) &&
             member.Expression is NameExpressionSyntax name &&
             name.IdentifierToken.Text.Equals("Application", StringComparison.OrdinalIgnoreCase));
 
-    private static IEnumerable<string> TypeReferences(CompilationUnitSyntax syntax)
+    private static IEnumerable<string> TypeReferences(CompilationUnitSyntax syntax) =>
+        TypeReferences(SyntaxNodeTraversal.Descendants(syntax));
+
+    private static IEnumerable<string> TypeReferences(IEnumerable<SyntaxNode> nodes)
     {
-        foreach (var node in SyntaxNodeTraversal.Descendants(syntax))
+        foreach (var node in nodes)
         {
             switch (node)
             {
@@ -67,6 +103,9 @@ internal static class AstRuntimeFeatureSupport
                     yield return field.Type.Identifier.Text;
                     break;
                 case TypeFieldDeclarationSyntax field:
+                    yield return field.TypeIdentifier.Text;
+                    break;
+                case ModuleFieldDeclaratorSyntax field when field.TypeIdentifier is not null:
                     yield return field.TypeIdentifier.Text;
                     break;
                 case ParameterSyntax parameter when parameter.Type is not null:

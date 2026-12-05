@@ -126,8 +126,8 @@ public static class XPScriptCompilationSnapshotBuilder
     {
         var managedReferences = new ManagedAssemblyReferencePreprocessor(runtimeIdentifier)
             .Transform(expanded.Source, expanded.Map, fullSourcePath);
-        var nativeSyntax = new XPScript.Compiler.Syntax.DeclarationParser(managedReferences.Source).ParseCompilationUnit()
-            .Declarations.OfType<XPScript.Compiler.Syntax.NativeDeclareDeclarationSyntax>();
+        var parsedSource = new XPScript.Compiler.Syntax.DeclarationParser(managedReferences.Source).ParseCompilationUnit();
+        var nativeSyntax = parsedSource.Declarations.OfType<XPScript.Compiler.Syntax.NativeDeclareDeclarationSyntax>();
         var nativeDependencies = new NativeDependencyPackager(runtimeIdentifier)
             .Collect(nativeSyntax, managedReferences.Source, expanded.Map, fullSourcePath);
         var sourceDirectory = Path.GetFullPath(Path.GetDirectoryName(fullSourcePath) ?? Environment.CurrentDirectory);
@@ -139,10 +139,8 @@ public static class XPScriptCompilationSnapshotBuilder
         foreach (var dependency in nativeDependencies)
             dependencyPaths.Add(CompilerPathSecurity.ResolveApplicationLocalNativeFile(sourceDirectory, dependency.DeclaredPath));
 
-        string applicationSource;
-        using (ExpandedSourceContext.Begin(managedReferences.Source, fullSourcePath, expanded.Map))
-            applicationSource = new ApplicationObjectPreprocessor().Transform(managedReferences.Source);
-        var iconPath = TryReadApplicationIconPath(applicationSource);
+        var applicationMarkers = AstApplicationSupport.BuildMarkers(parsedSource, managedReferences.Source, fullSourcePath);
+        var iconPath = TryReadApplicationIconPath(applicationMarkers);
         if (iconPath is not null)
             dependencyPaths.Add(iconPath);
     }
@@ -168,9 +166,9 @@ public static class XPScriptCompilationSnapshotBuilder
 
     private static string? TryReadApplicationIconPath(string source)
     {
-        var markerIndex = source.IndexOf(ApplicationObjectPreprocessor.BuildIconMarker, StringComparison.Ordinal);
+        var markerIndex = source.IndexOf(ApplicationBuildMetadataMarkers.BuildIconMarker, StringComparison.Ordinal);
         if (markerIndex < 0) return null;
-        var valueStart = markerIndex + ApplicationObjectPreprocessor.BuildIconMarker.Length;
+        var valueStart = markerIndex + ApplicationBuildMetadataMarkers.BuildIconMarker.Length;
         var valueEnd = source.IndexOfAny(['\r', '\n'], valueStart);
         var value = (valueEnd < 0 ? source[valueStart..] : source[valueStart..valueEnd]).Trim();
         value = value.TrimEnd('"', '\'', '/', '*', ' ', ';', ')');

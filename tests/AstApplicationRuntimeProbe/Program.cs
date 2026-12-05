@@ -4,7 +4,8 @@ using System.Security;
 using Microsoft.Win32;
 
 var repo = Path.GetFullPath(args.Length == 0 ? "." : args[0]);
-var output = Path.Combine(repo, "out", "application-ast-probe", Guid.NewGuid().ToString("N"));
+var outputRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEST_OUTPUT_ROOT") ?? Path.Combine(repo, "out");
+var output = Path.Combine(outputRoot, "application-ast-probe", Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(output);
 var compiler = Path.Combine(repo, "src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll");
 var snapshotBuilder = Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(compiler)!, "XPScript.Compiler.Core.dll")).GetType("XPScript.Compiler.XPScriptCompilationSnapshotBuilder", throwOnError: true)!;
@@ -20,11 +21,46 @@ try
         var result = task.GetType().GetProperty("Result")!.GetValue(task)!;
         return (string)result.GetType().GetProperty("Identity")!.GetValue(result)!;
     }
+    async Task<object> Snapshot(string sourcePath)
+    {
+        var task = (Task)createSnapshot.Invoke(null,
+            [sourcePath, "win-x64", "application-icon-dependency", long.MaxValue, CancellationToken.None])!;
+        await task;
+        return task.GetType().GetProperty("Result")!.GetValue(task)!;
+    }
+    bool HasIconDependency(object snapshot, string path)
+    {
+        var dependencies = (System.Collections.IEnumerable)snapshot.GetType().GetProperty("Dependencies")!.GetValue(snapshot)!;
+        foreach (var dependency in dependencies)
+        {
+            var dependencyPath = (string)dependency!.GetType().GetProperty("Path")!.GetValue(dependency)!;
+            if (Path.GetFullPath(dependencyPath).Equals(Path.GetFullPath(path),
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
     var ten = await Identity("net10.0");
     var eleven = await Identity("net11.0");
     if (ten == eleven || ten != await Identity("net10.0"))
         throw new Exception("Framework cache invalidation or stable identity failed.");
     Console.WriteLine("AST_FRAMEWORK_CACHE_IDENTITY_OK");
+
+    var iconPath = Path.Combine(output, "application.ico");
+    await File.WriteAllBytesAsync(iconPath, [1, 2, 3]);
+    var iconSourcePath = Path.Combine(output, "application-icon.xps");
+    await File.WriteAllTextAsync(iconSourcePath, "Sub Main()\n    Application.Executable.Icon = \"application.ico\"\nEnd Sub");
+    var iconSnapshot = await Snapshot(iconSourcePath);
+    if (!HasIconDependency(iconSnapshot, iconPath))
+        throw new Exception("The AST compilation snapshot omitted the Application.Executable.Icon dependency.");
+
+    var textOnlySourcePath = Path.Combine(output, "application-icon-text-only.xps");
+    await File.WriteAllTextAsync(textOnlySourcePath,
+        "Sub Main()\n    Print \"Application.Executable.Icon = \"\"application.ico\"\"\"\n    Rem Application.Executable.Icon = \"application.ico\"\nEnd Sub");
+    var textOnlySnapshot = await Snapshot(textOnlySourcePath);
+    if (HasIconDependency(textOnlySnapshot, iconPath))
+        throw new Exception("Application icon text inside a string or comment was treated as a dependency.");
+    Console.WriteLine("AST_APPLICATION_ICON_SNAPSHOT_OK");
 }
 finally { Environment.SetEnvironmentVariable("XPSCRIPT_TARGET_FRAMEWORK", previousFramework); }
 var registryAvailable = CanWriteUserRegistry();
@@ -107,7 +143,7 @@ async Task<(int Exit, string Text)> Execute(string file, string[] commandArgumen
     {
         var directory = Path.Combine(output, folder); Directory.CreateDirectory(directory); start.Environment[variable] = directory;
     }
-    var compilerTemp = Path.Combine(output, "compiler-temp");
+    var compilerTemp = Environment.GetEnvironmentVariable("XPSCRIPT_TEMP_ROOT") ?? Path.Combine(output, "compiler-temp");
     Directory.CreateDirectory(compilerTemp);
     start.Environment["XPSCRIPT_TEMP_ROOT"] = compilerTemp;
     using var process = Process.Start(start)!;

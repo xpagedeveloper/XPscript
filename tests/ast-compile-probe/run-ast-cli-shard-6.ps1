@@ -3,7 +3,7 @@ param([string]$CompilerPath)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'cli-common.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$context = Get-AstCliContext -ProbeRoot $root -ProbeScriptRoot $PSScriptRoot -CompilerPath $CompilerPath -OutputRoot (Join-Path $root 'out')
+$context = Get-AstCliContext -ProbeRoot $root -ProbeScriptRoot $PSScriptRoot -CompilerPath $CompilerPath
 $output = Join-Path $context.OutputRoot ('ast-cli-shard-6/' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 Write-AstCliCheckpoint 'shard-6-start'

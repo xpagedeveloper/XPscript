@@ -1,7 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $compiler = Join-Path $root 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
-$output = Join-Path $root ('out/destructor-' + [Guid]::NewGuid().ToString('N'))
+$outputBase = if ($env:XPSCRIPT_TEST_OUTPUT_ROOT) { [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT) } else { Join-Path $root 'out' }
+$output = Join-Path $outputBase ('destructor-' + [Guid]::NewGuid().ToString('N'))
 foreach ($fixture in @('class-destructor-derived', 'class-destructor-derived-parity', 'class-destructor-derived-signature', 'class-destructor', 'class-destructor-parity')) {
     $target = Join-Path $output $fixture
     dotnet $compiler ast-compile (Join-Path $PSScriptRoot "$fixture.xps") -o $target

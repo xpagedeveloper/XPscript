@@ -250,6 +250,13 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
 
     private BoundStatement LowerCallStatement(BoundExpression expression)
     {
+        if (expression is BoundCallExpression
+            {
+                Target: BoundMemberAccessExpression { Receiver: BoundNameExpression recycleReceiver, Name: var memberName },
+                Arguments.Count: 0
+            } && memberName.Equals("Recycle", StringComparison.OrdinalIgnoreCase) &&
+            AstNotesRuntimeSurfaceSupport.IsTypedLocalType(recycleReceiver.SemanticType.Name))
+            return new BoundExpressionStatement(expression);
         if (expression is BoundCallExpression { Function.Name: "XPCsvDocument.FromBytes", Target: BoundMemberAccessExpression csvCall } fromBytes)
         {
             // Preserve the legacy assignment and evaluation order: evaluate

@@ -1,7 +1,10 @@
 using XPScript.Compiler;
 
-var root = Path.Combine(Path.GetTempPath(), "xps-application-ui-" + Guid.NewGuid().ToString("N"));
+var outputRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEST_OUTPUT_ROOT") ??
+    Path.Combine(Directory.GetCurrentDirectory(), "temptest", "sessions");
+var root = Path.Combine(outputRoot, "application-ui-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
+var succeeded = false;
 try
 {
     var iconPath = Path.Combine(root, "app.ico");
@@ -64,11 +67,15 @@ End Sub
     }
 
     Console.WriteLine("APPLICATION-UI-METADATA=OK");
+    succeeded = true;
     return 0;
 }
 finally
 {
-    try { Directory.Delete(root, true); } catch { }
+    if (succeeded)
+    {
+        try { Directory.Delete(root, true); } catch { }
+    }
 }
 
 static void Require(bool condition, string message)

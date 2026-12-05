@@ -74,7 +74,7 @@ internal static class AstImageSupport
         "int" or "int?" => $"checked((int)XPScriptRuntime.CLng({value}))",
         "byte[]" => $"LSArrayRuntime.ByteVector({value})", "XPImage" => $"(XPImage)({value})", _ => value
     };
-    internal static string RuntimeCode(string source) => AstObjectSupportRegistry.UsesObject(source, "XPImage")
+    internal static string RuntimeCode(XPScript.Compiler.Syntax.CompilationUnitSyntax syntax) => AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(syntax, "XPImage")
         ? XPImageRuntimeSource.Code + Environment.NewLine + OwnershipCode : "";
 
     internal static bool IsImageStorage(BoundExpression target) => IsImage(target.SemanticType.Name) &&

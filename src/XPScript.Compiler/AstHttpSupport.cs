@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using XPScript.Compiler.Binding;
+using XpsCompilationUnitSyntax = XPScript.Compiler.Syntax.CompilationUnitSyntax;
 
 namespace XPScript.Compiler;
 
@@ -46,18 +47,19 @@ internal static class AstHttpSupport
     internal static void Import(SymbolTable symbols) => AstNativeObjectSurface.Import(symbols, Members, LanguageType);
     internal static string MemberName(string owner, string name) => Members.FirstOrDefault(m => m.Owner.Equals(owner, StringComparison.OrdinalIgnoreCase) && m.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Name ?? name;
     internal static bool IsReadOnly(string owner, string name) => Members.Any(m => m.IsProperty && !m.Writable && m.Owner.Equals(owner, StringComparison.OrdinalIgnoreCase) && m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-    internal static bool UsesHttp(string source) => Names.Any(n => AstObjectSupportRegistry.UsesObject(source, n));
+    internal static bool UsesHttp(XpsCompilationUnitSyntax syntax) =>
+        AstRuntimeFeatureSupport.FindIdentifierIncludingTopLevel(syntax, Names) is not null;
     private static string SharedClass(string name) => CSharpSyntaxTree.ParseText(CoreCompatibilityRuntimeSource.Code).GetRoot()
         .DescendantNodes().OfType<ClassDeclarationSyntax>().Single(c => c.Identifier.ValueText == name).ToFullString();
     internal static string ExceptionCode => SharedClass("XPScriptRuntimeException");
-    internal static string RuntimeCode(string source)
+    internal static string RuntimeCode(XpsCompilationUnitSyntax syntax)
     {
-        if (!UsesHttp(source)) return "";
+        if (!UsesHttp(syntax)) return "";
         var code = NativeHttpRuntimeSource.Code + SharedClass("XPScriptTlsValidationState") + HttpCoreRuntimeSource.Code + HttpJsonRuntimeSource.Code;
-        var cleaned = AstObjectSupportRegistry.RemoveStringsAndComments(source);
-        if (System.Text.RegularExpressions.Regex.IsMatch(cleaned, @"(?i)\.\s*(?:GetAsync|DeleteAsync|PostAsync|PutAsync|PatchAsync)\s*\("))
+        if (AstRuntimeFeatureSupport.HasMemberCallIncludingTopLevel(syntax,
+                "GetAsync", "DeleteAsync", "PostAsync", "PutAsync", "PatchAsync"))
             code += "\n\n" + HttpClientExtendedRuntimeSource.Code + "\n\n" + AsyncHttpRuntimeSource.Code;
-        if (System.Text.RegularExpressions.Regex.IsMatch(cleaned, @"(?i)\.\s*(?:LoadForm|SaveForm|PutForm)\s*\("))
+        if (AstRuntimeFeatureSupport.HasMemberCallIncludingTopLevel(syntax, "LoadForm", "SaveForm", "PutForm"))
             code += "\n\n" + HttpClientExtendedRuntimeSource.FormCode + "\n\n" + HttpUiFormRuntimeSource.Code;
         return code;
     }

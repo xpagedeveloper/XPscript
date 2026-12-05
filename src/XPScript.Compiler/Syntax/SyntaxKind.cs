@@ -5,6 +5,7 @@ public enum SyntaxKind
     CompilationUnit,
     ApplicationOptionDeclaration,
     OptionBaseDeclaration,
+    OptionCompareDeclaration,
     ApplicationConstDeclaration,
     DefTypeDeclaration,
     NativeDeclareDeclaration,
@@ -165,4 +166,8 @@ public enum SyntaxKind
     PropertyDeclaration,
     ClassDeclaration,
     TypeDeclaration,
+    ModuleFieldDeclaration,
+    ModuleFieldDeclarator,
+    EnumDeclaration,
+    EnumMemberDeclaration,
 }

@@ -32,7 +32,7 @@ internal static class AstTypeDeclarationLowering
             declarations.Add(LowerType(type, typeNames, arrayFields, optionBase, sourcePath, source));
         }
 
-        return new Result(new CompilationUnitSyntax(declarations), typeNames, arrayFields);
+        return new Result(new CompilationUnitSyntax(declarations, unit.TopLevelStatements), typeNames, arrayFields);
     }
 
     private static ClassDeclarationSyntax LowerType(TypeDeclarationSyntax type, IReadOnlySet<string> typeNames,

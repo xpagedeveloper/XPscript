@@ -80,24 +80,56 @@ internal static class AstApplicationSupport
     };
     internal static string MemberName(string owner, string name) => Members.FirstOrDefault(m => m.Owner.Equals(owner, StringComparison.OrdinalIgnoreCase) &&
         m.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Name ?? name;
-    internal static bool UsesApplication(string source) => AstObjectSupportRegistry.UsesObject(source, "Application") ||
-        new[] { "Process", "Session", "Request" }.Any(n => Uses(source, n + ".State"));
-    private static bool Uses(string source, string name) => AstObjectSupportRegistry.UsesObject(source, name);
-    internal static string RuntimeCode(string source)
+    internal static bool UsesApplication(XPScript.Compiler.Syntax.CompilationUnitSyntax syntax) => AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(syntax, "Application") ||
+        AstRuntimeFeatureSupport.HasQualifiedReferenceIncludingTopLevel(syntax, "Process.State", "Session.State", "Request.State");
+    private static bool Uses(XPScript.Compiler.Syntax.CompilationUnitSyntax syntax, string name) =>
+        AstRuntimeFeatureSupport.HasQualifiedReferenceIncludingTopLevel(syntax, name);
+    internal static string RuntimeCode(XPScript.Compiler.Syntax.CompilationUnitSyntax syntax)
     {
-        if (!UsesApplication(source)) return "";
+        if (!UsesApplication(syntax)) return "";
         var code = ApplicationRuntimeSource.CoreCode;
-        if (Uses(source, "Application.Secrets")) code += ApplicationPersistenceRuntimeSource.Code;
-        else if (Uses(source, "Application.Registry")) code += string.Join(Environment.NewLine,
+        if (Uses(syntax, "Application.Secrets")) code += ApplicationPersistenceRuntimeSource.Code;
+        else if (Uses(syntax, "Application.Registry")) code += string.Join(Environment.NewLine,
             Classes.Where(c => c.Identifier.ValueText is "XPScriptApplicationRegistryRuntime" or "XPScriptApplicationRegistryStore").Select(c => c.ToFullString()));
-        if (Uses(source, "Application.Crypto") || Uses(source, "Application.Secrets")) code += ApplicationCryptoRuntimeSource.Code;
-        if (Uses(source, "Application.Secrets")) code += ApplicationSecretsEncryptionRuntimeSource.Code + ApplicationSecretsManagementRuntimeSource.Code + ApplicationSecretsBackupRuntimeSource.Code;
-        if (Uses(source, "Application.Log") || Uses(source, "Application.Audit")) code += ApplicationLogRuntimeSource.Code;
-        if (Uses(source, "Application.Debug")) code += ApplicationDebugRuntimeSource.Code;
-        if (Uses(source, "Application.SystemLog")) code += Classes.Single(c => c.Identifier.ValueText == "XPScriptApplicationSystemLogRuntime").ToFullString();
+        if (Uses(syntax, "Application.Crypto") || Uses(syntax, "Application.Secrets")) code += ApplicationCryptoRuntimeSource.Code;
+        if (Uses(syntax, "Application.Secrets")) code += ApplicationSecretsEncryptionRuntimeSource.Code + ApplicationSecretsManagementRuntimeSource.Code + ApplicationSecretsBackupRuntimeSource.Code;
+        if (Uses(syntax, "Application.Log") || Uses(syntax, "Application.Audit")) code += ApplicationLogRuntimeSource.Code;
+        if (Uses(syntax, "Application.Debug")) code += ApplicationDebugRuntimeSource.Code;
+        if (Uses(syntax, "Application.SystemLog")) code += Classes.Single(c => c.Identifier.ValueText == "XPScriptApplicationSystemLogRuntime").ToFullString();
         return code;
     }
-    internal static string BuildMarkers(string source, string path) => string.Join(Environment.NewLine, source.Replace("\r\n", "\n").Split('\n')
-        .Select((line, index) => SourceLineMarkerPreprocessor.BuildApplicationExecutableMetadata(line, path, index + 1))
-        .Where(marker => marker is not null).Select(marker => "// " + marker));
+    internal static string BuildMarkers(XPScript.Compiler.Syntax.CompilationUnitSyntax syntax, string source, string path)
+    {
+        var assignments = XPScript.Compiler.Syntax.SyntaxNodeTraversal.Descendants(syntax)
+            .OfType<XPScript.Compiler.Syntax.AssignmentStatementSyntax>()
+            .Concat(syntax.TopLevelStatements.SelectMany(XPScript.Compiler.Syntax.SyntaxNodeTraversal.Descendants)
+                .OfType<XPScript.Compiler.Syntax.AssignmentStatementSyntax>())
+            .OrderBy(assignment => assignment.Span.Start);
+        var markers = new List<string>();
+        foreach (var assignment in assignments)
+        {
+            if (assignment.Expression is not XPScript.Compiler.Syntax.LiteralExpressionSyntax literal ||
+                literal.LiteralToken.Kind != XPScript.Compiler.Syntax.SyntaxKind.StringToken ||
+                literal.Value is not string value)
+                continue;
+
+            var property = ApplicationPropertyName(assignment.Target);
+            if (property is null) continue;
+            var line = XPScript.Compiler.Syntax.SourceTextMap.GetPosition(source, assignment.Span.Start).Line;
+            var marker = SourceLineMarkerPreprocessor.BuildApplicationExecutableMetadata(property, value, path, line);
+            if (marker is not null) markers.Add("// " + marker);
+        }
+
+        return string.Join(Environment.NewLine, markers);
+    }
+
+    private static string? ApplicationPropertyName(XPScript.Compiler.Syntax.ExpressionSyntax expression) => expression switch
+    {
+        XPScript.Compiler.Syntax.NameExpressionSyntax name => name.IdentifierToken.Text,
+        XPScript.Compiler.Syntax.MemberAccessExpressionSyntax member =>
+            ApplicationPropertyName(member.Expression) + "." + member.NameToken.Text,
+        XPScript.Compiler.Syntax.ParenthesizedExpressionSyntax parenthesized =>
+            ApplicationPropertyName(parenthesized.Expression),
+        _ => null
+    };
 }

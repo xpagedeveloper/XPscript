@@ -9,7 +9,8 @@ namespace XPScript.Compiler;
 internal static class AstNativeObjectSurface
 {
     internal sealed record Member(string Owner, string Name, string Result, string[] Parameters,
-        string[] ArgumentNames, bool IsStatic, bool IsProperty, bool Writable, string? NativeTarget = null, bool ReceiverArgument = false);
+        string[] ArgumentNames, bool IsStatic, bool IsProperty, bool Writable, string? NativeTarget = null,
+        bool ReceiverArgument = false, string[]? ParameterModifiers = null);
 
     internal static XpTypeSymbol SemanticType(string type, Func<string, string> languageType) => type.TrimEnd('?') switch
     {
@@ -63,9 +64,14 @@ internal static class AstNativeObjectSurface
                     return array.ElementType.ToString();
                 return parameter.Type!.ToString();
             }).ToArray();
+            var parameterModifiers = parameters.Take(count).Select(parameter =>
+                parameter.Modifiers.Any(SyntaxKind.OutKeyword) ? "out" :
+                parameter.Modifiers.Any(SyntaxKind.RefKeyword) ? "ref" :
+                parameter.Modifiers.Any(SyntaxKind.InKeyword) ? "in" : "").ToArray();
             yield return new(owner, name ?? method.Identifier.ValueText, method.ReturnType.ToString(),
                 signatureParameters, parameters.Take(count).Select(p => p.Identifier.ValueText).ToArray(),
-                method.Modifiers.Any(SyntaxKind.StaticKeyword), false, false, nativeTarget);
+                method.Modifiers.Any(SyntaxKind.StaticKeyword), false, false, nativeTarget,
+                ParameterModifiers: parameterModifiers);
         }
     }
 
@@ -94,7 +100,12 @@ internal static class AstNativeObjectSurface
                 var args = member.Parameters.Select(t => SemanticType(t, languageType)).ToArray();
                 symbols.TryDeclare(new FunctionSymbol(name, result.RuntimeType, args.Select(a => a.RuntimeType).ToArray(), result, args)
                 {
-                    NativeParameterTypes = member.Parameters, IsNativeStatic = member.IsStatic, NativeTargetName = member.NativeTarget, NativeReceiverArgument = member.ReceiverArgument
+                    ByRefParameters = member.ParameterModifiers?.Select(modifier => modifier is "ref" or "out").ToArray(),
+                    NativeParameterTypes = member.Parameters,
+                    NativeParameterModifiers = member.ParameterModifiers,
+                    IsNativeStatic = member.IsStatic,
+                    NativeTargetName = member.NativeTarget,
+                    NativeReceiverArgument = member.ReceiverArgument
                 });
             }
         }

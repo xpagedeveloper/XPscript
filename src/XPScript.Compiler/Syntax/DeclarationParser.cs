@@ -30,6 +30,7 @@ public sealed class DeclarationParser
     {
         var lines = GetLines();
         var declarations = new List<SyntaxNode>();
+        var topLevelStatements = new List<StatementSyntax>();
         for (var i = 0; i < lines.Count;)
         {
             if (string.IsNullOrWhiteSpace(lines[i].Text) || lines[i].Text.TrimStart().StartsWith("'", StringComparison.Ordinal)) { i++; continue; }
@@ -72,13 +73,43 @@ public sealed class DeclarationParser
             {
                 declarations.Add(OptionBaseDeclarationSyntax.TryParseLine(lines[i].Text, _baseOffset + lines[i].Start, out var optionBase)
                     ? optionBase!
-                    : new ApplicationOptionDeclarationSyntax(applicationLine, applicationSpan));
+                    : OptionCompareDeclarationSyntax.TryParseLine(lines[i].Text, _baseOffset + lines[i].Start, out var optionCompare)
+                        ? optionCompare!
+                        : new ApplicationOptionDeclarationSyntax(applicationLine, applicationSpan));
                 i++;
                 continue;
             }
             if (Regex.IsMatch(applicationLine, @"^(?:Const)\b", RegexOptions.IgnoreCase))
             {
-                declarations.Add(new ApplicationConstDeclarationSyntax(applicationLine, applicationSpan));
+                var constLexer = new Lexer(lines[i].Text + "\n", _baseOffset + lines[i].Start);
+                var constTokens = constLexer.Lex().Where(token => token.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken).ToArray();
+                AddLexerDiagnostics(constLexer.Diagnostics);
+                var identifier = constTokens.Length > 1 && constTokens[1].Kind == SyntaxKind.IdentifierToken
+                    ? constTokens[1] : (SyntaxToken?)null;
+                SyntaxToken? typeIdentifier = null;
+                SyntaxToken? equalsToken = null;
+                if (identifier is not null)
+                {
+                    for (var tokenIndex = 2; tokenIndex < constTokens.Length; tokenIndex++)
+                    {
+                        if (constTokens[tokenIndex].Kind == SyntaxKind.AsKeyword && tokenIndex + 1 < constTokens.Length &&
+                            constTokens[tokenIndex + 1].Kind == SyntaxKind.IdentifierToken)
+                            typeIdentifier = constTokens[tokenIndex + 1];
+                        if (constTokens[tokenIndex].Kind == SyntaxKind.EqualsToken)
+                        {
+                            equalsToken = constTokens[tokenIndex];
+                            break;
+                        }
+                    }
+                }
+                string? value = null;
+                if (equalsToken is { } equals && constTokens.Length > 0 && constTokens[^1].Span.End >= equals.Span.End)
+                {
+                    var valueStart = equals.Span.End - _baseOffset - lines[i].Start;
+                    var valueEnd = constTokens[^1].Span.End - _baseOffset - lines[i].Start;
+                    value = lines[i].Text[valueStart..valueEnd].Trim();
+                }
+                declarations.Add(new ApplicationConstDeclarationSyntax(applicationLine, applicationSpan, identifier, typeIdentifier, value));
                 i++;
                 continue;
             }
@@ -95,8 +126,72 @@ public sealed class DeclarationParser
                 i = endLine + 1;
                 continue;
             }
+            if (Regex.IsMatch(applicationLine, @"^(?:(?:Public|Private)\s+)?Enum\b", RegexOptions.IgnoreCase))
+            {
+                var enumLexer = new Lexer(lines[i].Text + "\n", _baseOffset + lines[i].Start);
+                var enumTokens = enumLexer.Lex().Where(token => token.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken).ToArray();
+                var nameIndex = enumTokens.Length > 0 && (enumTokens[0].Kind is SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword) ? 2 : 1;
+                if (enumTokens.Length > nameIndex && enumTokens[nameIndex].Kind == SyntaxKind.IdentifierToken)
+                {
+                    var enumEnd = i + 1;
+                    while (enumEnd < lines.Count && !lines[enumEnd].Text.Trim().StartsWith("End Enum", StringComparison.OrdinalIgnoreCase)) enumEnd++;
+                    var members = new List<EnumMemberDeclarationSyntax>();
+                    for (var memberLine = i + 1; memberLine < enumEnd; memberLine++)
+                    {
+                        var memberLexer = new Lexer(lines[memberLine].Text + "\n", _baseOffset + lines[memberLine].Start);
+                        var memberTokens = memberLexer.Lex().Where(token => token.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken).ToArray();
+                        AddLexerDiagnostics(memberLexer.Diagnostics);
+                        if (memberTokens.Length == 0 || memberTokens[0].Kind != SyntaxKind.IdentifierToken) continue;
+                        string? explicitValue = null;
+                        if (memberTokens.Length == 1)
+                        {
+                            members.Add(new EnumMemberDeclarationSyntax(memberTokens[0], null,
+                                TextSpan.FromBounds(memberTokens[0].Span.Start, memberTokens[^1].Span.End)));
+                            continue;
+                        }
+                        if (memberTokens.Length >= 3 && memberTokens[1].Kind == SyntaxKind.EqualsToken)
+                        {
+                            var valueIndex = 2;
+                            var negative = memberTokens[valueIndex].Kind == SyntaxKind.MinusToken;
+                            if (negative) valueIndex++;
+                            if (valueIndex == memberTokens.Length - 1 && memberTokens[valueIndex].Kind == SyntaxKind.NumberToken &&
+                                memberTokens[valueIndex].Value is long)
+                                explicitValue = (negative ? "-" : string.Empty) + memberTokens[valueIndex].Text;
+                        }
+                        if (explicitValue is null) continue;
+                        members.Add(new EnumMemberDeclarationSyntax(memberTokens[0], explicitValue,
+                            TextSpan.FromBounds(memberTokens[0].Span.Start, memberTokens[^1].Span.End)));
+                    }
+                    var enumEndOffset = enumEnd < lines.Count ? lines[enumEnd].Start + lines[enumEnd].Text.Length : lines[i].Start + lines[i].Text.Length;
+                    declarations.Add(new EnumDeclarationSyntax(enumTokens[nameIndex], members,
+                        TextSpan.FromBounds(_baseOffset + lines[i].Start, _baseOffset + enumEndOffset)));
+                    i = enumEnd < lines.Count ? enumEnd + 1 : enumEnd;
+                }
+                else i++;
+                continue;
+            }
+            if (TryParseModuleField(line: lines[i], applicationSpan, out var moduleField))
+            {
+                declarations.Add(moduleField);
+                i++;
+                continue;
+            }
             var match = System.Text.RegularExpressions.Regex.Match(lines[i].Text, @"^\s*(?:Public\s+|Private\s+|Static\s+)*(Sub|Function|Class|Type)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (!match.Success) { i++; continue; }
+            if (!match.Success)
+            {
+                var statementEndLine = i;
+                while (statementEndLine + 1 < lines.Count && EndsWithNativeContinuation(lines[statementEndLine].Text))
+                    statementEndLine++;
+                statementEndLine = FindMultilineStatementEndLine(lines, i, statementEndLine);
+                var statementStart = lines[i].Start;
+                var statementEnd = lines[statementEndLine].Start + lines[statementEndLine].Text.Length;
+                var statementParser = new StatementParser(
+                    _text[statementStart..statementEnd], _baseOffset + statementStart, _optionBase);
+                topLevelStatements.AddRange(statementParser.ParseStatements());
+                _diagnostics.AddRange(statementParser.Diagnostics);
+                i = statementEndLine + 1;
+                continue;
+            }
             var end = i + 1;
             var declarationKind = match.Groups[1].Value;
             var terminator = declarationKind.Equals("Class", StringComparison.OrdinalIgnoreCase) ? "End Class"
@@ -138,7 +233,224 @@ public sealed class DeclarationParser
             }
             i = Math.Max(end, i + 1);
         }
-        return new CompilationUnitSyntax(declarations);
+        return new CompilationUnitSyntax(declarations, topLevelStatements);
+    }
+
+    private int FindMultilineStatementEndLine(IReadOnlyList<SourceLine> lines, int startLine, int initialEndLine)
+    {
+        var firstLineLexer = new Lexer(lines[startLine].Text, _baseOffset + lines[startLine].Start);
+        var firstLineTokens = firstLineLexer.Lex()
+            .Where(token => token.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+            .ToArray();
+        if (!TryGetMultilineBlockStart(firstLineTokens, out var initialBlock))
+            return initialEndLine;
+
+        var blocks = new Stack<string>();
+        blocks.Push(initialBlock);
+        for (var lineIndex = startLine + 1; lineIndex < lines.Count; lineIndex++)
+        {
+            var lexer = new Lexer(lines[lineIndex].Text, _baseOffset + lines[lineIndex].Start);
+            var tokens = lexer.Lex()
+                .Where(token => token.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+                .ToArray();
+            if (TryGetMultilineBlockEnd(tokens, out var ending) && blocks.Peek().Equals(ending, StringComparison.Ordinal))
+            {
+                blocks.Pop();
+                if (blocks.Count == 0)
+                    return Math.Max(initialEndLine, lineIndex);
+                continue;
+            }
+
+            if (TryGetMultilineBlockStart(tokens, out var nestedBlock))
+                blocks.Push(nestedBlock);
+        }
+
+        return lines.Count - 1;
+    }
+
+    private static bool TryGetMultilineBlockStart(IReadOnlyList<SyntaxToken> tokens, out string terminator)
+    {
+        terminator = string.Empty;
+        if (tokens.Count == 0) return false;
+        switch (tokens[0].Kind)
+        {
+            case SyntaxKind.IfKeyword:
+                var thenIndex = -1;
+                for (var index = 1; index < tokens.Count; index++)
+                    if (tokens[index].Kind == SyntaxKind.ThenKeyword) { thenIndex = index; break; }
+                if (thenIndex < 0 || tokens.Skip(thenIndex + 1).Any(token => token.Kind != SyntaxKind.ColonToken))
+                    return false;
+                terminator = "End If";
+                return true;
+            case SyntaxKind.SelectKeyword when tokens.Count > 1 && tokens[1].Kind == SyntaxKind.CaseKeyword:
+                terminator = "End Select";
+                return true;
+            case SyntaxKind.ForAllKeyword:
+                terminator = "End ForAll";
+                return true;
+            case SyntaxKind.ForKeyword:
+                terminator = "Next";
+                return true;
+            case SyntaxKind.DoKeyword:
+                terminator = "Loop";
+                return true;
+            case SyntaxKind.WhileKeyword:
+                terminator = "Wend";
+                return true;
+            case SyntaxKind.IdentifierToken when tokens[0].Text.Equals("With", StringComparison.OrdinalIgnoreCase):
+                terminator = "End With";
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static bool TryGetMultilineBlockEnd(IReadOnlyList<SyntaxToken> tokens, out string terminator)
+    {
+        terminator = string.Empty;
+        if (tokens.Count == 0) return false;
+        if (tokens[0].Kind == SyntaxKind.NextKeyword) terminator = "Next";
+        else if (tokens[0].Kind == SyntaxKind.LoopKeyword) terminator = "Loop";
+        else if (tokens[0].Kind == SyntaxKind.WendKeyword) terminator = "Wend";
+        else if (tokens[0].Kind == SyntaxKind.EndKeyword && tokens.Count > 1)
+        {
+            terminator = tokens[1].Kind switch
+            {
+                SyntaxKind.IfKeyword => "End If",
+                SyntaxKind.SelectKeyword => "End Select",
+                SyntaxKind.ForAllKeyword => "End ForAll",
+                SyntaxKind.IdentifierToken when tokens[1].Text.Equals("With", StringComparison.OrdinalIgnoreCase) => "End With",
+                _ => string.Empty
+            };
+        }
+        return terminator.Length > 0;
+    }
+
+    private bool TryParseModuleField(SourceLine line, TextSpan span, out ModuleFieldDeclarationSyntax declaration)
+    {
+        declaration = null!;
+        var lexer = new Lexer(line.Text + "\n", _baseOffset + line.Start);
+        var tokens = lexer.Lex().Where(token => token.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken).ToArray();
+        if (tokens.Length < 2 || tokens[0].Kind is not (SyntaxKind.PublicKeyword or SyntaxKind.PrivateKeyword or SyntaxKind.DimKeyword) ||
+            tokens[1].Kind != SyntaxKind.IdentifierToken ||
+            tokens[1].Text.Equals("Sub", StringComparison.OrdinalIgnoreCase) ||
+            tokens[1].Text.Equals("Function", StringComparison.OrdinalIgnoreCase) ||
+            tokens[1].Text.Equals("Class", StringComparison.OrdinalIgnoreCase) ||
+            tokens[1].Text.Equals("Type", StringComparison.OrdinalIgnoreCase) ||
+            tokens[1].Text.Equals("Enum", StringComparison.OrdinalIgnoreCase) ||
+            tokens[1].Text.Equals("Property", StringComparison.OrdinalIgnoreCase) ||
+            tokens[1].Text.Equals("Declare", StringComparison.OrdinalIgnoreCase) ||
+            tokens[1].Text.Equals("Const", StringComparison.OrdinalIgnoreCase) ||
+            tokens[1].Text.Equals("Static", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var fields = new List<ModuleFieldDeclaratorSyntax>();
+        var segmentStart = 1;
+        var depth = 0;
+        for (var index = segmentStart + 1; index <= tokens.Length; index++)
+        {
+            var atEnd = index == tokens.Length;
+            if (!atEnd && (tokens[index].Kind is SyntaxKind.OpenParenToken or SyntaxKind.OpenBracketToken)) depth++;
+            else if (!atEnd && (tokens[index].Kind is SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken)) depth = Math.Max(0, depth - 1);
+            else if (atEnd || tokens[index].Kind == SyntaxKind.CommaToken && depth == 0)
+            {
+                if (segmentStart < index && tokens[segmentStart].Kind == SyntaxKind.IdentifierToken)
+                {
+                    var typeIndex = -1;
+                    var isNewInitializer = false;
+                    for (var part = segmentStart + 1; part + 1 < index; part++)
+                        if (tokens[part].Kind == SyntaxKind.AsKeyword)
+                        {
+                            var candidate = part + 1;
+                            if (tokens[candidate].Kind == SyntaxKind.NewKeyword)
+                            {
+                                isNewInitializer = true;
+                                candidate++;
+                            }
+                            if (candidate < index && tokens[candidate].Kind == SyntaxKind.IdentifierToken)
+                            {
+                                typeIndex = candidate;
+                                break;
+                            }
+                        }
+                    var arrayOpen = segmentStart + 1 < index && tokens[segmentStart + 1].Kind == SyntaxKind.OpenParenToken
+                        ? segmentStart + 1 : -1;
+                    var arrayBounds = new List<IReadOnlyList<SyntaxToken>>();
+                    var arrayClose = -1;
+                    if (arrayOpen >= 0)
+                    {
+                        var depthInArray = 0;
+                        var boundStart = arrayOpen + 1;
+                        for (var part = arrayOpen + 1; part < index; part++)
+                        {
+                            if (tokens[part].Kind == SyntaxKind.OpenParenToken) depthInArray++;
+                            else if (tokens[part].Kind == SyntaxKind.CloseParenToken)
+                            {
+                                if (depthInArray == 0)
+                                {
+                                    if (boundStart < part) arrayBounds.Add(tokens[boundStart..part]);
+                                    arrayClose = part;
+                                    break;
+                                }
+                                depthInArray--;
+                            }
+                            else if (tokens[part].Kind == SyntaxKind.CommaToken && depthInArray == 0)
+                            {
+                                arrayBounds.Add(tokens[boundStart..part]);
+                                boundStart = part + 1;
+                            }
+                        }
+                    }
+                    var initializerTokens = Array.Empty<SyntaxToken>();
+                    if (isNewInitializer && typeIndex >= 0)
+                        initializerTokens = tokens[(typeIndex + 1)..index];
+                    else
+                    {
+                        var initializerSearchStart = typeIndex >= 0 ? typeIndex + 1 : arrayClose >= 0 ? arrayClose + 1 : segmentStart + 1;
+                        var initializerDepth = 0;
+                        for (var part = initializerSearchStart; part < index; part++)
+                        {
+                            if (tokens[part].Kind is SyntaxKind.OpenParenToken or SyntaxKind.OpenBracketToken) initializerDepth++;
+                            else if (tokens[part].Kind is SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken) initializerDepth--;
+                            else if (tokens[part].Kind == SyntaxKind.EqualsToken && initializerDepth == 0)
+                            {
+                                initializerTokens = tokens[(part + 1)..index];
+                                break;
+                            }
+                        }
+                    }
+                    ExpressionSyntax? initializer = null;
+                    if (isNewInitializer && typeIndex > 0)
+                    {
+                        var newExpressionTokens = tokens[(typeIndex - 1)..index];
+                        var end = newExpressionTokens[^1].Span.End;
+                        var expressionParser = new ExpressionParser([
+                            .. newExpressionTokens,
+                            new SyntaxToken(SyntaxKind.EndOfFileToken, string.Empty, null, new TextSpan(end, 0))
+                        ]);
+                        initializer = expressionParser.ParseExpression();
+                        _diagnostics.AddRange(expressionParser.Diagnostics);
+                    }
+                    else if (initializerTokens.Length > 0)
+                    {
+                        var expressionStart = initializerTokens[0].Span.Start;
+                        var expressionEnd = initializerTokens[^1].Span.End;
+                        var expressionText = _text[(expressionStart - _baseOffset)..(expressionEnd - _baseOffset)];
+                        var expressionParser = new ExpressionParser(expressionText, expressionStart);
+                        initializer = expressionParser.ParseExpression();
+                        _diagnostics.AddRange(expressionParser.Diagnostics);
+                    }
+                    var endToken = typeIndex >= 0 ? tokens[typeIndex] : arrayClose >= 0 ? tokens[arrayClose] : tokens[index - 1];
+                    if (initializerTokens.Length > 0 || isNewInitializer) endToken = tokens[index - 1];
+                    fields.Add(new ModuleFieldDeclaratorSyntax(tokens[segmentStart], typeIndex >= 0 ? tokens[typeIndex] : null,
+                        isNewInitializer, arrayOpen >= 0, arrayBounds, initializerTokens, initializer,
+                        TextSpan.FromBounds(tokens[segmentStart].Span.Start, endToken.Span.End)));
+                }
+                segmentStart = index + 1;
+            }
+        }
+        declaration = new ModuleFieldDeclarationSyntax(fields, span);
+        return true;
     }
 
     public SyntaxNode ParseDeclaration()

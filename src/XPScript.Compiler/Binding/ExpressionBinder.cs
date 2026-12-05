@@ -426,6 +426,11 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
             return new BoundLiteralExpression(constantValue, typeof(long));
 
         var receiver = Bind(syntax.Expression);
+        if (!ReferenceEquals(syntax, assignmentTarget) &&
+            syntax.NameToken.Text.Equals("Values", StringComparison.OrdinalIgnoreCase) &&
+            IsNotesItemType(receiver.SemanticType.Name))
+            return BindNotesValueHelper("XPScriptNotesValueApi.GetItemValues", [receiver]);
+
         if (receiver.SemanticType.Name.Equals("ArchiveEntry", StringComparison.OrdinalIgnoreCase) &&
             syntax.NameToken.Text.Equals("IsDirectory", StringComparison.OrdinalIgnoreCase))
             return Error(syntax.NameToken, CompilerDiagnosticCodes.RemovedNativeApi,
@@ -444,7 +449,12 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
                     return Error(syntax.NameToken, CompilerDiagnosticCodes.UnknownMember, $"CSV property '{property.Name.Split('.').Last()}' requires an instance.");
                 if (AstImageSupport.IsImage(receiver.SemanticType.Name) && receiver is BoundNameExpression { Symbol: TypeSymbol })
                     return Error(syntax.NameToken, CompilerDiagnosticCodes.UnknownMember, $"XPImage property '{property.Name.Split('.').Last()}' requires an image instance.");
-                return BindProperty(syntax, receiver, property);
+                var boundProperty = BindProperty(syntax, receiver, property);
+                if (!ReferenceEquals(syntax, assignmentTarget) &&
+                    AstNotesRuntimeSurfaceSupport.IsTypedLocalType(receiver.SemanticType.Name) &&
+                    AstNotesRuntimeSurfaceSupport.IsNothingReturningProperty(receiver.SemanticType.Name, property.Name.Split('.').Last()))
+                    return BindNotesValueHelper("XPScriptNotes.NormalizeObjectResult", [boundProperty]);
+                return boundProperty;
             }
             if (symbol is FunctionSymbol function)
                 return new BoundMemberAccessExpression(receiver, function.Name.Split('.').Last(), function.ReturnType, function.SemanticReturnType);
@@ -524,6 +534,9 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
 
     private BoundExpression BindCall(CallExpressionSyntax syntax)
     {
+        if (TryBindNotesValueCall(syntax, out var notesValueCall))
+            return notesValueCall;
+
         BoundExpression? target;
         string name;
         if (syntax.Target is NameExpressionSyntax nameSyntax)
@@ -660,7 +673,11 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
             if (memberFunctions.Length == 0)
                 return Error(memberName, CompilerDiagnosticCodes.UnknownMember, $"Member '{name}' on '{receiver.SemanticType.Name}' is not callable.");
             target = new BoundMemberAccessExpression(receiver, memberFunctions[0].Name.Split('.').Last(), memberFunctions[0].ReturnType, memberFunctions[0].SemanticReturnType);
-            return BindOverloadSet(syntax, target, memberKey, memberFunctions);
+            var boundCall = BindOverloadSet(syntax, target, memberKey, memberFunctions);
+            if (AstNotesRuntimeSurfaceSupport.IsTypedLocalType(receiver.SemanticType.Name) &&
+                AstNotesRuntimeSurfaceSupport.IsNothingReturningMethod(receiver.SemanticType.Name, name))
+                return BindNotesValueHelper("XPScriptNotes.NormalizeObjectResult", [boundCall]);
+            return boundCall;
         }
         else
         {
@@ -690,6 +707,65 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         _ => name
     };
 
+    private bool TryBindNotesValueCall(CallExpressionSyntax syntax, out BoundExpression bound)
+    {
+        if (syntax.Target is MemberAccessExpressionSyntax itemValues &&
+            itemValues.NameToken.Text.Equals("Values", StringComparison.OrdinalIgnoreCase))
+        {
+            var receiver = Bind(itemValues.Expression);
+            if (IsNotesItemType(receiver.SemanticType.Name) && syntax.Arguments.Count <= 1)
+            {
+                bound = syntax.Arguments.Count == 0
+                    ? BindNotesValueHelper("XPScriptNotesValueApi.GetItemValues", [receiver])
+                    : BindNotesValueHelper("XPScriptNotesValueApi.GetItemValueAt", [receiver, Bind(syntax.Arguments[0])]);
+                return true;
+            }
+        }
+
+        if (syntax.Target is MemberAccessExpressionSyntax getItemValue &&
+            getItemValue.NameToken.Text.Equals("GetItemValue", StringComparison.OrdinalIgnoreCase) &&
+            syntax.Arguments.Count == 1)
+        {
+            var receiver = Bind(getItemValue.Expression);
+            if (receiver.SemanticType.Name.Equals("NotesDocument", StringComparison.OrdinalIgnoreCase))
+            {
+                bound = BindNotesValueHelper("XPScriptNotesValueApi.GetDocumentItemValues",
+                    [receiver, Bind(syntax.Arguments[0])]);
+                return true;
+            }
+        }
+
+        if (syntax.Target is CallExpressionSyntax indexedItemValue &&
+            indexedItemValue.Target is MemberAccessExpressionSyntax indexedGetItemValue &&
+            indexedGetItemValue.NameToken.Text.Equals("GetItemValue", StringComparison.OrdinalIgnoreCase) &&
+            indexedItemValue.Arguments.Count == 1 && syntax.Arguments.Count == 1)
+        {
+            var receiver = Bind(indexedGetItemValue.Expression);
+            if (receiver.SemanticType.Name.Equals("NotesDocument", StringComparison.OrdinalIgnoreCase))
+            {
+                bound = BindNotesValueHelper("XPScriptNotesValueApi.GetDocumentItemValueAt",
+                    [receiver, Bind(indexedItemValue.Arguments[0]), Bind(syntax.Arguments[0])]);
+                return true;
+            }
+        }
+
+        bound = null!;
+        return false;
+    }
+
+    private static bool IsNotesItemType(string name) =>
+        name.Equals("NotesItem", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("NotesRichTextItem", StringComparison.OrdinalIgnoreCase);
+
+    private BoundExpression BindNotesValueHelper(string functionName, IReadOnlyList<BoundExpression> arguments)
+    {
+        var function = _symbols.LookupAll(functionName).OfType<FunctionSymbol>()
+            .FirstOrDefault(candidate => candidate.ParameterTypes.Count == arguments.Count);
+        if (function is null)
+            throw new InvalidOperationException($"Notes value helper '{functionName}' is not declared for {arguments.Count} arguments.");
+        return new BoundCallExpression(null, function, arguments);
+    }
+
     private BoundExpression BindProperty(ExpressionSyntax syntax, BoundExpression receiver, PropertySymbol property)
     {
         var writing = ReferenceEquals(syntax, assignmentTarget);
@@ -715,6 +791,66 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
 
         if (candidates.Length == 0)
         {
+            if (functions.Count > 0 && functions.All(function => function.IsUserDefined))
+            {
+                var acceptedArities = functions.Select(function => function.ParameterTypes.Count).Distinct().Order().ToArray();
+                if (acceptedArities.Length > 0 && !acceptedArities.Contains(arguments.Length))
+                {
+                    var requiredCount = acceptedArities[0];
+                    var maximumCount = acceptedArities[^1];
+                    var isContiguousRange = acceptedArities.Skip(1)
+                        .Select((arity, index) => arity == acceptedArities[index] + 1)
+                        .All(isNext => isNext);
+                    var expectedText = requiredCount == maximumCount
+                        ? $"{maximumCount} parameter(s)"
+                        : isContiguousRange
+                            ? $"between {requiredCount} and {maximumCount} parameter(s)"
+                            : string.Join(" or ", acceptedArities.Select(arity => arity.ToString(System.Globalization.CultureInfo.InvariantCulture))) + " parameter(s)";
+                    return Error(syntax, CompilerDiagnosticCodes.ArgumentCountMismatch,
+                        $"Function/Sub '{name}' expects {expectedText} but received {arguments.Length}.",
+                        [
+                            new() { Name = "symbol", Value = name },
+                            new() { Name = "requiredArgumentCount", Value = requiredCount.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                            new() { Name = "maximumArgumentCount", Value = maximumCount.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                            new() { Name = "actualArgumentCount", Value = arguments.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) }
+                        ]);
+                }
+
+                var sameArityFunctions = functions.Where(function => function.ParameterTypes.Count == arguments.Length).ToArray();
+                if (sameArityFunctions.Length == 1)
+                {
+                    var userFunction = sameArityFunctions[0];
+                    for (var index = 0; index < arguments.Length; index++)
+                    {
+                        var expectedType = userFunction.SemanticParameterTypes?[index] ?? XpTypeSymbol.FromClr(userFunction.ParameterTypes[index]);
+                        var actualType = arguments[index].SemanticType;
+                        var conversion = _symbols.ClassifyConversion(actualType, expectedType);
+                        var byRef = userFunction.ByRefParameters?[index] == true;
+                        if (expectedType.IsVariant || conversion.IsImplicit && (!byRef || conversion.IsIdentity || actualType.IsVariant))
+                            continue;
+
+                        var parameterName = userFunction.ParameterNames is { Count: > 0 } names && index < names.Count
+                            ? names[index]
+                            : (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        var expectedName = userFunction.ParameterTypeNames is { Count: > 0 } sourceTypes && index < sourceTypes.Count
+                            ? sourceTypes[index]
+                            : FormatArgumentType(expectedType);
+                        var actualName = FormatArgumentType(actualType);
+                        var message = actualType.IsNull
+                            ? $"Null can be passed only to a Variant-compatible parameter. Parameter '{parameterName}' of '{name}' expects {expectedName}."
+                            : $"Parameter '{parameterName}' of '{name}' expects {expectedName} but received {actualName}.";
+                        return Error(syntax.Arguments[index], CompilerDiagnosticCodes.ArgumentTypeMismatch, message,
+                            [
+                                new() { Name = "symbol", Value = name },
+                                new() { Name = "parameter", Value = parameterName },
+                                new() { Name = "parameterIndex", Value = index.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                                new() { Name = "expectedType", Value = expectedName },
+                                new() { Name = "actualType", Value = actualName }
+                            ]);
+                    }
+                }
+            }
+
             for (var i = 0; i < arguments.Length; i++)
                 if (!ReferenceEquals(syntax, listByRefStatementCall) &&
                     arguments[i] is BoundIndexExpression { Expression.SemanticType.IsList: true } &&
@@ -790,6 +926,14 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         }
         return converted;
     }
+
+    private static string FormatArgumentType(XpTypeSymbol type) => type.Shape switch
+    {
+        XpTypeShape.Array => type.ElementType?.Name + "()",
+        XpTypeShape.List => "List",
+        XpTypeShape.Enumerable => "Enumerable",
+        _ => type.Name
+    };
 
     private bool ParameterModesMatch(FunctionSymbol function, IReadOnlyList<BoundExpression> arguments, ExpressionSyntax syntax)
     {

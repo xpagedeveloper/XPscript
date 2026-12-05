@@ -1,7 +1,8 @@
 using System.Text.Json;
 using XPScript.Compiler;
 
-var workspace = Path.GetFullPath(Path.Combine("out", "archive-capability-probe", Guid.NewGuid().ToString("N")));
+var outputRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEST_OUTPUT_ROOT") ?? "out";
+var workspace = Path.GetFullPath(Path.Combine(outputRoot, "archive-capability-probe", Guid.NewGuid().ToString("N")));
 Directory.CreateDirectory(workspace);
 
 async Task<string> GenerateAsync(string source, string filename)
@@ -11,12 +12,185 @@ async Task<string> GenerateAsync(string source, string filename)
     return await AstCompiler.GenerateSourceAsync(path, workspace);
 }
 
+void ValidateArchiveSyntax(string source)
+{
+    var validatorType = typeof(AstCompiler).Assembly.GetType("XPScript.Compiler.ArchiveCapabilityValidator")
+        ?? throw new Exception("Archive capability validator type was not found.");
+    var validator = Activator.CreateInstance(validatorType, nonPublic: true)
+        ?? throw new Exception("Archive capability validator could not be created.");
+    var validate = validatorType.GetMethod("Validate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)
+        ?? throw new Exception("Archive capability validator entry point was not found.");
+    validate.Invoke(validator, [source, "archive-module-field-probe.xps"]);
+}
+
+void ExpectArchiveValidationFailure(string name, string source, string expectedMessage)
+{
+    try
+    {
+        ValidateArchiveSyntax(source);
+        throw new Exception(name + " unexpectedly passed Archive capability validation.");
+    }
+    catch (System.Reflection.TargetInvocationException exception) when (exception.InnerException is CompilerException compilerException)
+    {
+        if (!compilerException.Message.Contains(expectedMessage, StringComparison.Ordinal))
+            throw new Exception(name + " returned the wrong Archive capability diagnostic: " + compilerException.Message);
+    }
+}
+
 await ExpectExtendedFailure(
     "zip-password",
     """
 Option Declare
 Sub Main()
     Dim archive As New Archive("secure.zip")
+    archive.Password = "secret"
+End Sub
+""");
+
+ExpectArchiveValidationFailure("module-archive-zip-password", """
+Option Declare
+Dim archive As New Archive("secure.zip")
+Sub Main()
+    archive.Password = "secret"
+End Sub
+""", "requires extended archive support");
+ValidateArchiveSyntax("""
+Option Declare
+Dim archive As New Archive("secure.zip", True)
+Sub Main()
+    archive.Password = "secret"
+End Sub
+""");
+ExpectArchiveValidationFailure("module-archive-password-in-multiline-if", """
+Option Declare
+Dim archive As New Archive("secure.zip")
+If True Then
+    If True Then
+        archive.Password = "secret"
+    End If
+End If
+Sub Main()
+End Sub
+""", "requires extended archive support");
+ExpectArchiveValidationFailure("module-archive-password-in-multiline-for", """
+Option Declare
+Dim archive As New Archive("secure.zip")
+For i = 1 To 1
+    archive.Password = "secret"
+Next i
+Sub Main()
+End Sub
+""", "requires extended archive support");
+ExpectArchiveValidationFailure("module-archive-password-in-multiline-select", """
+Option Declare
+Dim archive As New Archive("secure.zip")
+Select Case True
+Case True
+    archive.Password = "secret"
+End Select
+Sub Main()
+End Sub
+""", "requires extended archive support");
+ExpectArchiveValidationFailure("module-archive-password-in-multiline-forall", """
+Option Declare
+Dim archive As New Archive("secure.zip")
+ForAll item In archive
+    archive.Password = "secret"
+End ForAll
+Sub Main()
+End Sub
+""", "requires extended archive support");
+ExpectArchiveValidationFailure("module-archive-password-in-multiline-do", """
+Option Declare
+Dim archive As New Archive("secure.zip")
+Do While True
+    archive.Password = "secret"
+Loop
+Sub Main()
+End Sub
+""", "requires extended archive support");
+ExpectArchiveValidationFailure("module-archive-password-in-multiline-while", """
+Option Declare
+Dim archive As New Archive("secure.zip")
+While True
+    archive.Password = "secret"
+Wend
+Sub Main()
+End Sub
+""", "requires extended archive support");
+ExpectArchiveValidationFailure("module-archive-password-in-multiline-with", """
+Option Declare
+Dim archive As New Archive("secure.zip")
+With archive
+    archive.Password = "secret"
+End With
+Sub Main()
+End Sub
+""", "requires extended archive support");
+ExpectArchiveValidationFailure("module-archive-extended-create-rar", """
+Option Declare
+Dim archive As Archive = New Archive("data.rar", True)
+Sub Main()
+    archive.Create("rar")
+End Sub
+""", "is not supported for writing");
+
+ExpectArchiveValidationFailure("module-archive-colon-separated-create-rar", """
+Option Declare
+Dim archive As New Archive("data.zip", True)
+archive.Open() : archive.Create("rar") ' the parser handles the separator and comment
+""", "is not supported for writing");
+
+ExpectArchiveValidationFailure("class-archive-field-zip-password-across-methods", """
+Class ZipArchiveOwner
+    Private archive As Archive
+    Sub New()
+        Set archive = New Archive("data.zip")
+    End Sub
+    Sub SetPassword()
+        archive.Password = "secret"
+    End Sub
+End Class
+""", "requires extended archive support");
+
+ExpectArchiveValidationFailure("class-archive-field-helper-seeded-zip-password", """
+Class HelperArchiveOwner
+    Private archive As Archive
+    Sub New()
+        InitializeArchive()
+    End Sub
+    Private Sub InitializeArchive()
+        If True Then
+            Set archive = New Archive("data.zip")
+        Else
+            Set archive = New Archive("other.zip")
+        End If
+    End Sub
+    Sub SetPassword()
+        archive.Password = "secret"
+    End Sub
+End Class
+""", "requires extended archive support");
+
+ExpectArchiveValidationFailure("class-archive-field-protected-write-across-methods", """
+Class ProtectedArchiveOwner
+    Private archive As Archive
+    Sub New()
+        Set archive = New Archive("data.zip", True)
+        archive.Password = "secret"
+    End Sub
+    Sub AddFile()
+        archive.AddText("payload.txt", "payload")
+    End Sub
+End Class
+""", "Password-protected ZIP writing is not supported");
+
+await ExpectExtendedFailure(
+    "module-archive-zip-password",
+    """
+Option Declare
+Dim archive As New Archive("secure.zip")
+Sub Main()
     archive.Password = "secret"
 End Sub
 """);
@@ -46,6 +220,11 @@ var archiveApiTextLiterals = await File.ReadAllTextAsync(Path.GetFullPath(
 var archiveApiTextLiteralsGenerated = await GenerateAsync(archiveApiTextLiterals, "archive-api-text-literals.xps");
 if (archiveApiTextLiteralsGenerated.Contains("XPScriptExtendedArchiveWriterFactory", StringComparison.Ordinal))
     throw new Exception("Archive constructor text inside a string or comment injected extended Archive runtime support.");
+
+const string topLevelArchiveUse = "Print New Archive(\"data.zip\")\nSub Main()\nEnd Sub";
+var topLevelArchiveGenerated = await GenerateAsync(topLevelArchiveUse, "top-level-archive-type-reference.xps");
+if (!topLevelArchiveGenerated.Contains("internal sealed class XPScriptArchive", StringComparison.Ordinal))
+    throw new Exception("An Archive type reference in a top-level statement did not include Archive runtime support.");
 
 await ExpectSuccess(
     "extended-password",

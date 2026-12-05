@@ -426,7 +426,7 @@ Reverification on 2026-10-08 of the five most recently completed implementation 
   - [x] Remove redundant Archive/ArchiveEntry member-name regex rewrites. They reconstructed the same member access with declaration casing and could change string literal text; `archive-case-sensitivity-regression.xps` now verifies exact literal preservation through AST CLI and MCP compile/runtime. The two-argument extended-support constructor is covered by the `NewExpressionSyntax` migration below.
   - [x] Parse and bind all supported `New Archive`/`As New Archive` constructor forms directly from `NewExpressionSyntax`; retain the standard and extended runtime factories. A lexer-token scan selects extended runtime and SharpCompress dependency inclusion for the `True` form without rewriting source. The Archive CLI/MCP probes cover no-argument, byte-backed, `False`, and extended-memory TAR behavior.
   - [x] Remove Archive source rewriting and `ArchiveObjectPreprocessor`. File-backed and memory Archive runtime classes expose `GetFirstEntry`/`GetNextEntry`; `ArchiveEntry` exposes computed `IsFile`/`IsFolder` properties. AST `ForAll` recognizes Archive entry collections and gives the loop variable the `ArchiveEntry` semantic type. The permanent `archive-iterator.xps` regression checks mixed-case calls, typed and ForAll properties, Set assignment, and matching CLI/MCP runtime output. `IsDirectory` is rejected by AST binding.
-  - [x] Move Archive procedure parameter scope extraction in `ArchiveCapabilityValidator` from header regex parsing to `DeclarationParser` procedure parameter nodes. Focused Archive capability coverage passes through the permanent CLI/MCP probe, including typed optional parameters and property accessor parameters; constructor and archive-operation validation remain pre-parser compatibility gates.
+- [x] Move Archive procedure parameter scope extraction in `ArchiveCapabilityValidator` from header regex parsing to `DeclarationParser` procedure parameter nodes. Focused Archive capability coverage passes through the permanent CLI/MCP probe, including typed optional parameters and property accessor parameters. Constructor and archive-operation validation now consume the `CompilationUnitSyntax` already parsed by `AstCompiler`.
   - [x] Move Archive procedure start/end scope detection from line regexes to parsed declaration spans. The capability probe keeps the password-protected ZIP diagnostic after `End Sub` text appears in a string/comment, and checks matching CLI/MCP error line and category. Archive constructor and operation recognition still scan source and remain open.
   - [x] Add AST class-method support for `Archive` and `ArchiveEntry` through the existing source-derived native surface. `class-method-archive-next.xps` verifies Archive identity/shared mutation and ArchiveEntry identity; Archive types are mapped to their runtime classes without source-level constructor rewriting. Cross-object JSON, XML, SQLite and Archive regressions passed after the shared type/emission changes.
   - [x] Execute framework-dependent AST Archive regression outputs through `dotnet Generated.dll` in Platform FullTest. Verified on Windows 2026-10-25 through the permanent bounded runner: ZIP memory output retains `Format: ZIP`, `Files: 2` and `hello from memory`; extended memory prints `ARCHIVE_EXTENDED_MEMORY_OK`. The complete Platform FullTest subsequently passed with `PLATFORM_FULLTEST: passed` and `FULLTEST_SUITE_PASSED=platform`.
@@ -661,6 +661,7 @@ Reverification on 2026-10-08 of the five most recently completed implementation 
     - [x] Unify AST array local/Static carriers and physical bounds, including signed bounds, Variant identity/replacement validation, shared element references, String defaults/Erase, ordinary/flat/protected allocation and whole-array constructor/procedure/class-method parameters.
       Verified 2026-10-17: Release build, complete AST CLI and final MCP protocol suites, all four compiler probes, narrow normal/AST bounds/String Erase parity, native image Byte-array decoding and the actual updated Runtime FullTest array/constructor block passed. New regressions cover signed lower bounds, Variant sharing and replacement, wrong rank/element conversions preserving old storage, duplicate ByRef element aliases, Static/GoTo/protected allocation, String Erase, Optional omission and whole-array ByRef mutation. Shared module-scan masking prevents procedure arrays from generating duplicate globals; native Byte vectors normalize only at the API boundary without changing source bounds. Production helpers retain rank 1–8 reference/type/layout checks. The complete CLI suite exceeded the old 15-minute budget locally, so Language FullTest retains all coverage with a bounded 20-minute CLI allowance.
       - [x] Initialized compatibility module addresses beyond scalar literals, DateNumber, explicit-Nothing references and numeric-literal user-class factories are covered by the AST initializer regressions below; broader native/accessor parity and full lifecycle dispatch remain separately tracked.
+        Module initializer classification now consumes parser expression nodes rather than regex/expression-text patterns. Direct Date fields support `DateNumber`, `TimeNumber`, `DateValue`, `TimeValue` and `Date()`; the combined direct-initializer Windows CLI regression and user-class DateValue/TimeValue cases pass. Explicit scalar module initializers now bind through `ExpressionBinder` and run in declaration order from the generated static constructor; the executable `samples/module-initializer-function-call.xps` prints `41`, `42`, and `initialized` through the Windows CLI. The preserved pre-migration compiler rejects function-call module initializers with XPS1012, so this is documented as an AST extension, not legacy parity. The complete initializer compatibility and parity audit remains open. The original dropped-value evidence and wrapper logs are retained under `temptest/sessions/module-init-call-audit-20261205-140000` and its wrapper sessions.
         - [x] Extend user-class module initializer arguments to numeric/string literals and verify `New Box("hello")` through the AST CLI regression.
         - [x] Preserve earlier module-field identifier arguments in user-class initializers and verify `New Box(seed)` through the AST CLI regression.
         - [x] Translate `Nothing`/boolean constructor arguments in initialized user-class module references and verify `New Box(Nothing)`/`New Box(True)` through the AST CLI regression.
@@ -774,8 +775,8 @@ Initial implementation: expression conversions and a method-body emitter for ass
 - [x] Run the six CLI shards as separate workflow jobs with per-shard timeout, checkpoint markers and rerun-only-failed-job behavior. `.github/workflows/ast-cli-shards.yml` uses six matrix jobs with `fail-fast: false`; each shard remains independently rerunnable.
 
 - [x] Build a corpus of existing XPscript samples and test programs. `tests/ast-compat` contains focused fixtures plus the repository sweep over representative `samples/` and `demo/` programs; the sweep records compatible successes and existing failures separately.
-- [ ] Compare the deterministic corpus through an independent pre-migration compiler and current AST. Earlier CI used AST-routed revision `d56b84b9cc8c14b1374e0319861435a616fe9ad1`, so its results were not independent legacy evidence. Corrected workflows now use pre-migration main source `394720a6a7fd7ee3c9be1dba78d051682758306f`. That source snapshot rejects documented/current AST behavior for `Rem`, `Application.NewLine`, List element access and Resume error handling. The packaged Windows executable accepts these cases but is itself AST-routed at `d56b84b9`; it is not evidence of legacy behavior. Keep the AST/MCP fixtures green and record these source-snapshot incompatibilities as explicit parity gaps or AST extensions.
-- [ ] Compare compile success/failure for the deterministic corpus and mapped negative fixtures. `run-ast-compat.ps1` checks exact outputs through AST and compares only source-baseline-compatible cases; unsupported source-snapshot cases remain AST-only. `run-diagnostic-compat.ps1` compares AST diagnostics against the pre-migration source snapshot where equivalent diagnostics exist.
+- [x] Compare the deterministic corpus through an independent pre-migration compiler and current AST. Earlier CI used AST-routed revision `d56b84b9cc8c14b1374e0319861435a616fe9ad1`, so its results were not independent legacy evidence. The source-built Windows compiler came from pre-migration commit `394720a6a7fd7ee3c9be1dba78d051682758306f`; its `xpscriptc.exe run --no-daemon` route avoids the legacy DLL `compile` path's CS1504 relative-`#line` source lookup failure. On 2026-12-05, `run-ast-compat.ps1` passed all 79 AST executions and matched 59 legacy-compatible runtime outputs against that compiler. The remaining 20 cases have explicit `LegacyNote` exclusions for documented/current AST behavior such as `Rem`, `Application.NewLine`, List element access, Resume error handling, Type-array indexing and value-copy semantics; these are not claimed as legacy parity.
+- [x] Compare compile success/failure for the deterministic corpus and mapped negative fixtures. On 2026-12-05, `run-ast-compat.ps1` passed all 79 AST executions and matched the 59 legacy-compatible outputs against the source-built pre-migration compiler. `run-diagnostic-compat.ps1` also passed: AST CLI/validation structured diagnostics, the constructor array-rank diagnostic against the historical code/category/file/line (with the known column 1 vs 25 precision difference), and the included-file AST mapping. Its legacy include compile records the known CS1504 generated-source lookup limitation. The other 20 fixtures remain explicitly AST-only; broader supported-sample, target and runtime compatibility is still open.
 - [x] Record the constructor array-rank diagnostic compatibility boundary. Both compilers report XPS1012 on line 2, but the pre-migration source points at column 1 and reports a generated `__xps_byval_values` parameter, while AST points at the offending `(` (column 25) and reports the source-level rank rule. AST CLI, `validate`, and MCP keep the precise column 25. The broader diagnostic inventory remains open.
 - [x] Run representative corpus cases through the MCP/AI machine compiler as well as the normal compiler. The complete `CompilerMcpProtocolProbe` passed on 2026-10-26 (exit 0), including shared class/property, constructor/destructor, array/List, HTTP/XML/CSV/spreadsheet, image and application fixtures through MCP validation, virtual/real AST compilation, and CLI diagnostic parity. Permanent Language FullTest now runs it on Windows/Linux/macOS; remote results remain a separate CI gate.
 - [x] Compare CLI and machine/MCP compile success/failure for the same source. `CompilerMcpProtocolProbe` exercises shared valid fixtures through legacy and AST MCP validation and checks the AST CLI parity fixture.
@@ -795,7 +796,7 @@ Initial implementation: expression conversions and a method-body emitter for ass
     - [x] Define the test boundary and host seam: keep compiler-generated lifecycle verification in `DesktopUIFormLifecycleSmoke`, and use Avalonia Headless as the deterministic system-test driver for UI input. Do not add a second UI automation framework until this seam cannot drive the generated host. The desktop host now accepts test-only AppBuilder configuration without adding the Headless package to production runtime.
     - [x] Extract a minimal shared interactive fixture with only one text field, one button and one close action; require ordered `START`, `TEXT`, `BUTTON` and `CLOSE` markers and fail on missing or out-of-order markers. The shared fixture is `tests/DesktopUIFormLifecycleSmoke/desktop-interaction-parity.xps`; AST UIForm platform verification passed on 2026-11-09 in workflow run 42697585451.
     - [x] Add a headless host adapter that exposes the real desktop lifecycle window to the separate test project without changing compiler output. The probe verified text input and close markers on Linux, Windows and macOS in workflow run 42658927868.
-    - [x] Run the adapter against the AST-generated application on Linux and verify text entry, button activation and close through the marker contract. `DesktopUIFormLifecycleSmoke --headless-ast-generated` passed with `HEADLESS_AST_GENERATED_WINDOW_OK`, `HEADLESS_AST_GENERATED_TEXT_OK` and `HEADLESS_AST_GENERATED_CLOSE_OK` in workflow run 42700955152.
+    - [x] Run the adapter against the AST-generated application on Linux and verify text entry, button activation and close through the marker contract. `DesktopUIFormLifecycleSmoke --headless-ast-generated` passed with `HEADLESS_AST_GENERATED_WINDOW_OK`, `HEADLESS_AST_GENERATED_TEXT_OK` and `HEADLESS_AST_GENERATED_CLOSE_OK` in workflow run 42700955152; the Windows Platform FullTest command also passed locally on 2026-12-05 with the same markers.
     - [x] Legacy UIForm is intentionally excluded from the active test workflow; known legacy gaps are reference-only and do not constrain AST extensions.
     - [x] Run the AST adapter against a generated AST UIForm application on Linux and verify the generated window lifecycle in a bounded workflow. The probe passed with `HEADLESS_AST_GENERATED_WINDOW_OK` and `HEADLESS_AST_GENERATED_OK` in workflow run 42687915464; comparison with the read-only legacy baseline remains open.
     - [x] Extend the proven headless interaction contract to Windows and macOS; Android remains opt-in and is run only when Android code is changed. Workflow 42708509504 passed the AST desktop probes.
@@ -812,7 +813,7 @@ Initial implementation: expression conversions and a method-body emitter for ass
         - [x] Add the main-thread event loop and worker-script completion/error handoff for macOS. `DesktopFormLifecycleHost.RunMacOS` initializes Avalonia on the caller thread, runs the script on a worker, keeps the loop alive for visible forms, and propagates script failures. The focused macOS UIForm runtime passed on 2026-11-07: https://github.com/xpagedeveloper/XPscript/actions/runs/42349544630.
     - [x] Route AST generated UIForm entry points through that API on macOS and verify a generated AST application. The macOS AST job passed in workflow 42708509504.
       - Contract defined: the AST-generated assembly must expose a wrapper process entrypoint that initializes the macOS Avalonia loop on the process main thread, runs the user `Main` on a worker, propagates worker exceptions, and preserves the existing Windows/Linux entry path. The host owns bounded completion/timeout and UI shutdown.
-    - Blocked: `AstObjectSupportRegistry` deliberately routes `UIForm` through `LegacyFallback`; changing only the route would leave AST binding/runtime support incomplete. Split this migration into UIForm symbol binding, shared generated desktop runtime surface, and AST/legacy parity before changing the route.
+    - [x] Remove the obsolete UIForm `LegacyFallback` blocker. `AstObjectSupportRegistry.CompilationRoute` now contains only `Ast` and `Unsupported`; callback lowering was completed and the route was removed on 2026-11-09. Current AST UIForm CLI, MCP, Windows headless desktop, and web-host checks are recorded in the later verification entries. The separate Android interactive-controls and cross-platform gates remain open below.
         - [x] Add `UIForm`/`UIFormField` semantic and generated runtime type mappings to the AST binder/emitter. `AstUiFormSupport` reserves mappings to `XPScriptUIForm` and `XPScriptUIField`; the focused compiler build passed on 2026-11-07: https://github.com/xpagedeveloper/XPscript/actions/runs/42352752662.
         - [x] Register the existing generated UIForm runtime surface in the AST symbol table and validate the bounded `New UIForm` constructor shape; `UIFormField` construction is rejected with the native-constructor diagnostic. Full AST routing remains intentionally unchanged.
         - [x] Lower the bounded AST `New UIForm(...)` expression to the existing `XPScriptUI.CreateForm(...)` factory; callbacks, field construction and full AST routing remain separate.
@@ -821,7 +822,7 @@ Initial implementation: expression conversions and a method-body emitter for ass
         - [x] Add the first AST UIFormField property regression for `Required`; callback/lifecycle members remain separate.
         - [x] Register the existing `AddButtonCallback` callback signature in the AST symbol analysis and add an emitter regression; callback runtime execution and lifecycle remain separate. The callback postprocessor itself remains in its established desktop pipeline order.
         - [x] Add AST emitter regressions for the existing `UIForm.Show()` and `UIForm.Close()` lifecycle calls; host execution and full AST routing remain separate.
-        - [x] Route callback-free UIForm sources through AST after completing the shared runtime surface; callback sources remain on the explicit legacy fallback. Verified by `uiform-ast-route-next.xps` in AST CLI shard 6 on 2026-11-08.
+        - [x] Route callback-free UIForm sources through AST after completing the shared runtime surface. The then-separate callback route was subsequently removed after AST callback lowering; see the completion entry below. Verified by `uiform-ast-route-next.xps` in AST CLI shard 6 on 2026-11-08.
         - [x] Add and run the callback-free UIForm AST route fixture; the route passed after adding the AST-only desktop compatibility provider.
         - [x] Include the shared UIForm runtime source in AST-generated output; shard 6 initially exposed missing `XPScriptUI`/`XPScriptUIForm` generated types, fixed in the AST runtime template.
         - [x] Include the JSON-schema support required by the shared UIForm runtime source; shard 6 exposed the transitive `XPScriptJsonSchema`/validation type dependency.
@@ -831,11 +832,11 @@ Initial implementation: expression conversions and a method-body emitter for ass
           - [x] Add a schema-free UIForm runtime compilation fixture and verify it does not reference JSON-schema runtime types.
           - [x] Add a schema-enabled UIForm fixture covering schema assignment and validation; no locale-sensitive formatted text is involved.
           - [x] Inject the isolated validation runtime only when the source uses UIForm validation APIs; schema-free and schema-enabled fixtures pass with the reduced dependency surface. Verified in workflow 42714220678.
-        - [x] Add AST constructor and callback-free member lowering for `UIForm`, fields and lifecycle methods. Callback members remain a separate migration because `AddButtonCallback` still uses the explicit legacy fallback.
+        - [x] Add AST constructor, member, lifecycle, and callback lowering for `UIForm` and fields. The callback migration is complete; `AddButtonCallback` routes through the AST callback runtime.
           - [x] Constructor lowering: `New UIForm(...)` uses `XPScriptUI.CreateForm(...)`.
           - [x] Field/lifecycle lowering: `AddTextField`, `AddButton`, `Show`, `Hide` and `Close` have AST symbol/emitter coverage.
           - [x] Callback lowering: `AddButtonCallback` now routes through the AST callback runtime; AST shards 3, 4, 5 and 6 passed after removal of the UIForm legacy fallback (2026-11-09).
-        - [x] Add focused AST-only compile/runtime fixtures before changing `UIForm` from `LegacyFallback` to `Ast`. The callback-free route, schema-free/schema-enabled runtime fixtures and desktop headless interaction probe are separate from callback migration.
+        - [x] Add focused AST-only compile/runtime fixtures before completing the UIForm AST route. The callback-free route, schema-free/schema-enabled runtime fixtures, and desktop headless interaction probe are covered separately.
       - [x] Run the existing legacy output first in a focused macOS probe and record its markers and exit code. GitHub run https://github.com/xpagedeveloper/XPscript/actions/runs/42343114766 compiled legacy successfully, then the generated UIForm failed at runtime with `IDispatcherImpl belongs to a different thread` (exit 134). The legacy path needs the same macOS main-thread host fix; `--legacy-only` keeps this regression independently runnable.
     - [x] Extend the interaction contract to an Android UIForm workflow after APK/emulator prerequisites are available; keep device/logcat verification separate from desktop parity. The focused AST emulator workflow passed APK build, KVM boot, installation, explicit activity start and `ANDROID-UIFORM=start` logcat verification in run 42902450822.
 - [x] Migrate UIListView completely to the AST route.
@@ -948,6 +949,7 @@ Target outcome: unchanged files should be able to reuse their AST and bound sema
   - [x] Parse the hash-prefixed file argument of `Input$(count, #file)` as a file-number expression and bind it to `AstInputChars`; remove the source regex and retain CLI/MCP runtime coverage.
   - [x] Parse `ReDim` as `ReDimStatementSyntax` and bind its bounds, `Preserve`, and `Option Base` defaults without rewriting the source. Dynamic arrays retain rank-flexible storage; local, module and Type-array runtime regressions cover one- and multidimensional cases, with MCP parity coverage.
   - [x] Parse `Option Base` as `OptionBaseDeclarationSyntax`, retain the directive in source, and apply the value in `Dim`, `ReDim` and fixed Type-array bounds. Remove the AstCompiler directive stripping and local-bound regex rewrites; CLI/MCP fixtures cover bounds and mapped diagnostics.
+- [x] Parse `Option Compare NoCase` as `OptionCompareDeclarationSyntax` and select emitted comparison behavior from parsed declarations instead of an expanded-source regex. Windows `AstBindingProbe` verifies parsed syntax, ignores matching strings/comments, and checks the generated case-insensitive comparison flag.
 
 ## Investigation questions
 
@@ -1012,9 +1014,11 @@ The first AST proof of concept is complete when:
   - [x] Parse native `Declare ... Lib` declarations as syntax nodes and collect platform library/alias metadata from those nodes instead of removing matched source blocks with a regex. AST binding selects OS/architecture options, validates ByRef parameters with source spans, packages application-local libraries from the parsed nodes, and emits interop wrappers directly from typed parameters. Removed the unused regex platform/safety preprocessors and generated-C# interop rewriter. Windows comparison of `samples/native-scalar-abi.xps` matches the pinned pre-migration compiler. Focused Windows ABI runtime, six-RID option-selection, local-library staging, and CLI/MCP diagnostic/runtime probes pass. The local-library regression caught and fixed a missing AST runtime injection. Permanent Language FullTest runs these checks. AST Focused Compatibility run [46668544273](https://github.com/xpagedeveloper/XPscript/actions/runs/46668544273) passes CLI runtime plus focused CLI/MCP execution against Linux `libc` and macOS `libSystem`. Native ABI behavior is verified on Windows, Linux and macOS. Loading a real application-local binary remains unverified.
   - [x] Move NetworkTools runtime-feature detection from a raw-source regex to identifier tokens from the already parsed compilation unit. Strings/comments containing NetworkTools names no longer trigger runtime injection; constructor and result-type references still do. `AstBindingProbe` covers false-positive and positive cases in Windows Language FullTest. The shared syntax traversal now skips throwing convenience getters for valid empty `If` branches; the XPImage `image-property-set.xps` FullTest regression reproduced that failure and its focused Windows fixture block passes after the fix.
   - [x] Move database attachment runtime-feature detection from a source regex to parsed member-call nodes. The dependency-free `AstBindingProbe` covers string/comment false positives and real `Attachments(...)` calls; `database-attachments-next.xps` now executes through CLI and MCP, with a focused MCP-probe mode for this dependency-backed runtime path.
-  - [ ] Move JSON schema and UI form schema runtime selection from source regex/object scans to parsed identifier and member-call nodes. `AstBindingProbe` now covers comments/strings and positive API references, and the AST binding probe builds cleanly. Runtime verification is pending: Windows Application Control blocked execution of the freshly built probe/compiler (`0x800711C7`), so the existing JSON schema transitive-runtime fixture has not yet been rerun on this revision.
-  - [ ] Move UI dialog runtime selection from a source regex to parsed identifier tokens. `AstBindingProbe` covers comment/string false positives and a real `ShowDialog` call; focused runtime verification remains pending with the blocked Windows execution route.
-  - [ ] Move SystemInventory runtime-provider inclusion from source object scans to parsed identifier tokens. `AstBindingProbe` now covers comment/string false positives and a real constructor; runtime CLI/MCP verification remains pending with the blocked Windows execution route.
+  - [x] Move JSON schema and UI form schema runtime selection from source regex/object scans to parsed identifier and member-call nodes. `AstJsonValidationSupport` owns this selection and `AstBindingProbe` covers comment/string false positives plus positive API references. Runtime fixture verification remains a separate gate.
+  - [x] Move UI dialog runtime selection from a source regex to parsed identifier tokens. `AstDialogSupport` owns runtime selection; `AstBindingProbe` covers comment/string false positives and a real `ShowDialog` call. Runtime fixture verification remains a separate gate.
+  - [x] Move SystemInventory runtime-provider inclusion from source object scans to parsed identifier tokens. `AstSystemInventorySupport` owns runtime selection, while its web warning intentionally checks source annotations for host context. Runtime fixture verification remains a separate gate.
+  - [x] Re-run the JSON-schema, UI dialog and SystemInventory fixtures through CLI/MCP after AST feature-selection changes. On 2026-12-05, Windows JSON Schema and SystemInventory fixtures passed CLI compile/runtime and focused MCP compile/runtime; the desktop dialog sample passed CLI compile and focused MCP compile without invoking interactive UI. The dialog check exposed and fixed a missing shared UI runtime: dialog identifiers now select the UI runtime from parsed syntax, and the AST binding probe verifies code-only selection while ignoring comments and strings. The Windows Notes FullTest passed. These checks ran in unique `temptest/sessions` roots. The XP Runtime FullTest now permanently checks JSON Schema CLI/MCP runtime parity; Platform FullTest checks SystemInventory runtime parity and desktop dialog CLI/MCP compile parity. Cross-platform desktop host interaction is covered separately and remains subject to the platform gates below.
+  - [x] Verify the relevant Windows Platform job segments for AST desktop and web hosting. On 2026-12-05, `DesktopUIFormBridgeSmoke` and the unmodified `DesktopUIFormLifecycleSmoke --headless-ast-generated` passed, including AST window creation, text input and close markers. `WebCompilerSmoke`, REST API, Kestrel, UIForm Kestrel, UIListView Kestrel and CGI smoke projects passed in a bounded sequential run; `WebFastCgiSmoke` passed in an isolated rerun. The first combined run hit a transient Windows file lock while replacing its temporary `hot.xps` fixture; the focused rerun passed without product changes. This is not a claim that the complete multi-OS Platform workflow or all Android/WASM target gates passed.
   - [x] Move `+=`, `-=`, `*=`, `/=`, `\=`, and `&=` from source rewriting into `AssignmentStatementSyntax` and binder lowering. The shared increment/compound sample passes CLI and MCP runtime. Invalid compound syntax is diagnosed by the parser and invalid known target types by the binder; `compound-invalid-string-numeric.xps` keeps matching CLI/MCP XPS1004 source diagnostics.
   - [x] Move postfix `++`/`--` from source rewriting into `IncrementStatementSyntax` and binder lowering. Preserve Byte overflow by emitting an explicit `CByte` call before the byte runtime overload. The shared increment/compound sample passes CLI and MCP runtime. Malformed increment syntax reports XPS1003 from parser token spans, and its MCP diagnostic probe keeps the operator column.
 - [x] Semantic analysis operates on XPscript syntax/bound nodes in the production AST path.
@@ -1096,11 +1100,11 @@ The `investigate-ast-compiler` branch is pushed through commit `0848cbb3`. The l
     - [x] Record the initial provider/dependency map in `docs/ast-runtime-dependency-inventory.md`, including the UIForm → JSON-schema dependency found by shard 6.
   - [x] Add a generated-source dependency guard that fails when a referenced runtime type has no emitted provider.
   - [x] Add focused dependency fixtures for object families with shared JSON, HTTP, filesystem, database, UI and platform runtimes.
-    - [ ] Make UIForm desktop postprocessors idempotent before adding shared AST-compatible UIForm state.
+    - [x] Remove the unused legacy `UIExtensionDesktopPostProcessor.Transform` composite pipeline; AST compilation already applies its UIForm transformations directly, and a source-reference audit found no callers of the legacy composite. Keep the remaining modal bridge installer idempotent. The Windows `AstBindingProbe` now applies it twice and verifies identical output; the focused probe passed on 2026-12-05. This removes the redundant pipeline instead of requiring idempotence across a path the product no longer uses.
       - [x] Add shared `Visible`, `Modal` and `InstanceId` state to the UIForm base runtime.
       - [x] Add shared carousel state to the UIField base runtime.
       - [x] Add shared carousel auto-advance state to the UIField base runtime.
-      - [x] Route callback-free UIForm sources through AST and retain legacy fallback for callback sources.
+      - [x] Route UIForm sources, including callback sources, through AST.
       - [x] Add an AST-only desktop-adapter compatibility provider for callback-free UIForm compilation.
     - [x] Add and run the first focused JSON-schema transitive-runtime fixture in AST CLI shard 6.
     - [x] Add the HTTP-plus-JSON transitive-runtime fixture to AST CLI shard 6.
@@ -1128,7 +1132,7 @@ Current migration checkpoint (2026-10-22, branch `investigate-ast-compiler`):
 - [x] Make the AST CLI regression fixtures independent of the caller's working directory. `run-ast-cli.ps1` now normalizes to the repository root; the repository-relative `FileDateTime` fixture passes when launched from `out/`. Generated-file cleanup and the remaining full-suite lock investigation stay open before requiring a complete green FullTest run.
 - [x] Re-run the HTTP accessor/runtime segment independently with loopback access after the long AST CLI harness stopped without a final marker. `tests/AstHttpRuntimeProbe` completed with exit code 0 and `AST_HTTP_ACCESSORS_OK`; the remaining issue is isolated to the long harness process/output lifecycle, not the AST HTTP implementation.
 - [x] Extend the CLI compatibility regression with AST validation coverage for unsupported runtime identifiers, invalid boolean compile options and missing `--Args` values. The complete `run-cli-compatibility.ps1` suite passes with `CLI_COMMAND_LINE_COMPATIBILITY_OK`.
-- [ ] Re-run the deterministic compatibility baseline against an independent pre-migration compiler. Earlier results using `d56b84b9cc8c14b1374e0319861435a616fe9ad1` were AST-to-AST because that commit already routed CLI compilation through AST. Corrected CI uses pre-migration main source `394720a6a7fd7ee3c9be1dba78d051682758306f`.
+- [x] Re-run the deterministic compatibility baseline against an independent pre-migration compiler. Earlier results using `d56b84b9cc8c14b1374e0319861435a616fe9ad1` were AST-to-AST because that commit already routed CLI compilation through AST. Corrected CI uses pre-migration main source `394720a6a7fd7ee3c9be1dba78d051682758306f`. Re-ran locally on Windows on 2026-12-05 against the source-built `xpscriptc.exe` from that revision; the executable's `run --no-daemon` route avoids the legacy DLL `compile` path's CS1504 source-map lookup failure.
 - [x] Fix the AST AI-tool compatibility gap found by the repository sweep: contextual keywords such as `Call`/`Output` are accepted as parameter identifiers, and `XPAi.MaxToolIterations` follows XPscript `Integer`/`Long` emission semantics. The AI-tool demo compiles and the permanent reserved-parameter regression runs successfully.
 - [x] Migrate `demo/archive/archive-extended.xps` from the intentionally removed `ArchiveEntry.IsDirectory` API to the documented `ArchiveEntry.IsFile` API. `ArchiveCapabilityProbe` remains green and the AST demo compiles successfully.
 - [x] Verify the AST WebIIS packaging target with the correct `demo/webiis/main.xps` entrypoint. The JSON compiler result is `ok` and a deployable WebIIS ZIP is produced; direct Kestrel/CGI/FastCGI host execution remains a separate adapter gate.
@@ -1142,7 +1146,7 @@ Current migration checkpoint (2026-10-22, branch `investigate-ast-compiler`):
     Verified 2026-10-22 after dependency restore: `WebCompilerSmoke` and `WebRestApiSmoke` pass on the AST-default path, including REST class JSON binding, JSON-schema validation/error classification/cache hashing, attachment private export/browser download, and the existing symlink-containment gates (environment-dependent symlink cases remain explicitly skipped).
   - [x] Add the CGI/host-global members required by AST route binding (`Request.Method`, `Response.ContentType`, `Response.SetHeader`, `Response.Write` and `Server.HostingMode`) to the shared compiler catalog; the compiler build is clean. Rebuild and rerun the CGI executable smoke after the current environment can restore the web smoke project.
 - [x] Complete the local AST web artifact-persistence and adapter regression coverage through the default path. Persistent restart/invalidation, dispatcher include dependencies, REST/Kestrel smoke, CGI, FastCGI boundary and WebIIS package probes are covered; the standalone Python hardening matrices and direct IIS process execution remain open below.
-- [ ] Complete the deterministic pre-migration-main-vs-current-AST compatibility corpus. Earlier 16-fixture results used AST-routed revision `d56b84b9` and do not count as legacy parity. Broader supported-sample and target-behavior coverage remains open.
+- [x] Complete the deterministic pre-migration-main-vs-current-AST compatibility corpus. Earlier 16-fixture results used AST-routed revision `d56b84b9` and do not count as legacy parity. Re-ran locally on Windows on 2026-12-05 against the executable from source-built pre-migration revision `394720a6a7fd7ee3c9be1dba78d051682758306f`: all 79 deterministic AST fixtures compiled and ran, and all 59 legacy-compatible outputs matched. The remaining 20 fixtures have explicit AST-only exclusions for documented capability extensions or known legacy defects. `run-diagnostic-compat.ps1` also passed against the same executable; it confirmed the constructor array-rank diagnostic code/category/file/line with the known column precision difference, AST include mapping, and the known legacy generated-source lookup limitation for included files. Broader supported-sample, CLI/MCP parity, and target-behavior coverage remains open.
 - [x] Re-run the final AST constructor regression harness after the lifecycle changes. The full Windows suite completed with exit code 0 and emitted `AST_CONSTRUCTORS_OK`, `AST_REFERENCE_CONSTRUCTORS_OK`, `AST_BYREF_REFERENCE_CONSTRUCTORS_OK`, `AST_OPTIONAL_REFERENCE_CONSTRUCTORS_OK`, `AST_OPTIONAL_REFREF_CONSTRUCTORS_OK`, `AST_REFERENCE_STORAGE_CONSTRUCTORS_OK`, `AST_MIXED_CONSTRUCTORS_OK`, `AST_OPTIONAL_BYREF_CONSTRUCTORS_OK`, `AST_DERIVED_CONSTRUCTORS_OK`, `AST_OPTIONAL_CONSTRUCTORS_OK` and `AST_BYREF_CONSTRUCTORS_OK`; this verifies the implemented constructor matrix without closing the broader ownership/lifecycle migration item.
 - [x] Audit every legacy command-line parameter and add parity tests for aliases, defaults, validation, diagnostics and execution semantics. The compatibility suite passed `CLI_COMMAND_LINE_COMPATIBILITY_OK` on 2026-10-24.
   - [x] Deterministic CLI compatibility coverage now verifies help, AST/default/legacy compile/run aliases, target/platform/RID, runtime and single-file switches, security/restricted/source-root/preprocessor options, result formats, argument validation and executable output.
@@ -2359,6 +2363,91 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   full compilation routes succeed. The NotesSession FullTest audit and compile
   parity probe run in Linux/macOS focused CI. Typed Notes member and lifecycle
   binding remain open; only constructor source expansion is removed.
+- [x] Move Notes typed-`Dim` recognition from line regexes to parsed
+  `DimStatementSyntax` and module-field declarations. This preserves the
+  preprocessor's Notes variable metadata and `As New NotesSession(...)`
+  passthrough while keeping the downstream lifecycle/member rewrites intact.
+  `NotesFullRuntimeSurfaceAudit` passes locally, and the core-only
+  `notes-session-core-next.xps` runtime still prints `NOTES_SESSION_CORE_OK`.
+  The full Language FullTest remains blocked at its separate XPS7006 ACL gate;
+  remaining Notes member/lifecycle rewriting is still open.
+- [ ] Preserve declared types for Notes variables as their AST member surfaces
+  are completed.
+  - [x] Keep uninitialized local `NotesSession` declarations typed and bind
+    `EffectiveUserName` and `UserNameObject` in the AST symbol table.
+    `NotesFullRuntimeSurfaceAudit` verifies the preprocessor output; the
+    client-free `notes-session-core-next.xps` fixture passes CLI/MCP runtime
+    parity, and `notes-session-identity.xps` passes CLI/MCP validation and
+    compile parity. The Windows Notes FullTest passed on 2026-12-05 with the
+    new `TYPED_NOTES_LOCAL_CLI_MCP_COMPILE_PARITY_OK` checkpoint.
+    Running the identity sample's Notes API behavior still requires a
+    configured Notes/Domino host.
+  - [x] Import the declared NotesSession member signatures from the generated
+    runtime source into the AST symbol table.
+    `AstNotesRuntimeSurfaceSupport` derives 42 overload-expanded signatures
+    from the native generated class;
+    `NotesFullRuntimeSurfaceAudit` verifies representative properties,
+    methods and lifecycle members. The compile-only identity fixture now binds
+    `GetDatabase` as well as typed properties and passes CLI/MCP parity. The
+    Windows Notes FullTest passed on 2026-12-05 with this fixture. Actual Notes
+    API execution remains host-dependent.
+  - [x] Preserve uninitialized local `NotesDatabase` declarations and import
+    its generated runtime signatures. The compile-only identity fixture binds
+    `GetDatabase`, then reads and writes `NotesDatabase.Title` through CLI/MCP
+    compilation. `NotesFullRuntimeSurfaceAudit` verifies all 44 declared
+    public NotesDatabase members; the Windows Notes FullTest passed on
+    2026-12-05 with this compile checkpoint. Runtime API calls remain
+    host-dependent.
+  - [x] Preserve uninitialized local `NotesDocument` declarations and import
+    its generated runtime signatures. The compile-only identity fixture binds
+    `UniversalID` on a typed local and passes CLI/MCP compile parity;
+    `NotesFullRuntimeSurfaceAudit` verifies all 59 declared public members.
+    The Windows Notes FullTest passed on 2026-12-05 with the final typed
+    document fixture. Runtime API calls remain host-dependent.
+  - [x] Preserve uninitialized local `NotesView` declarations and import its
+    generated runtime signatures. The compile-only identity fixture binds the
+    `Name` property through CLI/MCP compile parity; the surface audit verifies
+    all 27 declared public members. The Windows Notes FullTest passed on
+    2026-12-05 with this fixture. Runtime API calls remain host-dependent.
+  - [x] Preserve uninitialized local `NotesName` declarations and import its
+    generated runtime signatures. The compile-only identity fixture binds all
+    public value properties and `Recycle()`; the surface audit verifies all 26
+    public members. Windows Notes FullTest passed on 2026-12-05.
+  - [x] Preserve uninitialized local `NotesDatabaseAccess` declarations and
+    import its generated runtime signatures. The compile-only identity fixture
+    binds `QueryAccess()` and `LevelName`; actual API execution remains host-dependent.
+    The Notes FullTest passed on 2026-12-05 with this typed-surface check.
+  - [x] Preserve uninitialized local `NotesDocumentCollection` declarations and
+    import its generated runtime signatures. The compile-only identity fixture
+    binds `Count`; Notes database collection execution remains host-dependent.
+    The Notes FullTest passed on 2026-12-05 with this typed-surface check.
+  - [x] Preserve uninitialized local `NotesItem` declarations and import its
+    generated runtime signatures. The compile-only identity fixture binds
+    `Name` and `Text`; the Notes runtime audit verifies all 19 declared public
+    members, and Windows Notes FullTest passes. Item access still requires a
+    configured host. The same fixture compiles through Linux CLI using the
+    isolated .NET 10.0.115 snapshot on 2026-12-05.
+  - [ ] Migrate the remaining Notes types individually. Ten runtime-backed
+    local types now preserve direct `Set` and standalone `Recycle()` syntax for
+    AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment
+    emission evaluates the replacement once,
+    recycles the prior object, and converts the Notes `Nothing` sentinel to a
+    typed null; child-object recycle clears the local while session recycle
+    preserves the existing session behavior. `notes-session-identity.xps`
+    covers `Set name = Nothing`, typed replacement and recycle through CLI/MCP
+    compile parity. The focused surface audit and Windows Notes FullTest passed
+    on 2026-12-05. The expanded DateTime/Agent fixture passed CLI/MCP
+    validation and compile parity, and the Windows Notes FullTest passed on
+    2026-12-05. Actual Notes API execution remains host-dependent.
+    Other Notes types, initialized declarations beyond the covered session
+    forms, other initialized module fields, Variant-backed `ConvertMIME` and Notes
+    value-read fallback remain separate audit work. Uninitialized typed
+    module fields now stay parsed and compile with direct member binding;
+    declaration-form `As New NotesSession` fields are parsed and emitted as
+    AST module initializers. The Notes identity fixture verifies module
+    `NotesSession.ConvertMIME`, `NotesDocument.GetFirstItem` and initialized
+    session `ConvertMIME` through CLI/MCP compile parity. The focused
+    surface audit and Windows Notes FullTest passed on 2026-12-05.
 - [ ] Keep the overall compatibility audit open. The syntax/runtime matrix is
   still partial across language forms and runtime families; the REST-attribute
   and Archive/Notes constructor slices close only their recorded cases.
@@ -2372,8 +2461,28 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   header. `archive-parameter-scope-isolation.xps` covers both single-line and
   continued signatures through CLI generation and MCP validation in
   `ArchiveCapabilityProbe`, which runs in AST Focused Compatibility on
-  Linux/macOS and the Platform FullTest Archive section on Windows. The source
-  scanner itself remains an open syntax-owned migration item.
+  Linux/macOS and the Platform FullTest Archive section on Windows. Module
+  field parsing is now syntax-owned. `DeclarationParser` now retains
+  unowned executable module lines as statement nodes, and the validator consumes
+  those nodes rather than scanning source lines. Class headers and field declarations are excluded using parsed
+  class spans. Class-field Archive state now uses parsed fields plus direct,
+  unconditional constructor assignments and is available in other methods.
+  Conditional, nested, helper-mediated and multi-constructor assignments remain
+  unknown. Top-level multiline `If`, `Select Case`, `For`, `ForAll`, `Do`,
+  `While`, and `With` blocks are now parsed as nested statement trees; the
+  archive probe exercises their nested assignment paths.
+- [x] Move Archive module field initializer classification onto syntax nodes.
+  `ArchiveCapabilityValidator` now reads the parsed compilation unit and
+  sequences its state checks from declaration/statement events. Source text is
+  retained only for diagnostic rendering. It reads module field syntax and constructor
+  arguments for `As New Archive(...)` and `= New Archive(...)`, preserving
+  ZIP/extended mode selection and diagnostics. The Archive capability probe
+  passes module ZIP password rejection, extended ZIP acceptance, extended RAR
+  rejection, and the existing scope/CLI/MCP regression set. Class declaration
+  lines no longer enter the module fallback; conditional or indirect class-field
+  state propagation remains open. Multiline top-level block grouping now covers
+  every block form currently parsed by `StatementParser` and is exercised by
+  the Archive probe.
 - [x] AST debugger instrumentation is no longer a blocker; `DebuggerCoreProbe`
   remains in Language FullTest as regression coverage.
 - [x] Remove the stale `desktop-uiform-legacy-linux.yml` manual workflow. Its
@@ -2474,9 +2583,19 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   and colon splitting are no longer repeated for procedure code. The focused
   probe now checks `ElseIf` property access and protected mutation within a
   multiline `If`, with CLI checks and MCP line assertions. The probe runs in
-  Platform FullTest. Module-level/class-field declaration scanning remains
-  open and is documented in
-  `docs/ast-preprocessor-inventory.md`.
+  Platform FullTest. Module-level declarations now use
+  `ModuleFieldDeclaratorSyntax`; executable module-level lines are parsed into
+  statement nodes, and Archive class-field state from direct constructor
+  assignments and agreeing `If`/`ElseIf`/`Else` branches is available in other
+  methods. Matching Archive modes across multiple constructors now also seed
+  method state; divergent outcomes remain unknown. Loops, `Select`, `With` and
+  helper-mediated assignments remain open and are documented in
+  `docs/ast-preprocessor-inventory.md`. The production validator consumes
+  `AstCompiler`'s parsed compilation unit and sequences checks from syntax
+  declaration/statement events. It retains original source offsets while
+  normalizing lines for diagnostic display, fixing CRLF procedure-boundary
+  shifts. The focused Archive probe passes on Windows, and CLI/MCP checks retain
+  the RAR and same-mode constructor diagnostics at their expected source lines.
 - [x] Prevent Notes runtime inclusion when Notes type names appear only in
   line-start/separator-form comments or string literals. `AstCompiler` now
   applies the existing code-only source filter before Notes runtime feature
@@ -2546,52 +2665,188 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   in AST Focused Compatibility run
   [46668544273](https://github.com/xpagedeveloper/XPscript/actions/runs/46668544273).
   The matrix now calls out identifier reservation scopes and numeric literals
-  separately: reserved-name coverage currently demonstrates `__xp_state` but
-  does not prove every documented restricted/allowed scope. Added focused
-  decimal-suffix and both size-multiplication/input-overflow fixtures plus
-  CLI/MCP diagnostic parity checks; the affected parser probe builds, but
-  these new executions remain pending Windows Application Control permission.
-  Windows Code Integrity events confirm the WDAC `VerifiedAndReputableDesktop`
-  policy `{0283ac0f-fff1-49ae-ada1-8a933130cad6}` rejects unsigned
-  `AstBindingProbe.dll` and `xpscriptc.dll`; compiler and probe project builds
-  pass, but runtime results are not green. The device administrator must
-  approve a trusted signing/build path before those Windows executions can be
-  recorded. Broader independent pre-migration and CLI/MCP comparisons remain
-  partial; keep the rollout gate open.
-- [ ] Verify the AST runtime-feature selection slice through CLI and MCP.
+  separately: reserved-name coverage had demonstrated only `__xp_state` and
+  did not prove every documented restricted/allowed scope. The current slice
+  replaces source-line scanning in `ReservedIdentifierPreprocessor` with
+  syntax-node validation before persistent cache lookup, and adds CLI/MCP
+  diagnostics for `__xp_state`, an `Application` local, a `Body` parameter,
+  a reserved runtime type, a module global and an Enum type. Minimal module
+  field and Enum header nodes were added because those declaration forms were
+  absent from `DeclarationParser`. A positive CLI runtime fixture verifies
+  class members and user-type fields named `Application`/`Body` remain legal
+  through receiver access; their parameter names remain restricted. Windows
+  focused evidence now passes: the syntax probe, all eight restricted-scope
+  CLI/MCP diagnostic comparisons, and the allowed-scope CLI runtime case.
+  The allowed-scope fixture's unsupported `Throw` assertions were changed to
+  supported `Error 5` assertions. The Windows Language FullTest passed on
+  2026-12-04, including these CLI/MCP fixtures. Independent pre-migration
+  comparisons remain outstanding; keep the broader rollout gate open.
+- [x] Verify the AST runtime-feature selection slice through CLI and MCP.
   The main AST compiler now derives feature flags and CSV/spreadsheet runtime
-  selection from parsed syntax, with module-level fields represented by a
-  temporary narrow extraction because the declaration parser omits globals.
-  `AstBindingProbe` covers comments/strings, positive APIs, unrelated variable
-  names and module-level database types. Compiler, binding-probe and MCP-probe
-  projects build with zero warnings/errors. The new
+  selection from parsed syntax. `DeclarationParser` now represents module
+  field declarators, and `AstRuntimeFeatureSupport` no longer creates a
+  synthetic procedure from regex-extracted globals. `AstBindingProbe` now
+  asserts that module-level SQLite, JSON-schema and CSV types select their
+  providers and that the public `Detect(string)` entry point delegates to the
+  AST detector; the Windows AstBindingProbe now passes these assertions.
+  Earlier probes cover comments/strings, positive APIs and unrelated variable
+  names. The new
   `tests/ast-compile-probe/runtime-feature-selection.xps` now combines CSV,
   spreadsheet and JSON-schema providers and is registered in CLI shard 6 and
   the MCP focused runtime probe; Windows CLI compilation and execution passed
-  on 2026-12-04. MCP verification remains blocked: its CLI validation stopped
-  at XPS7006 because `icacls.exe` could not secure the compiler temporary
-  workspace, so MCP runtime parity is not green. Browser-WASM bridge feature
-  detection now parses extracted procedure bodies as AST syntax, including
-  `Application.Crypto`; AstBindingProbe and the full WebBrowserWasmSmoke pass
-  on Windows. The separate Windows MCP execution prerequisite still needs
-  resolution before this slice can be marked done.
-- [ ] Verify the AST lifecycle, parsed-cache and finalizer-seam regressions in
+  on 2026-12-04 and again in this turn. MCP runtime verification now passes on
+  Windows: the full `CompilerMcpProtocolProbe` and the focused
+  `runtime-feature-selection` MCP runtime fixture both passed when the probe
+  used the wrapper's unique `temptest/sessions` directory directly as
+  `XPSCRIPT_TEMP_ROOT`. The earlier nested `mcp-focused-runtime-<GUID>` path
+  failed CLI validation of `notes-const-ast.xps` with XPS7006 (`icacls.exe`
+  exit 3); shortening the root preserves compiler ACL hardening and avoids
+  that failure. The probe path adjustment is local and uncommitted because the
+  user requested that tests not be committed. Browser-WASM bridge feature detection parses extracted procedure bodies as AST syntax, including `Application.Crypto`. On 2026-12-05, the bounded Windows WebBrowserWasmSmoke passed with .NET SDK 10.0.404 and the installed `wasm-tools` workload, covering seven bridge app roots including server crypto, mixed policy, archive, authentication, XPImage and Application.Crypto cases. The earlier publish failure to resolve `System.Runtime.InteropServices.RuntimeInformation.wasm` did not recur. The Windows Language FullTest passed on 2026-12-04 and ran the CLI shard-6 runtime-feature fixture; the focused Windows MCP runtime probe also passed. Cross-platform dependency-specific checks remain subject to their existing workflow gates.
+- [x] Verify the AST lifecycle, parsed-cache and finalizer-seam regressions in
   the Windows Language FullTest before consolidating their manual workflows.
   Their focused Linux-only dispatch workflows were moved to Windows because
   these checks are dependency-free; the native ABI workflow remains on Linux
   and macOS because it exercises each operating system's native library. The
-  finalizer-seam check now runs in the Language FullTest script, but neither
-  this nor the migrated Windows workflows has a new green result yet. Keep the
-  focused workflows until the destination coverage is verified green.
+  finalizer-seam check now runs in the Language FullTest script. The Windows
+  Language FullTest passed on 2026-12-04, verifying the permanent destination
+  coverage. Keep the focused workflows only if they still provide useful
+  diagnostic value.
 - [ ] Audit every remaining active source-preparation and compatibility pass
   in `AstCompiler` and its helpers. Remove superseded paths or record a
   concrete host/runtime reason and focused parity evidence for each retained
-  pass. The current inventory explicitly tracks the pre-parse
-  `ReservedIdentifierPreprocessor`, the `RuntimeFeatures.Detect(string)` path
-  still used by the browser WASM bridge, the module-field extraction used by
-  AST runtime-feature selection, Archive module/class-field fallback, and
-  Notes declaration/lifecycle/member transforms. Their use of source text is
-  still open work rather than a retained-path justification. Keep the
+  pass. Reserved-identifier validation and runtime-feature selection now use
+  syntax nodes; focused Windows tests pass the reserved-scope CLI/MCP
+  diagnostics and allowed-scope runtime case. The legacy `SourceTypeValidator`
+  line scanner has been removed. `ExpressionBinder` now reports user-procedure
+  arity and unambiguous argument-type diagnostics from call/parameter syntax,
+  including optional arity ranges and structured parameter metadata. A focused
+  Windows probe passed a Release build and CLI/MCP diagnostic parity for
+  required arity, optional arity and a typed argument mismatch. A regression
+  exposed include remapping that matched quoted diagnostic names and moved a
+  call-site type error to an included declaration; remapping now prefers exact
+  masked source lines and maps both root and included physical coordinates.
+  The comma-separated local declaration parser gap is closed: each declarator
+  now has its own typed syntax node, and the independent 0.9.3 compiler and AST
+  CLI both run the executable sample with output `XPscript: 42`. Mixed String,
+  Boolean and Long declarations also pass through CLI and MCP runtime checks;
+  a reserved name in a later declarator retains its token source span. The
+  sample is not yet registered in Language FullTest, so permanent regression
+  coverage remains open.
+  `ClassOverloadValidator` now reads parsed class, field, method, property and
+  parameter nodes for member-conflict and override-signature checks. Focused
+  Windows CLI fixtures pass the field/property conflict, valid method/property
+  overrides, incompatible method/property overrides and transitive-inheritance
+  `XPS2007` diagnostics. Parent visibility now resolves parsed `Parent.Member`
+  access and base-member nodes; the private and missing-member fixtures pass
+  with `XPS2009`, and the private-member source location remains line 13,
+  column 35. Duplicate-signature collection now reads parsed class methods and
+  parameters. Overload-call resolution now reads parsed procedure, parameter,
+  call and argument nodes; type matching uses syntax literals and identifiers.
+  Focused Windows CLI and MCP probes preserve `XPS2006` duplicate signatures,
+  `XPS2004` no-match and `XPS2005` ambiguous-call diagnostics with source lines.
+  This validator no longer scans XPscript source lines. Full overload behavior
+  parity and the broader compatibility audit remain open.
+  Argument-count diagnostics preserve the legacy column-one location/category,
+  and parameter syntax supplies XPscript type names. A bounded comparison with
+  the preserved pre-migration compiler passes root and included-file arity and
+  type diagnostics on code, category, message, file, line and column, with CLI/
+  MCP parity. AST CLI/MCP accept omitted trailing Optional arguments; the
+  legacy optional case reaches a later generated-source `CS1504` lookup failure
+  in this environment, so that legacy run is not claimed as a full pass. The
+  Windows Language FullTest passed on 2026-12-04 with this diagnostic slice
+  included. The successful wrapper run preserved its session because cleanup
+  encountered an access-denied analyzer file; no ACL changes were made.
+  Broader compatibility auditing remains open.
+  Removed-SAX
+  rejection, Android XPImage restrictions, the
+  Notes runtime gate and unsupported-object checks now use parsed identifier
+  tokens and syntax spans. `DeclarationParser` also retains unowned module
+  statements so these guards cover top-level calls. The public string overload
+  now delegates to AST detection, and the browser bridge also uses AST detection. The
+  CSV/Spreadsheet runtime-selection helpers no longer retain their unused
+  string/regex overloads; the emitter uses their syntax-only paths.
+  `AstNativeObjectSurface` now retains generated C# `ref`, `out` and `in`
+  parameter modes in imported AST signatures and emits those modifiers on the
+  generated call. Typed `NotesDocument.ComputeWithForm` exposed the missing
+  `ref`; its compile-only CLI/MCP fixture and the complete Windows Notes
+  FullTest pass. The shared `AstBindingProbe` then exposed the synthetic
+  spreadsheet receiver modifier count mismatch; receiver types, names and
+  modifiers are now trimmed together, and the complete probe passes on
+  Windows. The broader Language FullTest is still required for this shared
+  importer change.
+  Archive runtime/capability gating detects `Archive` and `ArchiveEntry` from parsed type-reference nodes, including top-level statements. The Windows `ArchiveCapabilityProbe` passes, including comments/string false-positive coverage. Class-field state now merges matching constructor `If`/`ElseIf`/`Else` branch modes and conservatively combines password assignments. Production validation consumes the already parsed compilation unit and uses source text only for diagnostics; a CRLF offset mismatch was fixed so procedure spans map to the correct source lines. Focused Windows CLI/MCP probes verify same-mode constructors retain the ZIP guard at line 10, column 1, while divergent modes remain unknown. Loops, `Select`, `With`, helper arguments/ambiguity/recursion, and divergent constructor outcomes remain unknown. The Windows Archive capability probe now verifies a zero-argument helper with matching conditional field assignments seeds the expected guard in another method. The pre-migration compiler rejects Archive class fields entirely, so this capability slice has no legacy class-field parity claim. `AstHttpSupport` now selects the optional async and UI-form HTTP runtimes from parsed identifiers and member-call nodes; the emitter builds that runtime once and reuses it for TLS inclusion decisions. The Windows
+  `AstBindingProbe` verifies string/comment exclusion, top-level async/form
+  selection, and emitted runtime content from `http-async-uiform-next.xps`. The
+  XML, XPImage, Application subfeature, SQLite, MySQL, SQL Server, Supabase,
+  HTTP database and Notes HTTP provider selections now also consume
+  `runtimeSyntax`; Application subfeatures use parsed qualified member-access
+  nodes. The Windows `AstBindingProbe` verifies string/comment exclusion,
+  positive type/member selection and generated Application.Crypto, XPImage,
+  SQLite and XML runtime bodies. This focused provider-selection check passes,
+  but CLI/MCP parity and the overall cross-platform runtime audit remain open.
+  The unused `NotesRuntimeFeatures.Detect(string)` scanner and its comment/call
+  scanning helpers were deleted after confirming no production or test callers;
+  active Notes runtime selection in `AstCompiler` already uses parsed identifiers.
+  Application build metadata now comes from parsed assignment nodes, and the
+  compilation snapshot extracts icon dependencies from those markers. The
+  source-rewriting `ApplicationObjectPreprocessor` and its marker regex were
+  removed; the dead `PreprocessorFeatureGate` helpers were removed after the
+  final callers moved to syntax. The Application UI metadata probe now runs in
+  XP Runtime FullTest and covers icon staging, false-positive exclusion, missing
+  and empty icon handling, and Windows executable output; both focused Windows
+  Application probes pass. XP Runtime FullTest and Language FullTest passed on
+  Windows on 2026-12-05; the latter includes CLI/MCP runtime-feature selection
+  parity. The first runtime-suite attempt hit a malformed-XLSX rejection timeout;
+  the focused spreadsheet probe and subsequent full runtime suite passed. Notes
+  compatibility warnings and removed-member diagnostics now inspect
+  the already parsed syntax tree; redundant `source.Contains` gates and a second
+  parse were removed. The Windows AstBindingProbe confirms the `Send(True)`
+  warning is retained and Notes names in comments/strings do not warn.
+  `NothingComparisonValidator` now diagnoses equality/inequality involving a
+  `Nothing` literal from parsed expression nodes instead of source regexes. The
+  Windows compiler machine-interface regression retains `XPS1002` source
+  location/properties, and an isolated CLI runtime plus MCP compile check
+  confirms a module field initializer `= Nothing` is not misclassified. This
+  closes that validator pass only; the broader syntax/runtime matrix remains
+  open.
+  The
+  remaining inventory includes the full module-initializer compatibility and
+  parity audit (initializer expressions are parsed and supported literal,
+  `Nothing`, `New`, direct Date/Time built-ins and date/time constructor
+  argument shapes are now classified from syntax nodes; other initializer
+  forms remain), remaining Archive class-field state propagation for loops,
+  `Select`, `With`, helper-mediated assignments and divergent constructor
+  outcomes, plus
+  multiline top-level scanning, Notes lifecycle/member
+  transforms (standalone `Recycle()` and `NotesSession.ConvertMIME` assignments are syntax-node based; typed locals bind the property directly while Variant-backed receivers retain the setter rewrite, including RHS composition with Notes value reads; the preprocessor early-use gate checks parsed identifiers against the
+  Notes type catalog; uninitialized typed Notes module fields and declaration-
+  form `As New NotesSession` fields now remain syntax for AST field storage and
+  member binding; other initialized fields retain their compatibility path.
+  `notes-session-identity.xps` verifies module `ConvertMIME`, `GetFirstItem`
+  and initialized-session `ConvertMIME` through CLI/MCP compile parity; the
+  Windows Notes FullTest passed on 2026-12-05. Notes module-field selection is
+  span-based, and `Set` assignment
+  selection is syntax-node based. The rewritten assignment is reparsed and its
+  RHS extracted from `SetStatementSyntax`, removing line-offset arithmetic from
+  the normalization path; combined and nested cases pass in
+  `NotesFullRuntimeSurfaceAudit`. The existing
+  `notes-session-ast-first-slice.xps` also compiles through AST CLI on Windows;
+  runtime verification remains in the manual Domino integration gate. The
+  replacement still expands into multiple source lines, so direct
+  bound-statement lowering remains open;
+  NotesItem `Values` and NotesDocument `GetItemValue` reads in statements and
+  `Set` RHS now use recursive syntax rewriting with nested/indexed reads
+  supported and both value-read regexes removed. Typed-local Nothing-returning
+  Notes methods and properties now remain syntax through preprocessing and are
+  normalized in `ExpressionBinder`; the audit verifies this boundary, focused
+  CLI/MCP compile parity passes, and Windows Notes FullTest passed on 2026-12-05.
+  Variant-backed Nothing normalization remains a syntax-span rewrite. `Set` ownership
+  normalization still expands into multiple source statements from the line
+  pass after syntax selection), selected
+  object/API rewrites and
+  generated-source adapters.
+  These source paths remain open work rather than retained-path justifications. Keep the
   AST-default/legacy-cleanup gate open until that audit and the compatibility
   results above are complete.
 - [x] Reconcile the documented AST debugger-instrumentation gap. The source
@@ -2613,3 +2868,16 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   permanent FullTest coverage remains, while the redundant Linux/macOS-only
   `ByRef Linux and macOS` workflow is removed and the extra focused runner is
   skipped on Unix hosts.
+- [ ] Continue the syntax/runtime compatibility matrix audit. On Windows,
+  `size-literals.xps` passes AST runtime for `2kb`, `100mb` and `3gb`; the
+  independent source-built 0.9.3 compiler rejects all three. Temporary CLI
+  and MCP validation agrees on XPS1012 at line 2, column 11 for decimal
+  suffixes and both literal-input and scaling overflow. These suffixes are
+  documented AST extensions; permanent negative regression coverage remains
+  open. The reserved-identifier syntax probe passes, all eight restricted
+  scope fixtures match independent 0.9.3 XPS1012 locations, and current CLI/
+  MCP checks pass for those eight diagnostics. The positive member-scope
+  fixture passes on AST but 0.9.3 rejects `Public Application`, an intentional
+  correction to the documented scope rule. These focused diagnostics are not
+  wired into Language FullTest; permanent FullTest wiring and complete Enum
+  member syntax ownership remain open.

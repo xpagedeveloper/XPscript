@@ -68,3 +68,7 @@ tests/ast-binding/Program.cs
 tests/ast-compile-probe/run-ast-cli-shard-6.ps1
 tests/ast-compile-probe/run-ast-cli.ps1
 tests/CompilerMcpProtocolProbe/Program.cs
+
+# BEGIN CODEX SETUP MANAGED
+/temptest/
+# END CODEX SETUP MANAGED

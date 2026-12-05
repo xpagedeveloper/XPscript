@@ -1,4 +1,5 @@
 using XPScript.Compiler.Binding;
+using XPScript.Compiler.Syntax;
 using Member = XPScript.Compiler.AstNativeObjectSurface.Member;
 
 namespace XPScript.Compiler;
@@ -36,7 +37,7 @@ internal static class AstSqliteSupport
         new("XPDBSQLite", "LastInsertRowId", "long", [], [], false, true, false)
     ];
 
-    internal static bool Uses(string source) => AstObjectSupportRegistry.UsesObject(source, "XPDBSQLite");
+    internal static bool Uses(CompilationUnitSyntax syntax) => AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(syntax, "XPDBSQLite");
     internal static bool OwnsSymbol(string name) => name.Equals("XPDBSQLite", StringComparison.OrdinalIgnoreCase) || name.StartsWith("XPDBSQLite.", StringComparison.OrdinalIgnoreCase);
     internal static string? RuntimeType(string name) => name.Equals("XPDBSQLite", StringComparison.OrdinalIgnoreCase) ? "XPScriptDbSqlite" : null;
     internal static IEnumerable<CompilerSymbolDefinition> Catalog => AstNativeObjectSurface.Catalog(Names, Members, LanguageType);

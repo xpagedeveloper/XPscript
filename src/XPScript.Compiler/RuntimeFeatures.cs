@@ -36,46 +36,7 @@ public readonly record struct RuntimeFeatures(
         if (NetworkTools) yield return ("NetworkTools", "server or desktop target", "Browser sandboxes do not expose native ICMP, sockets, TLS streams, or local network interface APIs.");
     }
 
-    public static RuntimeFeatures Detect(string source)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        var code = PreprocessorFeatureGate.CodeOnly(source);
-
-        var httpDatabase = PreprocessorFeatureGate.ContainsTypePrefixReference(code, "XPHttpDb") ||
-                           PreprocessorFeatureGate.ContainsTypeReference(code, "XPDbSupabase");
-        // XPDB is the common, case-insensitive prefix for every database backend.
-        // Keep detection open-ended so new backends do not silently miss the shared
-        // database runtime when they are added.
-        var database = httpDatabase || PreprocessorFeatureGate.ContainsTypePrefixReference(code, "XPDB");
-        var attachments = database && PreprocessorFeatureGate.ContainsCall(code, "Attachments");
-        var jsonSchema = PreprocessorFeatureGate.ContainsTypeReference(code, "XPJsonSchema", "XPJsonValidationResult") ||
-                         PreprocessorFeatureGate.ContainsCall(code, "XPJsonSchema.Parse", "XPJsonSchema.FromJson");
-
-        return new RuntimeFeatures(
-            Http: PreprocessorFeatureGate.ContainsTypeReference(code, "XPHttpClient", "XPHttpResponse", "NotesHTTPRequest", "XPNotesHTTPRequest"),
-            Json: PreprocessorFeatureGate.ContainsTypeReference(
-                  code, "XPJsonDocument", "XPJsonObject", "XPJsonArray", "XPJsonElement", "XPJSONNavigator") ||
-                  PreprocessorFeatureGate.ContainsCall(
-                      code, "XPJsonDocument.Parse", "JsonParse", "JsonStringify", "JsonEncode", "JsonDecode"),
-            JsonSchema: jsonSchema,
-            Xml: PreprocessorFeatureGate.ContainsTypePrefixReference(code, "XPXml") ||
-                 PreprocessorFeatureGate.ContainsCall(code, "XPXmlDocument.Parse", "XmlParse", "XmlStringify", "XmlEscape"),
-            Csv: AstSpreadsheetSupport.UsesWorksheetCsv(source) || PreprocessorFeatureGate.ContainsTypePrefixReference(code, "XPCsv") ||
-                 PreprocessorFeatureGate.ContainsCall(
-                     code, "XPCsvDocument.Parse", "XPCsvDocument.ParseBytes", "XPCsvDocument.Load", "CsvParse", "CsvParseBytes",
-                     "CsvStringify", "CsvEscape", "ToCsv"),
-            Database: database,
-            HttpDatabase: httpDatabase,
-            Sqlite: PreprocessorFeatureGate.ContainsTypeReference(code, "XPDBSQLite"),
-            MsSql: PreprocessorFeatureGate.ContainsTypeReference(code, "XPDbMsSql"),
-            Attachments: attachments,
-            Ui: PreprocessorFeatureGate.ContainsTypeReference(code, "UIForm", "UIListView"),
-            Ai: PreprocessorFeatureGate.ContainsAny(code, "XPAi", "XPAiResponse", "XPAITool"),
-            Archive: PreprocessorFeatureGate.ContainsTypeReference(code, "Archive", "ArchiveEntry"),
-            Spreadsheet: AstSpreadsheetSupport.UsesSpreadsheet(source),
-            NetworkTools: PreprocessorFeatureGate.ContainsTypeReference(code, "NetworkTools", "NetworkPingResult", "NetworkTraceHop", "NetworkDnsResult", "NetworkPortResult", "NetworkUdpResult", "NetworkHttpResult", "NetworkTlsResult", "NetworkInterfaceInfo", "NetworkEndpointInfo"),
-            Image: PreprocessorFeatureGate.ContainsTypeReference(code, "XPImage") || PreprocessorFeatureGate.ContainsCall(code, "XPImage.Load", "XPImage.FromBytes", "XPImage.FromBase64"));
-    }
+    public static RuntimeFeatures Detect(string source) => DetectAst(source);
 
     public static RuntimeFeatures DetectAst(string source)
     {
@@ -113,7 +74,8 @@ public readonly record struct RuntimeFeatures(
             Sqlite: AstRuntimeFeatureSupport.HasTypeReference(syntax, "XPDBSQLite"),
             MsSql: AstRuntimeFeatureSupport.HasTypeReference(syntax, "XPDbMsSql"),
             Attachments: database && AstRuntimeFeatureSupport.HasCall(syntax, "Attachments"),
-            Ui: AstRuntimeFeatureSupport.HasTypeReference(syntax, "UIForm", "UIListView"),
+            Ui: AstRuntimeFeatureSupport.HasTypeReference(syntax, "UIForm", "UIListView") ||
+                AstDialogSupport.UsesRuntime(syntax),
             Ai: AstRuntimeFeatureSupport.HasIdentifier(syntax, "XPAi", "XPAiResponse", "XPAITool"),
             Archive: AstRuntimeFeatureSupport.HasTypeReference(syntax, "Archive", "ArchiveEntry"),
             Spreadsheet: AstSpreadsheetSupport.UsesSpreadsheet(syntax),

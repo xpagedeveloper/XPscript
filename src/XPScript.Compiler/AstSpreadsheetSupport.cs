@@ -38,7 +38,9 @@ internal static class AstSpreadsheetSupport
                 {
                     Owner = toBook ? "XPCsvDocument" : "XPWorksheet", Name = toBook ? "ToSpreadsheet" : "ToCsv",
                     Result = toBook ? "XPScriptSpreadsheet" : "XPScriptCsvDocument", IsStatic = false, ReceiverArgument = true,
-                    Parameters = member.Parameters.Skip(1).ToArray(), ArgumentNames = member.ArgumentNames.Skip(1).ToArray()
+                    Parameters = member.Parameters.Skip(1).ToArray(),
+                    ArgumentNames = member.ArgumentNames.Skip(1).ToArray(),
+                    ParameterModifiers = member.ParameterModifiers?.Skip(1).ToArray()
                 };
                 if (!toBook) yield return member with { Owner = "XPCsvDocument", Result = "XPScriptCsvDocument" };
             }
@@ -48,19 +50,12 @@ internal static class AstSpreadsheetSupport
     internal static string MemberName(string owner, string name) => Members.Concat(Interop).FirstOrDefault(m =>
         m.Owner.Equals(owner, StringComparison.OrdinalIgnoreCase) && m.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Name ?? name;
     internal static bool IsReadOnly(string owner, string name) => Members.Any(m => m.IsProperty && !m.Writable && m.Owner.Equals(owner, StringComparison.OrdinalIgnoreCase) && m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-    internal static bool UsesWorksheetCsv(string source) => Names.Any(n => AstObjectSupportRegistry.UsesObject(source, n)) &&
-        System.Text.RegularExpressions.Regex.IsMatch(AstObjectSupportRegistry.RemoveStringsAndComments(source), @"(?i)\.\s*ToCsv\s*\(");
     internal static bool UsesWorksheetCsv(XpsCompilationUnitSyntax syntax) =>
         AstRuntimeFeatureSupport.HasIdentifier(syntax, Names) && AstRuntimeFeatureSupport.HasMemberCall(syntax, "ToCsv");
-    internal static bool UsesSpreadsheet(string source) => Names.Any(n => AstObjectSupportRegistry.UsesObject(source, n)) ||
-        AstCsvSupport.Names.Any(n => AstObjectSupportRegistry.UsesObject(source, n)) && System.Text.RegularExpressions.Regex.IsMatch(
-            AstObjectSupportRegistry.RemoveStringsAndComments(source), @"(?i)\.\s*(?:ToSpreadsheet|FromWorksheet)\s*\(");
     internal static bool UsesSpreadsheet(XpsCompilationUnitSyntax syntax) =>
         AstRuntimeFeatureSupport.HasIdentifier(syntax, Names) ||
         AstRuntimeFeatureSupport.HasIdentifier(syntax, AstCsvSupport.Names) &&
         AstRuntimeFeatureSupport.HasMemberCall(syntax, "ToSpreadsheet", "FromWorksheet");
-    internal static string RuntimeCode(string source) => UsesSpreadsheet(source)
-        ? SpreadsheetRuntimeSource.CoreCode + (AstCsvSupport.UsesDocument(source) ? SpreadsheetCsvInteropRuntimeSource.Code : "") : "";
     internal static string RuntimeCode(XpsCompilationUnitSyntax syntax) => UsesSpreadsheet(syntax)
         ? SpreadsheetRuntimeSource.CoreCode + (AstCsvSupport.UsesDocument(syntax) ? SpreadsheetCsvInteropRuntimeSource.Code : "") : "";
 }

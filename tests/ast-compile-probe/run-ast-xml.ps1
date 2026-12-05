@@ -1,7 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $compiler = Join-Path $root 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
-$output = Join-Path $root ('out/ast-cli/xml-' + [Guid]::NewGuid().ToString('N'))
+$outputBase = if ($env:XPSCRIPT_TEST_OUTPUT_ROOT) { [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT) } else { Join-Path $root 'out' }
+$output = Join-Path $outputBase ('ast-cli/xml-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 # Keep the smallest discovered Parent/With failures first.
 foreach ($fixture in @('xml-parent', 'xml-with-call', 'xml-runtime', 'xml-reference', 'xml-security', 'xml-parity', 'xml-full-surface', 'xml-charset', 'xml-unused', 'xml-escape-only')) {

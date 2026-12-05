@@ -110,6 +110,20 @@ public sealed class BoundStatementEmitter
             case BoundNoOpStatement:
                 break;
             case BoundAssignmentStatement assignment:
+                if (assignment.IsSet &&
+                    assignment.Target is BoundNameExpression notesTarget &&
+                    AstNotesRuntimeSurfaceSupport.IsTypedLocalType(notesTarget.SemanticType.Name))
+                {
+                    var target = _expressions.Emit(notesTarget);
+                    var value = _expressions.Emit(assignment.Expression);
+                    var temporary = output.Temporary();
+                    var runtimeType = AstObjectSupportRegistry.NotesRuntimeType(notesTarget.SemanticType.Name)
+                        ?? throw new InvalidOperationException($"No generated Notes runtime type is registered for '{notesTarget.SemanticType.Name}'.");
+                    Line($"object? {temporary} = {value};");
+                    Line($"XPScriptNotes.RecycleForReplacement({target}, {temporary});");
+                    Line($"{target} = XPScriptNotes.IsNothing({temporary}) ? null : ({runtimeType}){temporary};");
+                    break;
+                }
                 if (assignment.Target is BoundNameExpression { Symbol: LocalSymbol { IsDynamicArray: true } })
                 {
                     var value = assignment.Expression is BoundConversionExpression dynamicArrayConversion ? dynamicArrayConversion.Expression : assignment.Expression;
@@ -193,6 +207,19 @@ public sealed class BoundStatementEmitter
                 Line($"{targetText} = {expressionText};");
                 break;
             case BoundExpressionStatement expression:
+                if (expression.Expression is BoundCallExpression { Target: BoundMemberAccessExpression { Receiver: BoundNameExpression recycleReceiver, Name: var recycleMember }, Arguments.Count: 0 } &&
+                    recycleMember.Equals("Recycle", StringComparison.OrdinalIgnoreCase) &&
+                    AstNotesRuntimeSurfaceSupport.IsTypedLocalType(recycleReceiver.SemanticType.Name))
+                {
+                    var target = _expressions.Emit(recycleReceiver);
+                    Line($"XPScriptNotes.RecycleValue({target});");
+                    if (!recycleReceiver.SemanticType.Name.Equals("NotesSession", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Line($"{target} = default!;");
+                        WriteTrackedName(output, recycleReceiver.Symbol.Name, target, indent, statement.Span);
+                    }
+                    break;
+                }
                 if (expression.Expression is BoundCallExpression multiListCall &&
                     (multiListCall.Target is null or BoundMemberAccessExpression) &&
                     multiListCall.Function.ReturnType == typeof(void) &&

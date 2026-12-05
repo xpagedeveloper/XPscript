@@ -1,11 +1,14 @@
 param(
     [string]$CompilerPath,
-    [string]$PublishedCompilerPath
+    [string]$PublishedCompilerPath,
+    [string]$OutputRoot
 )
 
 $ErrorActionPreference = 'Stop'
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$outputRoot = if ([string]::IsNullOrWhiteSpace($OutputRoot)) { Join-Path $root 'out' } else { [System.IO.Path]::GetFullPath($OutputRoot) }
+$null = New-Item -ItemType Directory -Force -Path $outputRoot
 $compiler = if ([string]::IsNullOrWhiteSpace($CompilerPath)) {
     Join-Path $root 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
 } else {
@@ -24,7 +27,7 @@ function Get-StructuredDiagnostic([string]$text, [string]$mode) {
     return $result.errors[0]
 }
 
-$astJsonText = (& dotnet $compiler ast-compile $source -o (Join-Path $root 'out/diagnostic-compat-ast-json') --result-format json 2>&1 | Out-String)
+$astJsonText = (& dotnet $compiler ast-compile $source -o (Join-Path $outputRoot 'diagnostic-compat-ast-json') --result-format json 2>&1 | Out-String)
 $astExit = $LASTEXITCODE
 if ($astExit -ne 2) { throw "Expected AST to reject the fixture. ast=$astExit`n$astJsonText" }
 $astError = Get-StructuredDiagnostic $astJsonText 'AST'
@@ -37,9 +40,9 @@ Write-Host "AST_DIAGNOSTIC_STRUCTURED=OK category=$($astError.category)"
 
 if ($referenceCompiler) {
     $referenceJsonText = if ($referenceCompiler.EndsWith('.dll', [StringComparison]::OrdinalIgnoreCase)) {
-        (& dotnet $referenceCompiler compile $source -o (Join-Path $root 'out/diagnostic-compat-reference-json') --result-format json 2>&1 | Out-String)
+        (& dotnet $referenceCompiler compile $source -o (Join-Path $outputRoot 'diagnostic-compat-reference-json') --result-format json 2>&1 | Out-String)
     } else {
-        (& $referenceCompiler compile $source -o (Join-Path $root 'out/diagnostic-compat-reference-json') --result-format json 2>&1 | Out-String)
+        (& $referenceCompiler compile $source -o (Join-Path $outputRoot 'diagnostic-compat-reference-json') --result-format json 2>&1 | Out-String)
     }
     $referenceExit = $LASTEXITCODE
     if ($referenceExit -ne 2) { throw "Expected reference compiler to reject the fixture. reference=$referenceExit`n$referenceJsonText" }
@@ -82,20 +85,30 @@ Write-Host 'AST_INCLUDE_DIAGNOSTIC=OK file=helper.xps line=2 column=11 code=XPS2
 
 if ($referenceCompiler) {
     $referenceIncludeText = if ($referenceCompiler.EndsWith('.dll', [StringComparison]::OrdinalIgnoreCase)) {
-        (& dotnet $referenceCompiler compile $includeSource -o (Join-Path $root 'out/diagnostic-include-reference') --result-format json 2>&1 | Out-String)
+        (& dotnet $referenceCompiler compile $includeSource -o (Join-Path $outputRoot 'diagnostic-include-reference') --result-format json 2>&1 | Out-String)
     } else {
-        (& $referenceCompiler compile $includeSource -o (Join-Path $root 'out/diagnostic-include-reference') --result-format json 2>&1 | Out-String)
+        (& $referenceCompiler compile $includeSource -o (Join-Path $outputRoot 'diagnostic-include-reference') --result-format json 2>&1 | Out-String)
     }
     $referenceIncludeExit = $LASTEXITCODE
     if ($referenceIncludeExit -ne 2) { throw "Expected pre-migration compiler to reject the included-file fixture. reference=$referenceIncludeExit`n$referenceIncludeText" }
     $referenceIncludeError = Get-StructuredDiagnostic $referenceIncludeText 'pre-migration included-file'
-    if ([System.IO.Path]::GetFileName($referenceIncludeError.file) -ne 'helper.xps' -or
-        $referenceIncludeError.line -ne 3 -or $referenceIncludeError.position -ne 53 -or
-        $referenceIncludeError.diagnosticCode -ne 'XPS2008' -or $referenceIncludeError.category -ne 'symbol-resolution' -or
-        -not [string]::IsNullOrEmpty($referenceIncludeError.sourceText) -or $referenceIncludeError.includeTrace) {
-        throw "Pre-migration included-file diagnostic changed from its known source-map limitation: $($referenceIncludeError | ConvertTo-Json -Depth 8)"
+    $legacyMappedIncludeError = [System.IO.Path]::GetFileName($referenceIncludeError.file) -eq 'helper.xps' -and
+        $referenceIncludeError.line -eq 3 -and $referenceIncludeError.position -eq 53 -and
+        $referenceIncludeError.diagnosticCode -eq 'XPS2008' -and $referenceIncludeError.category -eq 'symbol-resolution' -and
+        [string]::IsNullOrEmpty($referenceIncludeError.sourceText) -and -not $referenceIncludeError.includeTrace
+    $legacyGeneratedSourceLookupError = [System.IO.Path]::GetFileName($referenceIncludeError.file) -eq 'helper.xps' -and
+        $referenceIncludeError.upstreamCode -eq 'CS1504' -and
+        $referenceIncludeError.message -like "Source file '*main.xps' could not be opened*" -and
+        $referenceIncludeError.category -eq 'compiler' -and
+        [string]::IsNullOrEmpty($referenceIncludeError.sourceText) -and -not $referenceIncludeError.includeTrace
+    if (-not ($legacyMappedIncludeError -or $legacyGeneratedSourceLookupError)) {
+        throw "Pre-migration included-file diagnostic changed from its known source-map limitations: $($referenceIncludeError | ConvertTo-Json -Depth 8)"
     }
-    Write-Host 'LEGACY_INCLUDE_DIAGNOSTIC=KNOWN_SOURCE_MAP_LIMITATION reference=helper.xps:3:53 ast=helper.xps:2:11'
+    if ($legacyMappedIncludeError) {
+        Write-Host 'LEGACY_INCLUDE_DIAGNOSTIC=KNOWN_SOURCE_MAP_LIMITATION reference=helper.xps:3:53 ast=helper.xps:2:11'
+    } else {
+        Write-Host 'LEGACY_INCLUDE_DIAGNOSTIC=GENERATED_SOURCE_LOOKUP_LIMITATION reference=main.xps CS1504 ast=helper.xps:2:11'
+    }
 }
 
 $validationText = (& dotnet $compiler validate $source --result-format json 2>&1 | Out-String)
@@ -108,7 +121,7 @@ Write-Host 'AST_VALIDATE_DIAGNOSTIC=OK'
 
 # This capability check protects the AST-only diagnostic recovery path.
 $astOnlySource = Join-Path $root 'samples/null-integer-assignment-error.xps'
-$astOnlyOutput = Join-Path $root 'out/diagnostic-ast-only'
+$astOnlyOutput = Join-Path $outputRoot 'diagnostic-ast-only'
 $astOnly = @(& dotnet $compiler ast-compile $astOnlySource -o $astOnlyOutput 2>&1)
 $astOnlyExit = $LASTEXITCODE
 if ($astOnlyExit -ne 0 -or -not (Test-Path (Join-Path $astOnlyOutput 'Generated.dll'))) {

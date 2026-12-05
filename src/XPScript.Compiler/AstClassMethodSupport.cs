@@ -69,17 +69,6 @@ internal static class AstClassMethodSupport
         }
     }
 
-    internal static string ModuleSource(string source)
-    {
-        // Existing module-field scanning must never turn class-private fields into globals.
-        var unit = new DeclarationParser(source).ParseCompilationUnit();
-        var text = source.ToCharArray();
-        foreach (var declaration in unit.Declarations.Where(declaration => declaration is ClassDeclarationSyntax or TypeDeclarationSyntax))
-            for (var i = declaration.Span.Start; i < declaration.Span.End && i < text.Length; i++)
-                if (text[i] is not ('\r' or '\n')) text[i] = ' ';
-        return new string(text);
-    }
-
     private static bool SameMethodSignature(SubDeclarationSyntax? leftSub, FunctionDeclarationSyntax? leftFunction,
         SubDeclarationSyntax? rightSub, FunctionDeclarationSyntax? rightFunction)
     {

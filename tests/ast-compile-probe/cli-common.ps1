@@ -7,6 +7,11 @@ function Get-AstCliContext {
     )
 
     $root = (Resolve-Path (Join-Path $ProbeScriptRoot '../..')).Path
+    $outputBase = if (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEST_OUTPUT_ROOT)) {
+        [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT)
+    } else {
+        Join-Path $root 'out'
+    }
     $compiler = if ([string]::IsNullOrWhiteSpace($CompilerPath)) {
         Join-Path $root 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
     } else {
@@ -18,7 +23,7 @@ function Get-AstCliContext {
         Root = $root
         Compiler = $compiler
         Source = Join-Path $ProbeScriptRoot 'cli-main.xps'
-        OutputRoot = if ($OutputRoot) { $OutputRoot } else { Join-Path $root 'out' }
+        OutputRoot = if ($OutputRoot) { $OutputRoot } else { $outputBase }
         TemporaryRoot = $env:XPSCRIPT_TEMP_ROOT
     }
 }

@@ -1,12 +1,21 @@
-using System.Text;
-using System.Text.RegularExpressions;
 using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
 internal sealed class ArchiveCapabilityValidator
 {
-    private sealed record ProcedureScope(int StartLine, int EndLine, IReadOnlyList<string> Parameters);
+    private sealed record ArchiveFieldState(ArchiveMode Mode, bool PasswordConfigured);
+    private sealed record ProcedureScope(
+        int StartLine,
+        int EndLine,
+        IReadOnlyList<string> Parameters,
+        IReadOnlyDictionary<string, ArchiveFieldState> ClassArchiveFields,
+        bool IsClassConstructor);
+    private sealed record ClassScope(
+        ClassDeclarationSyntax Declaration,
+        int StartLine,
+        int EndLine,
+        IReadOnlyDictionary<string, ArchiveFieldState> ArchiveFields);
 
     private enum ArchiveMode
     {
@@ -52,26 +61,64 @@ internal sealed class ArchiveCapabilityValidator
     public void Validate(string source, string sourceName)
     {
         var normalizedSource = source.Replace("\r\n", "\n").Replace('\r', '\n');
-        var lines = normalizedSource.Split('\n');
         var compilation = new DeclarationParser(normalizedSource).ParseCompilationUnit();
-        var procedureScopes = GetProcedureScopes(compilation, normalizedSource);
-        var statementsByLine = GetProcedureStatements(compilation, normalizedSource);
+        ValidateParsed(compilation, normalizedSource, sourceName);
+    }
+
+    public void ValidateParsed(CompilationUnitSyntax compilation, string source, string sourceName)
+    {
+        var normalizedSource = source.Replace("\r\n", "\n").Replace('\r', '\n');
+        var lines = normalizedSource.Split('\n');
+        var classScopes = compilation.Declarations.OfType<ClassDeclarationSyntax>()
+            .Select(declaration => new ClassScope(
+                declaration,
+                LineNumberAt(source, declaration.Span.Start),
+                LineNumberAt(source, Math.Max(declaration.Span.Start, declaration.Span.End - 1)),
+                GetClassArchiveFieldStates(declaration)))
+            .ToArray();
+        var procedureScopes = GetProcedureScopes(compilation, source, classScopes);
+        var statementsByLine = GetProcedureStatements(compilation, source);
+        var topLevelStatementsByLine = compilation.TopLevelStatements
+            .SelectMany(FlattenStatements)
+            .GroupBy(statement => LineNumberAt(source, statement.Span.Start))
+            .ToDictionary(group => group.Key,
+                group => (IReadOnlyList<StatementSyntax>)group.OrderBy(statement => statement.Span.Start).ToArray());
+        var moduleFieldsByLine = compilation.Declarations.OfType<ModuleFieldDeclarationSyntax>()
+            .SelectMany(declaration => declaration.Fields)
+            .GroupBy(field => LineNumberAt(source, field.Span.Start))
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<ModuleFieldDeclaratorSyntax>)group.ToArray());
         var moduleModes = new Dictionary<string, ArchiveMode>(StringComparer.OrdinalIgnoreCase);
         var modulePasswordConfigured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var modes = moduleModes;
         var passwordConfigured = modulePasswordConfigured;
         HashSet<string>? procedureLocals = null;
 
-        for (var index = 0; index < lines.Length; index++)
-        {
-            var original = lines[index];
+        var eventLines = procedureScopes.SelectMany(scope => new[] { scope.StartLine, scope.EndLine + 1 })
+            .Concat(moduleFieldsByLine.Keys)
+            .Concat(statementsByLine.Keys)
+            .Concat(topLevelStatementsByLine.Keys)
+            .Concat(classScopes.SelectMany(scope => new[] { scope.StartLine, scope.EndLine + 1 }))
+            .Where(line => line > 0 && line <= lines.Length)
+            .Distinct()
+            .Order()
+            .ToArray();
 
-            var procedureScope = procedureScopes.FirstOrDefault(scope => scope.StartLine == index + 1);
+        foreach (var lineNumber in eventLines)
+        {
+            var original = lines[lineNumber - 1];
+
+            var procedureScope = procedureScopes.FirstOrDefault(scope => scope.StartLine == lineNumber);
             if (procedureScope is not null)
             {
                 modes = new Dictionary<string, ArchiveMode>(moduleModes, StringComparer.OrdinalIgnoreCase);
                 passwordConfigured = new HashSet<string>(modulePasswordConfigured, StringComparer.OrdinalIgnoreCase);
                 procedureLocals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (name, state) in procedureScope.ClassArchiveFields)
+                {
+                    modes[name] = procedureScope.IsClassConstructor ? ArchiveMode.Unknown : state.Mode;
+                    if (!procedureScope.IsClassConstructor && state.PasswordConfigured)
+                        passwordConfigured.Add(name);
+                }
                 foreach (var name in procedureScope.Parameters)
                 {
                     procedureLocals.Add(name);
@@ -81,7 +128,7 @@ internal sealed class ArchiveCapabilityValidator
                 continue;
             }
 
-            if (procedureLocals is not null && procedureScopes.Any(scope => scope.EndLine == index + 1))
+            if (procedureLocals is not null && procedureScopes.Any(scope => scope.EndLine + 1 == lineNumber))
             {
                 foreach (var name in moduleModes.Keys.ToArray())
                 {
@@ -98,21 +145,24 @@ internal sealed class ArchiveCapabilityValidator
                 continue;
             }
 
+            if (procedureLocals is null && moduleFieldsByLine.TryGetValue(lineNumber, out var moduleFields))
+            {
+                foreach (var field in moduleFields)
+                    UpdateModuleArchiveState(field, modes, passwordConfigured, sourceName, lineNumber, original);
+                continue;
+            }
+
+            if (procedureLocals is null && classScopes.Any(scope => scope.StartLine <= lineNumber && scope.EndLine >= lineNumber))
+                continue;
+
             IEnumerable<StatementSyntax> statements;
             if (procedureLocals is not null)
             {
-                statements = statementsByLine.GetValueOrDefault(index + 1) ?? [];
+                statements = statementsByLine.GetValueOrDefault(lineNumber) ?? [];
             }
             else
             {
-                var logicalLine = JoinContinuedLines(lines, index);
-                var line = StripComment(logicalLine).Trim();
-                if (line.Length == 0) continue;
-                statements = SplitColonStatements(line)
-                    .Select(statement => new StatementParser(statement).ParseStatements().FirstOrDefault())
-                    .OfType<StatementSyntax>()
-                    .SelectMany(FlattenStatements)
-                    .ToArray();
+                statements = topLevelStatementsByLine.GetValueOrDefault(lineNumber) ?? [];
             }
 
             foreach (var parsedStatement in statements)
@@ -125,7 +175,7 @@ internal sealed class ArchiveCapabilityValidator
                     {
                         modes[name] = dim.Initializer is NewExpressionSyntax dimConstruction &&
                             dimConstruction.TypeName.Text.Equals("Archive", StringComparison.OrdinalIgnoreCase)
-                            ? DetermineMode(dimConstruction.Arguments, sourceName, index + 1, original)
+                            ? DetermineMode(dimConstruction.Arguments, sourceName, lineNumber, original)
                             : ArchiveMode.Unknown;
                         passwordConfigured.Remove(name);
                     }
@@ -149,7 +199,7 @@ internal sealed class ArchiveCapabilityValidator
                     modes.ContainsKey(target.IdentifierToken.Text))
                 {
                     var name = target.IdentifierToken.Text;
-                    modes[name] = DetermineMode(assignmentConstruction.Arguments, sourceName, index + 1, original);
+                    modes[name] = DetermineMode(assignmentConstruction.Arguments, sourceName, lineNumber, original);
                     passwordConfigured.Remove(name);
                 }
 
@@ -160,17 +210,17 @@ internal sealed class ArchiveCapabilityValidator
                     if (item.Value == ArchiveMode.ZipOnly)
                     {
                         if (passwordSet)
-                            throw RequiresExtended(sourceName, index + 1, original, item.Key,
+                            throw RequiresExtended(sourceName, lineNumber, original, item.Key,
                                 "Archive.Password for ZIP encryption/decryption");
                         if (accesses.Any(access => IsMember(access, "IsEncrypted")))
-                            throw RequiresExtended(sourceName, index + 1, original, item.Key,
+                            throw RequiresExtended(sourceName, lineNumber, original, item.Key,
                                 "Archive.IsEncrypted for ZIP encryption detection");
                         if (TryCreateFormat(parsedStatement, item.Key, out var zipOnlyFormat))
                         {
                             if (ReadOnlyCreateFormats.Contains(zipOnlyFormat))
-                                throw UnsupportedCreate(sourceName, index + 1, original, zipOnlyFormat);
+                                throw UnsupportedCreate(sourceName, lineNumber, original, zipOnlyFormat);
                             if (!zipOnlyFormat.Equals("ZIP", StringComparison.OrdinalIgnoreCase) && ExtendedFormats.Contains(zipOnlyFormat))
-                                throw RequiresExtended(sourceName, index + 1, original, item.Key,
+                                throw RequiresExtended(sourceName, lineNumber, original, item.Key,
                                     $"Archive.Create(\"{zipOnlyFormat}\")");
                         }
                         continue;
@@ -182,25 +232,249 @@ internal sealed class ArchiveCapabilityValidator
                         if (ReadOnlyCreateFormats.Contains(extendedFormat) ||
                             (!extendedFormat.Equals("ZIP", StringComparison.OrdinalIgnoreCase) &&
                              ExtendedFormats.Contains(extendedFormat) && !ExtendedWritableFormats.Contains(extendedFormat)))
-                            throw UnsupportedCreate(sourceName, index + 1, original, extendedFormat);
+                            throw UnsupportedCreate(sourceName, lineNumber, original, extendedFormat);
                     }
 
                     if (passwordSet) passwordConfigured.Add(item.Key);
                     if (passwordConfigured.Contains(item.Key) && IsZipMutation(parsedStatement, item.Key))
-                        throw Diagnostic(sourceName, index + 1, original,
+                        throw Diagnostic(sourceName, lineNumber, original,
                             $"Password-protected ZIP writing is not supported. '{item.Key}' can use Password for reading encrypted ZIP archives, but creating or modifying an encrypted ZIP is not supported.");
                 }
             }
         }
     }
 
-    private static IReadOnlyList<ProcedureScope> GetProcedureScopes(CompilationUnitSyntax compilation, string source)
+    private static IReadOnlyList<ProcedureScope> GetProcedureScopes(
+        CompilationUnitSyntax compilation,
+        string source,
+        IReadOnlyList<ClassScope> classScopes)
     {
-        var procedures = compilation.Declarations.SelectMany(ProcedureDeclarations).ToArray();
-        return procedures.Select(procedure => new ProcedureScope(
+        var procedures = new List<ProcedureScope>();
+        foreach (var declaration in compilation.Declarations)
+        {
+            if (declaration is ClassDeclarationSyntax @class)
+            {
+                var classScope = classScopes.Single(scope => ReferenceEquals(scope.Declaration, @class));
+                foreach (var procedure in @class.Members.SelectMany(ProcedureDeclarations))
+                    procedures.Add(CreateProcedureScope(procedure, classScope.ArchiveFields));
+                continue;
+            }
+
+            foreach (var procedure in ProcedureDeclarations(declaration))
+                procedures.Add(CreateProcedureScope(procedure, new Dictionary<string, ArchiveFieldState>(StringComparer.OrdinalIgnoreCase)));
+        }
+
+        return procedures;
+
+        ProcedureScope CreateProcedureScope(SyntaxNode procedure, IReadOnlyDictionary<string, ArchiveFieldState> classArchiveFields) => new(
             LineNumberAt(source, procedure.Span.Start),
             LineNumberAt(source, Math.Max(procedure.Span.Start, procedure.Span.End - 1)),
-            ProcedureParameters(procedure).Select(parameter => parameter.Identifier.Text).ToArray())).ToArray();
+            ProcedureParameters(procedure).Select(parameter => parameter.Identifier.Text).ToArray(),
+            classArchiveFields,
+            procedure is ConstructorDeclarationSyntax);
+    }
+
+    private static IReadOnlyDictionary<string, ArchiveFieldState> GetClassArchiveFieldStates(ClassDeclarationSyntax declaration)
+    {
+        var fields = declaration.Members.OfType<FieldDeclarationSyntax>()
+            .Where(field => field.Type.Identifier.Text.Equals("Archive", StringComparison.OrdinalIgnoreCase))
+            .Select(field => field.Identifier.Text)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var states = fields.ToDictionary(
+            name => name,
+            _ => new ArchiveFieldState(ArchiveMode.Unknown, false),
+            StringComparer.OrdinalIgnoreCase);
+        var constructors = declaration.Members.OfType<ConstructorDeclarationSyntax>().ToArray();
+        if (constructors.Length == 0) return states;
+
+        var helpers = declaration.Members.OfType<SubDeclarationSyntax>()
+            .GroupBy(sub => sub.Identifier.Text, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.OrdinalIgnoreCase);
+        var constructorStates = new List<IReadOnlyDictionary<string, ArchiveFieldState>>();
+        foreach (var constructor in constructors)
+        {
+            if (constructor.Statements.Any(ContainsUnsupportedControlFlow)) return states;
+            var analyzed = new Dictionary<string, ArchiveFieldState>(states, StringComparer.OrdinalIgnoreCase);
+            var activeHelpers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!TryAnalyzeConstructorStatements(constructor.Statements, fields,
+                    ShadowedNames(constructor.Parameters, constructor.Statements), helpers, activeHelpers, analyzed))
+                return states;
+            constructorStates.Add(analyzed);
+        }
+
+        var mergedStates = new Dictionary<string, ArchiveFieldState>(StringComparer.OrdinalIgnoreCase);
+        foreach (var field in fields)
+        {
+            var outcomes = constructorStates.Select(constructor => constructor[field]).ToArray();
+            var mode = outcomes.All(outcome => outcome.Mode == outcomes[0].Mode)
+                ? outcomes[0].Mode
+                : ArchiveMode.Unknown;
+            mergedStates[field] = new ArchiveFieldState(mode, outcomes.Any(outcome => outcome.PasswordConfigured));
+        }
+
+        return mergedStates;
+
+        static HashSet<string> ShadowedNames(
+            IReadOnlyList<ParameterSyntax> parameters,
+            IReadOnlyList<StatementSyntax> statements) => parameters.Select(parameter => parameter.Identifier.Text)
+            .Concat(statements.SelectMany(FlattenStatements)
+                .OfType<DimStatementSyntax>().Select(statement => statement.IdentifierToken.Text))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        static bool ContainsUnsupportedControlFlow(StatementSyntax statement) => statement switch
+        {
+            IfStatementSyntax conditional => conditional.ThenStatements.Any(ContainsUnsupportedControlFlow) ||
+                conditional.ElseIfClauses.Any(clause => clause.Statements.Any(ContainsUnsupportedControlFlow)) ||
+                conditional.ElseStatements.Any(ContainsUnsupportedControlFlow),
+            ForStatementSyntax or ForAllStatementSyntax or DoStatementSyntax or WhileStatementSyntax or
+                SelectStatementSyntax or WithStatementSyntax => true,
+            _ => false
+        };
+
+        static bool TryAnalyzeConstructorStatements(
+            IReadOnlyList<StatementSyntax> statements,
+            IReadOnlyList<string> archiveFields,
+            IReadOnlySet<string> shadowedNames,
+            IReadOnlyDictionary<string, SubDeclarationSyntax[]> helpers,
+            HashSet<string> activeHelpers,
+            Dictionary<string, ArchiveFieldState> current)
+        {
+            foreach (var statement in statements)
+            {
+                if (statement is IfStatementSyntax conditional)
+                {
+                    var branchStates = new List<Dictionary<string, ArchiveFieldState>>();
+                    var thenState = new Dictionary<string, ArchiveFieldState>(current, StringComparer.OrdinalIgnoreCase);
+                    if (!TryAnalyzeConstructorStatements(conditional.ThenStatements, archiveFields, shadowedNames, helpers, activeHelpers, thenState)) return false;
+                    branchStates.Add(thenState);
+
+                    foreach (var clause in conditional.ElseIfClauses)
+                    {
+                        var elseIfState = new Dictionary<string, ArchiveFieldState>(current, StringComparer.OrdinalIgnoreCase);
+                        if (!TryAnalyzeConstructorStatements(clause.Statements, archiveFields, shadowedNames, helpers, activeHelpers, elseIfState)) return false;
+                        branchStates.Add(elseIfState);
+                    }
+
+                    if (conditional.ElseStatements.Count > 0)
+                    {
+                        var elseState = new Dictionary<string, ArchiveFieldState>(current, StringComparer.OrdinalIgnoreCase);
+                        if (!TryAnalyzeConstructorStatements(conditional.ElseStatements, archiveFields, shadowedNames, helpers, activeHelpers, elseState)) return false;
+                        branchStates.Add(elseState);
+                    }
+                    else
+                    {
+                        branchStates.Add(new Dictionary<string, ArchiveFieldState>(current, StringComparer.OrdinalIgnoreCase));
+                    }
+
+                    foreach (var fieldName in archiveFields)
+                    {
+                        var branchValues = branchStates.Select(branch => branch[fieldName]).ToArray();
+                        current[fieldName] = new ArchiveFieldState(
+                            branchValues.All(value => value.Mode == branchValues[0].Mode) ? branchValues[0].Mode : ArchiveMode.Unknown,
+                            branchValues.Any(value => value.PasswordConfigured));
+                    }
+                    continue;
+                }
+
+                if (TryGetProcedureInvocation(statement, out var helperName, out var argumentCount))
+                {
+                    if (argumentCount != 0 || !helpers.TryGetValue(helperName, out var candidates) || candidates.Length != 1)
+                        return false;
+                    var helper = candidates[0];
+                    if (helper.Statements.Any(ContainsUnsupportedControlFlow) || !activeHelpers.Add(helperName))
+                        return false;
+                    try
+                    {
+                        var helperState = new Dictionary<string, ArchiveFieldState>(current, StringComparer.OrdinalIgnoreCase);
+                        if (!TryAnalyzeConstructorStatements(helper.Statements, archiveFields,
+                                ShadowedNames(helper.Parameters, helper.Statements), helpers, activeHelpers, helperState))
+                            return false;
+                        foreach (var fieldName in archiveFields)
+                            current[fieldName] = helperState[fieldName];
+                    }
+                    finally
+                    {
+                        activeHelpers.Remove(helperName);
+                    }
+                    continue;
+                }
+
+                if (HasUnresolvedProcedureInvocation(statement))
+                    return false;
+
+                if (statement is not (AssignmentStatementSyntax or SetStatementSyntax)) continue;
+                var (target, expression) = statement switch
+                {
+                    AssignmentStatementSyntax assignment => (assignment.Target, assignment.Expression),
+                    SetStatementSyntax set => (set.Target, set.Expression),
+                    _ => (null, null)
+                };
+
+                if (target is NameExpressionSyntax nameTarget && current.ContainsKey(nameTarget.IdentifierToken.Text) &&
+                    !shadowedNames.Contains(nameTarget.IdentifierToken.Text))
+                {
+                    current[nameTarget.IdentifierToken.Text] = expression is NewExpressionSyntax construction &&
+                        construction.TypeName.Text.Equals("Archive", StringComparison.OrdinalIgnoreCase)
+                        ? new ArchiveFieldState(TryGetStaticArchiveMode(construction.Arguments), false)
+                        : new ArchiveFieldState(ArchiveMode.Unknown, false);
+                }
+
+                foreach (var fieldName in archiveFields)
+                {
+                    var accesses = MemberAccesses(statement).Where(access => IsDirectMemberOf(access, fieldName)).ToArray();
+                    if (accesses.Any(access => IsMember(access, "Password") && IsAssignmentTarget(statement, access)))
+                        current[fieldName] = current[fieldName] with { PasswordConfigured = true };
+                }
+            }
+
+            return true;
+        }
+
+        static bool TryGetProcedureInvocation(StatementSyntax statement, out string name, out int argumentCount)
+        {
+            ExpressionSyntax? expression = statement switch
+            {
+                CallStatementSyntax call => call.Expression,
+                ExpressionStatementSyntax invocation => invocation.Expression,
+                _ => null
+            };
+            switch (expression)
+            {
+                case NameExpressionSyntax target when statement is CallStatementSyntax:
+                    name = target.IdentifierToken.Text;
+                    argumentCount = 0;
+                    return true;
+                case CallExpressionSyntax call when call.Target is NameExpressionSyntax target:
+                    name = target.IdentifierToken.Text;
+                    argumentCount = call.Arguments.Count;
+                    return true;
+                default:
+                    name = string.Empty;
+                    argumentCount = 0;
+                    return false;
+            }
+        }
+
+        static bool HasUnresolvedProcedureInvocation(StatementSyntax statement)
+        {
+            if (statement is CallStatementSyntax { Expression: NameExpressionSyntax })
+                return true;
+
+            return statement is ExpressionStatementSyntax
+            {
+                Expression: CallExpressionSyntax { Target: NameExpressionSyntax }
+            };
+        }
+    }
+
+    private static ArchiveMode TryGetStaticArchiveMode(IReadOnlyList<ExpressionSyntax> arguments)
+    {
+        if (arguments.Count <= 1) return ArchiveMode.ZipOnly;
+        if (arguments.Count != 2) return ArchiveMode.Unknown;
+        if (arguments[1] is LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.TrueKeyword }) return ArchiveMode.Extended;
+        if (arguments[1] is LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.FalseKeyword }) return ArchiveMode.ZipOnly;
+        return ArchiveMode.Unknown;
     }
 
     private static IReadOnlyDictionary<int, IReadOnlyList<StatementSyntax>> GetProcedureStatements(
@@ -271,6 +545,57 @@ internal sealed class ArchiveCapabilityValidator
 
     private static int LineNumberAt(string source, int position) =>
         source.AsSpan(0, Math.Clamp(position, 0, source.Length)).Count('\n') + 1;
+
+    private static void UpdateModuleArchiveState(
+        ModuleFieldDeclaratorSyntax field,
+        Dictionary<string, ArchiveMode> modes,
+        HashSet<string> passwordConfigured,
+        string sourceName,
+        int lineNumber,
+        string sourceLine)
+    {
+        var name = field.Identifier.Text;
+        if (field.TypeIdentifier is null || !field.TypeIdentifier.Text.Equals("Archive", StringComparison.OrdinalIgnoreCase))
+        {
+            modes.Remove(name);
+            passwordConfigured.Remove(name);
+            return;
+        }
+
+        IReadOnlyList<ExpressionSyntax> arguments = [];
+        var archiveConstruction = false;
+        if (field.Initializer is NewExpressionSyntax initializer &&
+            initializer.TypeName.Text.Equals("Archive", StringComparison.OrdinalIgnoreCase))
+        {
+            arguments = initializer.Arguments;
+            archiveConstruction = true;
+        }
+        else if (field.IsNewInitializer)
+        {
+            archiveConstruction = TryParseArchiveTypeInitializerArguments(field, out arguments);
+        }
+
+        modes[name] = !field.IsArray && archiveConstruction
+            ? DetermineMode(arguments, sourceName, lineNumber, sourceLine)
+            : ArchiveMode.Unknown;
+        passwordConfigured.Remove(name);
+    }
+
+    private static bool TryParseArchiveTypeInitializerArguments(ModuleFieldDeclaratorSyntax field, out IReadOnlyList<ExpressionSyntax> arguments)
+    {
+        arguments = [];
+        if (field.TypeIdentifier is null) return false;
+        if (field.InitializerTokens.Count == 0) return true;
+
+        var end = field.InitializerTokens[^1].Span.End;
+        var endToken = new SyntaxToken(SyntaxKind.EndOfFileToken, string.Empty, null, new TextSpan(end, 0));
+        var parser = new ExpressionParser([field.TypeIdentifier, .. field.InitializerTokens, endToken]);
+        if (parser.ParseExpression() is not CallExpressionSyntax { Target: NameExpressionSyntax target } call ||
+            !target.IdentifierToken.Text.Equals("Archive", StringComparison.OrdinalIgnoreCase) || parser.Diagnostics.Count != 0)
+            return false;
+        arguments = call.Arguments;
+        return true;
+    }
 
     private static ArchiveMode DetermineMode(IReadOnlyList<ExpressionSyntax> arguments, string sourceName, int lineNumber, string original)
     {
@@ -403,45 +728,6 @@ internal sealed class ArchiveCapabilityValidator
 
     private static string NormalizeFormat(string value) => value.Trim().TrimStart('.').ToUpperInvariant();
 
-    private static string JoinContinuedLines(IReadOnlyList<string> lines, int start)
-    {
-        var result = new StringBuilder(lines[start]);
-        while (start + 1 < lines.Count)
-        {
-            var code = StripComment(result.ToString());
-            if (Regex.IsMatch(code, @"^\s*Rem\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) break;
-            var trimmed = code.TrimEnd();
-            if (trimmed.Length == 0 || trimmed[^1] != '_') break;
-            result.Clear().Append(trimmed.AsSpan(0, trimmed.Length - 1)).Append(' ').Append(lines[++start].TrimStart());
-        }
-        return result.ToString();
-    }
-
-    private static IEnumerable<string> SplitColonStatements(string line)
-    {
-        var start = 0;
-        var inString = false;
-        for (var index = 0; index < line.Length; index++)
-        {
-            if (line[index] == '"')
-            {
-                if (index > 0 && line[index - 1] == '\\') continue;
-                if (inString && index + 1 < line.Length && line[index + 1] == '"') { index++; continue; }
-                inString = !inString;
-            }
-            else if (line[index] == ':' && !inString)
-            {
-                var statement = line[start..index].Trim();
-                if (Regex.IsMatch(statement, @"^Rem\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) yield break;
-                yield return statement;
-                start = index + 1;
-            }
-        }
-        var finalStatement = line[start..].Trim();
-        if (!Regex.IsMatch(finalStatement, @"^Rem\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-            yield return finalStatement;
-    }
-
     private static CompilerException RequiresExtended(string sourceName, int lineNumber, string original, string variableName, string feature) =>
         Diagnostic(sourceName, lineNumber, original,
             $"{feature} requires extended archive support. Change '{variableName}' to New Archive(..., True).");
@@ -471,25 +757,4 @@ internal sealed class ArchiveCapabilityValidator
             diagnosticCode: null, category: "semantic", generatedDiagnostics: [diagnostic]);
     }
 
-    private static string StripComment(string line)
-    {
-        var inString = false;
-        for (var i = 0; i < line.Length; i++)
-        {
-            if (line[i] == '"')
-            {
-                if (inString && i + 1 < line.Length && line[i + 1] == '"') { i++; continue; }
-                inString = !inString;
-            }
-            else if (!inString && line[i] == '\'') return line[..i];
-            else if (!inString && line.AsSpan(i).StartsWith("Rem", StringComparison.OrdinalIgnoreCase)
-                && (i + 3 == line.Length || char.IsWhiteSpace(line[i + 3])))
-            {
-                var before = i - 1;
-                while (before >= 0 && line[before] is ' ' or '\t') before--;
-                if (before < 0 || line[before] == ':') return line[..i];
-            }
-        }
-        return line;
-    }
 }
