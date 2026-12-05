@@ -118,7 +118,7 @@ $tests = @(
     @{ Name = "file-get"; File = "../ast-compile-probe/file-get-next.xps"; Expected = @("FILE_GET_OK") },
     @{ Name = "file-input-chars"; File = "../ast-compile-probe/file-input-chars-next.xps"; Expected = @("FILE_INPUT_CHARS_OK") },
     @{ Name = "file-lock"; File = "../ast-compile-probe/file-lock-next.xps"; Expected = @("FILE_LOCK_OK") },
-    @{ Name = "file-copy-name"; File = "../ast-compile-probe/file-copy-name-next.xps"; Expected = @("FILE_COPY_NAME_AST_OK") },
+    @{ Name = "file-copy-name"; File = "../ast-compile-probe/file-copy-name-next.xps"; LegacyCompatible = $IsWindows; LegacyNote = $(if ($IsWindows) { $null } else { "pre-migration Linux runtime exits because FileCopy does not create the relative destination; observed in Ubuntu Language FullTest runs 1708 and 1711; AST runtime remains covered" }); Expected = @("FILE_COPY_NAME_AST_OK") },
     @{ Name = "file-attributes"; File = "../ast-compile-probe/file-attributes-next.xps"; Expected = @("FILE_ATTRIBUTES_AST_OK") },
     @{ Name = "inline-kill"; File = "../ast-compile-probe/inline-kill-next.xps"; Expected = @("INLINE_KILL_AST_OK") },
     @{ Name = "file-delete-open"; File = "../../samples/file-delete-open-semantics.xps"; Expected = $deleteOpenExpected },

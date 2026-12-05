@@ -2891,3 +2891,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `Application` and `Body` remain legal when selected through the Enum type.
   The sample and parser ownership probe cover this in CLI/MCP runtime and
   syntax checks; CI for both changes is in progress.
+  The Linux compatibility corpus then failed twice at the pre-migration
+  `file-copy-name` runtime assertion: its relative `FileCopy` did not create
+  the destination (Language FullTest runs 1708 and 1711). The AST runtime case
+  remains covered; the runner now retains the published-compiler comparison on
+  Windows and records this Linux reference failure as an explicit exclusion.
