@@ -48,8 +48,8 @@ Integer size literals may use the case-insensitive suffixes `kb`, `mb`, and `gb`
 | `Option Declare` | `Option Declare` | none | Requires variables to be declared before use. | [core-language.xps](../samples/core-language.xps) |
 | `Option Base` | `Option Base 0` or `Option Base 1` | `0` or `1`: default lower array bound. | Sets the implicit lower bound for arrays. | [type-array-option-base.xps](../samples/type-array-option-base.xps) |
 | `DefInt` | `DefInt A-Z` | letter range. | Sets the default type for matching local declarations, function results and native declarations when `As Type` is omitted. Untyped scalar procedure parameters remain Variant-compatible under the default-ByRef calling convention. Explicit `As Type` takes precedence. | [DefType regressions](../tests/ast-compile-probe/deftype-local-mismatch.xps) |
-| `Dim` | `Dim name As Type`; module array: `Dim values() As Type` | variable `name` and `Type`. | Declares a variable. At module scope, an unqualified declaration is private; `Dim values() As Long` declares a private dynamic array. | [hello.xps](../demo/console/hello.xps), [module array regression](../tests/ast-compile-probe/module-array-default-private-next.xps) |
-| `Static` | `Static name As Type` | local variable name/type. | Declares procedure-local persistent state. The current compiler supports scalar declarations without initializers; see [AST emission](ast-csharp-emitter.md). | [language-extensions.xps](../samples/language-extensions.xps) |
+| `Dim` | Inside a procedure: `Dim name As Type [, name As Type ...]`; module array: `Dim values() As Type` | variable `name` and optional `Type`. | Declares local variables; each comma-separated variable can have its own type and initializer. At module scope, an unqualified declaration is private; `Dim values() As Long` declares a private dynamic array. | [multiple local declarations](../samples/local-multiple-declarations.xps), [module array regression](../tests/ast-compile-probe/module-array-default-private-next.xps) |
+| `Static` | `Static name As Type [, name As Type ...]` | local variable name/type. | Declares procedure-local persistent state. The current compiler supports scalar declarations without initializers; see [AST emission](ast-csharp-emitter.md). | [language-extensions.xps](../samples/language-extensions.xps) |
 | `Public` | `Public name As Type` | module variable name/type. | Declares module-visible state. | [module-object-references.xps](../samples/module-object-references.xps) |
 | `Private` | `Private name As Type` | module variable name/type. | Declares module-private state. | [xpai.xps](../samples/xpai.xps) |
 | `Sub` | `Sub Name(parameters) ... End Sub` | procedure name and parameters. | Declares a procedure with no return value. | [functions.xps](../samples/functions.xps) |
@@ -60,9 +60,14 @@ Integer size literals may use the case-insensitive suffixes `kb`, `mb`, and `gb`
 | `ByRef` | `ByRef name As Type` | parameter name/type. | Passes the parameter by reference. | [functions.xps](../samples/functions.xps) |
 | `ByVal` | `ByVal name As Type` | parameter name/type. | Passes the parameter by value/copy semantics. | [byval-copy-semantics.xps](../samples/byval-copy-semantics.xps) |
 | `Optional` | `Optional name As Type = value` | parameter and default value. | Declares an optional procedure parameter. | [functions.xps](../samples/functions.xps) |
+| line continuation `_` | `expression _` | trailing underscore on a continued physical line. | Continues supported expressions, argument lists and declarations. | [statement-layout-audit.xps](../samples/statement-layout-audit.xps) |
 
 Procedure parameters default to `ByRef`. A writable argument aliases its caller storage; passing the same writable location to multiple parameters preserves that shared alias. An expression argument is evaluated into temporary parameter storage, so assignments to that parameter do not copy back to the expression. Use `ByVal` when value passing is intended. The executable [default-ByRef expression regression](../samples/function-not-byref-regression.xps) covers function calls with literal and array-expression arguments.
-| line continuation `_` | `expression _` | trailing underscore on a continued physical line. | Continues supported expressions, argument lists and declarations. | [statement-layout-audit.xps](../samples/statement-layout-audit.xps) |
+
+Inside a procedure, each comma-separated local is a separate declarator and
+can have its own type. For example, `Dim name As String, enabled As Boolean`
+declares a String and a Boolean. A local `Dim` declarator may also have an
+initializer, including when several variables share the statement.
 
 ## Control flow and errors
 

@@ -47,9 +47,9 @@ public sealed class StatementParser
                 continue;
             }
 
-            var statement = ParseCurrentStatement();
-            statements.Add(statement);
-            if (statement is not LabelStatementSyntax)
+            var parsedStatements = ParseCurrentStatements();
+            statements.AddRange(parsedStatements);
+            if (parsedStatements.LastOrDefault() is not LabelStatementSyntax)
                 RecoverToStatementBoundary();
         }
 
@@ -213,6 +213,40 @@ public sealed class StatementParser
             : ParseExpressionStatement();
     }
 
+    private IReadOnlyList<StatementSyntax> ParseCurrentStatements() =>
+        Current.Kind == SyntaxKind.DimKeyword ||
+        Current.Kind == SyntaxKind.IdentifierToken && Current.Text.Equals("Static", StringComparison.OrdinalIgnoreCase)
+            ? ParseDimStatements()
+            : [ParseCurrentStatement()];
+
+    private IReadOnlyList<StatementSyntax> ParseDimStatements()
+    {
+        var keyword = NextToken();
+        var statements = new List<StatementSyntax> { ParseDimDeclarator(keyword) };
+        while (Current.Kind == SyntaxKind.CommaToken)
+        {
+            var comma = NextToken();
+            if (Current.Kind is SyntaxKind.CommaToken or SyntaxKind.NewLineToken or SyntaxKind.ColonToken or SyntaxKind.EndOfFileToken)
+            {
+                var span = Current.Kind == SyntaxKind.CommaToken ? Current.Span : comma.Span;
+                _diagnostics.Add(new SyntaxDiagnostic(
+                    CompilerDiagnosticCodes.EmptyDimDeclaration,
+                    "Dim contains an empty declaration between commas.",
+                    span,
+                    [new() { Name = "foundConstruct", Value = "empty Dim declaration" },
+                     new() { Name = "expectedConstruct", Value = "variable declaration" }]));
+                while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.EndOfFileToken)
+                    NextToken();
+                break;
+            }
+
+            var continuationKeyword = new SyntaxToken(keyword.Kind, keyword.Text, keyword.Value, new TextSpan(Current.Span.Start, 0));
+            statements.Add(ParseDimDeclarator(continuationKeyword));
+        }
+
+        return statements;
+    }
+
     private bool TryParseIncrementStatement(out StatementSyntax statement)
     {
         statement = null!;
@@ -356,9 +390,9 @@ public sealed class StatementParser
                 continue;
             }
 
-            var statement = ParseCurrentStatement();
-            statements.Add(statement);
-            if (statement is LabelStatementSyntax)
+            var parsedStatements = ParseCurrentStatements();
+            statements.AddRange(parsedStatements);
+            if (parsedStatements.LastOrDefault() is LabelStatementSyntax)
                 continue;
             if (Current.Kind == SyntaxKind.ColonToken)
             {
@@ -449,9 +483,9 @@ public sealed class StatementParser
                 continue;
             }
 
-            var statement = ParseCurrentStatement();
-            statements.Add(statement);
-            if (statement is not LabelStatementSyntax)
+            var parsedStatements = ParseCurrentStatements();
+            statements.AddRange(parsedStatements);
+            if (parsedStatements.LastOrDefault() is not LabelStatementSyntax)
                 RecoverToStatementBoundary();
         }
 
@@ -577,7 +611,7 @@ public sealed class StatementParser
                 continue;
             }
 
-            statements.Add(ParseCurrentStatement());
+            statements.AddRange(ParseCurrentStatements());
             RecoverToStatementBoundary();
         }
 
@@ -659,7 +693,7 @@ public sealed class StatementParser
                 continue;
             }
 
-            statements.Add(ParseCurrentStatement());
+            statements.AddRange(ParseCurrentStatements());
             RecoverToStatementBoundary();
         }
 
@@ -709,7 +743,7 @@ public sealed class StatementParser
                 continue;
             }
 
-            statements.Add(ParseCurrentStatement());
+            statements.AddRange(ParseCurrentStatements());
             RecoverToStatementBoundary();
         }
 
@@ -783,7 +817,7 @@ public sealed class StatementParser
                 continue;
             }
 
-            statements.Add(ParseCurrentStatement());
+            statements.AddRange(ParseCurrentStatements());
             RecoverToStatementBoundary();
         }
 
@@ -830,7 +864,7 @@ public sealed class StatementParser
                 continue;
             }
 
-            statements.Add(ParseCurrentStatement());
+            statements.AddRange(ParseCurrentStatements());
             RecoverToStatementBoundary();
         }
 
@@ -850,7 +884,7 @@ public sealed class StatementParser
                Current.Kind != SyntaxKind.EndOfFileToken)
         {
             if (Current.Kind == SyntaxKind.NewLineToken) { NextToken(); continue; }
-            statements.Add(ParseCurrentStatement());
+            statements.AddRange(ParseCurrentStatements());
             RecoverToStatementBoundary();
         }
         var endKeyword = Match(SyntaxKind.EndKeyword);
@@ -858,9 +892,10 @@ public sealed class StatementParser
         return new WithStatementSyntax(withKeyword, receiver, statements, endKeyword, endWithKeyword);
     }
 
-    private StatementSyntax ParseDimStatement()
+    private StatementSyntax ParseDimStatement() => ParseDimDeclarator(NextToken());
+
+    private StatementSyntax ParseDimDeclarator(SyntaxToken dimKeyword)
     {
-        var dimKeyword = NextToken();
         var identifier = MatchIdentifier();
         // XPscript permits collection qualifiers such as `Dim values List As Variant`.
         var isList = false;
@@ -941,22 +976,10 @@ public sealed class StatementParser
         if (Current.Kind == SyntaxKind.EqualsToken)
         {
             equalsToken = NextToken();
-            initializer = ParseExpressionUntilLineEnd();
+            initializer = ParseExpressionUntilDeclarationSeparator();
         }
 
-        if (Current.Kind == SyntaxKind.CommaToken && PeekKind(1) is SyntaxKind.CommaToken or SyntaxKind.NewLineToken or SyntaxKind.EndOfFileToken)
-        {
-            var emptyDeclaration = PeekKind(1) == SyntaxKind.CommaToken ? _tokens[_position + 1] : Current;
-            _diagnostics.Add(new SyntaxDiagnostic(
-                CompilerDiagnosticCodes.EmptyDimDeclaration,
-                "Dim contains an empty declaration between commas.",
-                emptyDeclaration.Span,
-                [new() { Name = "foundConstruct", Value = "empty Dim declaration" },
-                 new() { Name = "expectedConstruct", Value = "variable declaration" }]));
-            while (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
-                NextToken();
-        }
-        else if (Current.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken)
+        if (Current.Kind is not SyntaxKind.CommaToken and not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.EndOfFileToken)
         {
             _diagnostics.Add(new SyntaxDiagnostic(
                 "XPS1012",
@@ -979,6 +1002,27 @@ public sealed class StatementParser
         {
             ArrayBounds = parsedArrayBounds
         };
+    }
+
+    private ExpressionSyntax ParseExpressionUntilDeclarationSeparator()
+    {
+        var end = _position;
+        var depth = 0;
+        while (_tokens[end].Kind is not SyntaxKind.NewLineToken and not SyntaxKind.ColonToken and not SyntaxKind.ElseKeyword and not SyntaxKind.EndOfFileToken)
+        {
+            var kind = _tokens[end].Kind;
+            if (depth == 0 && kind == SyntaxKind.CommaToken)
+                break;
+            if (kind is SyntaxKind.OpenParenToken or SyntaxKind.OpenBracketToken)
+                depth++;
+            else if (kind is SyntaxKind.CloseParenToken or SyntaxKind.CloseBracketToken)
+                depth--;
+            end++;
+        }
+
+        var expression = ParseExpressionRange(_position, end, _tokens[end].Span.Start);
+        _position = end;
+        return expression;
     }
 
     private StatementSyntax ParseReDimStatement()

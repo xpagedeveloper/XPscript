@@ -68,6 +68,11 @@ Sub Main()
 End Sub
 ```
 
+Inside a procedure, declare multiple locals with comma-separated declarators
+and give each its own type, for example `Dim name As String, enabled As
+Boolean`. Each local `Dim` declarator may also have its own initializer. See
+`samples/local-multiple-declarations.xps` for an executable example.
+
 An explicitly declared `Variant` can receive dynamic member calls such as
 `parsed.Stringify()` even with `Option Declare`; undeclared variable names
 remain subject to `Option Declare`. See `docs/language-reference.md` and
