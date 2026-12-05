@@ -2417,6 +2417,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     import its generated runtime signatures. The compile-only identity fixture
     binds `QueryAccess()` and `LevelName`; actual API execution remains host-dependent.
     The Notes FullTest passed on 2026-12-05 with this typed-surface check.
+    The Linux surface-audit invocation now filters by the owning
+    `NotesDatabase` runtime class, which contains `QueryAccess`; the separate
+    `NotesDatabaseAccess` value type is not an audited runtime class. On
+    2026-12-05, the bounded Windows Notes FullTest and focused NotesDatabase
+    surface audit passed with this corrected invocation.
   - [x] Preserve uninitialized local `NotesDocumentCollection` declarations and
     import its generated runtime signatures. The compile-only identity fixture
     binds `Count`; Notes database collection execution remains host-dependent.

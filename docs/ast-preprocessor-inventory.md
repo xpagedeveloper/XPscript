@@ -317,8 +317,9 @@ Notes `Set` ownership normalization remains as a line-oriented expansion after
 the AST has identified its target and right-hand-side expression.
 `NotesFullRuntimeSurfaceAudit` asserts that the declaration, following
 `GetDatabase` call and `Recycle` call survive or are normalized as expected. A
-focused parity probe compares strict CLI/MCP validation diagnostics
-and successful CLI/MCP compilation for a source containing the dynamic call.
+focused parity probe compares CLI/MCP `XPS2009` diagnostics for an unsupported
+NotesView member, and successful CLI/MCP compilation for a source containing
+the supported NotesSession member call.
 This removes the constructor source expansion only;
 Notes lifecycle, member and other source transformations remain open audit
 work. The existing

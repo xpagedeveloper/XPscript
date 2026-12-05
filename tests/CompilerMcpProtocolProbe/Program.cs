@@ -330,7 +330,8 @@ async Task RunNotesSessionCompileParityAsync(string repository, string compilerP
     var root = GetProbeRoot(repository, "notes");
     var fixturePath = Path.Combine(repository, "tests", "ast-compile-probe", "notes-session-dynamic-member-compile.xps");
     var source = await File.ReadAllTextAsync(fixturePath);
-    async Task<(int ExitCode, string Stdout, string Stderr)> RunCliAsync(params string[] arguments)
+    var invalidMemberSource = await File.ReadAllTextAsync(Path.Combine(repository, "tests", "ast-compile-probe", "notes-view-renamed-method-error.xps"));
+    async Task<(int ExitCode, string Stdout, string Stderr)> RunCliAsync(string? stdinSource, params string[] arguments)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -343,6 +344,11 @@ async Task RunNotesSessionCompileParityAsync(string repository, string compilerP
         using var process = Process.Start(start) ?? throw new Exception("Could not start focused NotesSession CLI process.");
         var stdoutTask = process.StandardOutput.ReadToEndAsync();
         var stderrTask = process.StandardError.ReadToEndAsync();
+        if (stdinSource is not null)
+        {
+            await process.StandardInput.WriteAsync(stdinSource);
+            process.StandardInput.Close();
+        }
         try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(2)); }
         catch (TimeoutException)
         {
@@ -353,17 +359,17 @@ async Task RunNotesSessionCompileParityAsync(string repository, string compilerP
         return (process.ExitCode, await stdoutTask, await stderrTask);
     }
 
-    Console.WriteLine($"[NotesSession parity] CLI strict validation started: {fixturePath}");
-    var cliValidation = await RunCliAsync("validate", fixturePath, "--result-format", "json");
+    Console.WriteLine("[NotesSession parity] CLI unsupported Notes member validation started: notes-view-renamed-method-error.xps");
+    var cliValidation = await RunCliAsync(invalidMemberSource, "validate", "--stdin", "--filename", "notes-view-renamed-method-error.xps", "--result-format", "json");
     using (var cliDocument = JsonDocument.Parse(cliValidation.Stdout))
     {
         var result = cliDocument.RootElement;
         var errors = result.GetProperty("errors");
         if (cliValidation.ExitCode != 2 || result.GetProperty("result").GetString() != "error" ||
             errors.GetArrayLength() != 1 || errors[0].GetProperty("diagnosticCode").GetString() != "XPS2009")
-            throw new Exception($"Strict CLI NotesSession validation returned an unexpected result: {cliValidation.Stdout}{Environment.NewLine}{cliValidation.Stderr}");
+            throw new Exception($"CLI Notes member validation returned an unexpected result: {cliValidation.Stdout}{Environment.NewLine}{cliValidation.Stderr}");
     }
-    Console.WriteLine("[NotesSession parity] CLI strict validation completed: XPS2009");
+    Console.WriteLine("[NotesSession parity] CLI unsupported member validation completed: XPS2009");
 
     var serverStart = new ProcessStartInfo("dotnet")
     {
@@ -388,30 +394,30 @@ async Task RunNotesSessionCompileParityAsync(string repository, string compilerP
     await CallAsync(new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "notes-session-parity-probe", version = "1" } } });
     await server.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
     await server.StandardInput.FlushAsync();
-    Console.WriteLine("[NotesSession parity] MCP strict validation started: notes-session-dynamic-member-compile.xps");
+    Console.WriteLine("[NotesSession parity] MCP unsupported Notes member validation started: notes-view-renamed-method-error.xps");
     var mcpValidation = await CallAsync(new
     {
         jsonrpc = "2.0", id = 2, method = "tools/call",
-        @params = new { name = "xpscript_ast_validate", arguments = new { source, filename = "notes-session-dynamic-member-compile.xps" } }
+        @params = new { name = "xpscript_ast_validate", arguments = new { source = invalidMemberSource, filename = "notes-view-renamed-method-error.xps" } }
     });
     var mcpValidationResult = mcpValidation.GetProperty("result").GetProperty("structuredContent");
     using var cliValidationDocument = JsonDocument.Parse(cliValidation.Stdout);
     var cliDiagnostic = cliValidationDocument.RootElement.GetProperty("errors")[0];
     var mcpErrors = mcpValidationResult.GetProperty("errors");
     if (mcpErrors.GetArrayLength() != 1)
-        throw new Exception($"Strict MCP NotesSession validation returned an unexpected diagnostic count: {mcpValidation}");
+        throw new Exception($"MCP Notes member validation returned an unexpected diagnostic count: {mcpValidation}");
     var mcpDiagnostic = mcpErrors[0];
     if (!mcpValidation.GetProperty("result").GetProperty("isError").GetBoolean() ||
         mcpValidationResult.GetProperty("result").GetString() != "error" ||
         mcpDiagnostic.GetProperty("diagnosticCode").GetString() != cliDiagnostic.GetProperty("diagnosticCode").GetString() ||
         mcpDiagnostic.GetProperty("line").GetInt32() != cliDiagnostic.GetProperty("line").GetInt32() ||
         mcpDiagnostic.GetProperty("position").GetInt32() != cliDiagnostic.GetProperty("position").GetInt32())
-        throw new Exception($"Strict MCP NotesSession validation did not match CLI XPS2009 behavior: {mcpValidation}");
-    Console.WriteLine("[NotesSession parity] MCP strict validation completed: XPS2009");
+        throw new Exception($"MCP Notes member validation did not match CLI XPS2009 behavior: {mcpValidation}");
+    Console.WriteLine("[NotesSession parity] MCP unsupported member validation completed: XPS2009");
 
     var cliOutput = Path.Combine(root, "cli-output");
     Console.WriteLine($"[NotesSession parity] CLI compile started: {fixturePath}");
-    var cliCompile = await RunCliAsync("compile", fixturePath, "-o", cliOutput, "--target", "console", "--single-file", "false");
+    var cliCompile = await RunCliAsync(null, "compile", fixturePath, "-o", cliOutput, "--target", "console", "--single-file", "false");
     if (cliCompile.ExitCode != 0 || !cliCompile.Stdout.Contains("AST compilation succeeded", StringComparison.Ordinal))
         throw new Exception($"CLI NotesSession compile failed: {cliCompile.Stdout}{Environment.NewLine}{cliCompile.Stderr}");
     Console.WriteLine("[NotesSession parity] CLI compile completed: success");
@@ -433,7 +439,7 @@ async Task RunNotesSessionCompileParityAsync(string repository, string compilerP
     if (!server.WaitForExit(5000)) { server.Kill(true); throw new Exception("Focused NotesSession MCP server did not stop."); }
     if (server.ExitCode != 0) throw new Exception("Focused NotesSession MCP server exit code " + server.ExitCode + ": " + await stderrTask);
     Console.WriteLine("[NotesSession parity] MCP server shutdown completed");
-    Console.WriteLine("NOTES_SESSION_CLI_MCP_PARITY_OK validate=XPS2009 compile=ok");
+    Console.WriteLine("NOTES_SESSION_CLI_MCP_PARITY_OK unsupported-member=XPS2009 compile=ok");
 }
 
 var focusedFixture = args.FirstOrDefault(arg => arg.StartsWith("--fixture-only=", StringComparison.Ordinal))?.Substring("--fixture-only=".Length);
