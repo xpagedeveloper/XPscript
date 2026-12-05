@@ -1,0 +1,14 @@
+Sub Main()
+    Dim session As NotesSession
+    Dim document As NotesDocument
+    Dim notesText As String
+    Dim literalText As String
+    notesText = |before
+Dim fake As NotesItem
+after|
+    If Not (session Is Nothing) Then Error 5, "uninitialized NotesSession"
+    If notesText <> "before" & Chr(10) & "Dim fake As NotesItem" & Chr(10) & "after" Then Error 5, "Notes preprocessor changed multiline string content"
+    literalText = "document.GetItemValue(field)"
+    If literalText <> "document.GetItemValue" & "(field)" Then Error 5, "Notes preprocessor changed inline string content"
+    Print "NOTES_SESSION_CORE_OK"
+End Sub

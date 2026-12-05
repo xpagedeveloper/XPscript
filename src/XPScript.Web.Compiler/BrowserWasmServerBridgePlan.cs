@@ -59,10 +59,13 @@ internal sealed record BrowserWasmServerBridgePlan(
         }
 
         var remote = new HashSet<ProcedureBlock>();
+        var runtimeFeatures = new Dictionary<ProcedureBlock, RuntimeFeatures>();
         foreach (var procedure in procedures)
         {
             var body = BodyText(lines, procedure);
-            if (!HasServerRuntimeFeature(body) && !HasServerSideMarker(body)) continue;
+            var features = DetectAstRuntimeFeatures(body);
+            runtimeFeatures.Add(procedure, features);
+            if (!HasServerRuntimeFeature(features) && !HasServerSideMarker(body)) continue;
             ValidateRemoteProcedure(procedure);
             remote.Add(procedure);
 
@@ -130,7 +133,7 @@ internal sealed record BrowserWasmServerBridgePlan(
                 continue;
             }
 
-            browser.AppendLine(lines[i]);
+            browser.AppendLine(Regex.Replace(lines[i], @"(?<prefix>[(,]\s*)(?!ByVal\b)(?<name>[A-Za-z_]\w*)\s+As\b", "${prefix}ByVal ${name} As", RegexOptions.IgnoreCase));
             AppendStub(browser, manifest.Values.Single(x => x.Name.Equals(procedure.Name, StringComparison.OrdinalIgnoreCase)));
             browser.AppendLine(lines[procedure.EndLine]);
             i = procedure.EndLine;
@@ -141,43 +144,21 @@ internal sealed record BrowserWasmServerBridgePlan(
         return new BrowserWasmServerBridgePlan(
             browser.ToString(),
             manifest,
-            remote.Any(x => RuntimeFeatures.Detect(BodyText(lines, x)).Ai),
-            remote.Any(x => RuntimeFeatures.Detect(BodyText(lines, x)).Sqlite) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDBSQLite", StringComparison.OrdinalIgnoreCase)),
-            remote.Any(x => RuntimeFeatures.Detect(BodyText(lines, x)).MsSql) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDbMsSql", StringComparison.OrdinalIgnoreCase)));
+            remote.Any(x => runtimeFeatures[x].Ai),
+            remote.Any(x => runtimeFeatures[x].Sqlite) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDBSQLite", StringComparison.OrdinalIgnoreCase)),
+            remote.Any(x => runtimeFeatures[x].MsSql) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDbMsSql", StringComparison.OrdinalIgnoreCase)));
     }
 
-    private static bool HasServerRuntimeFeature(string source)
+    private static RuntimeFeatures DetectAstRuntimeFeatures(string source) =>
+        RuntimeFeatures.DetectAst("Sub __XpsBridgeRuntimeFeatureDetection()" + Environment.NewLine + source + Environment.NewLine + "End Sub");
+
+    private static bool HasServerRuntimeFeature(RuntimeFeatures features)
     {
-        var features = RuntimeFeatures.Detect(source);
-        return features.Ai || features.Sqlite || features.MsSql || ContainsApplicationCryptoCode(source);
+        return features.Ai || features.Sqlite || features.MsSql || features.UsesApplicationCrypto;
     }
 
     private static bool HasServerSideMarker(string source) =>
         SpinnerDelayMarker.IsMatch(source);
-
-    private static bool ContainsApplicationCryptoCode(string source)
-    {
-        foreach (var line in source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
-        {
-            var clean = StripComment(line);
-            var code = new StringBuilder(clean.Length);
-            var inString = false;
-            for (var i = 0; i < clean.Length; i++)
-            {
-                if (clean[i] == '"')
-                {
-                    if (inString && i + 1 < clean.Length && clean[i + 1] == '"') { code.Append("  "); i++; continue; }
-                    inString = !inString;
-                    code.Append(' ');
-                    continue;
-                }
-                code.Append(inString ? ' ' : clean[i]);
-            }
-            if (Regex.IsMatch(code.ToString(), @"\bApplication\.Crypto\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-                return true;
-        }
-        return false;
-    }
 
     private static IReadOnlyList<ProcedureBlock> ParseProcedures(string[] lines)
     {
@@ -341,7 +322,7 @@ internal sealed record BrowserWasmServerBridgePlan(
         output.AppendLine();
         output.AppendLine("Private " + CapabilityVariable + " As String");
         output.AppendLine();
-        output.AppendLine("Private Function " + CapabilityFunction + "(spinnerDelay As Integer) As String");
+        output.AppendLine("Private Function " + CapabilityFunction + "(ByVal spinnerDelay As Long) As String");
         output.AppendLine("    Dim http As New XPHttpClient");
         output.AppendLine("    Dim document As XPJsonDocument");
         output.AppendLine("    Dim root As Variant");
@@ -356,7 +337,7 @@ internal sealed record BrowserWasmServerBridgePlan(
         output.AppendLine("    " + CapabilityFunction + " = " + CapabilityVariable);
         output.AppendLine("End Function");
         output.AppendLine();
-        output.AppendLine("Private Function " + InvokeFunction + "(procedureId As String, arguments As Variant, spinnerDelay As Integer) As Variant");
+        output.AppendLine("Private Function " + InvokeFunction + "(ByVal procedureId As String, ByVal bridgeArgs As XPJsonArray, ByVal spinnerDelay As Long) As Variant");
         output.AppendLine("    Dim http As New XPHttpClient");
         output.AppendLine("    Dim payload As New XPJsonObject");
         output.AppendLine("    Dim response As XPHttpResponse");
@@ -366,11 +347,16 @@ internal sealed record BrowserWasmServerBridgePlan(
         output.AppendLine("    Call http.SetHeader(\"X-XPS-WASM-Spinner-Delay\", CStr(spinnerDelay))");
         output.AppendLine("    Call http.SetHeader(\"X-XPS-WASM-Capability\", " + CapabilityFunction + "(spinnerDelay))");
         output.AppendLine("    Call payload.Set(\"procedure\", procedureId)");
-        output.AppendLine("    Call payload.Set(\"arguments\", arguments)");
+        output.AppendLine("    Call payload.Set(\"arguments\", bridgeArgs)");
         output.AppendLine("    Set response = http.PostJson(\"__xpscript_bridge\", payload)");
         output.AppendLine("    Set document = response.Json()");
         output.AppendLine("    root = document.Root.AsObject()");
-        output.AppendLine("    " + InvokeFunction + " = root.Get(\"result\")");
+        output.AppendLine("    Dim bridgeResult As Variant");
+        output.AppendLine("    bridgeResult = root.Get(\"result\")");
+        output.AppendLine("    If TypeName(bridgeResult) = \"XPScriptJsonArray\" Then");
+        output.AppendLine("        If bridgeResult.Count = 1 Then bridgeResult = bridgeResult.Get(0)");
+        output.AppendLine("    End If");
+        output.AppendLine("    " + InvokeFunction + " = bridgeResult");
         output.AppendLine("    Call http.Dispose()");
         output.AppendLine("End Function");
     }

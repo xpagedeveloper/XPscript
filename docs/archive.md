@@ -46,6 +46,14 @@ Wend
 
 `IsFile` and `IsFolder` are mutually exclusive. Every `ArchiveEntry` is one or the other. `IsDirectory` is not part of the public XPScript API.
 
+| Member | Syntax | Parameters | Description |
+| --- | --- | --- | --- |
+| `Archive.GetFirstEntry` | `archive.GetFirstEntry()` | none | Returns the first archive entry, or `Nothing` when the archive is empty. |
+| `Archive.GetNextEntry` | `archive.GetNextEntry(previousEntry)` | `previousEntry`: the current `ArchiveEntry`. | Returns the next archive entry, or `Nothing` at the end. |
+| `MemoryArchive.GetFirstEntry` | `archive.GetFirstEntry()` | none | Returns the first in-memory archive entry, or `Nothing` when empty. |
+| `MemoryArchive.GetNextEntry` | `archive.GetNextEntry(previousEntry)` | `previousEntry`: the current `ArchiveEntry`. | Returns the next in-memory archive entry, or `Nothing` at the end. |
+| `ArchiveEntry.IsFolder` | `entry.IsFolder` | none | True when the entry represents a folder. |
+
 ## ArchiveEntry properties
 
 The public entry surface includes:

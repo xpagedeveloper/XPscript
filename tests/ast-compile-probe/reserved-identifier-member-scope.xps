@@ -1,0 +1,36 @@
+Class IdentifierScope
+    Public Application As String
+    Public Body As String
+    Public Sub SetValues(applicationValue As String, bodyValue As String)
+        Me.Application = applicationValue
+        Me.Body = bodyValue
+    End Sub
+End Class
+
+Public Type IdentifierRecord
+    Application As String
+    Body As String
+End Type
+
+Enum ReservedValueScope
+    Application
+    Body
+End Enum
+
+Sub Main()
+    Dim item As New IdentifierScope()
+    item.SetValues("application", "body")
+    If item.Application <> "application" Or item.Body <> "body" Then
+        Error 5, "Reserved-name member scope was changed."
+    End If
+    Dim record As IdentifierRecord
+    record.Application = "type-application"
+    record.Body = "type-body"
+    If record.Application <> "type-application" Or record.Body <> "type-body" Then
+        Error 5, "Reserved-name user-type field scope was changed."
+    End If
+    If ReservedValueScope.Application = ReservedValueScope.Body Then
+        Error 5, "Reserved-name enum member scope was changed."
+    End If
+    Print "RESERVED_IDENTIFIER_MEMBER_SCOPE_OK"
+End Sub

@@ -1,0 +1,277 @@
+param(
+    [string]$CompilerPath,
+    [string]$OutputRoot,
+    [string]$PublishedCompilerPath,
+    [string]$OnlyName
+)
+
+$ErrorActionPreference = "Stop"
+
+$root = Resolve-Path (Join-Path $PSScriptRoot "../..")
+$compatTempRoot = if ([string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEMP_ROOT)) { Join-Path $root "out/ast-compat-temp" } else { Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-compat-temp' }
+if ([string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEMP_ROOT)) {
+    $env:XPSCRIPT_TEMP_ROOT = $compatTempRoot
+}
+$null = New-Item -ItemType Directory -Force -Path $env:XPSCRIPT_TEMP_ROOT
+$compiler = if ([string]::IsNullOrWhiteSpace($CompilerPath)) {
+    Join-Path $root "src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll"
+} else {
+    [System.IO.Path]::GetFullPath($CompilerPath)
+}
+if (-not (Test-Path -LiteralPath $compiler)) { throw "Compiler DLL not found: $compiler" }
+$outRoot = if ([string]::IsNullOrWhiteSpace($OutputRoot) -and -not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEST_OUTPUT_ROOT)) {
+    [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT)
+} elseif ([string]::IsNullOrWhiteSpace($OutputRoot)) {
+    Join-Path $root "out/ast-compat"
+} else {
+    [System.IO.Path]::GetFullPath($OutputRoot)
+}
+$publishedCompiler = if ([string]::IsNullOrWhiteSpace($PublishedCompilerPath)) {
+    $null
+} else {
+    [System.IO.Path]::GetFullPath($PublishedCompilerPath)
+}
+if ($publishedCompiler -and -not (Test-Path -LiteralPath $publishedCompiler)) {
+    throw "Published compiler not found: $publishedCompiler"
+}
+
+function Invoke-BoundedReferenceCompiler([string]$compilerPath, [string[]]$arguments, [string]$workingDirectory, [int]$timeoutMilliseconds = 30000) {
+    $start = [System.Diagnostics.ProcessStartInfo]::new()
+    if ($compilerPath.EndsWith(".dll", [StringComparison]::OrdinalIgnoreCase)) {
+        $start.FileName = "dotnet"
+        [void]$start.ArgumentList.Add($compilerPath)
+    } else {
+        $start.FileName = $compilerPath
+    }
+    foreach ($argument in $arguments) { [void]$start.ArgumentList.Add($argument) }
+    $start.WorkingDirectory = $workingDirectory
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $start.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+    $process = [System.Diagnostics.Process]::new()
+    $process.StartInfo = $start
+    [void]$process.Start()
+    $stdout = $process.StandardOutput.ReadToEndAsync()
+    $stderr = $process.StandardError.ReadToEndAsync()
+    $process.StandardInput.Close()
+    if (-not $process.WaitForExit($timeoutMilliseconds)) {
+        $process.Kill($true)
+        [void]$process.WaitForExit(5000)
+        throw "Reference compiler timed out after $timeoutMilliseconds ms: $($arguments -join ' ')"
+    }
+    $stdoutReady = $stdout.Wait(5000)
+    $stderrReady = $stderr.Wait(5000)
+    if (-not ($stdoutReady -and $stderrReady)) {
+        try { $process.Kill($true) } catch { }
+        throw "Reference compiler descendants kept output handles open after exit: $($arguments -join ' ')"
+    }
+    return @{ ExitCode = $process.ExitCode; Output = $stdout.Result + $stderr.Result }
+}
+
+New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
+$absoluteIncludeRoot = Join-Path $outRoot "absolute-include-source"
+New-Item -ItemType Directory -Force -Path $absoluteIncludeRoot | Out-Null
+$absoluteIncludeHelper = Join-Path $absoluteIncludeRoot "helper.xps"
+$absoluteIncludeMain = Join-Path $absoluteIncludeRoot "main.xps"
+[System.IO.File]::WriteAllText($absoluteIncludeHelper, "Function AbsoluteHelperValue() As Integer`n    Return 84`nEnd Function`n")
+[System.IO.File]::WriteAllText($absoluteIncludeMain, "Include `"$absoluteIncludeHelper`"`nSub Main()`n    Print AbsoluteHelperValue()`nEnd Sub`n")
+$deleteOpenExpected = if ($IsWindows) { @("DELETE_WHILE_OPEN_BLOCKED") } else { @("DELETE_WHILE_OPEN_SUCCEEDED") }
+
+$tests = @(
+    @{ Name = "date-date-comparison"; File = "date-date-comparison.xps"; Expected = @(
+        "DATE_LT_OK", "DATE_LTE_OK", "DATE_GT_OK", "DATE_GTE_OK", "DATE_NE_OK", "DATE_EQ_OK"
+    ) },
+    @{ Name = "print"; File = "01-print.xps"; Expected = @("AST_PRINT_OK") },
+    @{ Name = "arithmetic"; File = "02-arithmetic.xps"; Expected = @("14", "20") },
+    @{ Name = "if-single-line"; File = "03-if-single-line.xps"; Expected = @("SINGLE_TRUE") },
+    @{ Name = "if-block"; File = "04-if-block.xps"; Expected = @("BLOCK_TRUE") },
+    @{ Name = "if-elseif-else"; File = "05-if-elseif-else.xps"; Expected = @("TWO") },
+    @{ Name = "if-boolean"; File = "06-if-boolean.xps"; Expected = @("BOOLEAN_OK") },
+    @{ Name = "if-nested"; File = "07-if-nested.xps"; Expected = @("NESTED_OK") },
+    @{ Name = "function-return"; File = "08-function-return.xps"; Expected = @("42") },
+    @{ Name = "function-parameters"; File = "09-function-parameters.xps"; Expected = @("42") },
+    @{ Name = "deftype-runtime-parity"; File = "../ast-compile-probe/deftype-runtime-parity.xps"; Expected = @("40", "42", "PARAM_OK", "CLASS_PARAM_OK") },
+    @{ Name = "nested-function-calls"; File = "10-nested-function-calls.xps"; Expected = @("42") },
+    @{ Name = "if-function-call"; File = "11-if-function-call.xps"; Expected = @("CALL_IF_OK") },
+    @{ Name = "comments-and-rem"; File = "12-comments-and-rem.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects Rem comments; packaged AST-routed d56b84b9 build accepts this fixture"; Expected = @("COMMENTS_OK", "REM_SEPARATOR_OK", "REMEMBER_OK") },
+    @{ Name = "line-continuation"; File = "13-line-continuation.xps"; Expected = @("3") },
+    @{ Name = "application-newline"; File = "14-application-newline.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source lacks Application.NewLine; packaged AST-routed d56b84b9 build supports this fixture"; Expected = @("NEWLINE_BEGIN", "A", "B", "NEWLINE_END") },
+    @{ Name = "goto-loop"; File = "15-goto-loop.xps"; Expected = @("3", "done") },
+    @{ Name = "goto-loop-body"; File = "../ast-compile-probe/goto-loop-body.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects the ForAll expression input and flags statements skipped by same-scope GoTo as unreachable; AST supports the documented For/ForAll transfers"; Expected = @("6", "15") },
+    @{ Name = "qualified-p-member-runtime"; File = "../ast-compile-probe/qualified-p-member-runtime.xps"; Expected = @("Kalle") },
+    @{ Name = "archive-api-text-literals"; File = "archive-api-text-literals.xps"; LegacyCompatible = $false; LegacyNote = "the pre-migration source treats Archive API-like text inside a string literal as executable Archive usage; AST honors string literal boundaries"; Expected = @('New Archive("data.7z", True) archive.Password archive.IsEncrypted archive.Create("gzip") archive.AddText') },
+    @{ Name = "nested-resume-targets"; File = "../../samples/nested-resume-targets.xps"; Expected = @("outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after") },
+    @{ Name = "resume-current-next-runtime"; File = "../ast-compile-probe/resume-current-next-runtime.xps"; Expected = @("RESUME_NEXT_RUNTIME=OK") },
+    @{ Name = "resume-next-rearm"; File = "../ast-compile-probe/resume-next-rearm.xps"; Expected = @("AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK") },
+    @{ Name = "list-byref-copyback"; File = "../ast-compile-probe/list-byref-copyback.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects List element access; packaged AST-routed d56b84b9 build accepts it"; Expected = @("TAG_EVALUATED_ONCE", "11", "hello!") },
+    @{ Name = "list-byref-multiple"; File = "../ast-compile-probe/list-byref-multiple.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source compiles but leaves List values unchanged (1, 2); AST ByRef copy-back updates them (11, 22)"; Expected = @("11", "22") },
+    @{ Name = "list-byref-shared-alias-runtime"; File = "../ast-compile-probe/list-byref-shared-alias-runtime.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source uses separate List argument temporaries (1, 32, 1); AST aliases the same writable List element (31, 62, 31)"; Expected = @("31", "62", "31") },
+    @{ Name = "array-parameter-runtime-next"; File = "../ast-compile-probe/array-parameter-runtime-next.xps"; Expected = @("41:-2:0") },
+    @{ Name = "resume-handler-error"; File = "../ast-compile-probe/resume-handler-error.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source emits missing __ls_stmt_after_* labels and unreachable-code diagnostics; AST supports handler-error propagation"; Expected = @("7001", "PROPAGATION_OK") },
+    @{ Name = "file-io-portability"; File = "../../samples/file-io-portability.xps"; Expected = @() },
+    @{ Name = "increment-compound-operators"; File = "../../samples/increment-compound-operators.xps"; Expected = @("INCREMENT-COMPOUND-OPERATORS=OK") },
+    @{ Name = "file-position-reset"; File = "../../samples/file-position-reset.xps"; Expected = @("LOF=5", "SEEK-AFTER-PUT=6", "LOC-AFTER-PUT=5", "SEEK-RESET=1", "RESET-FREEFILE=1", "FILE-POSITION-RESET=OK") },
+    @{ Name = "file-text"; File = "../ast-compile-probe/file-text-next.xps"; Expected = @("FILE_TEXT_OK") },
+    @{ Name = "file-get"; File = "../ast-compile-probe/file-get-next.xps"; Expected = @("FILE_GET_OK") },
+    @{ Name = "file-input-chars"; File = "../ast-compile-probe/file-input-chars-next.xps"; Expected = @("FILE_INPUT_CHARS_OK") },
+    @{ Name = "file-lock"; File = "../ast-compile-probe/file-lock-next.xps"; Expected = @("FILE_LOCK_OK") },
+    @{ Name = "file-copy-name"; File = "../ast-compile-probe/file-copy-name-next.xps"; LegacyCompatible = $IsWindows; LegacyNote = $(if ($IsWindows) { $null } else { "pre-migration Linux runtime exits because FileCopy does not create the relative destination; observed in Ubuntu Language FullTest runs 1708 and 1711; AST runtime remains covered" }); Expected = @("FILE_COPY_NAME_AST_OK") },
+    @{ Name = "file-attributes"; File = "../ast-compile-probe/file-attributes-next.xps"; Expected = @("FILE_ATTRIBUTES_AST_OK") },
+    @{ Name = "inline-kill"; File = "../ast-compile-probe/inline-kill-next.xps"; Expected = @("INLINE_KILL_AST_OK") },
+    @{ Name = "file-delete-open"; File = "../../samples/file-delete-open-semantics.xps"; Expected = $deleteOpenExpected },
+    @{ Name = "file-runtime"; File = "../ast-compile-probe/file-runtime-next.xps"; Expected = @("FILE_RUNTIME_OK") },
+    @{ Name = "array-storage-bounds"; File = "../ast-compile-probe/array-storage-bounds.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects Variant-to-Long-array replacement with XPS2001; AST supports compatible array replacement and preserves bounds"; Expected = @("ARRAY_STORAGE_BOUNDS_OK") },
+    @{ Name = "application-crypto"; File = "../../samples/application-crypto.xps"; Expected = @("APPLICATION_CRYPTO_OK") },
+    @{ Name = "xml-parity"; File = "../ast-compile-probe/xml-parity.xps"; Expected = @("root", "Åsa & Anna", "43", "False", '<root id="43"><child>Åsa &amp; Anna</child></root>', "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK") },
+    @{ Name = "json-runtime"; File = "../ast-compile-probe/json-runtime.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source cannot enumerate XPJsonArray with ForAll and exits with 'ForAll requires a list, array, or enumerable value.'; AST supports the documented enumerable runtime behavior"; Expected = @('{"name":"\u00C5sa","values":[7],"active":true}', "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range.") },
+    @{ Name = "date-runtime-api"; File = "../ast-compile-probe/date-runtime-api-next.xps"; Expected = @("DATE_RUNTIME_API_OK") },
+    @{ Name = "date-builtins"; File = "../ast-compile-probe/date-builtins-next.xps"; Expected = @("DATE_BUILTINS_OK") },
+    @{ Name = "date-parts"; File = "../ast-compile-probe/date-parts-next.xps"; Expected = @("DATE_PARTS_OK") },
+    @{ Name = "date-values"; File = "../ast-compile-probe/date-values-next.xps"; Expected = @("DATE_VALUES_OK") },
+    @{ Name = "application-runtime-args"; File = "../../samples/application-runtime-args-copy.xps"; RuntimeArguments = @("alpha", "beta"); Expected = @("LOW=0", "HIGH=1", "TYPE0=STRING", "FIRST0-BEFORE=alpha", "SECOND0-BEFORE=alpha", "TYPE0-AFTER=STRING", "FIRST0-AFTER=123", "SECOND0-AFTER=alpha", "RUNTIME0-AFTER=alpha") },
+    @{ Name = "native-scalar-abi"; File = "../../samples/native-scalar-abi.xps"; Expected = @("NATIVE_SCALAR_ABI=OK") },
+    @{ Name = "array-sort"; File = "../../samples/array-sort-regression.xps"; Expected = @("ARRAY_SORT_OK") },
+    @{ Name = "redim-array"; File = "../ast-compile-probe/redim-array.xps"; Expected = @("2", "9", "9") },
+    @{ Name = "redim-fixed-array-next"; File = "../ast-compile-probe/redim-fixed-array-next.xps"; Expected = @("0", "3", "7", "REDIM_FIXED_ARRAY=OK") },
+    @{ Name = "native-unicode-declaration"; File = "../../samples/native-unicode-declaration.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration parser rejects Alias after Unicode; AST supports the declared syntax"; Expected = @("NATIVE-UNICODE-COMPILE-OK") },
+    @{ Name = "redim-dynamic-nonzero-runtime"; File = "../ast-compile-probe/redim-dynamic-nonzero-runtime.xps"; Expected = @("REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK") },
+    @{ Name = "operators-core"; File = "../ast-compile-probe/operators-core.xps"; Expected = @("POW=8", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "LIKE_BINARY=OK", "LIKE_DIGITS=OK", "NOTBITS=-4") },
+    @{ Name = "multiline-string-literals"; File = "../../samples/multiline-string-literals.xps"; Expected = @("PIPE=first line<LF>second `"quoted`" line<LF>third | pipe", "BRACE=alpha<LF>beta `"quoted`" line<LF>gamma } brace", "SINGLE-PIPE=single `"pipe`" value", "SINGLE-BRACE=single `"brace`" value", "MULTILINE-STRING=OK") },
+    @{ Name = "operators-arrays"; File = "../../samples/operators-arrays.xps"; Expected = @("LIKE-DIGITS=OK", "LIKE-QUESTION=OK", "LIKE-RANGE=OK", "LIKE-NEGATE=OK", 'BRACE=Hello "Fredrik"', "BAR=Hello | Fredrik", "LINE-CONTINUE", "POW=64", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4", "TYPEDARRAY=1:4:One|Two|Three|Four", "REDIM=One|Two|Three|Four|Five", "APPEND=1:6:One|Two|Three|Four|Five|Six", "GETINDEX=5", "GETINDEX-MISS-NULL=OK", "EXPLODE=A|a|B|b|B", "UNIQUE=A|B", "SLICE=a|B|b", "SPLICE-REMOVED=a|B", "SPLICE-ARRAY=A|X|Y|b|B") },
+    @{ Name = "gosub-parity-audit"; File = "../ast-compile-probe/gosub-parity-audit.xps"; Expected = @("worker", "2", "after") },
+    @{ Name = "gosub-error-handler"; File = "../ast-compile-probe/gosub-on-error-goto.xps"; Expected = @("handled", "recovered", "after") },
+    @{ Name = "gosub-loop"; File = "../ast-compile-probe/gosub-loop.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source generates invalid labels and unreachable-code diagnostics for GoSub in a For loop; AST supports the documented control flow"; Expected = @("3") },
+    @{ Name = "multiple-gosub"; File = "../ast-compile-probe/multiple-gosub.xps"; Expected = @("one", "two", "after") },
+    @{ Name = "nested-gosub"; File = "../ast-compile-probe/nested-gosub.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source generates invalid labels and unreachable-code diagnostics for GoSub inside If; AST supports the documented control flow"; Expected = @("worker", "after") },
+    @{ Name = "nested-gosub-helper"; File = "../ast-compile-probe/nested-gosub-helper.xps"; Expected = @("outer", "inner", "after") },
+    @{ Name = "gosub-resume-next"; File = "../ast-compile-probe/gosub-on-error.xps"; Expected = @("recovered", "after") },
+    @{ Name = "static-local-baseline"; File = "../ast-compile-probe/static-local-baseline.xps"; Expected = @("1", "2") },
+    @{ Name = "forall-list-alias"; File = "../ast-compile-probe/forall-list-alias.xps"; Expected = @("a", "b", "11", "12", "one:BLUE", "two:GREEN", "a", "a", "b", "b", "12", "13", "5", "1", "2", "2") },
+    @{ Name = "list-membership-baseline"; File = "../ast-compile-probe/list-membership-baseline.xps"; Expected = @("True", "False") },
+    @{ Name = "list-erase"; File = "../ast-compile-probe/list-erase.xps"; Expected = @("False", "True", "False", "first", "1", "False", "False", "LIST_ERASE_OK") },
+    @{ Name = "include-nested-relative-and-bare"; File = "../ast-compile-probe/mcp-include-case/app/sub/main.xps"; Expected = @("42") },
+    @{ Name = "include-absolute-path"; SourcePath = $absoluteIncludeMain; Expected = @("84") },
+    @{ Name = "if-layouts"; File = "../../samples/if-layouts.xps"; Expected = @(
+        "SINGLE_VALUE=KALLE", "SINGLE_IF_ELSE=1", "SINGLE_IF_ELSE_FALSE=2", "SINGLE=OK",
+        "SINGLE_ELSE=OK", "STRING_ELSE=OK", "INLINE_ERROR=OK", "COMMENTED_BLOCK_THEN=OK",
+        "BLOCK=OK", "MULTILINE_ELSEIF=OK", "SPLIT_THEN=OK", "SPLIT_ELSEIF=OK",
+        "INLINE_ELSEIF=OK", "DATE_SINGLE=OK"
+    ) },
+    @{ Name = "type-array-member-index"; File = "../ast-compile-probe/type-array-member-index.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects ReDim on Type-array members; AST adds member access and multidimensional indexing"; Expected = @("42") },
+    @{ Name = "type-array-fixed-multidimensional"; File = "../ast-compile-probe/type-array-fixed-multidimensional.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects Type-array member indexing; AST adds fixed and multidimensional member access"; Expected = @("1", "2", "22", "33") },
+    @{ Name = "type-array-redim-option-base"; File = "../ast-compile-probe/type-array-redim-option-base.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects ReDim on Type-array members; AST adds this behavior"; Expected = @("1", "3") },
+    @{ Name = "type-value-copy"; File = "../../samples/type-value-copy.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source aliases Type values on assignment, contrary to language-reference.md value-copy contract"; Expected = @("FIRST=Changed:99", "SECOND=Alice:40") },
+    @{ Name = "type-nested-value-copy"; File = "../../samples/type-nested-value-copy.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects ReDim on nested Type-array members; AST supports deep value copies across nested arrays"; Expected = @("NAME=Fredrik", "CITY=Linkoping", "CODE=A", "VALUE=10") },
+    @{ Name = "module-nested-type-value-copy"; File = "../../samples/module-nested-type-value-copy.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects indexing Type-array members; AST supports module-level deep value copies"; Expected = @("Original", "Stockholm", "11122", "10", "20", "Stockholm") },
+    @{ Name = "type-byval-copy"; File = "../../samples/type-byval-copy.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source passes Type ByVal parameters by reference, contrary to language-reference.md copy semantics"; Expected = @("10") }
+)
+
+$missingLegacyNotes = @($tests | Where-Object {
+    $_.LegacyCompatible -eq $false -and [string]::IsNullOrWhiteSpace($_.LegacyNote)
+})
+if ($missingLegacyNotes.Count -gt 0) {
+    throw "Every AST-only compatibility fixture must explain its pre-migration exclusion: $($missingLegacyNotes.Name -join ', ')"
+}
+
+if (-not [string]::IsNullOrWhiteSpace($OnlyName)) {
+    $tests = @($tests | Where-Object { $_.Name -eq $OnlyName })
+    if ($tests.Count -ne 1) { throw "Expected one compatibility fixture named '$OnlyName'; found $($tests.Count)." }
+}
+
+New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
+$referenceMatchedCount = 0
+
+foreach ($test in $tests) {
+    Write-Host "=== AST compatibility baseline: $($test.Name) ==="
+    $source = if ($test.SourcePath) { [System.IO.Path]::GetFullPath($test.SourcePath) } else { [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot $test.File)) }
+    if ($test.Name -in @("file-copy-name", "file-attributes", "inline-kill", "file-delete-open", "file-runtime")) {
+        $sourceContext = Join-Path $outRoot "source-context-$($test.Name)"
+        New-Item -ItemType Directory -Force -Path $sourceContext | Out-Null
+        $isolatedSource = Join-Path $sourceContext (Split-Path -Leaf $source)
+        Copy-Item -LiteralPath $source -Destination $isolatedSource -Force
+        $source = $isolatedSource
+    }
+    $expected = @($test.Expected)
+    $runtimeArguments = @($test.RuntimeArguments)
+    $publishedActual = $null
+    if ($publishedCompiler -and $test.LegacyCompatible -ne $false) {
+        if ($publishedCompiler.EndsWith(".dll", [StringComparison]::OrdinalIgnoreCase) -and $test.Name -notin @("file-attributes", "inline-kill", "file-delete-open", "file-runtime")) {
+            $referenceOutputName = "reference-" + $test.Name
+            if ($IsWindows) { $referenceOutputName += ".exe" }
+            $referenceOutput = Join-Path $outRoot $referenceOutputName
+            $referenceSourceDirectory = Join-Path $outRoot "reference-source-$($test.Name)"
+            New-Item -ItemType Directory -Force -Path $referenceSourceDirectory | Out-Null
+            $referenceSource = Join-Path $referenceSourceDirectory (Split-Path -Leaf $source)
+            Copy-Item -LiteralPath $source -Destination $referenceSource -Force
+            $referenceCompile = Invoke-BoundedReferenceCompiler $publishedCompiler @('compile', (Split-Path -Leaf $referenceSource), '-o', $referenceOutput) $referenceSourceDirectory 120000
+            if ($referenceCompile.ExitCode -ne 0) {
+                throw "Reference compiler failed to compile $($test.Name), exit code $($referenceCompile.ExitCode)`n$($referenceCompile.Output)"
+            }
+            $referenceAssembly = if (Test-Path -LiteralPath $referenceOutput -PathType Leaf) {
+                $referenceOutput
+            } else {
+                Join-Path $referenceOutput 'Generated.dll'
+            }
+            if (-not (Test-Path -LiteralPath $referenceAssembly)) {
+                throw "Reference compiler produced no executable for $($test.Name).`n$($referenceCompile.Output)"
+            }
+            $referenceWorkingDirectory = if ($test.Name -in @("file-copy-name", "file-attributes", "inline-kill", "file-delete-open", "file-runtime")) {
+                Split-Path -Parent $source
+            } elseif ($referenceAssembly -eq $referenceOutput) {
+                $outRoot
+            } else {
+                $referenceOutput
+            }
+            $referenceRun = Invoke-BoundedReferenceCompiler $referenceAssembly $runtimeArguments $referenceWorkingDirectory
+        } else {
+            $publishedArgs = @('run', $source, '--no-daemon')
+            if ($runtimeArguments.Count -gt 0) { $publishedArgs += @('--Args', ($runtimeArguments -join ' ')) }
+            $referenceRun = Invoke-BoundedReferenceCompiler $publishedCompiler $publishedArgs $root
+        }
+        $publishedLines = @($referenceRun.Output -split "`r?`n")
+        if ($referenceRun.ExitCode -ne 0) {
+            throw "Reference compiler failed: $($test.Name), exit code $($referenceRun.ExitCode)`n$($publishedLines -join "`n")"
+        }
+        $publishedActual = @($publishedLines |
+            ForEach-Object { "$_".TrimEnd() } |
+            Where-Object { $_ -and $_ -notmatch '^XPScript version ' })
+        if (($publishedActual -join "`n") -cne ($expected -join "`n")) {
+            throw "Reference compiler output mismatch for $($test.Name). Expected [$($expected -join ', ')] but got [$($publishedActual -join ', ')]"
+        }
+        Write-Host "LEGACY_COMPAT=OK fixture=$($test.Name)"
+        $referenceMatchedCount++
+    } elseif ($publishedCompiler) {
+        $reason = if ($test.LegacyNote) { " reason=`"$($test.LegacyNote)`"" } else { "" }
+        Write-Host "LEGACY_REFERENCE_NOT_APPLICABLE fixture=$($test.Name)$reason"
+    }
+    $output = Join-Path $outRoot $test.Name
+    if ($IsWindows) { $output += ".exe" }
+    dotnet $compiler ast-compile $source -o $output
+    if ($LASTEXITCODE -ne 0) { throw "Compilation failed: $($test.Name)" }
+
+    $generated = Join-Path $output "Generated.dll"
+    if (-not (Test-Path $generated)) { throw "AST compilation produced no executable: $($test.Name)" }
+    $runtimeExitCode = 0
+    if ($test.Name -in @("file-copy-name", "file-attributes", "inline-kill", "file-delete-open", "file-runtime")) {
+        Push-Location (Split-Path -Parent $source)
+        try { $lines = @(& dotnet $generated @runtimeArguments); $runtimeExitCode = $LASTEXITCODE }
+        finally { Pop-Location }
+    } else {
+        $lines = @(& dotnet $generated @runtimeArguments)
+        $runtimeExitCode = $LASTEXITCODE
+    }
+    if ($runtimeExitCode -ne 0) { throw "Program failed: $($test.Name), exit code $runtimeExitCode" }
+    $actual = @($lines | ForEach-Object { "$_".TrimEnd() })
+    if (($actual -join "\n") -cne ($expected -join "\n")) {
+        throw "Output mismatch for $($test.Name). Expected [$($expected -join ', ')] but got [$($actual -join ', ')]"
+    }
+    if ($publishedActual -and ($actual -join "`n") -cne ($publishedActual -join "`n")) {
+        throw "Published/AST runtime mismatch for $($test.Name). Published [$($publishedActual -join ', ')] but AST [$($actual -join ', ')]"
+    }
+}
+
+$baselineSummary = if ($publishedCompiler) { "; matched $referenceMatchedCount legacy-compatible fixtures to pre-migration compiler $publishedCompiler" } else { " against checked-in output expectations" }
+Write-Host "AST compatibility baseline passed: $($tests.Count) deterministic programs compiled and executed through AST$baselineSummary."

@@ -1,0 +1,5 @@
+Sub Main()
+    Dim directSession As New NotesSession
+    Call directSession.GetDatabase("", "names.nsf")
+    Call directSession.Recycle()
+End Sub

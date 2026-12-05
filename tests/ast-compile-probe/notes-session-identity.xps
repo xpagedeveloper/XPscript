@@ -1,0 +1,71 @@
+Option Declare
+
+Dim moduleSession As NotesSession
+Dim moduleNote As NotesDocument
+Dim initializedModuleSession As New NotesSession()
+
+Sub Main()
+    Dim session As NotesSession
+    Dim name As NotesName
+    Dim database As NotesDatabase
+    Dim note As NotesDocument
+    Dim view As NotesView
+    Dim access As NotesDatabaseAccess
+    Dim documents As NotesDocumentCollection
+    Dim item As NotesItem
+    Dim dateTime As NotesDateTime
+    Dim agent As NotesAgent
+    Dim failedFields As Variant
+    Set session = New NotesSession()
+    session.ConvertMIME = False
+    moduleSession.ConvertMIME = False
+    initializedModuleSession.ConvertMIME = False
+    Print moduleNote.GetFirstItem("Subject")
+    Print session.EffectiveUserName
+    Set name = session.UserNameObject
+    If name Is Nothing Then Error 5, "NotesSession.UserNameObject returned Nothing"
+    Print name.Addr822Comment1
+    Print name.Addr822Comment2
+    Print name.Addr822Comment3
+    Print name.Generation
+    Print name.Given
+    Print name.Initials
+    Print name.Keyword
+    Print name.Language
+    Print name.Surname
+    Set name = Nothing
+    Set database = session.GetDatabase("", "names.nsf")
+    database.Title = "AST compile only"
+    Print database.Title
+    Set access = database.QueryAccess()
+    Print access.LevelName
+    Print documents.Count
+    Print item.Name
+    Print item.Text
+    Print item.Values(1)
+    Print item.Values
+    Print CStr(item.Values(1)) & CStr(item.Values(2))
+    Print item.Values(item.Values(1))
+    Print note.GetItemValue("Subject")
+    Print note.GetItemValue("Subject")(1)
+    Print note.GetItemValue("Subject")(item.Values(2))
+    Set note = note.GetItemValue("Subject")(2)
+    Set note = item.Values(2)
+    Print note.GetFirstItem("Subject")
+    Print item.DateTimeValue
+    Print view.GetDocumentByKey("key")
+    Print database.GetDocumentByUNID("00000000000000000000000000000000")
+    Print note.UniversalID
+    Print view.Name
+    Call note.ComputeWithForm(False, False, failedFields)
+    Call name.Recycle()
+    Print dateTime.IsValidDate
+    Call dateTime.SetNow()
+    Set dateTime = Nothing
+    Call dateTime.Recycle()
+    Print agent.Name
+    Print agent.Trigger
+    Set agent = Nothing
+    Call agent.Recycle()
+    Call session.Recycle()
+End Sub

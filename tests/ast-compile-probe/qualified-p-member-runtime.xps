@@ -1,0 +1,10 @@
+Class Person
+    Public Name As String
+End Class
+
+Sub Main()
+    Dim p As Person
+    Set p = New Person()
+    p.Name = "Kalle"
+    Print p.Name
+End Sub

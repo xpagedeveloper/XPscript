@@ -1,0 +1,3 @@
+Sub RouteEndpoint([FromRoute] ByVal id As Integer, [FromQuery] ByVal verbose As Boolean, [FromHeader:"X-Request-Id"] ByVal requestId As String, [FromCookie:"client-id"] ByVal clientId As String, [FromBody] ByVal payload As String)
+    Print "REST_PARAMETER_ATTRIBUTES_OK"
+End Sub

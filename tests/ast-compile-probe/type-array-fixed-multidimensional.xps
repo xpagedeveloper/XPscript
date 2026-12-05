@@ -1,0 +1,19 @@
+Type GridRecord
+    FixedValues(1 To 2) As Integer
+    Matrix(1 To 2, 0 To 1) As Integer
+    DynamicMatrix() As Integer
+End Type
+
+Sub Main()
+    Dim item As GridRecord
+    item.FixedValues(1) = 7
+    item.FixedValues(2) = 8
+    item.Matrix(1, 0) = 11
+    item.Matrix(2, 1) = 22
+    ReDim item.DynamicMatrix(1 To 2, 0 To 1)
+    item.DynamicMatrix(2, 0) = 33
+    Print LBound(item.FixedValues)
+    Print UBound(item.FixedValues)
+    Print item.Matrix(2, 1)
+    Print item.DynamicMatrix(2, 0)
+End Sub

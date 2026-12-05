@@ -7,6 +7,12 @@ internal static class XPScriptArchiveFactory
 {
     public static object Create() => new XPScriptMemoryArchive();
 
+    public static bool SendToBrowser(object archive, object? downloadName)
+    {
+        if (archive is XPScriptMemoryArchive memoryArchive) return memoryArchive.SendToBrowser(downloadName);
+        throw new XPScriptRuntimeException(5, "Archive.SendToBrowser requires an in-memory archive.");
+    }
+
     public static object Create(object? value)
     {
         if (IsBytes(value)) return new XPScriptMemoryArchive(value);
@@ -69,6 +75,9 @@ internal sealed class XPScriptMemoryArchive
     public long CompressedSize => Snapshots().Sum(x => x.CompressedSize);
     public long UncompressedSize => Snapshots().Sum(x => x.Size);
     public LSArray Entries => Pack(Snapshots().Cast<object?>());
+
+    public XPScriptArchiveEntry? GetFirstEntry() => XPScriptArchiveIteratorRuntime.GetFirstEntry(this) as XPScriptArchiveEntry;
+    public XPScriptArchiveEntry? GetNextEntry(object? previousEntry) => XPScriptArchiveIteratorRuntime.GetNextEntry(this, previousEntry) as XPScriptArchiveEntry;
 
     public void Create(object? format = null)
     {

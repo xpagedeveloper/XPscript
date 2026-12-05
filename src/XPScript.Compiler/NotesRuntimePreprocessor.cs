@@ -1,205 +1,655 @@
-using System.Text.RegularExpressions;
+using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
 internal sealed class NotesRuntimePreprocessor
 {
     private const string NotesTypePattern = "NotesSession|NotesMail|NotesDatabase|NotesDatabaseAccess|NotesView|NotesDocumentCollection|NotesNoteCollection|NotesDocument|NotesItem|NotesRichTextItem|NotesRichTextNavigator|NotesRichTextParagraphStyle|NotesRichTextRange|NotesRichTextSection|NotesRichTextStyle|NotesRichTextTab|NotesRichTextTable|NotesRichTextDocLink|NotesName|NotesDateTime|NotesAgentResult|NotesAgent|NotesStream|NotesDXLImporter|NotesDXLExporter";
-
-    private static readonly Dictionary<string, string[]> NothingReturningMethods = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["NotesDatabase"] = ["OpenView", "GetDocumentByNoteId", "OpenDocumentByNoteId", "GetDocumentByUNID", "OpenDocumentByUNID", "Search", "FTSearch", "RunAgent", "GetAgent"],
-        ["NotesView"] = ["GetFirstDocumentByKey", "GetFirstDocument", "GetNextDocument"],
-        ["NotesDocumentCollection"] = ["GetFirstDocument", "GetNextDocument", "GetDocument"],
-        ["NotesDocument"] = ["GetFirstItem"]
-    };
-
-    private static readonly Dictionary<string, string[]> NothingReturningProperties = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["NotesItem"] = ["DateTimeValue"],
-        ["NotesRichTextItem"] = ["DateTimeValue"]
-    };
+    private static readonly HashSet<string> NotesTypes = NotesTypePattern.Split('|').ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     public string Transform(string source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        if (!source.Contains("Notes", StringComparison.OrdinalIgnoreCase)) return source;
+        var normalizedSource = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        var parsedDeclarations = new DeclarationParser(normalizedSource).ParseCompilationUnit();
+        if (!AstRuntimeFeatureSupport.IdentifierTokensIncludingTopLevel(parsedDeclarations)
+                .Any(token => NotesTypes.Contains(token.Text)))
+            return source;
 
-        var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        var lines = normalizedSource.Split('\n');
+        var stringTokens = new Lexer(normalizedSource).Lex()
+            .Where(token => token.Kind == SyntaxKind.StringToken)
+            .ToArray();
+        var stringSpans = stringTokens.Select(token => token.Span).ToArray();
+        var multilineStringSpans = stringTokens
+            .Where(token => token.Text.Length > 0 && (token.Text[0] is '{' or '|') && token.Text.Contains('\n'))
+            .Select(token => token.Span)
+            .ToArray();
+        var literalMarkerPrefix = "__XPS_NOTES_LITERAL_";
+        while (normalizedSource.Contains(literalMarkerPrefix, StringComparison.OrdinalIgnoreCase))
+            literalMarkerPrefix += "_";
+        var lineStarts = new int[lines.Length];
+        for (var index = 1; index < lines.Length; index++)
+            lineStarts[index] = lineStarts[index - 1] + lines[index - 1].Length + 1;
+        var notesDimDeclarations = SyntaxNodeTraversal.Descendants(parsedDeclarations)
+            .OfType<DimStatementSyntax>()
+            .Where(statement => statement.TypeNameToken is not null)
+            .OrderBy(statement => statement.Span.Start)
+            .ToArray();
+        var moduleFieldDeclarations = parsedDeclarations.Declarations.OfType<ModuleFieldDeclarationSyntax>()
+            .SelectMany(declaration => declaration.Fields)
+            .Where(field => field.TypeIdentifier is not null)
+            .OrderBy(field => field.Span.Start)
+            .ToArray();
+        var parsedStatements = SyntaxNodeTraversal.Descendants(parsedDeclarations)
+            .OfType<StatementSyntax>()
+            .ToArray();
         var output = new List<string>(lines.Length + 32);
         var notesVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notesVariableTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var notesDocumentCollections = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var typedNotesVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notesDocuments = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notesItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var replacementIndex = 0;
 
-        foreach (var raw in lines)
+        for (var index = 0; index < lines.Length; index++)
         {
-            var indent = raw[..(raw.Length - raw.TrimStart().Length)];
-            var line = raw.Trim();
-
-            var dimNew = Regex.Match(line, $@"^Dim\s+([A-Za-z_]\w*)\s+As\s+New\s+({NotesTypePattern})\s*(?:\((.*)\))?\s*$", RegexOptions.IgnoreCase);
-            if (dimNew.Success)
+            var raw = lines[index];
+            var lineStart = lineStarts[index];
+            var lineEnd = lineStart + raw.Length;
+            if (multilineStringSpans.Any(span => span.Start < lineStart && span.End >= lineEnd))
             {
-                var name = dimNew.Groups[1].Value;
-                var type = dimNew.Groups[2].Value;
-                RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocumentCollections, notesDocuments, notesItems);
-                output.Add(indent + $"Dim {name} As Variant");
-                output.Add(indent + $"{name} = {CreateExpression(type, dimNew.Groups[3].Value)}");
+                output.Add(raw);
                 continue;
             }
 
-            var dim = Regex.Match(line, $@"^Dim\s+([A-Za-z_]\w*)\s+As\s+({NotesTypePattern})\s*$", RegexOptions.IgnoreCase);
-            if (dim.Success)
+            var maskedRaw = raw;
+            var literalReplacements = new Dictionary<string, string>(StringComparer.Ordinal);
+            var literalMappings = new List<(int Start, int End, string Marker)>();
+            var lineStringSpans = stringSpans
+                .Select(span => (Start: Math.Max(span.Start, lineStart), End: Math.Min(span.End, lineEnd)))
+                .Where(span => span.Start < span.End)
+                .OrderByDescending(span => span.Start);
+            foreach (var span in lineStringSpans)
             {
-                var name = dim.Groups[1].Value;
-                var type = dim.Groups[2].Value;
-                RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocumentCollections, notesDocuments, notesItems);
-                output.Add(indent + $"Dim {name} As Variant");
-                output.Add(indent + $"{name} = XPScriptNotes.NothingValue");
+                var marker = literalMarkerPrefix + literalReplacements.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) + "__";
+                var localStart = span.Start - lineStart;
+                var localLength = span.End - span.Start;
+                literalReplacements.Add(marker, maskedRaw.Substring(localStart, localLength));
+                literalMappings.Add((span.Start, span.End, marker));
+                maskedRaw = maskedRaw[..localStart] + marker + maskedRaw[(localStart + localLength)..];
+            }
+
+            void AddLine(string value)
+            {
+                foreach (var (marker, literal) in literalReplacements)
+                    value = value.Replace(marker, literal, StringComparison.Ordinal);
+                output.Add(value);
+            }
+
+            var indent = maskedRaw[..(maskedRaw.Length - maskedRaw.TrimStart().Length)];
+            var line = maskedRaw.Trim();
+
+            var dimDeclaration = notesDimDeclarations.FirstOrDefault(statement =>
+                statement.Span.Start >= lineStart && statement.Span.End <= lineEnd);
+            var moduleFieldDeclaration = dimDeclaration is null
+                ? moduleFieldDeclarations.FirstOrDefault(field => field.Span.Start >= lineStart && field.Span.End <= lineEnd)
+                : null;
+            var typeName = dimDeclaration?.TypeNameToken?.Text ?? moduleFieldDeclaration?.TypeIdentifier?.Text;
+            if (typeName is not null && IsNotesType(typeName))
+            {
+                var name = dimDeclaration?.IdentifierToken.Text ?? moduleFieldDeclaration!.Identifier.Text;
+                var type = typeName;
+                RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocuments, notesItems);
+                var localConstruction = dimDeclaration?.Initializer as NewExpressionSyntax;
+                var isNewInitializer = localConstruction is not null || moduleFieldDeclaration?.IsNewInitializer == true;
+                if (isNewInitializer &&
+                    type.Equals("NotesSession", StringComparison.OrdinalIgnoreCase))
+                {
+                    typedNotesVariables.Add(name);
+                    AddLine(raw);
+                    continue;
+                }
+                if (dimDeclaration is null && moduleFieldDeclaration is not null &&
+                    !moduleFieldDeclaration.IsArray && !moduleFieldDeclaration.IsNewInitializer &&
+                    moduleFieldDeclaration.Initializer is null &&
+                    AstNotesRuntimeSurfaceSupport.IsTypedLocalType(type))
+                {
+                    typedNotesVariables.Add(name);
+                    AddLine(raw);
+                    continue;
+                }
+                if (dimDeclaration is not null && dimDeclaration.Initializer is null &&
+                    AstNotesRuntimeSurfaceSupport.IsTypedLocalType(type))
+                {
+                    typedNotesVariables.Add(name);
+                    notesDocuments.Remove(name);
+                    notesItems.Remove(name);
+                    AddLine(raw);
+                    continue;
+                }
+                AddLine(indent + $"Dim {name} As Variant");
+                if (localConstruction is not null)
+                {
+                    var arguments = ConstructorArguments(normalizedSource, localConstruction.OpenParenToken, localConstruction.CloseParenToken);
+                    AddLine(indent + $"{name} = {CreateExpression(type, arguments)}");
+                }
+                else if (moduleFieldDeclaration?.IsNewInitializer == true)
+                {
+                    var tokens = moduleFieldDeclaration.InitializerTokens;
+                    var openIndex = tokens.ToList().FindIndex(token => token.Kind == SyntaxKind.OpenParenToken);
+                    var closeIndex = tokens.ToList().FindLastIndex(token => token.Kind == SyntaxKind.CloseParenToken);
+                    var arguments = openIndex >= 0 && closeIndex > openIndex
+                        ? ConstructorArguments(normalizedSource, tokens[openIndex], tokens[closeIndex])
+                        : string.Empty;
+                    AddLine(indent + $"{name} = {CreateExpression(type, arguments)}");
+                }
+                else
+                {
+                    AddLine(indent + $"{name} = XPScriptNotes.NothingValue");
+                }
                 continue;
             }
 
-            var rewritten = Regex.Replace(line, @"\bNotesConst\s*\.", "XPScriptNotesConst.", RegexOptions.IgnoreCase);
-            rewritten = Regex.Replace(rewritten, @"(?<![\w.])SEARCH_DEPTH\b", "XPScriptNotesConst.SEARCH_DEPTH", RegexOptions.IgnoreCase);
-            rewritten = Regex.Replace(rewritten, @"(?<![\w.])SEARCH_BREADTH\b", "XPScriptNotesConst.SEARCH_BREADTH", RegexOptions.IgnoreCase);
-            rewritten = Regex.Replace(rewritten, @"\bNew\s+NotesSession\s*\((.*)\)", "XPScriptNotes.CreateSession($1)", RegexOptions.IgnoreCase);
+            var lineStatement = parsedStatements.FirstOrDefault(statement =>
+                statement.Span.Start >= lineStart && statement.Span.End <= lineEnd &&
+                string.Equals(raw.Trim(), normalizedSource.Substring(statement.Span.Start, statement.Span.Length), StringComparison.OrdinalIgnoreCase));
+            lineStatement ??= new StatementParser(raw, lineStart).ParseStatement();
 
-            if (Regex.IsMatch(rewritten, @"\.GetFirstDocumentByKey\s*\(", RegexOptions.IgnoreCase))
-                throw new CompilerException("NotesView.GetFirstDocumentByKey has been renamed to NotesView.GetDocumentByKey.");
+            var isConvertMimeAssignment = TryGetConvertMimeAssignment(lineStatement, normalizedSource, out var convertMimeTarget, out _) &&
+                notesVariables.Contains(convertMimeTarget) &&
+                notesVariableTypes.TryGetValue(convertMimeTarget, out var convertMimeType) &&
+                convertMimeType.Equals("NotesSession", StringComparison.OrdinalIgnoreCase);
 
-            rewritten = Regex.Replace(rewritten, @"\.GetDocumentByKey\s*\(", ".GetFirstDocumentByKey(", RegexOptions.IgnoreCase);
-
-            var recycle = Regex.Match(rewritten, @"^(?:Call\s+)?([A-Za-z_]\w*)\.Recycle\s*\(\s*\)\s*$", RegexOptions.IgnoreCase);
-            if (recycle.Success && notesVariables.Contains(recycle.Groups[1].Value))
+            var rewritten = line;
+            var notesValuesRewritten = TryRewriteNotesItemValueReads(
+                    lineStatement, line, normalizedSource, lineStart, raw.Length - raw.TrimStart().Length,
+                    notesItems, notesDocuments, literalMappings, out var astValuesRewrite);
+            if (notesValuesRewritten)
+                rewritten = astValuesRewrite;
+            var astNothingRewrite = string.Empty;
+            var nothingStatement = lineStatement;
+            var nothingSource = normalizedSource;
+            var nothingLineStart = lineStart;
+            var nothingIndentLength = raw.Length - raw.TrimStart().Length;
+            IReadOnlyList<(int Start, int End, string Marker)> nothingLiteralMappings = literalMappings;
+            if (notesValuesRewritten)
             {
-                var name = recycle.Groups[1].Value;
-                output.Add(indent + $"Call XPScriptNotes.RecycleValue({name})");
-                output.Add(indent + $"{name} = XPScriptNotes.NothingValue");
+                nothingStatement = new StatementParser(rewritten).ParseStatement();
+                nothingSource = rewritten;
+                nothingLineStart = 0;
+                nothingIndentLength = 0;
+                nothingLiteralMappings = Array.Empty<(int Start, int End, string Marker)>();
+            }
+            var notesNothingRewritten = TryRewriteNothingReturningMembers(
+                nothingStatement, rewritten, nothingSource, nothingLineStart, nothingIndentLength,
+                notesVariableTypes, typedNotesVariables, nothingLiteralMappings, out astNothingRewrite);
+            if (notesNothingRewritten)
+                rewritten = astNothingRewrite;
+            if (TryGetStandaloneRecycleTarget(lineStatement, out var recycleTarget) && notesVariables.Contains(recycleTarget))
+            {
+                if (typedNotesVariables.Contains(recycleTarget))
+                {
+                    AddLine(indent + rewritten);
+                    continue;
+                }
+                var name = recycleTarget;
+                AddLine(indent + $"Call XPScriptNotes.RecycleValue({name})");
+                if (!notesVariableTypes.TryGetValue(name, out var recycledType) ||
+                    !recycledType.Equals("NotesSession", StringComparison.OrdinalIgnoreCase))
+                    AddLine(indent + $"{name} = XPScriptNotes.NothingValue");
                 continue;
             }
 
-            var set = Regex.Match(rewritten, @"^Set\s+([A-Za-z_]\w*)\s*=\s*(.+)$", RegexOptions.IgnoreCase);
-            if (set.Success && notesVariables.Contains(set.Groups[1].Value))
+            if (TryGetNotesSetAssignment(lineStatement, out var setTarget) &&
+                notesVariables.Contains(setTarget))
             {
-                var name = set.Groups[1].Value;
-                var rhs = set.Groups[2].Value.Trim();
-                foreach (var documentName in notesDocuments.OrderByDescending(value => value.Length)) rhs = RewriteDocumentItemValues(rhs, documentName);
-                foreach (var itemName in notesItems.OrderByDescending(value => value.Length)) rhs = RewriteNotesItemValues(rhs, itemName);
-                rhs = RewriteNothingReturningMembers(rhs, notesVariableTypes);
+                if (typedNotesVariables.Contains(setTarget))
+                {
+                    var typedSet = new StatementParser(rewritten).ParseStatement() as SetStatementSyntax
+                        ?? throw new CompilerException("Typed Notes Set preservation lost its parsed assignment.");
+                    if (typedSet.Expression is NewExpressionSyntax typedConstruction &&
+                        notesVariableTypes.TryGetValue(setTarget, out var typedSetType))
+                    {
+                        var arguments = ConstructorArguments(rewritten, typedConstruction.OpenParenToken, typedConstruction.CloseParenToken);
+                        var factory = CreateExpression(typedSetType, arguments);
+                        rewritten = rewritten[..typedSet.Expression.Span.Start] + factory + rewritten[typedSet.Expression.Span.End..];
+                    }
+                    AddLine(indent + rewritten);
+                    continue;
+                }
+                var name = setTarget;
+                var rewrittenSet = new StatementParser(rewritten).ParseStatement() as SetStatementSyntax
+                    ?? throw new CompilerException("Notes Set ownership normalization lost its parsed assignment.");
+                var rhs = rewritten.Substring(rewrittenSet.Expression.Span.Start, rewrittenSet.Expression.Span.Length);
                 rhs = rhs.Equals("Nothing", StringComparison.OrdinalIgnoreCase) ? "XPScriptNotes.NothingValue" : $"XPScriptNotes.NormalizeObjectResult({rhs})";
                 var temp = "__notesReplacement" + (++replacementIndex).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                output.Add(indent + $"Dim {temp} As Variant");
-                output.Add(indent + $"{temp} = {rhs}");
-                output.Add(indent + $"Call XPScriptNotes.RecycleForReplacement({name}, {temp})");
-                output.Add(indent + $"{name} = {temp}");
+                AddLine(indent + $"Dim {temp} As Variant");
+                AddLine(indent + $"{temp} = {rhs}");
+                AddLine(indent + $"Call XPScriptNotes.RecycleForReplacement({name}, {temp})");
+                AddLine(indent + $"{name} = {temp}");
                 continue;
             }
 
-            foreach (var documentName in notesDocuments.OrderByDescending(value => value.Length)) rewritten = RewriteDocumentItemValues(rewritten, documentName);
-            foreach (var itemName in notesItems.OrderByDescending(value => value.Length)) rewritten = RewriteNotesItemValues(rewritten, itemName);
-            rewritten = RewriteNothingReturningMembers(rewritten, notesVariableTypes);
-
-            foreach (var collectionName in notesDocumentCollections)
+            if (isConvertMimeAssignment)
             {
-                var escaped = Regex.Escape(collectionName);
-                if (Regex.IsMatch(rewritten, $@"\b(?:LBound|UBound)\s*\(\s*{escaped}\s*(?:,\s*1\s*)?\)", RegexOptions.IgnoreCase)) throw new CompilerException("LBound/UBound are no longer supported for NotesDocumentCollection. Use Count and document navigation methods.");
-                if (Regex.IsMatch(rewritten, $@"\b{escaped}\s*\(", RegexOptions.IgnoreCase)) throw new CompilerException("NotesDocumentCollection index syntax is no longer supported. Use GetDocument, GetFirstDocument, or GetNextDocument.");
-                if (Regex.IsMatch(rewritten, $@"\b{escaped}\.Get\s*\(", RegexOptions.IgnoreCase) || Regex.IsMatch(rewritten, $@"\b{escaped}\.GetNoteIdString\s*\(", RegexOptions.IgnoreCase)) throw new CompilerException("NotesDocumentCollection.Get/GetNoteIdString are no longer supported. Use GetDocument instead.");
+                if (typedNotesVariables.Contains(convertMimeTarget))
+                {
+                    AddLine(indent + rewritten);
+                    continue;
+                }
+                var rewrittenAssignment = new StatementParser(rewritten).ParseStatement();
+                if (TryGetConvertMimeAssignment(rewrittenAssignment, rewritten, out var rewrittenTarget, out var rewrittenValue))
+                {
+                    AddLine(indent + $"Call XPScriptNotes.SetConvertMIME({rewrittenTarget}, {rewrittenValue})");
+                    continue;
+                }
             }
-            output.Add(indent + rewritten);
+            AddLine(indent + rewritten);
         }
         return string.Join(Environment.NewLine, output);
     }
 
-    private static void RegisterNotesVariable(string name, string type, ISet<string> notesVariables, IDictionary<string, string> notesVariableTypes, ISet<string> documentCollections, ISet<string> documents, ISet<string> items)
+    private static void RegisterNotesVariable(string name, string type, ISet<string> notesVariables, IDictionary<string, string> notesVariableTypes, ISet<string> documents, ISet<string> items)
     {
         notesVariables.Add(name); notesVariableTypes[name] = type;
-        if (type.Equals("NotesDocumentCollection", StringComparison.OrdinalIgnoreCase)) documentCollections.Add(name);
         if (type.Equals("NotesDocument", StringComparison.OrdinalIgnoreCase)) documents.Add(name);
         if (type.Equals("NotesItem", StringComparison.OrdinalIgnoreCase) || type.Equals("NotesRichTextItem", StringComparison.OrdinalIgnoreCase)) items.Add(name);
     }
 
-    private static string RewriteNothingReturningMembers(string line, IReadOnlyDictionary<string, string> notesVariableTypes)
+    private static bool IsNotesType(string typeName) => NotesTypes.Contains(typeName);
+
+    private static bool TryGetStandaloneRecycleTarget(StatementSyntax? statement, out string targetName)
     {
-        foreach (var pair in notesVariableTypes.OrderByDescending(value => value.Key.Length))
+        targetName = string.Empty;
+        var expression = statement switch
         {
-            if (NothingReturningMethods.TryGetValue(pair.Value, out var methods)) foreach (var method in methods) line = WrapMethodCalls(line, pair.Key, method);
-            if (NothingReturningProperties.TryGetValue(pair.Value, out var properties)) foreach (var property in properties) line = WrapPropertyRead(line, pair.Key, property);
-        }
-        return line;
+            CallStatementSyntax call => call.Expression,
+            ExpressionStatementSyntax expressionStatement => expressionStatement.Expression,
+            _ => null
+        };
+        if (expression is not CallExpressionSyntax { Arguments.Count: 0 } callExpression ||
+            callExpression.Target is not MemberAccessExpressionSyntax
+            {
+                Expression: NameExpressionSyntax receiver,
+                NameToken.Text: var memberName
+            } || !memberName.Equals("Recycle", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        targetName = receiver.IdentifierToken.Text;
+        return true;
     }
 
-    private static string WrapMethodCalls(string line, string variableName, string methodName)
+    private static bool TryGetConvertMimeAssignment(StatementSyntax? statement, string source, out string targetName, out string value)
     {
-        var pattern = new Regex($@"\b{Regex.Escape(variableName)}\.{Regex.Escape(methodName)}\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        var offset = 0;
-        while (offset < line.Length)
+        targetName = string.Empty;
+        value = string.Empty;
+        if (statement is not AssignmentStatementSyntax { CompoundOperatorToken: null } assignment ||
+            assignment.Target is not MemberAccessExpressionSyntax
+            {
+                Expression: NameExpressionSyntax receiver,
+                NameToken.Text: var memberName
+            } || !memberName.Equals("ConvertMIME", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        targetName = receiver.IdentifierToken.Text;
+        value = assignment.Expression.Span.Length == 0
+            ? string.Empty
+            : source.Substring(assignment.Expression.Span.Start, assignment.Expression.Span.Length);
+        return value.Length > 0;
+    }
+
+    private static bool TryGetNotesSetAssignment(StatementSyntax? statement, out string targetName)
+    {
+        targetName = string.Empty;
+        if (statement is not SetStatementSyntax setStatement ||
+            setStatement.Target is not NameExpressionSyntax target ||
+            setStatement.Expression.Span.Length == 0)
+            return false;
+
+        targetName = target.IdentifierToken.Text;
+        return true;
+    }
+
+    private static bool TryRewriteNotesItemValueReads(
+        SyntaxNode? statement,
+        string maskedLine,
+        string source,
+        int lineStart,
+        int leadingWhitespaceLength,
+        ISet<string> notesItems,
+        ISet<string> notesDocuments,
+        IReadOnlyList<(int Start, int End, string Marker)> literalMappings,
+        out string rewrittenLine)
+    {
+        rewrittenLine = string.Empty;
+        if (statement is null || (notesItems.Count == 0 && notesDocuments.Count == 0))
+            return false;
+
+        var nodes = SyntaxNodeTraversal.Descendants(statement).ToArray();
+        var allValueCalls = nodes.OfType<CallExpressionSyntax>()
+            .Where(call => IsNotesValueRewriteCall(call, notesItems, notesDocuments))
+            .ToArray();
+        var callTargets = allValueCalls
+            .Select(call => call.Target)
+            .OfType<MemberAccessExpressionSyntax>()
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var assignmentTargets = nodes.OfType<AssignmentStatementSyntax>().Select(assignment => assignment.Target)
+            .Concat(nodes.OfType<SetStatementSyntax>().Select(assignment => assignment.Target))
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var outerValueCalls = allValueCalls
+            .Where(call => !allValueCalls.Any(parent => parent != call &&
+                parent.Span.Start <= call.Span.Start && parent.Span.End >= call.Span.End))
+            .ToArray();
+        var propertyReads = nodes.OfType<MemberAccessExpressionSyntax>()
+            .Where(member => IsNotesItemValuesMember(member, notesItems) &&
+                !callTargets.Contains(member) && !assignmentTargets.Contains(member) &&
+                !outerValueCalls.Any(call => call.Span.Start <= member.Span.Start && call.Span.End >= member.Span.End))
+            .ToArray();
+
+        if (outerValueCalls.Length + propertyReads.Length == 0)
+            return false;
+
+        var replacements = new List<(TextSpan Span, string Text)>();
+        foreach (var call in outerValueCalls)
+            replacements.Add((call.Span, RewriteNotesItemValueCall(call, source, notesItems, notesDocuments, literalMappings)));
+        foreach (var member in propertyReads)
         {
-            var match = pattern.Match(line, offset); if (!match.Success) break;
-            if (IsInsideNothingNormalizer(line, match.Index)) { offset = match.Index + match.Length; continue; }
-            var open = line.IndexOf('(', match.Index); var close = FindMatchingParen(line, open); if (close < 0) break;
-            var call = line[match.Index..(close + 1)]; var replacement = "XPScriptNotes.NormalizeObjectResult(" + call + ")";
-            line = line[..match.Index] + replacement + line[(close + 1)..]; offset = match.Index + replacement.Length;
+            var itemName = ((NameExpressionSyntax)member.Expression).IdentifierToken.Text;
+            replacements.Add((member.Span, $"XPScriptNotesValueApi.GetItemValues({itemName})"));
         }
-        return line;
-    }
+        var orderedReplacements = replacements.OrderBy(replacement => replacement.Span.Start).ToArray();
+        for (var index = 1; index < orderedReplacements.Length; index++)
+            if (orderedReplacements[index].Span.Start < orderedReplacements[index - 1].Span.End)
+                return false;
 
-    private static string WrapPropertyRead(string line, string variableName, string propertyName)
-    {
-        var pattern = new Regex($@"\b{Regex.Escape(variableName)}\.{Regex.Escape(propertyName)}\b(?!\s*=)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        return pattern.Replace(line, match => IsInsideNothingNormalizer(line, match.Index) ? match.Value : "XPScriptNotes.NormalizeObjectResult(" + match.Value + ")");
-    }
-
-    private static bool IsInsideNothingNormalizer(string line, int memberIndex)
-    {
-        const string prefix = "XPScriptNotes.NormalizeObjectResult("; var start = Math.Max(0, memberIndex - prefix.Length);
-        return line.AsSpan(start, memberIndex - start).EndsWith(prefix, StringComparison.Ordinal);
-    }
-
-    private static string RewriteDocumentItemValues(string line, string documentName)
-    {
-        var pattern = new Regex($@"\b{Regex.Escape(documentName)}\.GetItemValue\s*\(", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); var offset = 0;
-        while (offset < line.Length)
+        foreach (var (span, replacement) in replacements.OrderByDescending(replacement => replacement.Span.Start))
         {
-            var match = pattern.Match(line, offset); if (!match.Success) break; var open = line.IndexOf('(', match.Index); var close = FindMatchingParen(line, open); if (close < 0) break;
-            var args = line[(open + 1)..close].Trim(); var next = close + 1; while (next < line.Length && char.IsWhiteSpace(line[next])) next++;
-            string replacement; int consumedThrough;
-            if (next < line.Length && line[next] == '(') { var indexClose = FindMatchingParen(line, next); if (indexClose < 0) break; var index = line[(next + 1)..indexClose].Trim(); replacement = $"XPScriptNotesValueApi.GetDocumentItemValueAt({documentName}, {args}, {index})"; consumedThrough = indexClose; }
-            else { replacement = $"XPScriptNotesValueApi.GetDocumentItemValues({documentName}, {args})"; consumedThrough = close; }
-            line = line[..match.Index] + replacement + line[(consumedThrough + 1)..]; offset = match.Index + replacement.Length;
+            var start = MapSourceOffsetToMaskedLine(span.Start, lineStart, leadingWhitespaceLength, literalMappings);
+            var end = MapSourceOffsetToMaskedLine(span.End, lineStart, leadingWhitespaceLength, literalMappings);
+            if (start < 0 || end < start || end > maskedLine.Length)
+                return false;
+            maskedLine = maskedLine[..start] + replacement + maskedLine[end..];
         }
-        return line;
+        rewrittenLine = maskedLine;
+        return true;
     }
 
-    private static string RewriteNotesItemValues(string line, string itemName)
+    private static bool IsNotesItemValuesCall(CallExpressionSyntax call, ISet<string> notesItems) =>
+        call.Target is MemberAccessExpressionSyntax member && IsNotesItemValuesMember(member, notesItems);
+
+    private static bool IsDocumentGetItemValueCall(CallExpressionSyntax call, ISet<string> notesDocuments) =>
+        call.Arguments.Count > 0 && call.Target is MemberAccessExpressionSyntax member &&
+        member.NameToken.Text.Equals("GetItemValue", StringComparison.OrdinalIgnoreCase) &&
+        member.Expression is NameExpressionSyntax receiver && notesDocuments.Contains(receiver.IdentifierToken.Text);
+
+    private static bool IsDocumentIndexedItemValueCall(CallExpressionSyntax call, ISet<string> notesDocuments) =>
+        call.Target is CallExpressionSyntax itemValueCall && IsDocumentGetItemValueCall(itemValueCall, notesDocuments) &&
+        call.Arguments.Count > 0;
+
+    private static bool IsNotesValueRewriteCall(
+        CallExpressionSyntax call,
+        ISet<string> notesItems,
+        ISet<string> notesDocuments) =>
+        IsNotesItemValuesCall(call, notesItems) || IsDocumentGetItemValueCall(call, notesDocuments) ||
+        IsDocumentIndexedItemValueCall(call, notesDocuments);
+
+    private static bool IsNotesItemValuesMember(MemberAccessExpressionSyntax member, ISet<string> notesItems) =>
+        member.NameToken.Text.Equals("Values", StringComparison.OrdinalIgnoreCase) &&
+        member.Expression is NameExpressionSyntax receiver && notesItems.Contains(receiver.IdentifierToken.Text);
+
+    private static string RewriteNotesItemValueCall(
+        CallExpressionSyntax call,
+        string source,
+        ISet<string> notesItems,
+        ISet<string> notesDocuments,
+        IReadOnlyList<(int Start, int End, string Marker)> literalMappings)
     {
-        var pattern = new Regex($@"\b{Regex.Escape(itemName)}\.Values\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant); var offset = 0;
-        while (offset < line.Length)
+        if (IsDocumentIndexedItemValueCall(call, notesDocuments))
         {
-            var match = pattern.Match(line, offset); if (!match.Success) break; var next = match.Index + match.Length; while (next < line.Length && char.IsWhiteSpace(line[next])) next++;
-            if (next < line.Length && line[next] == '=') { offset = next + 1; continue; }
-            string replacement; int consumedThrough = match.Index + match.Length - 1;
-            if (next < line.Length && line[next] == '(') { var close = FindMatchingParen(line, next); if (close < 0) break; var index = line[(next + 1)..close].Trim(); replacement = $"XPScriptNotesValueApi.GetItemValueAt({itemName}, {index})"; consumedThrough = close; }
-            else replacement = $"XPScriptNotesValueApi.GetItemValues({itemName})";
-            line = line[..match.Index] + replacement + line[(consumedThrough + 1)..]; offset = match.Index + replacement.Length;
+            var itemValueCall = (CallExpressionSyntax)call.Target;
+            var itemValueMember = (MemberAccessExpressionSyntax)itemValueCall.Target;
+            var documentName = ((NameExpressionSyntax)itemValueMember.Expression).IdentifierToken.Text;
+            var itemNameArguments = itemValueCall.Arguments
+                .Select(argument => RewriteNotesItemValueExpression(argument, source, notesItems, notesDocuments, literalMappings));
+            var indexArguments = call.Arguments
+                .Select(argument => RewriteNotesItemValueExpression(argument, source, notesItems, notesDocuments, literalMappings));
+            return $"XPScriptNotesValueApi.GetDocumentItemValueAt({documentName}, {string.Join(", ", itemNameArguments)}, {string.Join(", ", indexArguments)})";
         }
-        return line;
+        if (IsDocumentGetItemValueCall(call, notesDocuments))
+        {
+            var itemValueMember = (MemberAccessExpressionSyntax)call.Target;
+            var documentName = ((NameExpressionSyntax)itemValueMember.Expression).IdentifierToken.Text;
+            var itemNameArguments = call.Arguments
+                .Select(argument => RewriteNotesItemValueExpression(argument, source, notesItems, notesDocuments, literalMappings));
+            return $"XPScriptNotesValueApi.GetDocumentItemValues({documentName}, {string.Join(", ", itemNameArguments)})";
+        }
+
+        var member = (MemberAccessExpressionSyntax)call.Target;
+        var itemName = ((NameExpressionSyntax)member.Expression).IdentifierToken.Text;
+        if (call.Arguments.Count == 0)
+            return $"XPScriptNotesValueApi.GetItemValues({itemName})";
+
+        var arguments = call.Arguments
+            .Select(argument => RewriteNotesItemValueExpression(argument, source, notesItems, notesDocuments, literalMappings));
+        return $"XPScriptNotesValueApi.GetItemValueAt({itemName}, {string.Join(", ", arguments)})";
     }
 
-    private static int FindMatchingParen(string text, int open)
+    private static string RewriteNotesItemValueExpression(
+        ExpressionSyntax expression,
+        string source,
+        ISet<string> notesItems,
+        ISet<string> notesDocuments,
+        IReadOnlyList<(int Start, int End, string Marker)> literalMappings)
     {
-        var depth = 0; var inString = false;
-        for (var i = open; i < text.Length; i++) { var c = text[i]; if (c == '"') { if (inString && i + 1 < text.Length && text[i + 1] == '"') { i++; continue; } inString = !inString; continue; } if (inString) continue; if (c == '(') depth++; else if (c == ')' && --depth == 0) return i; }
-        return -1;
+        if (expression is CallExpressionSyntax call && IsNotesValueRewriteCall(call, notesItems, notesDocuments))
+            return RewriteNotesItemValueCall(call, source, notesItems, notesDocuments, literalMappings);
+        if (expression is MemberAccessExpressionSyntax member && IsNotesItemValuesMember(member, notesItems))
+        {
+            var itemName = ((NameExpressionSyntax)member.Expression).IdentifierToken.Text;
+            return $"XPScriptNotesValueApi.GetItemValues({itemName})";
+        }
+
+        var nodes = SyntaxNodeTraversal.Descendants(expression).ToArray();
+        var calls = nodes.OfType<CallExpressionSyntax>()
+            .Where(call => IsNotesValueRewriteCall(call, notesItems, notesDocuments)).ToArray();
+        var outerCalls = calls.Where(call => !calls.Any(parent => parent != call &&
+            parent.Span.Start <= call.Span.Start && parent.Span.End >= call.Span.End)).ToArray();
+        var callTargets = calls.Select(call => (MemberAccessExpressionSyntax)call.Target)
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var properties = nodes.OfType<MemberAccessExpressionSyntax>()
+            .Where(candidate => IsNotesItemValuesMember(candidate, notesItems) && !callTargets.Contains(candidate) &&
+                !outerCalls.Any(call => call.Span.Start <= candidate.Span.Start && call.Span.End >= candidate.Span.End))
+            .ToArray();
+        var replacements = outerCalls
+            .Select(call => (call.Span, Text: RewriteNotesItemValueCall(call, source, notesItems, notesDocuments, literalMappings)))
+            .Concat(properties.Select(candidate =>
+            {
+                var name = ((NameExpressionSyntax)candidate.Expression).IdentifierToken.Text;
+                return (candidate.Span, Text: $"XPScriptNotesValueApi.GetItemValues({name})");
+            }))
+            .OrderByDescending(replacement => replacement.Span.Start)
+            .ToArray();
+
+        var text = MaskSourceSpan(expression.Span.Start, expression.Span.End, source, literalMappings);
+        foreach (var replacement in replacements)
+        {
+            var start = MapSourceOffsetToMaskedLine(replacement.Span.Start, expression.Span.Start, 0, literalMappings);
+            var end = MapSourceOffsetToMaskedLine(replacement.Span.End, expression.Span.Start, 0, literalMappings);
+            text = text[..start] + replacement.Text + text[end..];
+        }
+        return text;
     }
+
+    private static string MaskSourceSpan(
+        int start,
+        int end,
+        string source,
+        IReadOnlyList<(int Start, int End, string Marker)> literalMappings)
+    {
+        var text = source[start..end];
+        foreach (var literal in literalMappings
+                     .Where(literal => literal.Start >= start && literal.End <= end)
+                     .OrderByDescending(literal => literal.Start))
+        {
+            var localStart = literal.Start - start;
+            text = text[..localStart] + literal.Marker + text[(localStart + literal.End - literal.Start)..];
+        }
+        return text;
+    }
+
+    private static bool TryRewriteNothingReturningMembers(
+        SyntaxNode? statement,
+        string maskedLine,
+        string source,
+        int lineStart,
+        int leadingWhitespaceLength,
+        IReadOnlyDictionary<string, string> notesVariableTypes,
+        ISet<string> typedNotesVariables,
+        IReadOnlyList<(int Start, int End, string Marker)> literalMappings,
+        out string rewrittenLine)
+    {
+        rewrittenLine = string.Empty;
+        if (statement is null || notesVariableTypes.Count == 0)
+            return false;
+
+        var nodes = SyntaxNodeTraversal.Descendants(statement).ToArray();
+        var normalizers = nodes.OfType<CallExpressionSyntax>()
+            .Where(call => call.Target is MemberAccessExpressionSyntax
+                {
+                    Expression: NameExpressionSyntax receiver,
+                    NameToken.Text: var methodName
+                } && receiver.IdentifierToken.Text.Equals("XPScriptNotes", StringComparison.OrdinalIgnoreCase) &&
+                methodName.Equals("NormalizeObjectResult", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        bool IsAlreadyNormalized(TextSpan span) => normalizers.Any(normalizer =>
+            normalizer.Arguments.Any(argument => argument.Span.Start <= span.Start && argument.Span.End >= span.End));
+
+        bool IsNothingReturningCall(CallExpressionSyntax call)
+        {
+            if (call.Target is not MemberAccessExpressionSyntax
+                {
+                    Expression: NameExpressionSyntax receiver,
+                    NameToken.Text: var methodName
+                } || !notesVariableTypes.TryGetValue(receiver.IdentifierToken.Text, out var receiverType) ||
+                typedNotesVariables.Contains(receiver.IdentifierToken.Text) ||
+                !AstNotesRuntimeSurfaceSupport.IsNothingReturningMethod(receiverType, methodName))
+                return false;
+            return !IsAlreadyNormalized(call.Span);
+        }
+
+        bool IsNothingReturningProperty(MemberAccessExpressionSyntax member)
+        {
+            if (member.Expression is not NameExpressionSyntax receiver ||
+                !notesVariableTypes.TryGetValue(receiver.IdentifierToken.Text, out var receiverType) ||
+                typedNotesVariables.Contains(receiver.IdentifierToken.Text) ||
+                !AstNotesRuntimeSurfaceSupport.IsNothingReturningProperty(receiverType, member.NameToken.Text))
+                return false;
+            return !IsAlreadyNormalized(member.Span);
+        }
+
+        string RewriteCall(CallExpressionSyntax call)
+        {
+            var target = MaskSourceSpan(call.Target.Span.Start, call.Target.Span.End, source, literalMappings);
+            var arguments = call.Arguments.Select(RewriteExpression);
+            return $"XPScriptNotes.NormalizeObjectResult({target}({string.Join(", ", arguments)}))";
+        }
+
+        string RewriteProperty(MemberAccessExpressionSyntax member) =>
+            $"XPScriptNotes.NormalizeObjectResult({MaskSourceSpan(member.Span.Start, member.Span.End, source, literalMappings)})";
+
+        string RewriteExpression(ExpressionSyntax expression)
+        {
+            if (expression is CallExpressionSyntax call && IsNothingReturningCall(call))
+                return RewriteCall(call);
+            if (expression is MemberAccessExpressionSyntax member && IsNothingReturningProperty(member))
+                return RewriteProperty(member);
+
+            var expressionNodes = SyntaxNodeTraversal.Descendants(expression).ToArray();
+            var nestedCalls = expressionNodes.OfType<CallExpressionSyntax>()
+                .Where(IsNothingReturningCall).ToArray();
+            var outerCalls = nestedCalls.Where(call => !nestedCalls.Any(parent => parent != call &&
+                parent.Span.Start <= call.Span.Start && parent.Span.End >= call.Span.End)).ToArray();
+            var nestedCallTargets = nestedCalls.Select(call => (MemberAccessExpressionSyntax)call.Target)
+                .ToHashSet(ReferenceEqualityComparer.Instance);
+            var nestedProperties = expressionNodes.OfType<MemberAccessExpressionSyntax>()
+                .Where(IsNothingReturningProperty).Where(candidate => !nestedCallTargets.Contains(candidate) &&
+                    !outerCalls.Any(call => call.Span.Start <= candidate.Span.Start && call.Span.End >= candidate.Span.End))
+                .ToArray();
+            var nestedReplacements = outerCalls
+                .Select(call => (call.Span, Text: RewriteCall(call)))
+                .Concat(nestedProperties.Select(candidate => (candidate.Span, Text: RewriteProperty(candidate))))
+                .OrderByDescending(replacement => replacement.Span.Start)
+                .ToArray();
+            var text = MaskSourceSpan(expression.Span.Start, expression.Span.End, source, literalMappings);
+            foreach (var replacement in nestedReplacements)
+            {
+                var start = MapSourceOffsetToMaskedLine(replacement.Span.Start, expression.Span.Start, 0, literalMappings);
+                var end = MapSourceOffsetToMaskedLine(replacement.Span.End, expression.Span.Start, 0, literalMappings);
+                text = text[..start] + replacement.Text + text[end..];
+            }
+            return text;
+        }
+
+        var calls = nodes.OfType<CallExpressionSyntax>().Where(IsNothingReturningCall).ToArray();
+        var outerCalls = calls.Where(call => !calls.Any(parent => parent != call &&
+            parent.Span.Start <= call.Span.Start && parent.Span.End >= call.Span.End)).ToArray();
+        var callTargets = calls.Select(call => (MemberAccessExpressionSyntax)call.Target)
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var assignmentTargets = nodes.OfType<AssignmentStatementSyntax>().Select(assignment => assignment.Target)
+            .Concat(nodes.OfType<SetStatementSyntax>().Select(assignment => assignment.Target))
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var properties = nodes.OfType<MemberAccessExpressionSyntax>()
+            .Where(member => IsNothingReturningProperty(member) && !callTargets.Contains(member) &&
+                !assignmentTargets.Contains(member) &&
+                !outerCalls.Any(call => call.Span.Start <= member.Span.Start && call.Span.End >= member.Span.End))
+            .ToArray();
+        var replacements = outerCalls
+            .Select(call => (call.Span, Text: RewriteCall(call)))
+            .Concat(properties.Select(member =>
+                (member.Span, Text: RewriteProperty(member))))
+            .OrderBy(replacement => replacement.Span.Start)
+            .ToArray();
+        if (replacements.Length == 0)
+            return false;
+        foreach (var replacement in replacements.OrderByDescending(replacement => replacement.Span.Start))
+        {
+            var start = MapSourceOffsetToMaskedLine(replacement.Span.Start, lineStart, leadingWhitespaceLength, literalMappings);
+            var end = MapSourceOffsetToMaskedLine(replacement.Span.End, lineStart, leadingWhitespaceLength, literalMappings);
+            if (start < 0 || end < start || end > maskedLine.Length)
+                return false;
+            maskedLine = maskedLine[..start] + replacement.Text + maskedLine[end..];
+        }
+        rewrittenLine = maskedLine;
+        return true;
+    }
+
+    private static int MapSourceOffsetToMaskedLine(
+        int sourceOffset,
+        int lineStart,
+        int leadingWhitespaceLength,
+        IReadOnlyList<(int Start, int End, string Marker)> literalMappings)
+    {
+        var removedLength = literalMappings
+            .Where(literal => literal.Start >= lineStart && literal.End <= sourceOffset)
+            .Sum(literal => literal.End - literal.Start - literal.Marker.Length);
+        return sourceOffset - lineStart - leadingWhitespaceLength - removedLength;
+    }
+
+    private static string ConstructorArguments(string source, SyntaxToken? openParen, SyntaxToken? closeParen) =>
+        openParen is { } open && closeParen is { } close
+            ? source[open.Span.End..close.Span.Start]
+            : string.Empty;
 
     private static string CreateExpression(string type, string rawArguments)
     {
         var args = rawArguments.Trim();
         if (!type.Equals("NotesSession", StringComparison.OrdinalIgnoreCase)) throw new CompilerException($"{type} objects must be created from NotesSession, NotesDatabase, NotesView, or NotesDocument.");
-        if (string.IsNullOrWhiteSpace(args)) throw new CompilerException("NotesSession requires the Notes/Domino runtime directory argument.");
-        return $"XPScriptNotes.CreateSession({args})";
+        // Keep declaration-form construction on the compatibility path until
+        // Notes locals carry typed API and recycle metadata in the AST.
+        return string.IsNullOrWhiteSpace(args)
+            ? "XPScriptNotes.CreateSession()"
+            : $"XPScriptNotes.CreateSession({args})";
     }
+
 }

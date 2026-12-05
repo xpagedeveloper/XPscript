@@ -1,0 +1,41 @@
+name: AST Finalizer Seam (Windows)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ast-finalizer-seam:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build compiler
+        run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
+      - name: Verify test-only finalizer seam generation
+        shell: pwsh
+        run: |
+          $compiler = './src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
+          $fixture = './tests/ast-compile-probe/class-lifecycle.xps'
+          $testOutput = Join-Path $env:RUNNER_TEMP 'ast-finalizer-seam'
+          $normalOutput = Join-Path $env:RUNNER_TEMP 'ast-finalizer-normal'
+          $env:XPSCRIPT_AST_FINALIZER_TEST = '1'
+          dotnet $compiler ast-compile $fixture -o $testOutput --debug
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $testRunOutput = dotnet (Join-Path $testOutput 'Generated.dll')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $testRunOutput
+          if (($testRunOutput -join "`n") -notmatch 'AST_FINALIZER_SEAM_ENABLED') { throw 'Finalizer test seam was not enabled.' }
+          Remove-Item Env:\XPSCRIPT_AST_FINALIZER_TEST -ErrorAction SilentlyContinue
+          dotnet $compiler ast-compile $fixture -o $normalOutput --debug
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:XPSCRIPT_AST_FINALIZER_TEST = '1'
+          $normalRunOutput = dotnet (Join-Path $normalOutput 'Generated.dll')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (($normalRunOutput -join "`n") -match 'AST_FINALIZER_SEAM_ENABLED') { throw 'Finalizer test seam leaked into a normal compile.' }
+          Write-Host 'AST_FINALIZER_SEAM_GENERATION_OK'

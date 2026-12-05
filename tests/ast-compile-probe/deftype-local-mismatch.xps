@@ -1,0 +1,6 @@
+DefInt A-C
+
+Sub Main()
+    Dim Amount
+    Amount = "not an integer"
+End Sub

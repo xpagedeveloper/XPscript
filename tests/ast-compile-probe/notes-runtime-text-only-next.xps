@@ -1,0 +1,6 @@
+Option Declare
+Sub Main()
+    Rem NotesMail and NotesSession should not load the Notes runtime
+    Print "NotesDocument NotesDatabase NotesItem"
+    Print "COLON_REM_OK" : Rem NotesStream and NotesMail should remain comments
+End Sub
