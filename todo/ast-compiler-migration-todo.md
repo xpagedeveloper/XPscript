@@ -2896,3 +2896,57 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   the destination (Language FullTest runs 1708 and 1711). The AST runtime case
   remains covered; the runner now retains the published-compiler comparison on
   Windows and records this Linux reference failure as an explicit exclusion.
+
+## Migration checkpoint — 2026-12-05
+
+### Completed today
+
+- Added Language FullTest coverage for AST-owned reserved-identifier syntax,
+  restricted-scope CLI/MCP diagnostics, and legal member-scope identifiers.
+  The allowed-scope fixture also covers Enum members named `Application` and
+  `Body`.
+- Added CLI/MCP parity checks for invalid size suffixes and overflow. The
+  focused Windows checks passed; these suffix forms remain documented AST
+  extensions because the independent 0.9.3 compiler rejects them.
+- Removed the remaining `SourceTypeValidator` source-line scanner. The AST
+  binder now reports user-procedure arity and unambiguous argument-type errors
+  from syntax, with focused CLI/MCP and independent-reference diagnostic
+  comparisons recorded above.
+- Investigated Graphify command availability on Windows. The installed
+  executable works when invoked directly, for example:
+  `& (Join-Path $env:APPDATA 'uv\tools\graphifyy\Scripts\graphify.exe') query
+  "AST compiler migration remaining tasks"`. The bare command is not resolved
+  in the Codex PowerShell process; machine or user PATH was not changed.
+- Pushed the bounded migration commits through `a773ab63` on
+  `investigate-ast-compiler`. No other working-tree changes were present at
+  this checkpoint.
+
+### Verification and next work
+
+- The latest Language FullTest run (1712) failed after the compiler build and
+  preceding focused probes passed. The Linux compatibility runner now skips
+  the known pre-migration `FileCopy` failure and reaches
+  `include-nested-relative-and-bare`; the independent reference compiler then
+  fails to find `helper.xps`. Investigate the Linux reference/include harness
+  and add a focused reproduction early in the next run, per
+  `knowledge/test-failure-feedback-rule.md`. See
+  [Language FullTest run 1712](https://github.com/xpagedeveloper/XPscript/actions/runs/47521684372).
+- At the latest check, general FullTest (1901) was still in progress. Notes
+  FullTest (289), focused compiler regression (1104), IntelliSense API
+  documentation, documentation site, and runtime placeholder guard succeeded.
+  Recheck remaining workflow results before treating the latest commit as
+  green.
+- Continue the Definition of Done audit of active source preparation and
+  compatibility rewrites. The remaining Notes transformations include
+  Variant-backed `Set` ownership, recursive item-value reads, Variant `Nothing`
+  normalization, and some constructor/lifecycle and initialized-field paths.
+  Move each supported language behavior to AST binding/lowering or record a
+  concrete host/runtime reason with focused parity evidence.
+- Complete the independent published-compiler compatibility matrix and CLI/MCP
+  parity audit, including Type declaration visibility/bounds/`Option Base`,
+  remaining initializer/storage cases, and command-line/target-specific
+  differences. Keep OS- or host-dependent gaps explicit and do not count
+  compilation alone as runtime evidence.
+- The AST migration Definition of Done remains open. Do not change the release
+  version or close rollout gates until the outstanding audit and required
+  FullTest evidence are complete.
