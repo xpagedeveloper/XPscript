@@ -8,12 +8,18 @@ public sealed class OptionBaseDeclarationSyntax(int value, TextSpan span) : Decl
 
     public static int ParseFirst(string source, int baseOffset = 0)
     {
-        var offset = 0;
-        foreach (var line in source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        var lexer = new Lexer(source, baseOffset);
+        var lineTokens = new List<SyntaxToken>();
+        foreach (var token in lexer.Lex())
         {
-            if (TryParseLine(line, baseOffset + offset, out var declaration))
-                return declaration!.Value;
-            offset += line.Length + 1;
+            if (token.Kind is SyntaxKind.NewLineToken or SyntaxKind.EndOfFileToken)
+            {
+                if (TryParseTokens(lineTokens, out var declaration))
+                    return declaration!.Value;
+                lineTokens.Clear();
+                continue;
+            }
+            lineTokens.Add(token);
         }
         return 0;
     }
@@ -22,8 +28,13 @@ public sealed class OptionBaseDeclarationSyntax(int value, TextSpan span) : Decl
     {
         var lexer = new Lexer(line + "\n", baseOffset);
         var tokens = lexer.Lex().Where(token => token.Kind is not SyntaxKind.NewLineToken and not SyntaxKind.EndOfFileToken).ToArray();
+        return TryParseTokens(tokens, out declaration);
+    }
+
+    private static bool TryParseTokens(IReadOnlyList<SyntaxToken> tokens, out OptionBaseDeclarationSyntax? declaration)
+    {
         declaration = null;
-        if (tokens.Length != 3 || tokens[0].Kind != SyntaxKind.IdentifierToken ||
+        if (tokens.Count != 3 || tokens[0].Kind != SyntaxKind.IdentifierToken ||
             !tokens[0].Text.Equals("Option", StringComparison.OrdinalIgnoreCase) ||
             tokens[1].Kind != SyntaxKind.IdentifierToken || !tokens[1].Text.Equals("Base", StringComparison.OrdinalIgnoreCase) ||
             tokens[2].Kind != SyntaxKind.NumberToken || tokens[2].Value is not long value || value is not (0 or 1))
