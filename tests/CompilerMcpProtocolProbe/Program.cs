@@ -59,6 +59,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         "module-nested-type-value-copy" => "module-nested-type-value-copy",
         "type-byval-copy" => "type-byval-copy",
         "module-array-default-private" => "module-array-default-private-next",
+        "reserved-identifier-member-scope" => "reserved-identifier-member-scope",
         _ => fixtureName
     };
     var fixtureRelativePath = fixtureName switch
@@ -83,6 +84,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         "type-value-copy" => Path.Combine("samples", "type-value-copy.xps"),
         "module-nested-type-value-copy" => Path.Combine("samples", "module-nested-type-value-copy.xps"),
         "type-byval-copy" => Path.Combine("samples", "type-byval-copy.xps"),
+        "reserved-identifier-member-scope" => Path.Combine("tests", "ast-compile-probe", "reserved-identifier-member-scope.xps"),
         "date-values" => Path.Combine("tests", "ast-compile-probe", "date-values-next.xps"),
         "date-date-comparison" => Path.Combine("tests", "ast-compat", "date-date-comparison.xps"),
         _ => Path.Combine("tests", "ast-compile-probe", fixtureFileName + ".xps")
@@ -544,6 +546,7 @@ if (focusedFixture is not null)
         "type-byval-copy" => new[] { "10" },
         "module-array-default-private" => new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" },
         "local-multiple-declarations" => new[] { "XPscript: 42" },
+        "reserved-identifier-member-scope" => new[] { "RESERVED_IDENTIFIER_MEMBER_SCOPE_OK" },
         "initialized-module-date-builtins-next" => new[] { "1899-12-30 12:34:56", "2026-10-31 00:00:00", "1899-12-30 12:34:56", "2026" },
         "runtime-feature-selection" => new[] { "AST_RUNTIME_FEATURE_SELECTION_OK" },
         "notes-runtime-text-only-next" => new[] { "NotesDocument NotesDatabase NotesItem", "COLON_REM_OK" },
@@ -901,6 +904,7 @@ var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-c
     .Append(Path.Combine(repo, "samples", "type-byval-copy.xps"))
     .Append(Path.Combine(repo, "samples", "type-value-copy.xps"))
     .Append(Path.Combine(repo, "samples", "local-multiple-declarations.xps"))
+    .Append(Path.Combine(repo, "tests", "ast-compile-probe", "reserved-identifier-member-scope.xps"))
     .Append(Path.Combine(repo, "tests", "ast-compile-probe", "module-array-default-private-next.xps"))
     .Append(includeMainPath)
     .OrderBy(static sourcePath => Path.GetFileName(sourcePath).Equals("date-date-comparison.xps", StringComparison.Ordinal) ? 0 : 1)
@@ -1010,6 +1014,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "type-byval-copy.xps", SourcePath: "samples/type-byval-copy.xps", Expected: new[] { "10" }),
     (FileName: "type-value-copy.xps", SourcePath: "samples/type-value-copy.xps", Expected: new[] { "FIRST=Changed:99", "SECOND=Alice:40" }),
     (FileName: "local-multiple-declarations.xps", SourcePath: "samples/local-multiple-declarations.xps", Expected: new[] { "XPscript: 42" }),
+    (FileName: "reserved-identifier-member-scope.xps", SourcePath: "tests/ast-compile-probe/reserved-identifier-member-scope.xps", Expected: new[] { "RESERVED_IDENTIFIER_MEMBER_SCOPE_OK" }),
     (FileName: "module-array-default-private-next.xps", SourcePath: "tests/ast-compile-probe/module-array-default-private-next.xps", Expected: new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" }),
     (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK", "REM_SEPARATOR_OK", "REMEMBER_OK" }),
     (FileName: "14-application-newline.xps", SourcePath: "tests/ast-compat/14-application-newline.xps", Expected: new[] { "NEWLINE_BEGIN", "A", "B", "NEWLINE_END" }),

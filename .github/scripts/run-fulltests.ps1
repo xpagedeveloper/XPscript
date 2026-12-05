@@ -194,6 +194,21 @@ Write-Host "FULLTEST_SUITE=$Suite"
 
 if (Should-Run 'language') {
   Write-Host '=== LANGUAGE FULLTEST ==='
+  Write-Host 'BEGIN AST reserved-identifier syntax ownership'
+  $reservedSyntax = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--reserved-identifier-syntax-only') $compileTimeoutMilliseconds 'AST reserved-identifier syntax ownership'
+  if ($reservedSyntax.ExitCode -ne 0 -or $reservedSyntax.Output -notmatch 'AST_RESERVED_IDENTIFIER_SYNTAX_OK') { throw "AST reserved-identifier syntax ownership failed.`n$($reservedSyntax.Output)" }
+  Write-Host 'END AST reserved-identifier syntax ownership'
+  $reservedFixtures = @('reserved-identifier-error','reserved-identifier-application-local-error','reserved-identifier-body-parameter-error','reserved-identifier-type-error','reserved-identifier-module-global-error','reserved-identifier-enum-error','reserved-identifier-function-error','reserved-identifier-property-error')
+  foreach ($fixture in $reservedFixtures) {
+    Write-Host "BEGIN AST reserved-identifier CLI/MCP diagnostic $fixture"
+    $reservedDiagnostic = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', "--diagnostic-fixture-only=$fixture") $compileTimeoutMilliseconds "AST reserved-identifier CLI/MCP $fixture"
+    if ($reservedDiagnostic.ExitCode -ne 0 -or $reservedDiagnostic.TimedOut -or $reservedDiagnostic.Output -notmatch "MCP_FOCUSED_DIAGNOSTIC_OK fixture=$fixture") { throw "AST reserved-identifier diagnostic failed for $fixture.`n$($reservedDiagnostic.Output)" }
+    Write-Host "END AST reserved-identifier CLI/MCP diagnostic $fixture"
+  }
+  Write-Host 'BEGIN AST allowed reserved-name member-scope CLI runtime'
+  $reservedMemberScope = Invoke-Bounded 'dotnet' @($compilerDll,'ast-run','./tests/ast-compile-probe/reserved-identifier-member-scope.xps','--debug') $compileTimeoutMilliseconds 'AST allowed reserved-name member-scope CLI runtime'
+  if ($reservedMemberScope.ExitCode -ne 0 -or $reservedMemberScope.TimedOut -or $reservedMemberScope.Output -notmatch 'RESERVED_IDENTIFIER_MEMBER_SCOPE_OK') { throw "AST allowed reserved-name member-scope CLI runtime failed.`n$($reservedMemberScope.Output)" }
+  Write-Host 'END AST allowed reserved-name member-scope CLI runtime'
   Write-Host 'BEGIN AST escaped quote lexer and CLI/MCP parity'
   $escapedQuote = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=string-quote-invalid-variable') $compileTimeoutMilliseconds 'AST escaped quote CLI/MCP diagnostic parity'
   if ($escapedQuote.ExitCode -ne 0 -or $escapedQuote.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=string-quote-invalid-variable') { throw "AST escaped quote diagnostic parity failed: $($escapedQuote.Output)" }
