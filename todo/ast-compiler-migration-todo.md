@@ -2736,8 +2736,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   CLI both run the executable sample with output `XPscript: 42`. Mixed String,
   Boolean and Long declarations also pass through CLI and MCP runtime checks;
   a reserved name in a later declarator retains its token source span. The
-  sample is not yet registered in Language FullTest, so permanent regression
-  coverage remains open.
+  sample is registered in Language FullTest CLI shard 6 and the MCP runtime-
+  compatibility probes, covering CLI/MCP validation plus CLI/MCP execution.
   `ClassOverloadValidator` now reads parsed class, field, method, property and
   parameter nodes for member-conflict and override-signature checks. Focused
   Windows CLI fixtures pass the field/property conflict, valid method/property

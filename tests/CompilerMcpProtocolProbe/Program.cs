@@ -543,6 +543,7 @@ if (focusedFixture is not null)
         "module-nested-type-value-copy" => new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" },
         "type-byval-copy" => new[] { "10" },
         "module-array-default-private" => new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" },
+        "local-multiple-declarations" => new[] { "XPscript: 42" },
         "initialized-module-date-builtins-next" => new[] { "1899-12-30 12:34:56", "2026-10-31 00:00:00", "1899-12-30 12:34:56", "2026" },
         "runtime-feature-selection" => new[] { "AST_RUNTIME_FEATURE_SELECTION_OK" },
         "notes-runtime-text-only-next" => new[] { "NotesDocument NotesDatabase NotesItem", "COLON_REM_OK" },
@@ -899,6 +900,7 @@ var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-c
     .Append(Path.Combine(repo, "samples", "module-nested-type-value-copy.xps"))
     .Append(Path.Combine(repo, "samples", "type-byval-copy.xps"))
     .Append(Path.Combine(repo, "samples", "type-value-copy.xps"))
+    .Append(Path.Combine(repo, "samples", "local-multiple-declarations.xps"))
     .Append(Path.Combine(repo, "tests", "ast-compile-probe", "module-array-default-private-next.xps"))
     .Append(includeMainPath)
     .OrderBy(static sourcePath => Path.GetFileName(sourcePath).Equals("date-date-comparison.xps", StringComparison.Ordinal) ? 0 : 1)
@@ -1007,6 +1009,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "module-nested-type-value-copy.xps", SourcePath: "samples/module-nested-type-value-copy.xps", Expected: new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" }),
     (FileName: "type-byval-copy.xps", SourcePath: "samples/type-byval-copy.xps", Expected: new[] { "10" }),
     (FileName: "type-value-copy.xps", SourcePath: "samples/type-value-copy.xps", Expected: new[] { "FIRST=Changed:99", "SECOND=Alice:40" }),
+    (FileName: "local-multiple-declarations.xps", SourcePath: "samples/local-multiple-declarations.xps", Expected: new[] { "XPscript: 42" }),
     (FileName: "module-array-default-private-next.xps", SourcePath: "tests/ast-compile-probe/module-array-default-private-next.xps", Expected: new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" }),
     (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK", "REM_SEPARATOR_OK", "REMEMBER_OK" }),
     (FileName: "14-application-newline.xps", SourcePath: "tests/ast-compat/14-application-newline.xps", Expected: new[] { "NEWLINE_BEGIN", "A", "B", "NEWLINE_END" }),

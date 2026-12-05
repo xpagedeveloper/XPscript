@@ -167,6 +167,17 @@ if ($LASTEXITCODE -ne 0 -or ($runtimeFeatureResult -join "`n") -notmatch 'AST_RU
 }
 Write-Host 'AST_RUNTIME_FEATURE_SELECTION_OK'
 
+Write-AstCliCheckpoint 'shard-6-local-multiple-declarations'
+$multipleDeclarationsOutput = Join-Path $output 'local-multiple-declarations'
+dotnet $context.Compiler ast-compile (Join-Path $root 'samples/local-multiple-declarations.xps') -o $multipleDeclarationsOutput --debug
+if ($LASTEXITCODE -ne 0) { throw 'Shard 6 local-multiple-declarations compile failed for samples/local-multiple-declarations.xps.' }
+$multipleDeclarationsResult = @(dotnet (Join-Path $multipleDeclarationsOutput 'Generated.dll'))
+if ($LASTEXITCODE -ne 0 -or ($multipleDeclarationsResult -join "`n") -notmatch '(?m)^XPscript: 42\r?$') {
+    throw 'Shard 6 local-multiple-declarations runtime failed for samples/local-multiple-declarations.xps.'
+}
+Write-Host 'LOCAL_MULTIPLE_DECLARATIONS_OK'
+Write-AstCliCheckpoint 'shard-6-local-multiple-declarations-complete'
+
 Write-AstCliCheckpoint 'shard-6-platform-runtime'
 $platformOutput = Join-Path $output 'platform-runtime'
 dotnet $context.Compiler ast-compile (Join-Path $PSScriptRoot 'platform-transitive-runtime-next.xps') -o $platformOutput
