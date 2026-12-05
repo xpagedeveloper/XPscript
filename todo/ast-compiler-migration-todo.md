@@ -2887,5 +2887,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   correction to the documented scope rule. Commit `7bdb7fe7` wires the syntax
   ownership probe, all eight restricted-scope CLI/MCP diagnostics, and the
   positive CLI/MCP member-scope runtime fixture into Language FullTest. The
-  focused Windows checks pass; CI for the wiring is in progress. Complete Enum
-  member syntax ownership remains open.
+  focused Windows checks pass; the probe now verifies that Enum members named
+  `Application` and `Body` remain legal when selected through the Enum type.
+  The sample and parser ownership probe cover this in CLI/MCP runtime and
+  syntax checks; CI for both changes is in progress.

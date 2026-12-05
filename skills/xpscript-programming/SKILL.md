@@ -31,6 +31,8 @@ separate borderless window at the requested screen corner.
 
 Use a receiver to call a class member that shares a built-in name. For example, `item.JsonParse()` calls the class method and uses its Optional defaults. The unqualified `JsonParse(text)` can resolve to the global parser.
 
+Enum members may share names with runtime values such as `Application` and `Body`. Qualify the enum constant with its enum type, for example `ReservedValueScope.Application`, to select that member.
+
 Use `[JsonName("json-property")]` immediately before a class field to control
 its JSON property name for `JsonStringify` and `XPJsonDocument.ToObject`. See
 the class section of `docs/language-reference.md` and

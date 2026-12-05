@@ -108,7 +108,7 @@ void VerifyReservedIdentifierSyntax()
         }
     }
 
-    const string allowedSource = "Class MemberScope\n    Public Application As String\n    Public Body As String\nEnd Class\nPublic Type FieldScope\n    Application As String\n    Body As String\nEnd Type\n";
+    const string allowedSource = "Class MemberScope\n    Public Application As String\n    Public Body As String\nEnd Class\nPublic Type FieldScope\n    Application As String\n    Body As String\nEnd Type\nEnum EnumMemberScope\n    Application\n    Body\nEnd Enum\n";
     var allowedParser = new DeclarationParser(allowedSource);
     var allowedSyntax = allowedParser.ParseCompilationUnit();
     if (allowedParser.Diagnostics.Count != 0)

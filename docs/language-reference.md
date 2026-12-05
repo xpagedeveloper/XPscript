@@ -29,7 +29,7 @@ Runtime function names are not globally reserved identifiers. An unqualified cal
 
 A field and a method may share a name in a class. With a declared class receiver, `item.JsonParse` accesses the field and `item.JsonParse(...)` calls the method. Inside that function, assignment to the bare function name still sets its return value. Use `Me.JsonParse` to access the field there.
 
-This distinction also applies to properties, methods, parameters, locals, enum members, and symbols in different classes: sharing a spelling with a runtime API does not by itself reserve that spelling. Only actual syntax keywords and compiler/runtime names with a real declaration-scope collision are restricted.
+This distinction also applies to properties, methods, parameters, locals, enum members, and symbols in different classes: sharing a spelling with a runtime API does not by itself reserve that spelling. Only actual syntax keywords and compiler/runtime names with a real declaration-scope collision are restricted. Enum members may use names such as `Application` and `Body`; qualify the enum value with its type, such as `ReservedValueScope.Application`, to select the enum member.
 
 ## Source files
 
