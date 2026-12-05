@@ -2883,6 +2883,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   scope fixtures match independent 0.9.3 XPS1012 locations, and current CLI/
   MCP checks pass for those eight diagnostics. The positive member-scope
   fixture passes on AST but 0.9.3 rejects `Public Application`, an intentional
-  correction to the documented scope rule. These focused diagnostics are not
-  wired into Language FullTest; permanent FullTest wiring and complete Enum
-  member syntax ownership remain open.
+  correction to the documented scope rule. Commit `7bdb7fe7` wires the syntax
+  ownership probe, all eight restricted-scope CLI/MCP diagnostics, and the
+  positive CLI/MCP member-scope runtime fixture into Language FullTest. The
+  focused Windows checks pass; CI for the wiring is in progress. Complete Enum
+  member syntax ownership remains open.
