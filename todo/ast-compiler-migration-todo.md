@@ -2878,8 +2878,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   independent source-built 0.9.3 compiler rejects all three. Temporary CLI
   and MCP validation agrees on XPS1012 at line 2, column 11 for decimal
   suffixes and both literal-input and scaling overflow. These suffixes are
-  documented AST extensions; permanent negative regression coverage remains
-  open. The reserved-identifier syntax probe passes, all eight restricted
+  documented AST extensions; three permanent invalid-literal fixtures and
+  Language FullTest CLI/MCP diagnostic comparisons are now added. The
+  reserved-identifier syntax probe passes, all eight restricted
   scope fixtures match independent 0.9.3 XPS1012 locations, and current CLI/
   MCP checks pass for those eight diagnostics. The positive member-scope
   fixture passes on AST but 0.9.3 rejects `Public Application`, an intentional

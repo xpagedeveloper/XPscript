@@ -213,6 +213,10 @@ if (Should-Run 'language') {
   $escapedQuote = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=string-quote-invalid-variable') $compileTimeoutMilliseconds 'AST escaped quote CLI/MCP diagnostic parity'
   if ($escapedQuote.ExitCode -ne 0 -or $escapedQuote.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=string-quote-invalid-variable') { throw "AST escaped quote diagnostic parity failed: $($escapedQuote.Output)" }
   Write-Host 'END AST escaped quote lexer and CLI/MCP parity'
+  Write-Host 'BEGIN AST size-literal invalid diagnostics CLI/MCP'
+  $sizeLiteralDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--size-literals-diagnostics-only', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST size-literal invalid diagnostics CLI/MCP parity'
+  if ($sizeLiteralDiagnostics.ExitCode -ne 0 -or $sizeLiteralDiagnostics.TimedOut -or $sizeLiteralDiagnostics.Output -notmatch 'SIZE_LITERAL_DIAGNOSTICS_OK') { throw "AST size-literal invalid diagnostics CLI/MCP parity failed.`n$($sizeLiteralDiagnostics.Output)" }
+  Write-Host 'END AST size-literal invalid diagnostics CLI/MCP'
   Write-Host 'BEGIN AST debugger source map, breakpoints, stepping and value history'
   $astDebuggerRestore = Invoke-Bounded 'dotnet' @('restore','./tests/DebuggerCoreProbe/DebuggerCoreProbe.csproj') 300000 'AST debugger probe NuGet restore'
   if ($astDebuggerRestore.ExitCode -ne 0 -or $astDebuggerRestore.TimedOut) {

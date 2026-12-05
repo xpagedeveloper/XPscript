@@ -647,6 +647,27 @@ if (focusedDiagnosticFixture is not null)
     return;
 }
 
+if (args.Contains("--size-literals-diagnostics-only", StringComparer.Ordinal))
+{
+    var sizeRepo = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal)) ?? ".");
+    var sizeCompiler = args.FirstOrDefault(arg => arg.StartsWith("--compiler=", StringComparison.Ordinal)) is { } sizeOverride
+        ? Path.GetFullPath(sizeOverride["--compiler=".Length..])
+        : Path.Combine(sizeRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
+    foreach (var (fixture, label) in new[]
+    {
+        ("size-literal-decimal-error", "decimal suffix"),
+        ("size-literal-scaling-overflow-error", "suffix scaling overflow"),
+        ("size-literal-input-overflow-error", "literal input overflow")
+    })
+    {
+        Console.WriteLine($"BEGIN size literal CLI/MCP diagnostic {label}");
+        await RunFocusedDiagnosticProbeAsync(sizeRepo, sizeCompiler, fixture, "XPS1012", 2, 11);
+        Console.WriteLine($"END size literal CLI/MCP diagnostic {label}");
+    }
+    Console.WriteLine("SIZE_LITERAL_DIAGNOSTICS_OK");
+    return;
+}
+
 var nativeDeclareFixture = args.Contains("--native-declare-only", StringComparer.Ordinal);
 if (nativeDeclareFixture)
 {
