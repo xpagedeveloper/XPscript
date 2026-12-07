@@ -42,12 +42,17 @@ internal sealed class NotesRuntimePreprocessor
         var parsedStatements = SyntaxNodeTraversal.Descendants(parsedDeclarations)
             .OfType<StatementSyntax>()
             .ToArray();
+        var procedureDeclarations = SyntaxNodeTraversal.Descendants(parsedDeclarations)
+            .Where(node => node is SubDeclarationSyntax or FunctionDeclarationSyntax or ConstructorDeclarationSyntax or DestructorDeclarationSyntax or PropertyDeclarationSyntax)
+            .OrderBy(node => node.Span.Start)
+            .ToArray();
         var output = new List<string>(lines.Length + 32);
         var notesVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notesVariableTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var typedNotesVariables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notesDocuments = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var notesItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var notesScopes = new Stack<(int End, HashSet<string> Variables, Dictionary<string, string> Types, HashSet<string> TypedVariables, HashSet<string> Documents, HashSet<string> Items)>();
         var replacementIndex = 0;
 
         for (var index = 0; index < lines.Length; index++)
@@ -55,6 +60,31 @@ internal sealed class NotesRuntimePreprocessor
             var raw = lines[index];
             var lineStart = lineStarts[index];
             var lineEnd = lineStart + raw.Length;
+            while (notesScopes.TryPeek(out var endedScope) && endedScope.End <= lineStart)
+            {
+                notesScopes.Pop();
+                notesVariables.Clear();
+                notesVariables.UnionWith(endedScope.Variables);
+                notesVariableTypes.Clear();
+                foreach (var (name, type) in endedScope.Types)
+                    notesVariableTypes.Add(name, type);
+                typedNotesVariables.Clear();
+                typedNotesVariables.UnionWith(endedScope.TypedVariables);
+                notesDocuments.Clear();
+                notesDocuments.UnionWith(endedScope.Documents);
+                notesItems.Clear();
+                notesItems.UnionWith(endedScope.Items);
+            }
+            var startingProcedure = procedureDeclarations.FirstOrDefault(procedure =>
+                procedure.Span.Start >= lineStart && procedure.Span.Start <= lineEnd);
+            if (startingProcedure is not null)
+                notesScopes.Push((
+                    startingProcedure.Span.End,
+                    new HashSet<string>(notesVariables, notesVariables.Comparer),
+                    new Dictionary<string, string>(notesVariableTypes, notesVariableTypes.Comparer),
+                    new HashSet<string>(typedNotesVariables, typedNotesVariables.Comparer),
+                    new HashSet<string>(notesDocuments, notesDocuments.Comparer),
+                    new HashSet<string>(notesItems, notesItems.Comparer)));
             if (multilineStringSpans.Any(span => span.Start < lineStart && span.End >= lineEnd))
             {
                 output.Add(raw);

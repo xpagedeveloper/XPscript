@@ -3173,9 +3173,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   The focused Linux Notes surface audit passed with the reused-name assertion;
   the assertion was removed after verification per the task's test-cleanup
   instruction.
-- Windows and macOS workflows remain unverified for the current uncommitted
-  changes. Continue cross-platform verification once the current changes can be
-  supplied to the workflows.
+- The scope audit also found that a procedure-local Notes declaration could
+  overwrite a same-named module-field classification for later procedures.
+  The preprocessor now snapshots and restores Notes tracking at Sub, Function,
+  constructor, destructor and property-accessor boundaries. The focused Linux
+  Notes surface audit passed with a module-field shadowing assertion; that
+  assertion was removed after verification per the task's test-cleanup
+  instruction.
+- Windows and macOS Notes FullTest passed for commit `b077e3a6`. Cross-platform
+  verification of the follow-up procedure-scope restoration is pending.
 - Continue the syntax/runtime matrix and CLI/MCP parity audit, including Type
   visibility/bounds/`Option Base`, initializer/storage cases and
   command-line/target-specific differences. Continue auditing active
