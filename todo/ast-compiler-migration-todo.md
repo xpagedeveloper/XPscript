@@ -3189,6 +3189,19 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   fixture and matched its observable bounds output (`LEGACY_COMPAT=OK`). This
   adds Linux evidence to the previously recorded Windows comparison; it does
   not close the broader syntax/runtime matrix.
+- Cross-platform PR verification for `eef9ee57`: Linux Language FullTest
+  completed its language suite, CLI compatibility, generated-code guards, and
+  source-emission checks. Its final MCP protocol probe exposed a stale harness
+  expectation: the supported `NotesDocument.Send(True)` surface correctly
+  validates with a warning and no errors, but the probe also classified that
+  fixture as an `XPS2009` error. Removed the fixture from the focused
+  error-only list; unsupported-member `XPS2009` parity remains covered by the
+  dedicated Notes fixtures. Windows Language FullTest and Platform FullTest
+  passed. The focused probe builds locally with 0 warnings/errors. A full local
+  replay passed MCP initialization, symbol requests and virtual compilation,
+  then could not publish its hardcoded `win-x64` real-compile probe because
+  this Linux environment cannot reach NuGet for Windows runtime packs. The
+  GitHub run reached the stale assertion after its real compile succeeded.
 - Continue the syntax/runtime matrix and CLI/MCP parity audit, including Type
   visibility/bounds/`Option Base`, initializer/storage cases and
   command-line/target-specific differences. Continue auditing active

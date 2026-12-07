@@ -608,7 +608,6 @@ if (focusedDiagnosticFixture is not null)
         "reserved-identifier-function-error" => (Code: "XPS1012", Line: 1, Column: 10),
         "reserved-identifier-property-error" => (Code: "XPS1012", Line: 2, Column: 25),
         "ai-tool-callback-arity-error-next" => (Code: "XPS2012", Line: 6, Column: 61),
-        "notes-document-send-surface" => (Code: "XPS2009", Line: 10, Column: 71),
         "notes-view-renamed-method-error" => (Code: "XPS2009", Line: 4, Column: 15),
         "notes-document-collection-index-error" => (Code: "XPS2009", Line: 3, Column: 11),
         "notes-document-collection-lbound-error" => (Code: "XPS2009", Line: 3, Column: 11),
@@ -2189,8 +2188,6 @@ var nonzeroRedimResult=nonzeroRedimValidation.GetProperty("result");
 if (nonzeroRedimResult.GetProperty("isError").GetBoolean() || nonzeroRedimResult.GetProperty("structuredContent").GetProperty("result").GetString() != "ok")
     throw new Exception("AST MCP rejected implemented dynamic non-zero ReDim bounds.");
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "date-comparison-invalid-next", "XPS1007", 4, 26);
-await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-document-send-surface", "XPS2009", 10, 71,
-    expectedWarning: "NotesDocument.Send attachForm=True is not supported.");
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-view-renamed-method-error", "XPS2009", 4, 15);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-document-collection-index-error", "XPS2009", 3, 11);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-document-collection-lbound-error", "XPS2009", 3, 11);
