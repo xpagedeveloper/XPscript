@@ -26,7 +26,7 @@ internal static class AstNotesRuntimeSurfaceSupport
     [
         "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument",
         "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesDatabaseAccess",
-        "XPScriptNotesDocumentCollection", "XPScriptNotesItem", "XPScriptNotesDateTime",
+        "XPScriptNotesDocumentCollection", "XPScriptNotesItem", "XPScriptNotesRichTextItem", "XPScriptNotesDateTime",
         "XPScriptNotesAgent"
     ];
 

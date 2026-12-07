@@ -128,24 +128,33 @@ if (!typedNotesLocalNothingSource.Contains("XPScriptNotesDocument document", Str
     throw new InvalidOperationException("Nothing-initialized Notes locals must lower with their runtime type and AST member access.");
 Console.WriteLine("Nothing-initialized typed Notes local AST generation: OK");
 
-const string variantNotesSet = "Sub Main()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
-var variantNotesSetAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [variantNotesSet])!;
-if (!variantNotesSetAfterPreprocessing.Contains("Dim item As Variant", StringComparison.OrdinalIgnoreCase) ||
-    !variantNotesSetAfterPreprocessing.Contains("XPScriptNotes.RecycleForReplacement(item, __notesReplacement1)", StringComparison.Ordinal) ||
-    !variantNotesSetAfterPreprocessing.Contains("item = __notesReplacement1", StringComparison.Ordinal) ||
-    variantNotesSetAfterPreprocessing.Contains("Set item = Nothing", StringComparison.OrdinalIgnoreCase))
-    throw new InvalidOperationException("Variant-backed Notes Set ownership lowering must retain replacement cleanup.");
-Console.WriteLine("Variant-backed Notes Set ownership lowering: OK");
+const string typedRichTextSet = "Sub Main()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
+var typedRichTextSetAfterPreprocessing = (string)transformNotes.Invoke(
+    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [typedRichTextSet])!;
+if (!typedRichTextSetAfterPreprocessing.Contains("Dim item As NotesRichTextItem", StringComparison.OrdinalIgnoreCase) ||
+    !typedRichTextSetAfterPreprocessing.Contains("Set item = Nothing", StringComparison.OrdinalIgnoreCase) ||
+    typedRichTextSetAfterPreprocessing.Contains("Dim item As Variant", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("NotesRichTextItem Set assignments must remain typed AST syntax.");
+Console.WriteLine("Typed NotesRichTextItem Set preservation: OK");
+var typedRichTextLocalPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-local.xps");
+await File.WriteAllTextAsync(typedRichTextLocalPath, typedRichTextSet);
+var typedRichTextLocalSource = await AstCompiler.GenerateSourceAsync(
+    typedRichTextLocalPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-local-source"),
+    "linux-x64");
+if (!typedRichTextLocalSource.Contains("XPScriptNotesRichTextItem item", StringComparison.Ordinal) ||
+    !typedRichTextLocalSource.Contains("RecycleForReplacement(item", StringComparison.Ordinal))
+    throw new InvalidOperationException("Typed NotesRichTextItem locals must retain runtime storage and replacement cleanup in AST emission.");
+Console.WriteLine("Typed NotesRichTextItem storage and replacement cleanup: OK");
 
 const string reusedNotesLocalName = "Sub First()\nDim item As NotesItem\nEnd Sub\nSub Second()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
 var reusedNotesLocalNameAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [reusedNotesLocalName])!;
-if (!reusedNotesLocalNameAfterPreprocessing.Contains("Dim item As Variant", StringComparison.OrdinalIgnoreCase) ||
-    !reusedNotesLocalNameAfterPreprocessing.Contains("XPScriptNotes.RecycleForReplacement(item, __notesReplacement1)", StringComparison.Ordinal) ||
-    !reusedNotesLocalNameAfterPreprocessing.Contains("item = __notesReplacement1", StringComparison.Ordinal))
-    throw new InvalidOperationException("A Notes local reused in another procedure must use that procedure's ownership lowering.");
-Console.WriteLine("Reused Notes local name ownership isolation: OK");
+if (!reusedNotesLocalNameAfterPreprocessing.Contains("Dim item As NotesRichTextItem", StringComparison.OrdinalIgnoreCase) ||
+    !reusedNotesLocalNameAfterPreprocessing.Contains("Set item = Nothing", StringComparison.OrdinalIgnoreCase) ||
+    reusedNotesLocalNameAfterPreprocessing.Contains("Dim item As Variant", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("Reused NotesRichTextItem local names must remain typed AST syntax.");
+Console.WriteLine("Reused typed NotesRichTextItem local name: OK");
 
 const string notesSessionConstructors = "Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")\nCall directSession.GetDatabase(\"\", \"names.nsf\")\nCall directSession.Recycle()\nNew NotesSession()\nSet session = New NotesSession(\"notes-runtime\", \"notes.ini\")";
 var constructorsAfterPreprocessing = (string)transformNotes.Invoke(
@@ -217,16 +226,14 @@ if (!typedNotesValuesAfterPreprocessing.Contains("Print item.Values(1)", StringC
     throw new InvalidOperationException("Typed Notes value reads must remain syntax for AST binding.");
 Console.WriteLine("Typed Notes value reads remain AST syntax: OK");
 
-const string variantNotesValues = "Sub Main()\nDim item As NotesRichTextItem\nPrint item.Values(item.Values(1))\nEnd Sub";
-var variantNotesValuesAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [variantNotesValues])!;
-if (!variantNotesValuesAfterPreprocessing.Contains("Dim item As Variant", StringComparison.OrdinalIgnoreCase) ||
-    !variantNotesValuesAfterPreprocessing.Contains(
-        "XPScriptNotesValueApi.GetItemValueAt(item, XPScriptNotesValueApi.GetItemValueAt(item, 1))",
-        StringComparison.Ordinal) ||
-    variantNotesValuesAfterPreprocessing.Contains("item.Values", StringComparison.OrdinalIgnoreCase))
-    throw new InvalidOperationException("Variant-backed nested Notes item value reads must lower recursively.");
-Console.WriteLine("Variant-backed nested Notes item value reads: OK");
+const string typedRichTextValues = "Sub Main()\nDim item As NotesRichTextItem\nPrint item.Values(item.Values(1))\nEnd Sub";
+var typedRichTextValuesAfterPreprocessing = (string)transformNotes.Invoke(
+    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [typedRichTextValues])!;
+if (!typedRichTextValuesAfterPreprocessing.Contains("Dim item As NotesRichTextItem", StringComparison.OrdinalIgnoreCase) ||
+    !typedRichTextValuesAfterPreprocessing.Contains("Print item.Values(item.Values(1))", StringComparison.Ordinal) ||
+    typedRichTextValuesAfterPreprocessing.Contains("XPScriptNotesValueApi.Get", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesRichTextItem value reads must remain typed AST syntax.");
+Console.WriteLine("Typed NotesRichTextItem value reads: OK");
 
 const string nothingReturningMembers = "Sub Main()\nDim document As NotesDocument\nDim item As NotesItem\nPrint document.GetFirstItem(\"Subject\")\nPrint item.DateTimeValue\nEnd Sub";
 var nothingReturningMembersAfterPreprocessing = (string)transformNotes.Invoke(
