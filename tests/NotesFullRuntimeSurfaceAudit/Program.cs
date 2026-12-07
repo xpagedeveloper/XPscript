@@ -208,11 +208,11 @@ var generatedModuleFieldSource = await AstCompiler.GenerateSourceAsync(
     Path.Combine(Path.GetTempPath(), "xpscript-notes-module-field-audit"),
     "linux-x64");
 if (!generatedModuleFieldSource.Contains(
-        "public static dynamic moduleNote = null;",
+        "public static XPScriptNotesDocument moduleNote = default!;",
         StringComparison.Ordinal) ||
-    !generatedModuleFieldSource.Contains("moduleNote = XPScriptNotes.NothingValue;", StringComparison.Ordinal) ||
+    !generatedModuleFieldSource.Contains("moduleNote = null;", StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains("GetFirstItem", StringComparison.Ordinal))
-    throw new InvalidOperationException("Nothing-initialized Notes module fields must lower their initializer and member use through AST. Generated references: " +
+    throw new InvalidOperationException("Nothing-initialized Notes module fields must use typed runtime storage and lower their initializer through AST. Generated references: " +
         string.Join(" | ", generatedModuleFieldSource.Split('\n').Where(line => line.Contains("moduleNote", StringComparison.OrdinalIgnoreCase))));
 Console.WriteLine("Nothing-initialized Notes module field AST initializer lowering: OK");
 

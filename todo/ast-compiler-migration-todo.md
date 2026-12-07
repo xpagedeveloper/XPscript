@@ -3150,6 +3150,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   still open. The proxy bridge remains inaccessible in the normal sandbox for
   uncached packages, so future missing dependencies may need the escalated
   route to warm the compiler cache.
+- Supported Notes module fields now use their Notes runtime type in AST storage.
+  The `NotesDocument = Nothing` audit asserts `XPScriptNotesDocument` storage
+  and a `null` initializer, while retaining AST member binding. The focused
+  Notes surface audit passed on Linux with .NET 10 using an isolated `/tmp`
+  artifact tree. The `NotesSession As New` ownership path remains on its
+  existing lifecycle handling; cross-platform FullTest results for this change
+  are pending.
 - Re-ran the complete Linux Notes FullTest after the same-name tracking and
   typed `Nothing` local changes. The first normal-sandbox run passed AST
   compilation and the core Notes runtime case, then stopped because the nested

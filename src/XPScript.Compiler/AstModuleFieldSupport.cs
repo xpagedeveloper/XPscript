@@ -34,6 +34,8 @@ internal static class AstModuleFieldSupport
                 var declaredType = symbols.LookupAll(typeName).OfType<TypeSymbol>().FirstOrDefault();
                 var semantic = typeName.Equals("Object", StringComparison.OrdinalIgnoreCase)
                     ? XpTypeSymbol.Object
+                : AstNotesRuntimeSurfaceSupport.IsTypedLocalType(typeName)
+                    ? XpTypeSymbol.User(typeName)
                 : declaredType?.SemanticType
                         ?? (typeName.Equals("Date", StringComparison.OrdinalIgnoreCase) ? XpTypeSymbol.User("Date") : null);
                 var initializer = field.Initializer;
