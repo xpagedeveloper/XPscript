@@ -128,9 +128,10 @@ in the active audit.
 Supported typed `NotesRichTextItem` locals now remain typed through AST binding.
 The bound assignment emitter evaluates a replacement once, recycles the prior
 reference, and stores the new value; `NotesFullRuntimeSurfaceAudit` verifies
-typed storage and replacement cleanup. Some declarations still lower to
-Variant, including local `As New NotesRichTextItem` and other unsupported
-initializer forms, so those assignments retain the preprocessor's replacement
+typed storage and replacement cleanup. Module fields with non-null
+initializers outside the supported `Nothing`/`Null`/`Empty` forms, along
+with Notes types outside the imported typed runtime surface, still lower to
+Variant. Their `Set` assignments retain the preprocessor's replacement
 fallback. The remaining migration is to audit those Variant-backed declaration
 shapes and compare CLI/MCP behavior before removing each fallback.
 These are individually tracked audit items, not justifications to keep
