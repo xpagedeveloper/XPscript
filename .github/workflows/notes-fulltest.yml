@@ -2,7 +2,7 @@ name: Notes FullTest
 
 on:
   push:
-    branches: [main]
+    branches: [main, investigate-ast-compiler]
     paths:
       - '.github/workflows/notes-fulltest.yml'
       - '.github/scripts/run-fulltests.ps1'
