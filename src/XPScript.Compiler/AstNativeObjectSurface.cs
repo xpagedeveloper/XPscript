@@ -96,8 +96,10 @@ internal static class AstNativeObjectSurface
             var result = SemanticType(member.Result, languageType);
             if (member.IsProperty)
             {
-                var propertyType = member.Result.Equals("int", StringComparison.Ordinal) ? typeof(int) : result.RuntimeType;
-                symbols.TryDeclare(new PropertySymbol(name, propertyType, result));
+                symbols.TryDeclare(new PropertySymbol(name, result.RuntimeType, result)
+                {
+                    AssignmentType = member.Result.Equals("int", StringComparison.Ordinal) ? typeof(int) : null
+                });
             }
             else
             {

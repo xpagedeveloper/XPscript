@@ -383,6 +383,9 @@ if (Should-Run 'language') {
 
 if (Should-Run 'notes') {
   Write-Host '=== NOTES FULLTEST ==='
+  $notesCollectionCountSource = './tests/ast-compile-probe/notes-document-collection-count-arithmetic.xps'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesCollectionCountSource,'-o',(Join-Path $fullTestOutputRoot 'notes-document-collection-count-arithmetic'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes collection Count Long arithmetic'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  Write-Host 'NOTES_COLLECTION_COUNT_LONG_ARITHMETIC_OK'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/notes-document-send-surface.xps','-o',(Join-Path $fullTestOutputRoot 'ast-notes-send'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'NotesDocument.Send diagnostics'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   if ($r.Output -notmatch 'warning: NotesDocument\.Send attachForm=True is not supported') { throw 'Expected NotesDocument.Send attachForm compiler warning was not emitted.' }
   # A core-only Notes program must compile without activating MIME dependencies

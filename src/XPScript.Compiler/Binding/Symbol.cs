@@ -85,6 +85,7 @@ public sealed record PropertySymbol(string Name, Type PropertyType, XpTypeSymbol
 {
     public override SymbolKind Kind => SymbolKind.Property;
     public PropertyAssignmentKind AssignmentKind { get; init; }
+    public Type? AssignmentType { get; init; }
 }
 
 public sealed record IndexedPropertySymbol(

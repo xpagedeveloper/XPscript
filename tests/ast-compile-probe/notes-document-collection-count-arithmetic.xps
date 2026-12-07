@@ -1,0 +1,10 @@
+Option Declare
+
+Sub Main()
+    Dim documents As NotesDocumentCollection
+    Dim design As NotesDocumentCollection
+    Dim total As Long
+
+    total = documents.Count + design.Count
+    If total >= 0 Then Print total
+End Sub

@@ -172,7 +172,7 @@ public sealed class BoundStatementEmitter
                 {
                     expressionText = AstApplicationSupport.ConvertPropertyValue(property.Receiver.SemanticType.Name, property.Name, expressionText);
                     expressionText = AstUiFormSupport.ConvertPropertyValue(property.Receiver.SemanticType.Name, property.Name, expressionText);
-                    if (property.Type == typeof(int))
+                    if (property.AssignmentType == typeof(int))
                         expressionText = $"Convert.ToInt32({expressionText})";
                 }
                 if (BoundExpressionEmitter.RuntimeObjectType(assignment.Target.SemanticType.Name) is { } targetJsonType)

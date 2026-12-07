@@ -418,7 +418,7 @@ public sealed class BoundExpressionEmitter
             targetArgument = Emit(member.Receiver);
             var symbol = new LocalSymbol(targetParameter, member.Receiver.Type, member.Receiver.SemanticType);
             target = new BoundMemberAccessExpression(new BoundNameExpression(symbol), member.Name, member.Type,
-                member.SemanticType, member.IsFieldStorage, member.AssignmentKind);
+                member.SemanticType, member.IsFieldStorage, member.AssignmentKind, member.IsWritableAccessor, member.AssignmentType);
         }
         else if (target is BoundMemberAccessExpression memberTarget &&
                  memberTarget.Receiver is not BoundNameExpression { Symbol: TypeSymbol } &&
@@ -428,7 +428,7 @@ public sealed class BoundExpressionEmitter
             setup.Add($"var {receiver} = {Emit(memberTarget.Receiver)};");
             var symbol = new LocalSymbol(receiver, memberTarget.Receiver.Type, memberTarget.Receiver.SemanticType);
             target = new BoundMemberAccessExpression(new BoundNameExpression(symbol), memberTarget.Name, memberTarget.Type,
-                memberTarget.SemanticType, memberTarget.IsFieldStorage, memberTarget.AssignmentKind);
+                memberTarget.SemanticType, memberTarget.IsFieldStorage, memberTarget.AssignmentKind, memberTarget.IsWritableAccessor, memberTarget.AssignmentType);
         }
 
         for (var i = 0; i < call.Arguments.Count; i++)
@@ -497,7 +497,7 @@ public sealed class BoundExpressionEmitter
                 setup.Add($"var {receiver} = {Emit(propertyAccess.Receiver)};");
                 var receiverSymbol = new LocalSymbol(receiver, propertyAccess.Receiver.Type, propertyAccess.Receiver.SemanticType);
                 var propertyTarget = new BoundMemberAccessExpression(new BoundNameExpression(receiverSymbol), propertyAccess.Name,
-                    propertyAccess.Type, propertyAccess.SemanticType, propertyAccess.IsFieldStorage, propertyAccess.AssignmentKind, propertyAccess.IsWritableAccessor);
+                    propertyAccess.Type, propertyAccess.SemanticType, propertyAccess.IsFieldStorage, propertyAccess.AssignmentKind, propertyAccess.IsWritableAccessor, propertyAccess.AssignmentType);
                 var accessorKey = StablePropertyKey(propertyAccess);
                 if (accessorKey is not null && accessorAliases.TryGetValue(accessorKey, out var priorAccessor))
                 {
@@ -688,7 +688,7 @@ public sealed class BoundExpressionEmitter
             callArguments.Add(Emit(member.Receiver));
             var symbol = new LocalSymbol(receiver, member.Receiver.Type, member.Receiver.SemanticType);
             target = new BoundMemberAccessExpression(new BoundNameExpression(symbol), member.Name, member.Type,
-                member.SemanticType, member.IsFieldStorage, member.AssignmentKind);
+                member.SemanticType, member.IsFieldStorage, member.AssignmentKind, member.IsWritableAccessor, member.AssignmentType);
         }
 
         for (var i = 0; i < call.Arguments.Count; i++)
@@ -732,7 +732,7 @@ public sealed class BoundExpressionEmitter
                 callArguments.Add(Emit(property.Receiver));
                 var receiverSymbol = new LocalSymbol(receiver, property.Receiver.Type, property.Receiver.SemanticType);
                 var propertyTarget = new BoundMemberAccessExpression(new BoundNameExpression(receiverSymbol), property.Name,
-                    property.Type, property.SemanticType, property.IsFieldStorage, property.AssignmentKind, property.IsWritableAccessor);
+                    property.Type, property.SemanticType, property.IsFieldStorage, property.AssignmentKind, property.IsWritableAccessor, property.AssignmentType);
                 var value = _temporary();
                 helperParameters.Add($"{type} {value}");
                 callArguments.Add(Emit(argument));
