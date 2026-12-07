@@ -79,7 +79,7 @@ foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDataba
         throw new InvalidOperationException($"AST Notes runtime surface is missing {runtimeType}.");
 Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName and NotesStream runtime surfaces: OK");
 
-const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nCall stream.ReadText()\nEnd Sub";
+const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nstream.Position = 0\nCall stream.ReadText()\nEnd Sub";
 var typedNotesStreamPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream.xps");
 await File.WriteAllTextAsync(typedNotesStreamPath, typedNotesStream);
 var typedNotesStreamSource = await AstCompiler.GenerateSourceAsync(
@@ -87,9 +87,10 @@ var typedNotesStreamSource = await AstCompiler.GenerateSourceAsync(
     Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream-source"),
     "linux-x64");
 if (!typedNotesStreamSource.Contains("XPScriptNotesStream stream", StringComparison.Ordinal) ||
+    !typedNotesStreamSource.Contains("stream.Position = Convert.ToInt32(0L)", StringComparison.Ordinal) ||
     !typedNotesStreamSource.Contains("stream.ReadText()", StringComparison.Ordinal))
-    throw new InvalidOperationException("NotesStream locals must use typed AST storage and bind ReadText.");
-Console.WriteLine("Typed NotesStream storage and ReadText binding: OK");
+    throw new InvalidOperationException("NotesStream locals must use typed storage, bind ReadText, and convert Long values for Int32 properties.");
+Console.WriteLine("Typed NotesStream storage, Int32 property assignment and ReadText binding: OK");
 
 var richTextRuntimeClass = astNotesRuntimeClasses.Cast<object>()
     .Single(runtimeClass =>

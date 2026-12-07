@@ -2951,6 +2951,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.
+- 2026-12-07 Notes local initializer slice: supported typed Notes locals now
+  retain non-`New` initializers for AST binding instead of being normalized to
+  Variant. The rich-text FullTest sample initializes a typed item from
+  `CreateRichTextItem`; its diagnostic runner asserts generated typed storage.
+  Linux Release compiler build and sample compilation passed. The first Notes
+  FullTest attempt showed that the shared diagnostic runner also compiles
+  unrelated fixtures, so the assertion is scoped to the rich-text sample. The
+  Notes FullTest workflow now invokes that sample explicitly on Windows and
+  macOS; verification of the scoped assertion is pending the next workflow.
 - 2026-12-07 Notes initializer follow-up: `NotesRuntimePreprocessor` previously
   replaced non-`New` initializers on Notes locals and module fields with
   `NothingValue`. The compatibility fallback now emits the original
@@ -3211,6 +3220,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   then could not publish its hardcoded `win-x64` real-compile probe because
   this Linux environment cannot reach NuGet for Windows runtime packs. The
   GitHub run reached the stale assertion after its real compile succeeded.
+- 2026-12-07 NotesStream Int32 assignment fix: native properties declared with
+  CLR `int` now retain Int32 storage for emission, and typed property assignment
+  converts XPscript Long values to Int32. The Linux Python-driven compiler and
+  `NotesFullRuntimeSurfaceAudit` checks passed; the FullTest runner now compiles
+  `notes-stream-position-int32.xps` early with `--debug`. Next step: run Notes
+  FullTest on the Windows development machine and macOS GitHub workflow, then
+  record both results here. Cross-platform verification is pending.
 - Continue the syntax/runtime matrix and CLI/MCP parity audit, including Type
   visibility/bounds/`Option Base`, initializer/storage cases and
   command-line/target-specific differences. Continue auditing active
@@ -3219,13 +3235,3 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.
-
-- 2026-12-07 Notes local initializer slice: supported typed Notes locals now
-  retain non-`New` initializers for AST binding instead of being normalized to
-  Variant. The rich-text FullTest sample initializes a typed item from
-  `CreateRichTextItem`; its diagnostic runner asserts generated typed storage.
-  Linux Release compiler build and sample compilation passed. The first Notes
-  FullTest attempt showed that the shared diagnostic runner also compiles
-  unrelated fixtures, so the assertion is scoped to the rich-text sample. The
-  Notes FullTest workflow now invokes that sample explicitly on Windows and
-  macOS; verification of the scoped assertion is pending the next workflow.

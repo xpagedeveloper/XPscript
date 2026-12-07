@@ -172,6 +172,8 @@ public sealed class BoundStatementEmitter
                 {
                     expressionText = AstApplicationSupport.ConvertPropertyValue(property.Receiver.SemanticType.Name, property.Name, expressionText);
                     expressionText = AstUiFormSupport.ConvertPropertyValue(property.Receiver.SemanticType.Name, property.Name, expressionText);
+                    if (property.Type == typeof(int))
+                        expressionText = $"Convert.ToInt32({expressionText})";
                 }
                 if (BoundExpressionEmitter.RuntimeObjectType(assignment.Target.SemanticType.Name) is { } targetJsonType)
                     expressionText = $"({targetJsonType})({expressionText})";
@@ -199,7 +201,7 @@ public sealed class BoundStatementEmitter
                 if (targetText.Equals("ai", StringComparison.OrdinalIgnoreCase)) expressionText = $"(XPScriptAi){expressionText}";
                 if (targetText is "http.PreferStrings" or "http.PreferJSONNavigator") expressionText = $"Convert.ToBoolean({expressionText})";
                 if (assignment.Target is BoundMemberAccessExpression { Receiver.SemanticType.Name: "NotesHTTPRequest" } notesProperty &&
-                    notesProperty.Name is "TimeoutSec" or "MaxRedirects" or "ResponseCode")
+                    notesProperty.Type != typeof(int) && (notesProperty.Name is "TimeoutSec" or "MaxRedirects" or "ResponseCode"))
                     expressionText = $"Convert.ToInt32({expressionText})";
                 if (assignment.Target is BoundMemberAccessExpression { Receiver.SemanticType.Name: "NotesHTTPRequest" } notesBoolean &&
                     notesBoolean.Name is "PreferStrings" or "PreferJSONNavigator")

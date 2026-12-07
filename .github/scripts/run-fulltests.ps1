@@ -399,6 +399,10 @@ if (Should-Run 'notes') {
   $notesTypedLocalsParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-session-identity') $compileTimeoutMilliseconds 'Typed Notes local CLI/MCP compile parity'
   if ($notesTypedLocalsParity.Output -notmatch 'MCP_FOCUSED_COMPILE_OK fixture=notes-session-identity') { throw 'Typed Notes local CLI/MCP compile parity probe did not complete.' }
   Write-Host 'TYPED_NOTES_LOCAL_CLI_MCP_COMPILE_PARITY_OK'
+  $notesStreamPositionSource = './tests/ast-compile-probe/notes-stream-position-int32.xps'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesStreamPositionSource,'-o',(Join-Path $fullTestOutputRoot 'notes-stream-position-int32'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Typed NotesStream Int32 property assignment'
+  if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  Write-Host 'NOTES_STREAM_TYPED_INT32_PROPERTY_OK'
   foreach ($sample in @('notes-dxl-import-export-surface','notes-stream-runtime-test','notes-view-key-runtime-test','notes-richtext-numeric-setters-runtime-test','notes-item-array-runtime-test','notes-dxl-log-runtime-test','notes-modified-documents-runtime-test','notes-computewithform-byref-runtime-test','notes-full-domino-runtime-test','notes-mail-surface','notes-mail-no-mime-surface')) {
     $source = "./samples/$sample.xps"
     $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$source,'-o',(Join-Path $fullTestOutputRoot "ast-$sample"),'--runtime=false','--debug') $compileTimeoutMilliseconds "Notes AST compile $source"
