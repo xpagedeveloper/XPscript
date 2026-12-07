@@ -26,7 +26,7 @@ Follow the active Codex sandbox, approval, and operating-system controls. A writ
 
 ## Software installation and Windows settings
 
-Codex is **not authorized** to install, upgrade, or remove software on the machine, including developer tools, SDKs, workloads, packages installed globally, or system components. Codex is also **not authorized** to change Windows settings, system configuration, security controls, environment variables, PATH, registry, services, drivers, WSL configuration, emulator/device configuration, or machine-wide/user-wide tool configuration.
+Codex is **not authorized** to install, upgrade, or remove software on the machine, including developer tools, SDKs, workloads,  System Path, User Path,Packages installed globally, or system components. Codex is also **not authorized** to change Windows settings, system configuration, security controls, environment variables, **registry**services, drivers, WSL configuration, emulator/device configuration, or machine-wide/user-wide tool configuration.
 
 If a task cannot proceed because a required tool is missing, a dependency requires a machine-wide installation, or a Windows setting must change, stop before making that change and explain what is needed. Ask the user to perform or explicitly authorize that specific change. Do not treat permission to use a tool as permission to install or configure it.
 
@@ -47,3 +47,8 @@ Internet access is authorized for task-related development, such as reading tech
 ## If blocked
 
 When a command is denied, a tool is unavailable, or work requires a prohibited machine change, stop that part of the task. Report the exact capability or change needed and continue with any independent work that remains possible. Never claim a tool was used or a build succeeded unless it actually ran successfully.
+
+## Monitor and halt any goal if found
+If the User Path exceeds 1024 entries as is growing between each run
+If system free storage is below 1 GB
+If system Free Memory is below 500 MB
