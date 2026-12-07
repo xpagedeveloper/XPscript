@@ -74,10 +74,22 @@ var astNotesRuntimeTypeNames = astNotesRuntimeClasses.Cast<object>()
     .Select(identifier => identifier?.GetType().GetProperty("ValueText")?.GetValue(identifier)?.ToString())
     .Where(name => name is not null)
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName" })
+foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream" })
     if (!astNotesRuntimeTypeNames.Contains(runtimeType))
         throw new InvalidOperationException($"AST Notes runtime surface is missing {runtimeType}.");
-Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView and NotesName runtime surfaces: OK");
+Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName and NotesStream runtime surfaces: OK");
+
+const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nCall stream.ReadText()\nEnd Sub";
+var typedNotesStreamPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream.xps");
+await File.WriteAllTextAsync(typedNotesStreamPath, typedNotesStream);
+var typedNotesStreamSource = await AstCompiler.GenerateSourceAsync(
+    typedNotesStreamPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream-source"),
+    "linux-x64");
+if (!typedNotesStreamSource.Contains("XPScriptNotesStream stream", StringComparison.Ordinal) ||
+    !typedNotesStreamSource.Contains("stream.ReadText()", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesStream locals must use typed AST storage and bind ReadText.");
+Console.WriteLine("Typed NotesStream storage and ReadText binding: OK");
 
 var richTextRuntimeClass = astNotesRuntimeClasses.Cast<object>()
     .Single(runtimeClass =>
