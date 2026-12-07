@@ -3224,5 +3224,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   retain non-`New` initializers for AST binding instead of being normalized to
   Variant. The rich-text FullTest sample initializes a typed item from
   `CreateRichTextItem`; its diagnostic runner asserts generated typed storage.
-  Linux Release compiler build and sample compilation passed. The updated
-  generated-source assertion and cross-platform Notes FullTest are pending CI.
+  Linux Release compiler build and sample compilation passed. The first Notes
+  FullTest attempt showed that the shared diagnostic runner also compiles
+  unrelated fixtures, so the assertion is scoped to the rich-text sample. The
+  Notes FullTest workflow now invokes that sample explicitly on Windows and
+  macOS; verification of the scoped assertion is pending the next workflow.

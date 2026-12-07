@@ -314,7 +314,8 @@ the compatibility rewrite. Non-`New` initializers on supported typed Notes
 locals now remain as parsed declarations for binder type checking and typed
 storage emission. The rich-text surface sample initializes a
 `NotesRichTextItem` from `CreateRichTextItem`, and its diagnostic runner checks
-the generated C# declaration. Notes item values and document item values still use recursive source rewriting selected from syntax nodes before binding, including nested/indexed reads and `Set` right-hand sides. `ConvertMIME` remains rewritten only for Variant-backed receivers; the typed local path now binds the property directly. The existing
+the generated C# declaration; Notes FullTest runs that diagnostic on Windows
+and macOS. Notes item values and document item values still use recursive source rewriting selected from syntax nodes before binding, including nested/indexed reads and `Set` right-hand sides. `ConvertMIME` remains rewritten only for Variant-backed receivers; the typed local path now binds the property directly. The existing
 `notes-session-ast-first-slice.xps` compiled successfully through the AST CLI;
 its runtime remains part of the manual Domino integration gate.
 `NotesItem.Values(index)`, `NotesItem.Values`, and
