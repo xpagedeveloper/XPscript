@@ -8,4 +8,4 @@
 
 Do not treat a successful test on one platform as verification of another. Inspect shared suites before execution and exclude out-of-scope targets. Follow `knowledge/test-failure-feedback-rule.md` on every platform.
 
-Android testing is outside this allocation until its execution environment is specified.
+Android: execute compilation, emulator and available physical-device tests on the local development machine. Use supported API levels; exclude Android 11/API 30 from routine emulator testing. Record build and runtime results separately.
