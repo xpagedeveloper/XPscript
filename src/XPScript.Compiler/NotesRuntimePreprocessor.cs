@@ -31,14 +31,12 @@ internal sealed class NotesRuntimePreprocessor
         var lineStarts = new int[lines.Length];
         for (var index = 1; index < lines.Length; index++)
             lineStarts[index] = lineStarts[index - 1] + lines[index - 1].Length + 1;
-        var notesDimDeclarations = SyntaxNodeTraversal.Descendants(parsedDeclarations)
+        var dimDeclarations = SyntaxNodeTraversal.Descendants(parsedDeclarations)
             .OfType<DimStatementSyntax>()
-            .Where(statement => statement.TypeNameToken is not null)
             .OrderBy(statement => statement.Span.Start)
             .ToArray();
         var moduleFieldDeclarations = parsedDeclarations.Declarations.OfType<ModuleFieldDeclarationSyntax>()
             .SelectMany(declaration => declaration.Fields)
-            .Where(field => field.TypeIdentifier is not null)
             .OrderBy(field => field.Span.Start)
             .ToArray();
         var parsedStatements = SyntaxNodeTraversal.Descendants(parsedDeclarations)
@@ -90,12 +88,21 @@ internal sealed class NotesRuntimePreprocessor
             var indent = maskedRaw[..(maskedRaw.Length - maskedRaw.TrimStart().Length)];
             var line = maskedRaw.Trim();
 
-            var dimDeclaration = notesDimDeclarations.FirstOrDefault(statement =>
+            var dimDeclaration = dimDeclarations.FirstOrDefault(statement =>
                 statement.Span.Start >= lineStart && statement.Span.End <= lineEnd);
             var moduleFieldDeclaration = dimDeclaration is null
                 ? moduleFieldDeclarations.FirstOrDefault(field => field.Span.Start >= lineStart && field.Span.End <= lineEnd)
                 : null;
             var typeName = dimDeclaration?.TypeNameToken?.Text ?? moduleFieldDeclaration?.TypeIdentifier?.Text;
+            var declaredName = dimDeclaration?.IdentifierToken.Text ?? moduleFieldDeclaration?.Identifier.Text;
+            if (declaredName is not null && (typeName is null || !IsNotesType(typeName)))
+            {
+                notesVariables.Remove(declaredName);
+                notesVariableTypes.Remove(declaredName);
+                typedNotesVariables.Remove(declaredName);
+                notesDocuments.Remove(declaredName);
+                notesItems.Remove(declaredName);
+            }
             if (typeName is not null && IsNotesType(typeName))
             {
                 var name = dimDeclaration?.IdentifierToken.Text ?? moduleFieldDeclaration!.Identifier.Text;

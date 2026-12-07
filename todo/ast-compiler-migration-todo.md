@@ -3166,6 +3166,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Notes Is Nothing CLI/MCP parity, typed Notes local CLI/MCP compile parity,
   QueryAccess, all Notes fixture compiles and the expanded surface audit. It
   emitted `FULLTEST_SUITE_PASSED=notes`.
+- A follow-up Notes source-preparation audit found that redeclaring a previously
+  tracked Notes local name as a non-Notes type retained its Notes classification
+  and could rewrite the later value's `Values` read as a Notes API call. All
+  Notes tracking sets now clear for non-Notes local and module declarations.
+  The focused Linux Notes surface audit passed with the reused-name assertion;
+  the assertion was removed after verification per the task's test-cleanup
+  instruction.
 - Windows and macOS workflows remain unverified for the current uncommitted
   changes. Continue cross-platform verification once the current changes can be
   supplied to the workflows.
