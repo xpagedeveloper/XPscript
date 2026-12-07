@@ -3180,8 +3180,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Notes surface audit passed with a module-field shadowing assertion; that
   assertion was removed after verification per the task's test-cleanup
   instruction.
-- Windows and macOS Notes FullTest passed for commit `b077e3a6`. Cross-platform
-  verification of the follow-up procedure-scope restoration is pending.
+- Windows and macOS push and PR Notes FullTest passed for commit `eef9ee57`.
+  The first Windows PR parity attempt timed out at its MCP response deadline;
+  rerunning that job passed. Windows/macOS AST Native ABI Compatibility and
+  Linux/macOS/Windows XP Runtime FullTest also passed for this commit.
+- Rechecked `type-visibility-fixed-bounds-option-base.xps` on Linux against
+  both current AST and pinned pre-migration compiler `394720a6`. Both ran the
+  fixture and matched its observable bounds output (`LEGACY_COMPAT=OK`). This
+  adds Linux evidence to the previously recorded Windows comparison; it does
+  not close the broader syntax/runtime matrix.
 - Continue the syntax/runtime matrix and CLI/MCP parity audit, including Type
   visibility/bounds/`Option Base`, initializer/storage cases and
   command-line/target-specific differences. Continue auditing active
