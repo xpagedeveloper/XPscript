@@ -164,10 +164,7 @@ internal sealed class NotesRuntimePreprocessor
                     continue;
                 }
                 if (dimDeclaration is not null &&
-                    (dimDeclaration.Initializer is null || dimDeclaration.Initializer is LiteralExpressionSyntax
-                    {
-                        LiteralToken.Kind: SyntaxKind.NothingKeyword or SyntaxKind.NullKeyword or SyntaxKind.EmptyKeyword
-                    }) &&
+                    localConstruction is null &&
                     AstNotesRuntimeSurfaceSupport.IsTypedLocalType(type))
                 {
                     typedNotesVariables.Add(name);

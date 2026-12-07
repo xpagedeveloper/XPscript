@@ -3219,3 +3219,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.
+
+- 2026-12-07 Notes local initializer slice: supported typed Notes locals now
+  retain non-`New` initializers for AST binding instead of being normalized to
+  Variant. The rich-text FullTest sample initializes a typed item from
+  `CreateRichTextItem`; its diagnostic runner asserts generated typed storage.
+  Linux Release compiler build and sample compilation passed. The updated
+  generated-source assertion and cross-platform Notes FullTest are pending CI.
