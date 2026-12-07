@@ -39,10 +39,12 @@ Write-Host "AST_DIAGNOSTIC=OK code=$($astError.diagnosticCode) line=$($astError.
 Write-Host "AST_DIAGNOSTIC_STRUCTURED=OK category=$($astError.category)"
 
 if ($referenceCompiler) {
+    $legacySingleFileArguments = if ($IsLinux) { @('--single-file', 'false') } else { @() }
+    $referenceCompileArguments = @('compile', $source, '-o', (Join-Path $outputRoot 'diagnostic-compat-reference-json')) + $legacySingleFileArguments + @('--result-format', 'json')
     $referenceJsonText = if ($referenceCompiler.EndsWith('.dll', [StringComparison]::OrdinalIgnoreCase)) {
-        (& dotnet $referenceCompiler compile $source -o (Join-Path $outputRoot 'diagnostic-compat-reference-json') --result-format json 2>&1 | Out-String)
+        (& dotnet $referenceCompiler @referenceCompileArguments 2>&1 | Out-String)
     } else {
-        (& $referenceCompiler compile $source -o (Join-Path $outputRoot 'diagnostic-compat-reference-json') --result-format json 2>&1 | Out-String)
+        (& $referenceCompiler @referenceCompileArguments 2>&1 | Out-String)
     }
     $referenceExit = $LASTEXITCODE
     if ($referenceExit -ne 2) { throw "Expected reference compiler to reject the fixture. reference=$referenceExit`n$referenceJsonText" }
@@ -84,10 +86,11 @@ if ([System.IO.Path]::GetFileName($includeAstError.file) -ne 'helper.xps' -or
 Write-Host 'AST_INCLUDE_DIAGNOSTIC=OK file=helper.xps line=2 column=11 code=XPS2008 trace=main.xps:1'
 
 if ($referenceCompiler) {
+    $referenceIncludeArguments = @('compile', $includeSource, '-o', (Join-Path $outputRoot 'diagnostic-include-reference')) + $legacySingleFileArguments + @('--result-format', 'json')
     $referenceIncludeText = if ($referenceCompiler.EndsWith('.dll', [StringComparison]::OrdinalIgnoreCase)) {
-        (& dotnet $referenceCompiler compile $includeSource -o (Join-Path $outputRoot 'diagnostic-include-reference') --result-format json 2>&1 | Out-String)
+        (& dotnet $referenceCompiler @referenceIncludeArguments 2>&1 | Out-String)
     } else {
-        (& $referenceCompiler compile $includeSource -o (Join-Path $outputRoot 'diagnostic-include-reference') --result-format json 2>&1 | Out-String)
+        (& $referenceCompiler @referenceIncludeArguments 2>&1 | Out-String)
     }
     $referenceIncludeExit = $LASTEXITCODE
     if ($referenceIncludeExit -ne 2) { throw "Expected pre-migration compiler to reject the included-file fixture. reference=$referenceIncludeExit`n$referenceIncludeText" }

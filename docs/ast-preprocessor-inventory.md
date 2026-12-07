@@ -125,6 +125,14 @@ declaration-form `As New NotesSession` fields now stay as parsed declarations
 and use AST module storage/member binding; other initialized module fields,
 constructor/lifecycle expansions and Variant-backed member fallbacks remain
 in the active audit.
+`NotesRichTextItem` locals intentionally remain Variant-backed for now because
+their `Set` assignment path emits a replacement temporary and
+`RecycleForReplacement` before storing the new value. Simply importing the
+runtime class as a typed AST local would bypass that ownership cleanup. The
+remaining migration is to represent this replacement/lifetime behavior in
+bound assignments and type metadata, then compare generated CLI/MCP behavior
+before removing the Variant fallback. Focused preprocessing coverage protects
+the current fallback but does not close that migration item.
 These are individually tracked audit items, not justifications to keep
 source-based ownership permanently.
 

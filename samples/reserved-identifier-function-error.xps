@@ -1,0 +1,6 @@
+Function Application() As Integer
+    Return 1
+End Function
+
+Sub Main()
+End Sub

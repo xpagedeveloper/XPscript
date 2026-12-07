@@ -17,6 +17,11 @@ if ([string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEMP_ROOT)) {
   $env:XPSCRIPT_TEMP_ROOT = $fullTestTempRoot
 }
 New-Item -ItemType Directory -Force -Path $env:XPSCRIPT_TEMP_ROOT | Out-Null
+$compatibilityTempRoot = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-compat-temp'
+New-Item -ItemType Directory -Force -Path $compatibilityTempRoot | Out-Null
+$env:XDG_DATA_HOME = Join-Path $compatibilityTempRoot 'xdg-data'
+$env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $compatibilityTempRoot 'bundle-extract'
+New-Item -ItemType Directory -Force -Path $env:XDG_DATA_HOME,$env:DOTNET_BUNDLE_EXTRACT_BASE_DIR | Out-Null
 $compilerDll = (Resolve-Path './src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll').Path
 New-Item -ItemType Directory -Force -Path $fullTestOutputRoot | Out-Null
 $runtimeTimeoutMilliseconds = 50000
@@ -167,7 +172,13 @@ if ($Suite -eq 'language') {
     if (-not [string]::IsNullOrWhiteSpace($baselineCompiler)) {
       $compatibilityArguments += @('-PublishedCompilerPath',$baselineCompiler)
     }
-    $compatibility = Invoke-Bounded 'pwsh' $compatibilityArguments 900000 'pre-migration main/AST compatibility corpus'
+    $includeCompatibilityArguments = @($compatibilityArguments + @('-OnlyName','include-nested-relative-and-bare'))
+    $includeCompatibility = Invoke-Bounded 'pwsh' $includeCompatibilityArguments 300000 'focused nested relative and bare Include compatibility regression'
+    if ($includeCompatibility.ExitCode -ne 0 -or $includeCompatibility.Output -notmatch 'AST compatibility baseline passed: 1 deterministic programs') {
+      throw "Focused nested relative and bare Include compatibility regression failed.`n$($includeCompatibility.Output)"
+    }
+    Write-Host 'AST_COMPATIBILITY_FOCUSED_INCLUDE=OK'
+    $compatibility = Invoke-Bounded 'pwsh' $compatibilityArguments 1500000 'pre-migration main/AST compatibility corpus'
     if ($compatibility.ExitCode -ne 0 -or $compatibility.Output -notmatch 'AST compatibility baseline passed') {
       throw "Pre-migration main/AST compatibility corpus regression failed.`n$($compatibility.Output)"
     }
@@ -175,7 +186,7 @@ if ($Suite -eq 'language') {
     if (-not [string]::IsNullOrWhiteSpace($baselineCompiler)) {
       $diagnosticArguments += @('-PublishedCompilerPath',$baselineCompiler)
     }
-    $diagnosticCompatibility = Invoke-Bounded 'pwsh' $diagnosticArguments 180000 'pre-migration main/AST diagnostic compatibility'
+    $diagnosticCompatibility = Invoke-Bounded 'pwsh' $diagnosticArguments 300000 'pre-migration main/AST diagnostic compatibility'
     if ($diagnosticCompatibility.ExitCode -ne 0 -or $diagnosticCompatibility.Output -notmatch 'AST_DIAGNOSTIC=OK' -or
         $diagnosticCompatibility.Output -notmatch 'AST_DIAGNOSTIC_STRUCTURED=OK' -or
         ($baselineCompiler -and $diagnosticCompatibility.Output -notmatch 'LEGACY_DIAGNOSTIC=OK')) {
@@ -393,8 +404,8 @@ if (Should-Run 'notes') {
     $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$source,'-o',(Join-Path $fullTestOutputRoot "ast-$sample"),'--runtime=false','--debug') $compileTimeoutMilliseconds "Notes AST compile $source"
     if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   }
-  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj','-c','Release','--','./samples/notes-database-query-access-runtime-test.xps',(Join-Path $fullTestOutputRoot 'notes-query-access')) $compileTimeoutMilliseconds 'Notes QueryAccess surface'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
-  if (-not $IsWindows -and $env:RUNNER_OS -eq 'Linux') { $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj','-c','Release','--','NotesSession','NotesDocument','NotesDatabase','NotesDXLImporter','NotesDXLExporter') $compileTimeoutMilliseconds 'Notes surface audit'; if ($r.ExitCode -ne 0) { exit $r.ExitCode } }
+  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj','-c','Release','-p:BuildInParallel=false','--','./samples/notes-database-query-access-runtime-test.xps',(Join-Path $fullTestOutputRoot 'notes-query-access')) $compileTimeoutMilliseconds 'Notes QueryAccess surface'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  if (-not $IsWindows -and $env:RUNNER_OS -eq 'Linux') { $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj','-c','Release','-p:BuildInParallel=false','--','NotesSession','NotesDocument','NotesDatabase','NotesDXLImporter','NotesDXLExporter') $compileTimeoutMilliseconds 'Notes surface audit'; if ($r.ExitCode -ne 0) { exit $r.ExitCode } }
   Write-Host 'NOTES_FULLTEST: passed'
 }
 

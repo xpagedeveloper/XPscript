@@ -1,0 +1,16 @@
+Option Base 1
+Public Type PublicGrid
+    Values(3) As Integer
+End Type
+Type DefaultGrid
+    Values(2) As Integer
+End Type
+
+Sub Main()
+    Dim first As PublicGrid
+    Dim second As DefaultGrid
+    Print LBound(first.Values)
+    Print UBound(first.Values)
+    Print LBound(second.Values)
+    Print UBound(second.Values)
+End Sub

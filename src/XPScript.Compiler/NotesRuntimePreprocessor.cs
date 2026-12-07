@@ -100,6 +100,7 @@ internal sealed class NotesRuntimePreprocessor
             {
                 var name = dimDeclaration?.IdentifierToken.Text ?? moduleFieldDeclaration!.Identifier.Text;
                 var type = typeName;
+                typedNotesVariables.Remove(name);
                 RegisterNotesVariable(name, type, notesVariables, notesVariableTypes, notesDocuments, notesItems);
                 var localConstruction = dimDeclaration?.Initializer as NewExpressionSyntax;
                 var isNewInitializer = localConstruction is not null || moduleFieldDeclaration?.IsNewInitializer == true;
@@ -110,16 +111,26 @@ internal sealed class NotesRuntimePreprocessor
                     AddLine(raw);
                     continue;
                 }
-                if (dimDeclaration is null && moduleFieldDeclaration is not null &&
+                var hasSupportedTypedModuleFieldInitializer = moduleFieldDeclaration is not null &&
                     !moduleFieldDeclaration.IsArray && !moduleFieldDeclaration.IsNewInitializer &&
-                    moduleFieldDeclaration.Initializer is null &&
+                    (moduleFieldDeclaration.Initializer is null ||
+                        moduleFieldDeclaration.Initializer is LiteralExpressionSyntax
+                        {
+                            LiteralToken.Kind: SyntaxKind.NothingKeyword or SyntaxKind.NullKeyword or SyntaxKind.EmptyKeyword
+                        });
+                if (dimDeclaration is null && moduleFieldDeclaration is not null &&
+                    hasSupportedTypedModuleFieldInitializer &&
                     AstNotesRuntimeSurfaceSupport.IsTypedLocalType(type))
                 {
                     typedNotesVariables.Add(name);
                     AddLine(raw);
                     continue;
                 }
-                if (dimDeclaration is not null && dimDeclaration.Initializer is null &&
+                if (dimDeclaration is not null &&
+                    (dimDeclaration.Initializer is null || dimDeclaration.Initializer is LiteralExpressionSyntax
+                    {
+                        LiteralToken.Kind: SyntaxKind.NothingKeyword or SyntaxKind.NullKeyword or SyntaxKind.EmptyKeyword
+                    }) &&
                     AstNotesRuntimeSurfaceSupport.IsTypedLocalType(type))
                 {
                     typedNotesVariables.Add(name);
@@ -253,6 +264,8 @@ internal sealed class NotesRuntimePreprocessor
     private static void RegisterNotesVariable(string name, string type, ISet<string> notesVariables, IDictionary<string, string> notesVariableTypes, ISet<string> documents, ISet<string> items)
     {
         notesVariables.Add(name); notesVariableTypes[name] = type;
+        documents.Remove(name);
+        items.Remove(name);
         if (type.Equals("NotesDocument", StringComparison.OrdinalIgnoreCase)) documents.Add(name);
         if (type.Equals("NotesItem", StringComparison.OrdinalIgnoreCase) || type.Equals("NotesRichTextItem", StringComparison.OrdinalIgnoreCase)) items.Add(name);
     }

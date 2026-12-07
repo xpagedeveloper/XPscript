@@ -37,13 +37,21 @@ if ($publishedCompiler -and -not (Test-Path -LiteralPath $publishedCompiler)) {
 
 function Invoke-BoundedReferenceCompiler([string]$compilerPath, [string[]]$arguments, [string]$workingDirectory, [int]$timeoutMilliseconds = 30000) {
     $start = [System.Diagnostics.ProcessStartInfo]::new()
+    $referenceArguments = @($arguments)
     if ($compilerPath.EndsWith(".dll", [StringComparison]::OrdinalIgnoreCase)) {
         $start.FileName = "dotnet"
+        if ($IsLinux) {
+            $start.Environment["XDG_DATA_HOME"] = $env:XDG_DATA_HOME
+            $start.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR
+            if ($arguments.Count -gt 1 -and $arguments[0] -eq 'compile') {
+                $referenceArguments = @($arguments[0], $arguments[1], '--single-file', 'false') + @($arguments | Select-Object -Skip 2)
+            }
+        }
         [void]$start.ArgumentList.Add($compilerPath)
     } else {
         $start.FileName = $compilerPath
     }
-    foreach ($argument in $arguments) { [void]$start.ArgumentList.Add($argument) }
+    foreach ($argument in $referenceArguments) { [void]$start.ArgumentList.Add($argument) }
     $start.WorkingDirectory = $workingDirectory
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true
@@ -152,7 +160,7 @@ $tests = @(
     @{ Name = "forall-list-alias"; File = "../ast-compile-probe/forall-list-alias.xps"; Expected = @("a", "b", "11", "12", "one:BLUE", "two:GREEN", "a", "a", "b", "b", "12", "13", "5", "1", "2", "2") },
     @{ Name = "list-membership-baseline"; File = "../ast-compile-probe/list-membership-baseline.xps"; Expected = @("True", "False") },
     @{ Name = "list-erase"; File = "../ast-compile-probe/list-erase.xps"; Expected = @("False", "True", "False", "first", "1", "False", "False", "LIST_ERASE_OK") },
-    @{ Name = "include-nested-relative-and-bare"; File = "../ast-compile-probe/mcp-include-case/app/sub/main.xps"; Expected = @("42") },
+    @{ Name = "include-nested-relative-and-bare"; File = "../ast-compile-probe/mcp-include-case/app/sub/main.xps"; PreserveReferenceSourceTree = $true; Expected = @("42") },
     @{ Name = "include-absolute-path"; SourcePath = $absoluteIncludeMain; Expected = @("84") },
     @{ Name = "if-layouts"; File = "../../samples/if-layouts.xps"; Expected = @(
         "SINGLE_VALUE=KALLE", "SINGLE_IF_ELSE=1", "SINGLE_IF_ELSE_FALSE=2", "SINGLE=OK",
@@ -163,6 +171,7 @@ $tests = @(
     @{ Name = "type-array-member-index"; File = "../ast-compile-probe/type-array-member-index.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects ReDim on Type-array members; AST adds member access and multidimensional indexing"; Expected = @("42") },
     @{ Name = "type-array-fixed-multidimensional"; File = "../ast-compile-probe/type-array-fixed-multidimensional.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects Type-array member indexing; AST adds fixed and multidimensional member access"; Expected = @("1", "2", "22", "33") },
     @{ Name = "type-array-redim-option-base"; File = "../ast-compile-probe/type-array-redim-option-base.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects ReDim on Type-array members; AST adds this behavior"; Expected = @("1", "3") },
+    @{ Name = "type-visibility-fixed-bounds-option-base"; File = "../../samples/type-visibility-fixed-bounds-option-base.xps"; Expected = @("1", "3", "1", "2") },
     @{ Name = "type-value-copy"; File = "../../samples/type-value-copy.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source aliases Type values on assignment, contrary to language-reference.md value-copy contract"; Expected = @("FIRST=Changed:99", "SECOND=Alice:40") },
     @{ Name = "type-nested-value-copy"; File = "../../samples/type-nested-value-copy.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects ReDim on nested Type-array members; AST supports deep value copies across nested arrays"; Expected = @("NAME=Fredrik", "CITY=Linkoping", "CODE=A", "VALUE=10") },
     @{ Name = "module-nested-type-value-copy"; File = "../../samples/module-nested-type-value-copy.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects indexing Type-array members; AST supports module-level deep value copies"; Expected = @("Original", "Stockholm", "11122", "10", "20", "Stockholm") },
@@ -204,9 +213,19 @@ foreach ($test in $tests) {
             $referenceOutput = Join-Path $outRoot $referenceOutputName
             $referenceSourceDirectory = Join-Path $outRoot "reference-source-$($test.Name)"
             New-Item -ItemType Directory -Force -Path $referenceSourceDirectory | Out-Null
-            $referenceSource = Join-Path $referenceSourceDirectory (Split-Path -Leaf $source)
-            Copy-Item -LiteralPath $source -Destination $referenceSource -Force
-            $referenceCompile = Invoke-BoundedReferenceCompiler $publishedCompiler @('compile', (Split-Path -Leaf $referenceSource), '-o', $referenceOutput) $referenceSourceDirectory 120000
+            $referenceSourceArgument = Split-Path -Leaf $source
+            if ($test.PreserveReferenceSourceTree) {
+                $referenceTree = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../ast-compile-probe/mcp-include-case"))
+                $referenceSourceArgument = [System.IO.Path]::GetRelativePath($referenceTree, $source)
+                if ($referenceSourceArgument.StartsWith("..$([System.IO.Path]::DirectorySeparatorChar)", [StringComparison]::Ordinal) -or [System.IO.Path]::IsPathRooted($referenceSourceArgument)) {
+                    throw "Reference source is outside the preserved tree for $($test.Name): $source"
+                }
+                Copy-Item -Path (Join-Path $referenceTree '*') -Destination $referenceSourceDirectory -Recurse -Force
+            } else {
+                $referenceSource = Join-Path $referenceSourceDirectory $referenceSourceArgument
+                Copy-Item -LiteralPath $source -Destination $referenceSource -Force
+            }
+            $referenceCompile = Invoke-BoundedReferenceCompiler $publishedCompiler @('compile', $referenceSourceArgument, '-o', $referenceOutput) $referenceSourceDirectory 120000
             if ($referenceCompile.ExitCode -ne 0) {
                 throw "Reference compiler failed to compile $($test.Name), exit code $($referenceCompile.ExitCode)`n$($referenceCompile.Output)"
             }

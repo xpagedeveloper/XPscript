@@ -66,6 +66,8 @@ internal static class AstModuleFieldSupport
                         ? isBoolean ? ((LiteralExpressionSyntax)initializer!).LiteralToken.Text.ToLowerInvariant() : numericValue
                         : typed && isStringInitializer ? CSharpStringLiteral(stringValue!)
                         : typed && isNothing ? "null"
+                        : isNothing && AstObjectSupportRegistry.NotesRuntimeType(typeName) is not null
+                            ? "XPScriptNotes.NothingValue"
                         : typed && supportedNewInitializer ? InitializerExpression(newInitializer!)
                         : notesSessionInitializer ? InitializerExpression(newInitializer!)
                         : typed && declaredType is { IsUserDefinedValueType: true } ? $"new {BoundMethodEmitter.CSharpType(semantic!)}()"

@@ -19,8 +19,7 @@ internal static class AstNotesRuntimeSurfaceSupport
     private static readonly IReadOnlyDictionary<string, string[]> NothingReturningProperties =
         new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            ["NotesItem"] = ["DateTimeValue"],
-            ["NotesRichTextItem"] = ["DateTimeValue"]
+            ["NotesItem"] = ["DateTimeValue"]
         };
 
     private static readonly string[] TypedRuntimeTypeNames =

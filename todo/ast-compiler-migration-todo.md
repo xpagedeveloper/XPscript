@@ -1010,7 +1010,8 @@ The first AST proof of concept is complete when:
     - [x] Preserve value-copy semantics for nested Types containing dynamic arrays. AST assignment binding now lowers same-Type assignments to a generated deep clone of nested Type fields and `LSArray` fields; `samples/type-nested-value-copy.xps` returns the expected copied values in focused CLI and MCP runtime probes.
     - [x] Clone Type values passed to `ByVal` parameters on procedure entry; `samples/type-byval-copy.xps` verifies callee mutation leaves the caller's value unchanged through CLI and MCP.
     - [x] Compare Type value assignment and ByVal behavior against independent source revision `394720a6`. The reference aliases a scalar Type assignment (`SECOND=:0` instead of `Alice:40`) and lets a ByVal Type mutation update the caller (`11` instead of `10`), contradicting the language-reference copy contract. AST behavior follows the documented contract. The reference also rejects Type-array member indexing and `ReDim` with XPS1012; these are documented AST extensions.
-    - [ ] Complete baseline comparison for Type declaration visibility, fixed bounds, `Option Base`, and the remaining supported Type-array shapes. Existing AST/MCP fixtures cover local/module-global, nested, array, self-assignment, multidimensional bounds, and ByVal behavior.
+    - [x] Complete baseline comparison for the remaining supported Type-array shapes. Built pinned pre-migration revision `394720a6a7fd7ee3c9be1dba78d051682758306f` locally with .NET 10, then ran `type-array-member-index.xps`, `type-array-fixed-multidimensional.xps`, and `type-array-redim-option-base.xps`. All three fail with `XPS1012` on Type-array member indexing or `ReDim`; these are AST extensions and remain excluded from legacy-output parity. The AST/MCP fixtures continue to cover local/module-global, nested, array, self-assignment, multidimensional bounds, and ByVal behavior.
+    - [x] Compare public/default Type declaration visibility and fixed member-array bounds under `Option Base 1` against the independent pre-migration compiler. `type-visibility-fixed-bounds-option-base.xps` matches bounds `1..3` and `1..2`; legacy does not support indexed Type-array writes, which remain covered by AST-only fixtures.
   - [x] Parse native `Declare ... Lib` declarations as syntax nodes and collect platform library/alias metadata from those nodes instead of removing matched source blocks with a regex. AST binding selects OS/architecture options, validates ByRef parameters with source spans, packages application-local libraries from the parsed nodes, and emits interop wrappers directly from typed parameters. Removed the unused regex platform/safety preprocessors and generated-C# interop rewriter. Windows comparison of `samples/native-scalar-abi.xps` matches the pinned pre-migration compiler. Focused Windows ABI runtime, six-RID option-selection, local-library staging, and CLI/MCP diagnostic/runtime probes pass. The local-library regression caught and fixed a missing AST runtime injection. Permanent Language FullTest runs these checks. AST Focused Compatibility run [46668544273](https://github.com/xpagedeveloper/XPscript/actions/runs/46668544273) passes CLI runtime plus focused CLI/MCP execution against Linux `libc` and macOS `libSystem`. Native ABI behavior is verified on Windows, Linux and macOS. Loading a real application-local binary remains unverified.
   - [x] Move NetworkTools runtime-feature detection from a raw-source regex to identifier tokens from the already parsed compilation unit. Strings/comments containing NetworkTools names no longer trigger runtime injection; constructor and result-type references still do. `AstBindingProbe` covers false-positive and positive cases in Windows Language FullTest. The shared syntax traversal now skips throwing convenience getters for valid empty `If` branches; the XPImage `image-property-set.xps` FullTest regression reproduced that failure and its focused Windows fixture block passes after the fix.
   - [x] Move database attachment runtime-feature detection from a source regex to parsed member-call nodes. The dependency-free `AstBindingProbe` covers string/comment false positives and real `Attachments(...)` calls; `database-attachments-next.xps` now executes through CLI and MCP, with a focused MCP-probe mode for this dependency-backed runtime path.
@@ -2947,6 +2948,225 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   remaining initializer/storage cases, and command-line/target-specific
   differences. Keep OS- or host-dependent gaps explicit and do not count
   compilation alone as runtime evidence.
+- The AST migration Definition of Done remains open. Do not change the release
+  version or close rollout gates until the outstanding audit and required
+  FullTest evidence are complete.
+- Revalidated Linux Language coverage after recovering the test cache: all 80
+  AST compatibility programs, diagnostic compatibility, debugger, reserved
+  identifier CLI/MCP probes, and CLI shards 1–5 passed in the integrated run.
+  The run then exhausted overlay disk space while expanding a partial
+  HarfBuzz NuGet package during shard 6. After removing only generated test
+  `bin/` outputs and the failed partial restore cache, the complete shard 6
+  passed independently, including both UIForm schema variants, all
+  transitive-runtime probes, target checks, and UIForm controls. Earlier
+  completed CLI shard outputs and the FullTest output directory were deleted
+  to recover space; repository test sources remain. The full integrated run
+  did not emit its suite completion marker. Current workspace has 1.1 GB free;
+  `/tmp` has 4.2 GB free. The cloud proxy was verified with HTTP 200 from the
+  network-enabled execution path; generated-build restores require a clean
+  temp restore cache after a failed no-network attempt. Windows/macOS workflows
+  remain unverified for these uncommitted changes.
+
+## Migration checkpoint — 2026-12-06
+
+### Completed today
+
+- Fixed the Linux reference/include harness: the nested relative and bare
+  `Include` fixture now copies its complete source tree into the reference
+  compiler's working directory. Added this regression as an early focused
+  check in Language FullTest. The focused case passes locally.
+- Ran the complete AST compatibility corpus locally on Linux: all 79 fixtures
+  compiled and executed against their checked-in output expectations.
+- Ran the source-built pre-migration compiler against the complete corpus after
+  isolating two Linux environment differences: its cache is under
+  `LocalApplicationData`, so the runner supplies a writable `XDG_DATA_HOME`,
+  and old single-file publishing fails in this Linux runner, so reference
+  compile fixtures use `--single-file false`. The full corpus passed: all 79
+  AST fixtures executed and all 58 legacy-compatible outputs matched; 21
+  fixtures remain explicitly excluded for documented AST extensions or known
+  legacy defects. The focused nested `Include` case matched against both AST
+  and 0.9.3.
+- The full local Language FullTest initially exceeded its old 15-minute bounded
+  timeout while running the reference/AST corpus. Its outer timeout is now 25
+  minutes and the focused include timeout is 5 minutes. With an isolated
+  output root, the complete 79-fixture AST corpus passed inside Language
+  FullTest, followed by the reserved-identifier and size-literal CLI/MCP
+  probes. The run then stopped at `DebuggerCoreProbe`: the sandbox denied its
+  local TCP listener with `SocketException (13): Permission denied`. This is
+  blocked local integration coverage, not a passing debugger result.
+- Re-ran the complete standalone legacy/AST corpus after correcting the Linux
+  reference-launch argument ordering: all 79 AST fixtures and all 58
+  legacy-compatible comparisons passed. The focused Include fixture and
+  diagnostic compatibility script also passed.
+- `run-diagnostic-compat.ps1` passed with the source-built 0.9.3 compiler,
+  including the documented diagnostic precision and included-file source-map
+  limitations. A full Language FullTest invocation with the legacy revision
+  configured could not fetch that revision because the environment's HTTPS
+  proxy was unavailable; the complete parity corpus was separately run
+  against the already-built local worktree and passed.
+- On 2026-12-07, confirmed the managed Cloud environment is running with
+  unrestricted/enforced networking and `https://api.nuget.org/v3/index.json`
+  returns HTTP 200 through its configured proxy when using the approved
+  network-enabled execution path. The restricted sandbox cannot reach its
+  proxy bridge (`proxy:8080`), so fresh NuGet restores must use that approved
+  path; warmed-cache commands can run in the sandbox. The Linux FullTest and
+  PowerShell compatibility scripts cannot be started in this image because
+  `pwsh` is not installed. A focused Notes FullTest and Notes surface audit
+  passed in the prior verification turn.
+
+### Verification and next work
+
+- Added and ran a focused `NotesFullRuntimeSurfaceAudit` assertion for the
+  remaining Variant-backed `Set` ownership fallback (`NotesRichTextItem`):
+  preprocessing still normalizes the declaration to `Variant` and emits the
+  replacement temporary plus `RecycleForReplacement` call. This protects the
+  existing behavior while that line-based transform remains a migration gap;
+  it does not close the gap. The standalone audit passed on Linux with .NET
+  10. Building the audit project with its project reference failed without a
+  diagnostic in this environment, so it was built against the already-built
+  compiler output (`BuildProjectReferences=false`).
+- Added and ran a recursive Variant-backed Notes item value-read assertion:
+  `NotesRichTextItem` is lowered to Variant, and nested `Values` reads become
+  nested `XPScriptNotesValueApi.GetItemValueAt` calls. Typed `NotesItem` and
+  `NotesDocument` reads remain unchanged for AST binding. The preprocessor path
+  is therefore still needed for declarations it converts to Variant; migration
+  needs to move that fallback to binding/lowering before this rewrite can be
+  removed. The standalone Notes surface audit passed again on Linux with .NET
+  10.
+- Preserved `Nothing` initialization on typed Notes module-field syntax so
+  `AstModuleFieldSupport` receives the original parsed initializer. Changed
+  `moduleNote` in `notes-session-identity.xps` to `As NotesDocument = Nothing`.
+  The Notes surface audit verifies source generation lowers its initializer
+  into the AST module initializer as `XPScriptNotes.NothingValue` and retains
+  the `GetFirstItem` use. The generated field still uses dynamic storage
+  because the AST module-field
+  symbol table does not yet have typed symbols for Notes runtime classes; this
+  does not complete typed Notes module-field storage. The Linux compiler and
+  audit builds passed, and the standalone audit passed. Full CLI/MCP validation
+  was attempted but generated-project restore could not discover `MimeKit` in
+  the compiler's isolated package cache. Separately generated C# for this
+  fixture was restored and built against the existing local package cache
+  successfully (0 errors, 65 warnings). CLI/MCP parity remains unverified, and
+  the generated program was not run.
+- Confirmed `DateTimeValue` belongs to the `NotesItem` surface in the surface
+  audit; no `NotesRichTextItem.DateTimeValue` regression is retained.
+- Inspected the latest PR CI evidence for `abc1a112` (merge commit
+  `61f6e679`). Linux Language FullTest run 1713 still fails in the legacy
+  nested-`Include` reference case; the current local runner's focused copy of
+  that complete source tree passes on Linux against the existing 0.9.3
+  worktree (`LEGACY_COMPAT=OK`), so the CI result predates the uncommitted
+  harness correction. Platform FullTest run 1902's Windows Language FullTest
+  fails because the reserved-identifier diagnostic probe falls back to
+  `samples/reserved-identifier-application-local-error.xps`, which is missing
+  from the repository. The seven diagnostic fixtures were present only as
+  ignored local files under `tests/ast-compile-probe`; added tracked sample
+  fallbacks for those cases. The focused CLI/MCP diagnostic probe passes all
+  seven cases from a scratch checkout with no ignored test files. The Windows
+  Platform and Notes jobs passed; the macOS compile job was skipped, so there
+  is no macOS evidence for the current uncommitted changes.
+- The older Platform FullTest run 934 passed on commit `abc1a112`; it predates
+  the uncommitted harness fixes and sample fallbacks, so it is not evidence for
+  those changes. See the later PR run results above; macOS was skipped.
+- Follow-up Linux verification: the focused 79-fixture compatibility corpus,
+  reserved-identifier/MCP checks, debugger, and array-signature probe passed.
+  AST CLI shards 2–6 passed when run independently; shard 1 stopped at the live
+  ZenQuotes request with HTTP 503. This leaves the complete Language FullTest
+  incomplete. The shard-5 image getter and shard-6 WebIIS publish checks passed
+  after generated build outputs were cleared; their earlier failures were
+  `No space left on device`, not source diagnostics. The visibility/fixed-bound/
+  `Option Base` fixture also passed against AST and the independent 0.9.3
+  compiler. Windows/macOS workflows were not rerun for the uncommitted changes.
+- Cleaned generated `out/` results, stale temporary baseline/test worktrees,
+  NuGet HTTP metadata cache (the global package cache was kept), and three test
+  projects' ignored `bin/` outputs. No tracked tests or fixtures were removed.
+  The workspace's 7.9 GB overlay has 1.8 GB free after the latest run; the
+  retained global NuGet package cache uses 3.2 GB.
+- Updated the ZenQuotes probe to treat HTTP 5xx as an explicit upstream skip,
+  while still failing other non-200 responses. Shard 1 then passed its CLI
+  probes through the WebIIS publish check, but that publish exhausted disk
+  space while copying all platform-native assets. The generated `out/` tree
+  was removed afterward. Linux full Language FullTest remains incomplete.
+- Latest Linux follow-up: the 80-fixture compatibility corpus, diagnostics,
+  debugger, array-signature tests, AST CLI shards 1–6, finalizer, lexer, binder,
+  and C# emitter passed in the network-enabled run. Test project `bin/` outputs
+  were redirected to `/tmp` to avoid filling the overlay. The integrated
+  runner then stopped in `AstCompileProbe` because its fixture-root discovery
+  follows the real `/tmp` output path. Mirroring that probe's source/fixtures
+  beside its scratch build made the complete compile probe pass, and the
+  remaining Language tail checks (override diagnostics/parity, inheritance,
+  Is Nothing, scope isolation, array sort, statement layout) passed separately.
+  Thus all Language checks were covered successfully, although the runner did
+  not report its suite-level completion marker because of the scratch-path
+  discovery issue. Removed the temporary symlinks and test outputs; the 7.9 GB
+  overlay has 2.2 GB free and `/tmp` has 4.8 GB free. Windows/macOS workflows
+  remain unverified for these uncommitted changes.
+- The AST Notes surface audit also had an incorrect `NotesRichTextItem` entry
+  for `DateTimeValue`; removed it because the property is declared on the
+  shared `NotesItem` base class. Added an audit assertion for that ownership.
+  The focused audit and all requested Notes surface checks passed on Linux on
+  2026-12-07. The normal parallel MSBuild path can abort during project
+  reference discovery without diagnostics; passing
+  `-p:BuildInParallel=false` to `dotnet run` avoids it. The audit builds and
+  passes through that exact command. Added the property to the Notes FullTest
+  helper invocations. The complete Linux Notes FullTest passed on 2026-12-07,
+  including CLI/MCP parity, Notes API fixture compilation, QueryAccess and the
+  surface audit. `git diff --check` passes.
+- Latest integrated Linux Language FullTest passed on 2026-12-07 and emitted
+  `FULLTEST_SUITE_PASSED=language`. The 80-program compatibility corpus,
+  diagnostic parity, reserved-identifier CLI/MCP cases, debugger, DefType,
+  JsonParse, Variant ForAll, array signatures, all six CLI shards (including
+  WebIIS packaging and runtime-feature CLI/MCP parity), finalizer seam and
+  normal finalizer, lexer, binder, C# emitter, AstCompileProbe, class
+  inheritance/override diagnostics and Language tail regressions passed. Build
+  outputs were redirected to `/tmp`, CLI outputs to the workspace, and the
+  completed shard-1 and shard-5 output trees were removed during the run to
+  preserve disk headroom. Windows/macOS remain unverified for the current
+  uncommitted tree.
+- Follow-up Notes preprocessor scope audit on 2026-12-07 found that variable
+  type tracking is keyed by identifier across the source file. A later local
+  declaration reusing a name could inherit the earlier declaration's typed
+  ownership marker or NotesDocument/NotesItem classification. Registration
+  now clears the prior marker and classifications before applying the later
+  declaration. Added a two-procedure `NotesItem`/`NotesRichTextItem` name-reuse
+  regression; the Release Notes surface audit passed on Linux. This fixes the
+  sequential name-reuse case but does not replace the broader scope-aware
+  source-preparation audit.
+- The Notes preprocessor now also preserves typed local declarations initialized
+  with `Nothing`, `Null`, or `Empty` when the runtime surface supports typed
+  locals. Added a `NotesDocument = Nothing` audit case; the Release Notes
+  surface audit and direct AST-generated C# type/member assertion passed on
+  Linux. A CLI compile of the fixture reached generated-project restore but
+  could not resolve `MimeKit` (and validation also requested `Microsoft.NET.ILLink.Tasks`
+  and Linux runtime packs). Cloud status reports unrestricted, enforced
+  networking, but the normal sandbox cannot connect to its configured proxy at
+  `proxy:8080`. The managed proxy returns HTTP 200 from the escalated command
+  path, and an isolated NuGet restore of `MimeKit 4.18.2` into `/tmp` passed.
+  Retried via the skill's approved escalation path: CLI `validate --debug`
+  passed, and CLI `ast-run` printed the expected `nothing` for the
+  `NotesDocument = Nothing` fixture. After that warmed the compiler profile's
+  isolated package cache, the same CLI validation and runtime commands also
+  passed in the normal sandbox. This closes that local Linux CLI runtime slice;
+  MCP parity and the remaining Variant ownership/read/lifecycle rewrites are
+  still open. The proxy bridge remains inaccessible in the normal sandbox for
+  uncached packages, so future missing dependencies may need the escalated
+  route to warm the compiler cache.
+- Re-ran the complete Linux Notes FullTest after the same-name tracking and
+  typed `Nothing` local changes. The first normal-sandbox run passed AST
+  compilation and the core Notes runtime case, then stopped because the nested
+  MCP probe's `dotnet` process could not write its first-use sentinel under the
+  read-only `/home/agent/.dotnet`. Re-running the full suite with an isolated
+  `DOTNET_CLI_HOME` and the skill-approved escalated path passed, including
+  Notes Is Nothing CLI/MCP parity, typed Notes local CLI/MCP compile parity,
+  QueryAccess, all Notes fixture compiles and the expanded surface audit. It
+  emitted `FULLTEST_SUITE_PASSED=notes`.
+- Windows and macOS workflows remain unverified for the current uncommitted
+  changes. Continue cross-platform verification once the current changes can be
+  supplied to the workflows.
+- Continue the syntax/runtime matrix and CLI/MCP parity audit, including Type
+  visibility/bounds/`Option Base`, initializer/storage cases and
+  command-line/target-specific differences. Continue auditing active
+  source-preparation and compatibility passes, including remaining Notes
+  Variant ownership/read/lifecycle paths.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.

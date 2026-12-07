@@ -1,7 +1,7 @@
 Option Declare
 
 Dim moduleSession As NotesSession
-Dim moduleNote As NotesDocument
+Dim moduleNote As NotesDocument = Nothing
 Dim initializedModuleSession As New NotesSession()
 
 Sub Main()

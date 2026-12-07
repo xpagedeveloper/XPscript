@@ -56,7 +56,7 @@ $zenQuotesOutput = Join-Path $output 'xphttp-zenquotes-next'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'xphttp-zenquotes-next.xps') -o $zenQuotesOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST XPHttp ZenQuotes fixture compilation failed.' }
 $zenQuotesResult = Invoke-BoundedDotnetRun @((Join-Path $zenQuotesOutput 'Generated.dll'))
-if ($zenQuotesResult.TimedOut -or $zenQuotesResult.ExitCode -ne 0 -or $zenQuotesResult.Output.Trim() -notmatch '^AST_XPHTTP_ZENQUOTES_(OK|SKIPPED=NETWORK)$') { throw "AST XPHttp ZenQuotes fixture failed.`n$($zenQuotesResult.Output)" }
+if ($zenQuotesResult.TimedOut -or $zenQuotesResult.ExitCode -ne 0 -or $zenQuotesResult.Output.Trim() -notmatch '^AST_XPHTTP_ZENQUOTES_(OK|SKIPPED=NETWORK|SKIPPED=UPSTREAM)$') { throw "AST XPHttp ZenQuotes fixture failed.`n$($zenQuotesResult.Output)" }
 Write-Host $zenQuotesResult.Output.Trim()
 function Invoke-ExpectedRuntimeFailure([string] $assemblyPath) {
     $info = [System.Diagnostics.ProcessStartInfo]::new('dotnet')

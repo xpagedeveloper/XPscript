@@ -13,6 +13,10 @@ Sub Main()
         Print "AST_XPHTTP_ZENQUOTES_SKIPPED=NETWORK"
         Exit Sub
     End If
+    If response.StatusCode >= 500 Then
+        Print "AST_XPHTTP_ZENQUOTES_SKIPPED=UPSTREAM"
+        Exit Sub
+    End If
     If response.StatusCode <> 200 Then Error 9853, "ZenQuotes returned HTTP " & CStr(response.StatusCode)
     Dim document As XPJsonDocument
     Set document = XPJsonDocument.Parse(response.Body)
