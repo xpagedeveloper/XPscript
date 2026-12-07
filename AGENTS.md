@@ -8,6 +8,14 @@ For coding tasks, follow the Ponytail skill in `.codex/skills/ponytail/SKILL.md`
 
 Respond to the user only in English. Do not use any other language.
 
+## Machine PATH
+
+Never change or update `PATH` on the machine, including the current process,
+user, or system `PATH`, unless the user explicitly instructs you to do so.
+When a command is unavailable through the existing `PATH`, invoke its existing
+executable by absolute path instead. Do not modify environment settings to
+work around command discovery.
+
 Before starting repository work, review the `knowledge/` directory for relevant project knowledge, rules, conventions, and prior decisions. Apply any relevant guidance found there throughout the task, and keep it consistent with the repository's current implementation and authoritative documentation.
 
 When changing XPscript's user-visible language, built-ins, runtime classes, constructors, object lifecycle, function signatures, filesystem behavior, XPDB/XPAI APIs, or recommended coding idioms, review `skills/xpscript-programming/SKILL.md` in the same change.

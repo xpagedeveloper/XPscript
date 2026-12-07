@@ -2951,6 +2951,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.
+- 2026-12-07 Notes initializer follow-up: `NotesRuntimePreprocessor` previously
+  replaced non-`New` initializers on Notes locals and module fields with
+  `NothingValue`. The compatibility fallback now emits the original
+  initializer through `XPScriptNotes.NormalizeObjectResult`. Linux Release
+  compiler build succeeded (NuGet audit lookup emitted `NU1900`); a focused
+  CLI validate/run and temporary MCP validate/compile/run probe passed, with
+  both initialized references evaluating as `Nothing`. Temporary probe files
+  were removed after verification. The wider source-preparation and
+  compatibility audits remain open.
 - Revalidated Linux Language coverage after recovering the test cache: all 80
   AST compatibility programs, diagnostic compatibility, debugger, reserved
   identifier CLI/MCP probes, and CLI shards 1–5 passed in the integrated run.

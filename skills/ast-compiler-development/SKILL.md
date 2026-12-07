@@ -28,32 +28,21 @@ Use this workflow when adding support for an XP object or AST-only language feat
 
 ## Graphify on Windows
 
-Before using Graphify from PowerShell, check `Get-Command graphify`. Codex
-PowerShell processes may not inherit the `uv` tool directory even when the
-user PATH includes it. For this installation, resolve the existing executable
-without reinstalling it, then add its `Scripts` folder to both the current
-process PATH and persistent user PATH (without duplicates):
+Never change the current-process, user, or system `PATH` unless the user
+explicitly instructs you to do so. Codex PowerShell processes may not inherit
+the `uv` tool directory even when the user PATH includes it. Resolve the
+existing executable without reinstalling it and invoke it by absolute path:
 
 ```powershell
 $graphifyBinDir = Join-Path $env:APPDATA 'uv\tools\graphifyy\Scripts'
-if (Test-Path (Join-Path $graphifyBinDir 'graphify.exe')) {
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $entries = @($userPath -split ';' | Where-Object { $_ })
-    if ($entries -notcontains $graphifyBinDir) {
-        [Environment]::SetEnvironmentVariable('Path', (($entries + $graphifyBinDir) -join ';'), 'User')
-    }
-    if (($env:Path -split ';') -notcontains $graphifyBinDir) {
-        $env:Path = "$graphifyBinDir;$env:Path"
-    }
+$graphifyExe = Join-Path $graphifyBinDir 'graphify.exe'
+if (Test-Path $graphifyExe) {
+    & $graphifyExe --help
 }
-Get-Command graphify
 ```
 
-Changing the persistent user PATH does not refresh an already-running
-PowerShell process. If `Get-Command graphify` still fails in that process,
-prepend the resolved folder to `$env:Path` for the current session; new shells
-will inherit the persistent value. Verify `Get-Command graphify` resolves to
-the existing `graphify.exe` before querying or updating the graph.
+Use `$graphifyExe` for later Graphify commands; do not rely on command lookup
+through PATH.
 
 Then run `graphify query` before source searches when `graphify-out/graph.json`
 exists, and `graphify update .` after compiler code changes. A missing command

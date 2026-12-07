@@ -192,6 +192,12 @@ internal sealed class NotesRuntimePreprocessor
                         : string.Empty;
                     AddLine(indent + $"{name} = {CreateExpression(type, arguments)}");
                 }
+                else if (dimDeclaration?.Initializer is not null || moduleFieldDeclaration?.Initializer is not null)
+                {
+                    var initializer = dimDeclaration?.Initializer ?? moduleFieldDeclaration!.Initializer!;
+                    var initializerText = normalizedSource.Substring(initializer.Span.Start, initializer.Span.Length);
+                    AddLine(indent + $"{name} = XPScriptNotes.NormalizeObjectResult({initializerText})");
+                }
                 else
                 {
                     AddLine(indent + $"{name} = XPScriptNotes.NothingValue");
