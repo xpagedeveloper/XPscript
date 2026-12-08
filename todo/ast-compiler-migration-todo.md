@@ -3396,3 +3396,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   language regression is addressed by the Exit Do implementation and focused
   Language FullTest coverage. Notes tests remain local Windows-only per
   project instructions.
+- 2026-12-08 AST loop-transfer audit: added loop-specific targets for
+  `Exit For` and `Exit ForAll`, alongside the existing `Exit Do` handling.
+  Nested-loop and protected error-flow probes confirm each exits the nearest
+  matching loop; outside-loop forms produce XPS1012. The Language FullTest
+  passed locally on Windows, and permanent Language FullTest workflow probes
+  cover the added forms. The branching/loop compatibility row is updated, but
+  broader GoTo/Resume combinations and cross-feature interactions remain open.
+  The overall AST migration Definition of Done remains open.
