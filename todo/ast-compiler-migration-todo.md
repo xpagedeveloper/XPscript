@@ -3263,6 +3263,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Language FullTest passed, including all 81 compatibility programs and six
   CLI shards. The broader syntax/runtime and source-preparation audit remains
   open.
+- 2026-12-08 comma-separated local declaration parity: the independent
+  pre-migration compiler and AST both execute
+  `samples/local-multiple-declarations.xps` with exact output `XPscript: 42`.
+  The focused `run-ast-compat.ps1 -OnlyName local-multiple-declarations` run
+  reported `LEGACY_COMPAT=OK`. Added it to the AST compatibility runner as a
+  legacy-comparable case and updated the compatibility matrix to 82 total
+  cases, 61 eligible for the pre-migration comparison, and 21 intentionally
+  excluded extensions. Its CLI/MCP runtime fixture and the Language FullTest
+  CLI shard had already passed on Windows.
 - Continue the syntax/runtime matrix and CLI/MCP parity audit, including Type
   visibility/bounds/`Option Base`, initializer/storage cases and
   command-line/target-specific differences. Continue auditing active

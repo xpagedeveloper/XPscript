@@ -104,6 +104,7 @@ $tests = @(
     @{ Name = "function-parameters"; File = "09-function-parameters.xps"; Expected = @("42") },
     @{ Name = "deftype-runtime-parity"; File = "../ast-compile-probe/deftype-runtime-parity.xps"; Expected = @("40", "42", "PARAM_OK", "CLASS_PARAM_OK") },
     @{ Name = "nested-function-calls"; File = "10-nested-function-calls.xps"; Expected = @("42") },
+    @{ Name = "local-multiple-declarations"; File = "../../samples/local-multiple-declarations.xps"; Expected = @("XPscript: 42") },
     @{ Name = "if-function-call"; File = "11-if-function-call.xps"; Expected = @("CALL_IF_OK") },
     @{ Name = "comments-and-rem"; File = "12-comments-and-rem.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects Rem comments; packaged AST-routed d56b84b9 build accepts this fixture"; Expected = @("COMMENTS_OK", "REM_SEPARATOR_OK", "REMEMBER_OK") },
     @{ Name = "line-continuation"; File = "13-line-continuation.xps"; Expected = @("3") },
