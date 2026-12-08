@@ -390,6 +390,17 @@ if (!typedViewColumnSource.Contains("XPScriptNotesViewColumn", StringComparison.
     throw new InvalidOperationException("Typed NotesViewColumn locals must retain generated runtime storage in AST emission.");
 Console.WriteLine("Typed NotesViewColumn storage: OK");
 
+const string typedLocalFactoryInitializer = "Sub Main()\nDim session As NotesSession\nDim noteName As NotesName = session.CreateName(\"CN=AST Local/OU=Factory/O=Example\")\nPrint noteName.Canonical\nEnd Sub";
+var typedLocalFactoryInitializerPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-local-factory-initializer.xps");
+await File.WriteAllTextAsync(typedLocalFactoryInitializerPath, typedLocalFactoryInitializer);
+var typedLocalFactoryInitializerSource = await AstCompiler.GenerateSourceAsync(
+    typedLocalFactoryInitializerPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-local-factory-initializer-source"),
+    "linux-x64");
+if (!typedLocalFactoryInitializerSource.Contains("XPScriptNotesName", StringComparison.Ordinal))
+    throw new InvalidOperationException("Notes factory-initialized local must retain its generated Notes type in AST emission.");
+Console.WriteLine("Typed Notes local factory initializer storage: OK");
+
 const string reusedNotesLocalName = "Sub First()\nDim item As NotesItem\nEnd Sub\nSub Second()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
 var reusedNotesLocalNameAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [reusedNotesLocalName])!;
@@ -615,6 +626,7 @@ var classes = new[]
     (Runtime: "XPScriptNotesItem", Surface: "NotesItem", Anchor: (string?)null),
     (Runtime: "XPScriptNotesView", Surface: "NotesView", Anchor: (string?)null),
     (Runtime: "XPScriptNotesViewColumn", Surface: "NotesViewColumn", Anchor: (string?)null),
+    (Runtime: "XPScriptNotesName", Surface: "NotesName", Anchor: (string?)null),
     (Runtime: "XPScriptNotesDocumentCollection", Surface: "NotesDocumentCollection", Anchor: (string?)null),
     (Runtime: "XPScriptNotesViewNavigator", Surface: "NotesViewNavigator", Anchor: (string?)null),
     (Runtime: "XPScriptNotesViewEntry", Surface: "NotesViewEntry", Anchor: (string?)null),

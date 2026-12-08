@@ -2498,6 +2498,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     sample and identity compile probe cover typed element properties and
     recycle; Release build, CLI validation, CLI/MCP compile parity, and local
     Windows Notes FullTest passed (`FULLTEST_SUITE_PASSED=notes`).
+- 2026-12-08 typed Notes local factory initializer slice: added a local
+  `NotesName` initialized from `NotesSession.CreateName` to CLI/MCP identity
+  coverage. `NotesFullRuntimeSurfaceAudit` verifies generated
+  `XPScriptNotesName` storage, and strict NotesName surface auditing passes all
+  26 public members with no missing FullTest coverage. The updated identity
+  fixture, Release build, and local Windows Notes FullTest pass. CLI validation
+  and typed Notes CLI/MCP compile parity passed; the local Windows Notes
+  FullTest passed (`FULLTEST_SUITE_PASSED=notes`).
   - [ ] Migrate the remaining Notes types individually. Runtime-backed
     local types now preserve direct `Set` and standalone `Recycle()` syntax for
     AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment

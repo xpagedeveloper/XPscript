@@ -492,6 +492,12 @@ Dim name As NotesName
 Set name = session.CreateName("CN=Ada Lovelace/O=Example")
 ```
 
+Factory-initialized locals can use a typed declaration directly:
+
+```xpscript
+Dim name As NotesName = session.CreateName("CN=Ada Lovelace/O=Example")
+```
+
 ### Properties
 
 | Property | Type | Access | Description |

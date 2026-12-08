@@ -263,6 +263,11 @@ and the strict audit checks the full surface and concrete generated type.
 properties, and the strict audit verifies the generated CLR type and complete
 member surface.
 
+Factory-initialized local Notes declarations remain parsed for AST binding.
+The identity fixture now checks a `NotesName` initialized from
+`NotesSession.CreateName`, and the strict audit asserts concrete generated
+storage for the initialized local.
+
 `NotesDXLImporter` and `NotesDXLExporter` are also included in the generated-
 signature typed Notes surface. Their existing DXL import/export sample already
 exercises the full declared API and lifecycle; the strict audit now asserts

@@ -369,6 +369,11 @@ Keep database design-note collections typed as `NotesNoteCollection` after
 `db.CreateNoteCollection(...)`; call `BuildCollection()` before iterating its
 Note IDs. See `samples/notes-note-collection-surface.xps`.
 
+When a Notes factory result initializes a local, declare its concrete type in
+the initializer, for example `Dim name As NotesName = session.CreateName(...)`.
+This keeps member checks and recycle behavior typed; see
+`tests/ast-compile-probe/notes-session-identity.xps`.
+
 For `NotesMail`, use the typed factory result so property names and value types are checked by the compiler:
 
 ```xpscript

@@ -211,3 +211,10 @@ Sub CompileTypedViewColumn()
     Print column.IsFormula
     Call column.Recycle()
 End Sub
+
+Sub CompileTypedLocalFactoryInitializer()
+    Dim session As NotesSession
+    Dim noteName As NotesName = session.CreateName("CN=AST Local/OU=Factory/O=Example")
+    Print noteName.Canonical
+    Call noteName.Recycle()
+End Sub
