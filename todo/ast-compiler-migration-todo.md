@@ -2512,7 +2512,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     output. Focused audit, compiler Release build, CLI validation, CLI/MCP
     compile parity, and local Windows Notes FullTest passed. The full Notes
     session runtime sample now also exercises the initialized local against the
-    installed Notes client; the external Windows run passed.
+    installed Notes client; the external Windows run passed. A mismatched
+    `NotesName` local initializer now has a permanent `XPS2001` CLI/MCP
+    diagnostic parity fixture with the exact source line and column.
   - [ ] Migrate the remaining Notes types individually. Runtime-backed
     local types now preserve direct `Set` and standalone `Recycle()` syntax for
     AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment

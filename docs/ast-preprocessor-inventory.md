@@ -271,6 +271,9 @@ storage for both factory and member initializers.
 The full Notes session runtime sample also initializes `NotesName` directly
 from `UserNameObject`, verifies the value, and recycles it; the local Windows
 run passed.
+The initializer diagnostic fixtures also check that assigning the `String`
+result of `NotesSession.UserName` to `NotesName` is rejected as `XPS2001` at
+the initializer expression, with CLI and MCP source locations matching.
 
 `NotesDXLImporter` and `NotesDXLExporter` are also included in the generated-
 signature typed Notes surface. Their existing DXL import/export sample already

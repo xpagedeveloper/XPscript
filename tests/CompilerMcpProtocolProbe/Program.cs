@@ -616,6 +616,7 @@ if (focusedDiagnosticFixture is not null)
         "notes-document-collection-ubound-error" => (Code: "XPS2009", Line: 3, Column: 11),
         "notes-document-collection-get-error" => (Code: "XPS2009", Line: 3, Column: 16),
         "notes-document-collection-get-note-id-string-error" => (Code: "XPS2009", Line: 3, Column: 16),
+        "notes-local-initializer-type-error" => (Code: "XPS2001", Line: 3, Column: 29),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
     var expectedConstruct = focusedDiagnosticFixture switch
@@ -2197,6 +2198,7 @@ await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-document-collection-
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-document-collection-ubound-error", "XPS2009", 3, 11);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-document-collection-get-error", "XPS2009", 3, 16);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-document-collection-get-note-id-string-error", "XPS2009", 3, 16);
+await RunFocusedDiagnosticProbeAsync(repo, compiler, "notes-local-initializer-type-error", "XPS2001", 3, 29);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-invalid-range", "XPS1012", 1, 8);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-local-mismatch", "XPS2001", 5, 14);
 await RunFocusedDiagnosticProbeAsync(repo, compiler, "deftype-function-result-mismatch", "XPS2001", 4, 14);

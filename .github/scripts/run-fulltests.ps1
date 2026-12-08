@@ -433,6 +433,12 @@ if (Should-Run 'notes') {
   $notesModulePropertyInitializer = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesModulePropertyInitializerSource,'-o',(Join-Path $fullTestOutputRoot 'notes-module-initializer-property-type-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes module property initializer type diagnostic'
   if ($notesModulePropertyInitializer.ExitCode -eq 0 -or $notesModulePropertyInitializer.Output -notmatch 'XPS2001' -or $notesModulePropertyInitializer.Output -notmatch 'notes-module-initializer-property-type-error\.xps:3:') { throw 'Notes module property initializer type mismatch diagnostic did not preserve XPS2001 and its source line.' }
   Write-Host 'NOTES_MODULE_INITIALIZER_TYPE_DIAGNOSTIC_OK'
+  $notesLocalInitializerSource = './tests/ast-compile-probe/notes-local-initializer-type-error.xps'
+  $notesLocalInitializer = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesLocalInitializerSource,'-o',(Join-Path $fullTestOutputRoot 'notes-local-initializer-type-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes local initializer type diagnostic'
+  if ($notesLocalInitializer.ExitCode -eq 0 -or $notesLocalInitializer.Output -notmatch 'XPS2001' -or $notesLocalInitializer.Output -notmatch 'notes-local-initializer-type-error\.xps:3:29') { throw 'Notes local initializer type mismatch diagnostic did not preserve XPS2001 and its source location.' }
+  $notesLocalInitializerParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=notes-local-initializer-type-error') $compileTimeoutMilliseconds 'Notes local initializer CLI/MCP diagnostic parity'
+  if ($notesLocalInitializerParity.ExitCode -ne 0 -or $notesLocalInitializerParity.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=notes-local-initializer-type-error') { throw 'Notes local initializer CLI/MCP diagnostic parity failed.' }
+  Write-Host 'NOTES_LOCAL_INITIALIZER_TYPE_DIAGNOSTIC_OK'
   Write-Host 'END Notes module initializer type validation'
   $notesPasswordOpenSource = './samples/notes-session-password-local-open-runtime-test.xps'
   $notesPasswordOpen = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesPasswordOpenSource,'-o',(Join-Path $fullTestOutputRoot 'notes-session-password-local-open'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes password local NSF open regression'
