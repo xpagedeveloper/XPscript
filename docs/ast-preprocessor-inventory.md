@@ -220,6 +220,13 @@ types and session detection. Graphify and source-reference checks found no
 callers; active CSV and Notes runtime implementation remains in its own AST
 support/runtime files.
 
+`NotesComputeWithFormByRefCallPostProcessor` was also unreferenced and has been
+removed. The Notes runtime already defines a `ComputeWithForm` overload with a
+`ref object?` failed-fields parameter; the AST symbol importer preserves that
+modifier, and the Notes FullTest compiles the corresponding runtime sample.
+This deleted generated-C# text scanner is not an active source-preparation or
+emission path.
+
 Repeated `ByVal`/`ByRef` parameter modifiers are now rejected by
 `DeclarationParser.ParseParameters` from parsed header tokens. The former
 line-oriented regex check in `AstCompiler` was removed. The existing

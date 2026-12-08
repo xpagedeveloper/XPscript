@@ -3313,6 +3313,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   result in the language reference and programming skill, and verified focused
   Windows CLI/MCP execution. The expanded permanent Language FullTest passed on Windows with all 83
   compatibility cases and six AST CLI shards; platform-focused verification remains.
+- 2026-12-08 generated-source pass audit: removed the unreferenced
+  `NotesComputeWithFormByRefCallPostProcessor`; a repository-wide symbol search
+  found only its declaration. The Notes runtime surface already exposes the
+  failed-fields output as a `ref` parameter for AST import, and the Notes
+  FullTest compiles the matching sample. Remaining Notes Variant ownership,
+  recursive value-read, Nothing normalization, constructor/lifecycle and
+  initializer paths remain open.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.
