@@ -217,6 +217,14 @@ XPS2001. `notes-session-identity.xps` covers CLI/MCP compile parity, and the
 Notes surface audit checks explicit and parameterless generated fields and
 initializers. Other initialized field forms remain part of the migration audit.
 
+Typed Notes module fields are removed from the dynamic document/item tracking
+sets used by the legacy `GetItemValue`/`Values` source rewrite. The rewrite
+continues to cover Variant-backed fields, while typed module reads remain
+parsed syntax for AST binding. The Notes surface audit checks the preprocessor
+boundary, and `notes-session-identity.xps` compiles both module-level indexed
+read forms through CLI and MCP. The local Windows Notes FullTest passed with
+this coverage.
+
 A further source-tree audit found and removed 17 unreferenced `*Preprocessor`
 classes with no production or test callers. They were not registered with the
 configurable `SourcePreprocessorPipeline`; its built-in factory explicitly

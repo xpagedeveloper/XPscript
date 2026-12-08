@@ -2,6 +2,7 @@ Option Declare
 
 Dim moduleSession As NotesSession
 Dim moduleNote As NotesDocument = Nothing
+Dim moduleItem As NotesItem = Nothing
 Dim defaultModuleSession As New NotesSession()
 Dim initializedModuleSession As New NotesSession("notes.ini")
 Dim moduleName As NotesName = initializedModuleSession.CreateName("CN=Module Initializer/OU=AST/O=Example")
@@ -24,6 +25,8 @@ Sub Main()
     moduleSession.ConvertMIME = False
     defaultModuleSession.ConvertMIME = False
     initializedModuleSession.ConvertMIME = False
+    Print moduleItem.Values(1)
+    Print moduleNote.GetItemValue("Subject")(1)
     Print moduleName.Canonical
     Print moduleUserName.Canonical
     Print moduleNote.GetFirstItem("Subject")

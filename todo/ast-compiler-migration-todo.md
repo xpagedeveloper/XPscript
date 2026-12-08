@@ -3348,6 +3348,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   forms; CLI compile, CLI/MCP compile parity, Notes surface audit, and the full
   local Windows Notes FullTest passed (`FULLTEST_SUITE_PASSED=notes`). The AST
   migration Definition of Done remains open.
+- 2026-12-08 typed Notes module read rewrite slice: typed module `NotesItem` and
+  `NotesDocument` fields were incorrectly left in the dynamic source-rewrite
+  tracking sets, causing `Values` and indexed `GetItemValue` reads to lower to
+  the Variant helper. Typed module fields now leave those sets, matching the
+  existing typed-local path. The surface audit first reproduced the rewrite
+  failure, then passed after the fix; direct CLI AST compile and focused
+  CLI/MCP compile parity passed with both expressions in
+  `notes-session-identity.xps`. The full local Windows Notes FullTest passed.
+  Variant-backed Notes reads and the wider source-preparation audit remain open.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.

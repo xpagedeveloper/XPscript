@@ -234,6 +234,16 @@ if (!nothingInitializedNotesModuleFieldAfterPreprocessing.Contains(
     nothingInitializedNotesModuleFieldAfterPreprocessing.Contains("Dim moduleDocument As Variant", StringComparison.OrdinalIgnoreCase))
     throw new InvalidOperationException("Nothing-initialized Notes module fields must remain AST syntax.");
 Console.WriteLine("Nothing-initialized Notes module field preservation: OK");
+
+const string typedNotesModuleValueReads = "Dim moduleItem As NotesItem = Nothing\nDim moduleDocument As NotesDocument = Nothing\nSub Main()\nPrint moduleItem.Values(1)\nPrint moduleDocument.GetItemValue(\"Subject\")(1)\nEnd Sub";
+var typedNotesModuleValueReadsAfterPreprocessing = (string)transformNotes.Invoke(
+    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [typedNotesModuleValueReads])!;
+if (!typedNotesModuleValueReadsAfterPreprocessing.Contains("Print moduleItem.Values(1)", StringComparison.Ordinal) ||
+    !typedNotesModuleValueReadsAfterPreprocessing.Contains("Print moduleDocument.GetItemValue(\"Subject\")(1)", StringComparison.Ordinal) ||
+    typedNotesModuleValueReadsAfterPreprocessing.Contains("XPScriptNotesValueApi.Get", StringComparison.Ordinal))
+    throw new InvalidOperationException("Typed Notes module item/document value reads must remain syntax for AST binding.");
+Console.WriteLine("Typed Notes module field value reads remain AST syntax: OK");
+
 var moduleFieldFixturePath = Path.Combine(repoRoot, "tests", "ast-compile-probe", "notes-session-identity.xps");
 var generatedModuleFieldSource = await AstCompiler.GenerateSourceAsync(
     moduleFieldFixturePath,

@@ -161,6 +161,8 @@ internal sealed class NotesRuntimePreprocessor
                     AstNotesRuntimeSurfaceSupport.IsTypedLocalType(type))
                 {
                     typedNotesVariables.Add(name);
+                    notesDocuments.Remove(name);
+                    notesItems.Remove(name);
                     AddLine(raw);
                     continue;
                 }
