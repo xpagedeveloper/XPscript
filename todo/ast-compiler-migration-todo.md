@@ -2506,6 +2506,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   fixture, Release build, and local Windows Notes FullTest pass. CLI validation
   and typed Notes CLI/MCP compile parity passed; the local Windows Notes
   FullTest passed (`FULLTEST_SUITE_PASSED=notes`).
+  - [x] Preserve typed local member initializers. The identity fixture now
+    initializes a local `NotesName` from `NotesSession.UserNameObject`; the
+    strict surface audit confirms concrete `XPScriptNotesName` storage in AST
+    output. Focused audit, compiler Release build, CLI validation, CLI/MCP
+    compile parity, and local Windows Notes FullTest passed.
   - [ ] Migrate the remaining Notes types individually. Runtime-backed
     local types now preserve direct `Set` and standalone `Recycle()` syntax for
     AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment

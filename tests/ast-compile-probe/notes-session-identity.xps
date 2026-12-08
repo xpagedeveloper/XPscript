@@ -16,6 +16,7 @@ Dim moduleUserName As NotesName = initializedModuleSession.UserNameObject
 Sub Main()
     Dim session As NotesSession
     Dim name As NotesName
+    Dim initializedName As NotesName = session.UserNameObject
     Dim database As NotesDatabase
     Dim note As NotesDocument
     Dim view As NotesView
@@ -57,6 +58,7 @@ Sub Main()
     Print moduleUserName.Canonical
     Print moduleNote.GetFirstItem("Subject")
     Print session.EffectiveUserName
+    Print initializedName.Canonical
     Set name = session.UserNameObject
     If name Is Nothing Then Error 5, "NotesSession.UserNameObject returned Nothing"
     Print name.Addr822Comment1

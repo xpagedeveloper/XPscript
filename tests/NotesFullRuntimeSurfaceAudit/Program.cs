@@ -401,6 +401,17 @@ if (!typedLocalFactoryInitializerSource.Contains("XPScriptNotesName", StringComp
     throw new InvalidOperationException("Notes factory-initialized local must retain its generated Notes type in AST emission.");
 Console.WriteLine("Typed Notes local factory initializer storage: OK");
 
+const string typedLocalMemberInitializer = "Sub Main()\nDim session As NotesSession\nDim noteName As NotesName = session.UserNameObject\nPrint noteName.Canonical\nEnd Sub";
+var typedLocalMemberInitializerPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-local-member-initializer.xps");
+await File.WriteAllTextAsync(typedLocalMemberInitializerPath, typedLocalMemberInitializer);
+var typedLocalMemberInitializerSource = await AstCompiler.GenerateSourceAsync(
+    typedLocalMemberInitializerPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-local-member-initializer-source"),
+    "linux-x64");
+if (!typedLocalMemberInitializerSource.Contains("XPScriptNotesName", StringComparison.Ordinal))
+    throw new InvalidOperationException("Notes member-initialized local must retain its generated Notes type in AST emission.");
+Console.WriteLine("Typed Notes local member initializer storage: OK");
+
 const string reusedNotesLocalName = "Sub First()\nDim item As NotesItem\nEnd Sub\nSub Second()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
 var reusedNotesLocalNameAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [reusedNotesLocalName])!;
