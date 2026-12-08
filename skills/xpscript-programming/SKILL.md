@@ -193,6 +193,19 @@ Call navigatorCopy.Recycle()
 Call navigator.Recycle()
 ```
 
+Create a typed rich-text range from a navigator position:
+
+```xpscript
+Dim richRange As NotesRichTextRange
+Set richRange = richText.CreateRange()
+If navigator.FindFirstElement(3) Then
+    Call richRange.SetBegin(navigator)
+    Call richRange.SetEnd(navigator)
+    Print richRange.TextRun
+End If
+Call richRange.Recycle()
+```
+
 ## Classes and object lifetime
 
 AST constructors accept `ByVal values List As Long` or `ByRef values List As Box`, including implicit ByRef and trailing Optional Lists. ByVal shares elements but replacing the parameter stays local; ByRef can replace the caller's List slot, with duplicate aliases and writes preserved on errors. Pass the exact declared element type: Lists are not covariant. Omitted Lists default to Nothing, with fresh omitted ByRef slots; a factory returning Variant can provide a fresh typed List and later defaults may read it. Lists do not own their images/objects; typed image field stores clone as usual. Class-method List forms also have focused runtime coverage. See `class-constructor-list.xps`, `image-constructor-list.xps` and the typed List constructor contract.

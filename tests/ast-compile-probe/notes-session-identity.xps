@@ -33,6 +33,9 @@ Sub Main()
     Dim table As NotesRichTextTable
     Dim navigator As NotesRichTextNavigator
     Dim navigatorClone As NotesRichTextNavigator
+    Dim textRange As NotesRichTextRange
+    Dim rangeClone As NotesRichTextRange
+    Dim rangeNavigator As NotesRichTextNavigator
     Dim failedFields As Variant
     Set session = New NotesSession()
     session.ConvertMIME = False
@@ -138,5 +141,17 @@ Sub Main()
     Set navigatorClone = navigator.Clone()
     Call navigatorClone.Recycle()
     Call navigator.Recycle()
+    Set textRange = richText.CreateRange()
+    Call textRange.SetBegin(navigator)
+    Call textRange.SetEnd(navigator)
+    Print textRange.Type
+    Print textRange.TextRun
+    Print textRange.TextParagraph
+    Set rangeNavigator = textRange.Navigator
+    Set rangeClone = textRange.Clone()
+    Call rangeClone.Reset()
+    Call rangeClone.Recycle()
+    Call rangeNavigator.Recycle()
+    Call textRange.Recycle()
     Call session.Recycle()
 End Sub

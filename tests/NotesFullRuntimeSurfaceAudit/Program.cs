@@ -91,10 +91,10 @@ var astNotesRuntimeTypeNames = astNotesRuntimeClasses.Cast<object>()
     .Select(identifier => identifier?.GetType().GetProperty("ValueText")?.GetValue(identifier)?.ToString())
     .Where(name => name is not null)
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail", "XPScriptNotesRichTextTab", "XPScriptNotesRichTextDocLink", "XPScriptNotesEmbeddedObject", "XPScriptNotesRichTextSection", "XPScriptNotesRichTextTable", "XPScriptNotesRichTextNavigator" })
+foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail", "XPScriptNotesRichTextTab", "XPScriptNotesRichTextDocLink", "XPScriptNotesEmbeddedObject", "XPScriptNotesRichTextSection", "XPScriptNotesRichTextTable", "XPScriptNotesRichTextNavigator", "XPScriptNotesRichTextRange" })
     if (!astNotesRuntimeTypeNames.Contains(runtimeType))
         throw new InvalidOperationException($"AST Notes runtime surface is missing {runtimeType}.");
-Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream, NotesMail, NotesRichTextTab, NotesRichTextDocLink, NotesEmbeddedObject, NotesRichTextSection, NotesRichTextTable and NotesRichTextNavigator runtime surfaces: OK");
+Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream, NotesMail, NotesRichTextTab, NotesRichTextDocLink, NotesEmbeddedObject, NotesRichTextSection, NotesRichTextTable, NotesRichTextNavigator and NotesRichTextRange runtime surfaces: OK");
 
 const string typedNotesMail = "Sub Main()\nDim session As NotesSession\nDim mail As NotesMail\nSet mail = session.CreateMail()\nmail.Subject = \"AST compile only\"\nPrint mail.Subject\nSet mail = Nothing\nCall mail.Recycle()\nEnd Sub";
 var typedNotesMailPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-mail.xps");
@@ -208,6 +208,27 @@ if (!typedNotesRichTextNavigatorSource.Contains("XPScriptNotesRichTextNavigator 
     !typedNotesRichTextNavigatorSource.Contains("XPScriptNotes.RecycleValue(navigator)", StringComparison.Ordinal))
     throw new InvalidOperationException("NotesRichTextNavigator locals must bind search, constants, cloning and lifecycle without dynamic fallback.");
 Console.WriteLine("Typed NotesRichTextNavigator search, constants, clone and lifecycle binding: OK");
+
+const string typedNotesRichTextRange = "Sub Main()\nDim richText As NotesRichTextItem\nDim navigator As NotesRichTextNavigator\nDim textRange As NotesRichTextRange\nDim rangeNavigator As NotesRichTextNavigator\nDim rangeStyle As NotesRichTextStyle\nDim rangeClone As NotesRichTextRange\nSet textRange = richText.CreateRange()\nCall textRange.SetBegin(navigator)\nCall textRange.SetEnd(navigator)\nPrint textRange.Type\nPrint textRange.TextRun\nPrint textRange.TextParagraph\nSet rangeNavigator = textRange.Navigator\nSet rangeStyle = textRange.Style\nPrint rangeStyle.FontSize\nSet rangeClone = textRange.Clone()\nCall rangeClone.Reset()\nCall rangeClone.Recycle()\nCall rangeStyle.Recycle()\nCall rangeNavigator.Recycle()\nCall textRange.Recycle()\nEnd Sub";
+var typedNotesRichTextRangePath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-range.xps");
+await File.WriteAllTextAsync(typedNotesRichTextRangePath, typedNotesRichTextRange);
+var typedNotesRichTextRangeSource = await AstCompiler.GenerateSourceAsync(
+    typedNotesRichTextRangePath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-range-source"),
+    "linux-x64",
+    allowDynamicMembers: false);
+if (!typedNotesRichTextRangeSource.Contains("XPScriptNotesRichTextRange textRange", StringComparison.Ordinal) ||
+    !typedNotesRichTextRangeSource.Contains("richText.CreateRange()", StringComparison.Ordinal) ||
+    !typedNotesRichTextRangeSource.Contains("textRange.SetBegin", StringComparison.Ordinal) ||
+    !typedNotesRichTextRangeSource.Contains("textRange.SetEnd", StringComparison.Ordinal) ||
+    !typedNotesRichTextRangeSource.Contains("textRange.TextRun", StringComparison.Ordinal) ||
+    !typedNotesRichTextRangeSource.Contains("textRange.TextParagraph", StringComparison.Ordinal) ||
+    !typedNotesRichTextRangeSource.Contains("textRange.Navigator", StringComparison.Ordinal) ||
+    !typedNotesRichTextRangeSource.Contains("textRange.Style", StringComparison.Ordinal) ||
+    !typedNotesRichTextRangeSource.Contains("textRange.Clone()", StringComparison.Ordinal) ||
+    !typedNotesRichTextRangeSource.Contains("XPScriptNotes.RecycleValue(textRange)", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesRichTextRange locals must bind typed creation, boundaries, text/style access, clone and lifecycle without dynamic fallback.");
+Console.WriteLine("Typed NotesRichTextRange factory, boundaries, text/style, clone and lifecycle binding: OK");
 
 const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nstream.Position = 0\nCall stream.ReadText()\nEnd Sub";
 var typedNotesStreamPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream.xps");

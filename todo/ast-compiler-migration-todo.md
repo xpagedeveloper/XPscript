@@ -2475,6 +2475,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     local Windows Notes FullTest passed on 2026-12-08. CLI/MCP compile parity
     is covered by the identity fixture checkpoint. Searching live rich-text
     data requires a configured Notes/Domino host.
+  - [x] Preserve uninitialized local `NotesRichTextRange` declarations and
+    import its generated runtime signatures. The identity fixture and strict
+    surface audit cover creation, boundaries, text/style access, typed clone
+    and recycle; local Windows Notes FullTest passed on 2026-12-08. CLI/MCP
+    compile parity is covered by the identity fixture checkpoint. Reading live
+    rich-text content requires a configured Notes/Domino host.
   - [ ] Migrate the remaining Notes types individually. Runtime-backed
     local types now preserve direct `Set` and standalone `Recycle()` syntax for
     AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment

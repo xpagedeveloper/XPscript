@@ -434,6 +434,14 @@ It supports typed search and position operations, including `FindFirstElement`,
 
 Recycle each navigator when finished; it depends on its owning rich-text item.
 
+## NotesRichTextRange
+
+`NotesRichTextRange` is returned by `NotesRichTextItem.CreateRange()`. Use
+`SetBegin()` and `SetEnd()` with a `NotesRichTextNavigator` to select a range.
+The range exposes its type and text, a `Navigator` and `Style`, and can be
+cloned or reset. Recycle the range and any returned navigator/style wrappers
+when finished.
+
 ## NotesName
 
 Create a name from `NotesSession.CreateName`.
