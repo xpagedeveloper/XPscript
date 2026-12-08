@@ -3298,6 +3298,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 - .NET PATH audit on 2026-12-08: machine and process PATH contain only
   `C:\Program Files\dotnet`; user PATH contains no .NET entries. No PATH
   changes were made.
+- 2026-12-08 callable-built-in documentation inventory: corrected the
+  synchronization guard to treat `Erase list(tag)` as statement syntax rather
+  than a callable built-in. The guard now reports 103 documented callables,
+  103 AST matches, and zero missing entries.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.

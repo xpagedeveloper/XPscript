@@ -13,7 +13,7 @@ if (-not (Test-Path $language) -or -not (Test-Path $compiler) -or -not (Test-Pat
 # Statements, operators, and object members are intentionally excluded here.
 $documented = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $excluded = @('Call','Function','Sub','New','ReDim','Input$','Date','Now','Dir','Environ','Format','Platform','Shell',
-    'ShellArgs','ShellExecute','InputBox','ChDrive','Delete')
+    'ShellArgs','ShellExecute','InputBox','ChDrive','Delete','Erase')
 foreach ($line in Get-Content $language) {
     # Callable rows have a parenthesized invocation in the Syntax column.
     if ($line -match '^\| `([^`]+)` \| `[^|]*\(') {
