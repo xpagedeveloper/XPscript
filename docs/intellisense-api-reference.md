@@ -58,6 +58,8 @@ The required columns are `Member`, `Syntax`, `Parameters`, `Description`, and `E
 
 | Member | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
+| `NotesSession` | `New NotesSession(notesIniPath [, idPassword])` | Path to `notes.ini`; optional Notes ID password. | Initializes the Notes session from that INI and locates the native runtime from its `NotesProgram` entry. | [notes-session-password-local-open-runtime-test.xps](../samples/notes-session-password-local-open-runtime-test.xps) |
+| `NotesSession.PingServer` | `session.PingServer(serverName)` | `serverName`: Domino server name. | Returns `True` when the server responds to native `NSPingServer`, including busy or restricted servers; otherwise returns `False`. | [notes-ping-server-runtime-test.xps](../samples/notes-ping-server-runtime-test.xps) |
 | `NotesSession.HashPassword` | `session.HashPassword(password)` | `password`: plaintext password. | Returns a native Domino password digest. | [notes-session-full-runtime-test.xps](../samples/notes-session-full-runtime-test.xps) |
 | `NotesSession.VerifyPassword` | `session.VerifyPassword(password, hashedPassword)` | `password`: plaintext password; `hashedPassword`: Domino digest. | Returns `True` when the password matches the native Domino digest. | [notes-session-full-runtime-test.xps](../samples/notes-session-full-runtime-test.xps) |
 | `NotesSession.AddressBooks` | `session.AddressBooks` | none | Returns the Domino Directories and Personal Address Books known to the session. | [notes-session-full-runtime-test.xps](../samples/notes-session-full-runtime-test.xps) |

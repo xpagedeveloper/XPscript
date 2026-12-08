@@ -3277,6 +3277,26 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   command-line/target-specific differences. Continue auditing active
   source-preparation and compatibility passes, including remaining Notes
   Variant ownership/read/lifecycle paths.
+- 2026-12-08 DefType static/array parity: corrected `StatementBinder` so an
+  explicit default type from `DefType` is used even when dynamic conversions
+  are enabled. Expanded `deftype-runtime-parity.xps` to cover a defaulted array
+  element and persistent `Static`; the Windows AST compatibility runner matches
+  pinned pre-migration `394720a6` exactly, including Static outputs `1`, `2`.
+  The focused MCP runtime fixture and compiler Release build pass. Updated the
+  language reference and XPscript programming skill. A focused TypeName probe
+  found an AST/reference difference (`LONG` vs `INTEGER`) for a DefInt local;
+  keep this matrix area open for review and rerun Language FullTest before
+  marking the change complete.
+- NotesSession type-ahead catalog audit: the API reference already documents
+  `PingServer` as a callable member and the Notes C API page describes the
+  notes.ini constructor, but both were missing from the machine-readable
+  IntelliSense reference. Added `NotesSession.PingServer` and the
+  `New NotesSession(notesIniPath [, idPassword])` constructor there and made
+  the documentation validator require them. `validate-intellisense-api-docs`
+  passes. The API catalog generator scans this machine-readable file.
+- .NET PATH audit on 2026-12-08: machine and process PATH contain only
+  `C:\Program Files\dotnet`; user PATH contains no .NET entries. No PATH
+  changes were made.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.
