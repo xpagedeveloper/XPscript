@@ -3302,12 +3302,17 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   synchronization guard to treat `Erase list(tag)` as statement syntax rather
   than a callable built-in. The guard now reports 103 documented callables,
   103 AST matches, and zero missing entries.
-- 2026-12-08 TypeName compatibility probe: compared a numeric literal, typed
-  `Integer` and `Long` locals, `CInt`, and `CLng` through AST and independent
-  pre-migration compilers. AST prints `LONG,LONG,LONG,INTEGER,LONG`; the
-  reference prints `INTEGER,INTEGER,LONG,INTEGER,LONG`. The existing language
-  contract uses 64-bit arithmetic for Integer and Long, but the compatibility
-  decision for the observable TypeName difference remains open.
+- 2026-12-08 TypeName compatibility classification: expanded the independent
+  compiler probe across integral literal boundaries, arithmetic, typed and
+  DefType-defaulted locals, `CInt`, and `CLng`. The reference reports
+  `INTEGER` through `2147483647`, `UINT32` through `4294967295`, then `LONG`;
+  AST integral values use Int64 and report `LONG` (while `CInt` remains
+  `INTEGER`). Classified this as the documented AST 64-bit runtime contract
+  rather than silently counting it as legacy parity. Added an AST-only
+  regression to the compatibility runner and MCP runtime suite, documented the
+  result in the language reference and programming skill, and verified focused
+  Windows CLI/MCP execution. The expanded permanent Language FullTest passed on Windows with all 83
+  compatibility cases and six AST CLI shards; platform-focused verification remains.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.

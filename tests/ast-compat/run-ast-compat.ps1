@@ -93,6 +93,7 @@ $tests = @(
         "DATE_LT_OK", "DATE_LTE_OK", "DATE_GT_OK", "DATE_GTE_OK", "DATE_NE_OK", "DATE_EQ_OK"
     ) },
     @{ Name = "size-literals"; File = "../ast-compile-probe/size-literals.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source rejects the documented kb/mb/gb size-literal suffixes"; Expected = @("SIZE_LITERALS_OK=2048:104857600:3221225472") },
+    @{ Name = "typename-64bit-runtime"; File = "../ast-compile-probe/typename-64bit-runtime.xps"; LegacyCompatible = $false; LegacyNote = "AST's documented Int64 runtime representation makes integral literals and Integer/Long locals report LONG through TypeName; pre-migration reports INTEGER or UINT32 for those values"; Expected = @("LONG", "LONG", "LONG", "LONG", "LONG", "LONG", "DOUBLE", "LONG", "LONG", "LONG", "INTEGER", "LONG") },
     @{ Name = "print"; File = "01-print.xps"; Expected = @("AST_PRINT_OK") },
     @{ Name = "arithmetic"; File = "02-arithmetic.xps"; Expected = @("14", "20") },
     @{ Name = "if-single-line"; File = "03-if-single-line.xps"; Expected = @("SINGLE_TRUE") },

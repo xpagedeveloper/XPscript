@@ -58,6 +58,8 @@ Exponentiation (`^`) accepts `Integer`/`Long` and floating-point operand combina
 
 `Integer` and `Long` arithmetic uses 64-bit values, including native API values whose CLR type is `Int32` but whose XPscript surface type is `Integer` or `Long`. See the arithmetic entry in `docs/language-reference.md`.
 
+`TypeName` reports the runtime representation: integral literals and `Integer`/`Long` locals stored as 64-bit values report `LONG`; `CInt(value)` returns a 32-bit value and reports `INTEGER`. See the [TypeName regression](../../tests/ast-compile-probe/typename-64bit-runtime.xps).
+
 Multiline string literals use `{...}` or `|...|`. Double the closing delimiter to include it in the value. Embedded line breaks are always LF (`Chr(10)`), independent of whether the `.xps` file uses CRLF or LF. See `samples/multiline-string-literals.xps`.
 
 Prefer explicit declarations in generated programs:
