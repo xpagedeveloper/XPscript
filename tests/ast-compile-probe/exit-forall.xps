@@ -1,10 +1,17 @@
 Sub Main()
-    Dim total As Long
+    Dim values(1 To 2) As Long
     Dim item As Variant
-    ForAll item In Array(1, 2, 3)
-        total = total + item
-        Exit ForAll
-        total = total + 100
+    Dim inner As Long
+    Dim count As Long
+    values(1) = 1
+    values(2) = 2
+    ForAll item In values
+        For inner = 1 To 3
+            count = count + 1
+            Exit ForAll
+        Next
+        count = count + 10
     End ForAll
-    Print total
+    Print "COUNT=" & count
+    Print "INNER=" & inner
 End Sub

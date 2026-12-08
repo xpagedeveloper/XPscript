@@ -87,6 +87,10 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: dotnet run --project tests/ast-compile-probe -c Release -- --exit-for-runtime-only
+      - name: Verify AST Exit ForAll nearest-loop runtime and error flow
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --exit-forall-runtime-only
       - name: Restore focused language probe projects
         if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.skip_language_fulltest || inputs.webiis_only || inputs.ast_lexer_only)) }}
         shell: pwsh

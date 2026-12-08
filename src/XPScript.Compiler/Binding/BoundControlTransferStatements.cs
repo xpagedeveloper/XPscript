@@ -24,8 +24,9 @@ public sealed class BoundGoSubReturnStatement : BoundStatement
     public override BoundNodeKind Kind => BoundNodeKind.GoSubReturnStatement;
 }
 
-public sealed class BoundExitForAllStatement : BoundStatement
+public sealed class BoundExitForAllStatement(int loopId) : BoundStatement
 {
+    public int LoopId { get; } = loopId;
     public override BoundNodeKind Kind => BoundNodeKind.ExitForAllStatement;
 }
 

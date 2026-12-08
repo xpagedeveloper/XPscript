@@ -104,8 +104,8 @@ public sealed class BoundStatementEmitter
             case BoundGoSubReturnStatement:
                 Line("return;");
                 break;
-            case BoundExitForAllStatement:
-                Line("break;");
+            case BoundExitForAllStatement exitForAll:
+                Line($"goto {ForAllLabel(exitForAll.LoopId)};");
                 break;
             case BoundExitDoStatement exitDo:
                 Line($"goto {DoLabel(exitDo.LoopId)};");
@@ -400,6 +400,8 @@ public sealed class BoundStatementEmitter
                         foreach (var child in forAll.Statements) EmitStatement(output, child, indent + 1);
                     });
                     output.Write("}", indent);
+                    if (HasExitForAll(forAll.Statements, forAll.LoopId))
+                        output.Write($"{ForAllLabel(forAll.LoopId)}:;", indent, statement.Span);
                     break;
                 }
                 Line($"foreach (var {item} in LSForAllRuntime.Enumerate({_expressions.Emit(forAll.Collection)}, {forAll.Collection.SemanticType.IsVariant.ToString().ToLowerInvariant()}))");
@@ -414,6 +416,8 @@ public sealed class BoundStatementEmitter
                 foreach (var child in forAll.Statements)
                     EmitStatement(output, child, indent + 1);
                 output.Write("}", indent);
+                if (HasExitForAll(forAll.Statements, forAll.LoopId))
+                    output.Write($"{ForAllLabel(forAll.LoopId)}:;", indent, statement.Span);
                 break;
             case BoundSelectStatement select:
                 var selector = output.Temporary();
@@ -481,6 +485,9 @@ public sealed class BoundStatementEmitter
     private static string Label(string name) => "__xps_label_" + name.ToUpperInvariant();
     private static string DoLabel(int loopId) => "__xps_exit_do_" + loopId;
     private static string ForLabel(int loopId) => "__xps_exit_for_" + loopId;
+    private static string ForAllLabel(int loopId) => "__xps_exit_forall_" + loopId;
+    private static bool HasExitForAll(IEnumerable<BoundStatement> statements, int loopId)
+        => BoundStatementTraversal.Descendants(statements).Any(item => item is BoundExitForAllStatement exit && exit.LoopId == loopId);
     private static string GoSubMethod(string name) => "__xps_gosub_" + new string(name.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_').ToArray());
 
     private string PrintPart(BoundExpression expression)
@@ -592,7 +599,7 @@ public sealed class BoundStatementEmitter
                 var rangeIndex = output.Temporary();
                 var rangeValue = output.Temporary();
                 var rangeStart = output.Temporary();
-                var rangeDone = output.Temporary();
+                var rangeDone = ForLabel(value.LoopId);
                 var rangeStep = value.StepExpression is null ? "1L" : _expressions.Emit(value.StepExpression);
                 Line($"var {range} = XPScriptRuntime.Range({_expressions.Emit(value.FromExpression)}, {_expressions.Emit(value.ToExpression)}, {rangeStep}).ToArray();");
                 Line($"var {rangeIndex} = 0;");
@@ -611,7 +618,7 @@ public sealed class BoundStatementEmitter
                 var itemIndex = output.Temporary();
                 var itemValue = output.Temporary();
                 var itemStart = output.Temporary();
-                var itemDone = output.Temporary();
+                var itemDone = ForAllLabel(value.LoopId);
                 var collection = value.Collection.SemanticType.IsList
                     ? $"{_expressions.Emit(value.Collection)}.Aliases().ToArray()"
                     : $"System.Linq.Enumerable.Cast<object?>(LSForAllRuntime.Enumerate({_expressions.Emit(value.Collection)}, {value.Collection.SemanticType.IsVariant.ToString().ToLowerInvariant()})).ToArray()";
@@ -660,6 +667,9 @@ public sealed class BoundStatementEmitter
                 return true;
             case BoundExitForStatement exitFor:
                 Line($"goto {ForLabel(exitFor.LoopId)};");
+                return true;
+            case BoundExitForAllStatement exitForAll:
+                Line($"goto {ForAllLabel(exitForAll.LoopId)};");
                 return true;
             case BoundSelectStatement value:
                 var selector = output.Temporary();

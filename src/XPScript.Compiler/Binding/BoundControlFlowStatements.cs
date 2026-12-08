@@ -118,10 +118,15 @@ public sealed class BoundForStatement(
 }
 
 public sealed class BoundForAllStatement(
+    int loopId,
     BoundNameExpression variable,
     BoundExpression collection,
     IReadOnlyList<BoundStatement> statements) : BoundStatement
 {
+    public BoundForAllStatement(BoundNameExpression variable, BoundExpression collection, IReadOnlyList<BoundStatement> statements)
+        : this(0, variable, collection, statements) { }
+
+    public int LoopId { get; } = loopId;
     public BoundNameExpression Variable { get; } = variable;
     public BoundExpression Collection { get; } = collection;
     public IReadOnlyList<BoundStatement> Statements { get; } = statements;

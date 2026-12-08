@@ -97,7 +97,7 @@ remain subject to `Option Declare`. See `docs/language-reference.md` and
 
 Use `Sub ... End Sub` for procedures without a result and `Function ... End Function` for value-returning procedures.
 
-Use `Exit Do` to leave the nearest enclosing `Do`/`Loop`, and `Exit For` to leave the nearest enclosing numeric `For` loop, including when either statement is inside a nested loop. See the executable regressions under `tests/ast-compile-probe/exit-do*.xps` and `exit-for*.xps`, plus the loop entries in `docs/language-reference.md`.
+Use `Exit Do` to leave the nearest enclosing `Do`/`Loop`, `Exit For` to leave the nearest enclosing numeric `For` loop, and `Exit ForAll` to leave the nearest enclosing `ForAll`, including when any statement is inside a nested loop. See the executable regressions under `tests/ast-compile-probe/exit-do*.xps`, `exit-for*.xps`, and `exit-forall*.xps`, plus the loop entries in `docs/language-reference.md`.
 
 Procedure parameters default to `ByRef`. Passing writable storage aliases the caller's value; passing an expression uses temporary storage and does not copy changes back. Declare `ByVal` when the procedure should receive a value copy. See `docs/language-reference.md` and `samples/function-not-byref-regression.xps`.
 

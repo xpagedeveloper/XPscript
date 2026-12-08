@@ -7,12 +7,16 @@ using XPScript.Compiler.Binding;
 using XPScript.Compiler.Emission;
 using XPScript.Compiler.Syntax;
 
-if (args.Contains("--exit-do-runtime-only") || args.Contains("--exit-for-runtime-only"))
+if (args.Contains("--exit-do-runtime-only") || args.Contains("--exit-for-runtime-only") || args.Contains("--exit-forall-runtime-only"))
 {
     var directory = new DirectoryInfo(AppContext.BaseDirectory);
     while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AstCompileProbe.csproj"))) directory = directory.Parent;
     var repo = directory!.Parent!.Parent!;
-    var fixtures = args.Contains("--exit-for-runtime-only") ? new[]
+    var fixtures = args.Contains("--exit-forall-runtime-only") ? new[]
+    {
+        (Name: "exit-forall", Expected: new[] { "COUNT=1", "INNER=1" }),
+        (Name: "exit-forall-error-flow", Expected: new[] { "ERROR_FLOW=1", "INNER=1" })
+    } : args.Contains("--exit-for-runtime-only") ? new[]
     {
         (Name: "exit-for", Expected: new[] { "COUNT=11", "OUTER=1" }),
         (Name: "exit-for-error-flow", Expected: new[] { "ERROR_FLOW=11" })
@@ -40,18 +44,23 @@ if (args.Contains("--exit-do-runtime-only") || args.Contains("--exit-for-runtime
         var actual = captured.ToString().Replace("\r", "", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
         if (!actual.SequenceEqual(fixture.Expected))
             throw new InvalidOperationException($"{fixture.Name}.xps expected [{string.Join("|", fixture.Expected)}], got [{string.Join("|", actual)}].");
-        Console.WriteLine($"{(args.Contains("--exit-for-runtime-only") ? "AST_EXIT_FOR_RUNTIME_OK" : "AST_EXIT_DO_RUNTIME_OK")} {fixture.Name}");
+        var marker = args.Contains("--exit-forall-runtime-only") ? "AST_EXIT_FORALL_RUNTIME_OK"
+            : args.Contains("--exit-for-runtime-only") ? "AST_EXIT_FOR_RUNTIME_OK" : "AST_EXIT_DO_RUNTIME_OK";
+        Console.WriteLine($"{marker} {fixture.Name}");
     }
     try
     {
-        var target = args.Contains("--exit-for-runtime-only") ? "exit-for-outside-loop.xps" : "exit-do-outside-loop.xps";
+        var target = args.Contains("--exit-forall-runtime-only") ? "exit-forall-outside-loop.xps"
+            : args.Contains("--exit-for-runtime-only") ? "exit-for-outside-loop.xps" : "exit-do-outside-loop.xps";
         await AstCompiler.GenerateSourceAsync(Path.Combine(repo.FullName, "tests", "ast-compile-probe", target),
             Path.Combine(Path.GetTempPath(), "xps-exit-invalid-" + Guid.NewGuid().ToString("N")));
         throw new InvalidOperationException($"{target} was accepted.");
     }
     catch (CompilerException exception) when (exception.DiagnosticCode == "XPS1012")
     {
-        Console.WriteLine(args.Contains("--exit-for-runtime-only") ? "AST_EXIT_FOR_OUTSIDE_LOOP_REJECTED" : "AST_EXIT_DO_OUTSIDE_LOOP_REJECTED");
+        var marker = args.Contains("--exit-forall-runtime-only") ? "AST_EXIT_FORALL_OUTSIDE_LOOP_REJECTED"
+            : args.Contains("--exit-for-runtime-only") ? "AST_EXIT_FOR_OUTSIDE_LOOP_REJECTED" : "AST_EXIT_DO_OUTSIDE_LOOP_REJECTED";
+        Console.WriteLine(marker);
     }
     return;
 }

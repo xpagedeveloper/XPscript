@@ -9,10 +9,12 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>>? typeArrayFields = null,
     IReadOnlySet<string>? userDefinedValueTypes = null,
     IReadOnlyList<int>? doLoopIds = null,
-    IReadOnlyList<int>? forLoopIds = null)
+    IReadOnlyList<int>? forLoopIds = null,
+    IReadOnlyList<int>? forAllLoopIds = null)
 {
     private static int _nextDoLoopId;
     private static int _nextForLoopId;
+    private static int _nextForAllLoopId;
     private readonly SymbolTable _symbols = symbols ?? new SymbolTable();
     private readonly XpTypeSymbol? _returnType = returnType;
     private readonly bool _allowsReturnValue = allowsReturnValue;
@@ -23,6 +25,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
     private readonly int _forAllDepth = forAllDepth;
     private readonly List<int> _doLoopIds = doLoopIds?.ToList() ?? [];
     private readonly List<int> _forLoopIds = forLoopIds?.ToList() ?? [];
+    private readonly List<int> _forAllLoopIds = forAllLoopIds?.ToList() ?? [];
     private readonly int _optionBase = optionBase;
     private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>> _typeArrayFields = typeArrayFields ??
         new Dictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>>(StringComparer.OrdinalIgnoreCase);
@@ -658,6 +661,8 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
     {
         var collection = BindExpression(syntax.CollectionExpression);
         if (collection is null) return null;
+        var loopId = Interlocked.Increment(ref _nextForAllLoopId);
+        var nestedForAllLoopIds = _forAllLoopIds.Append(loopId).ToArray();
         if (AstArchiveSupport.IsEntryCollection(collection) && !_symbols.TryLookup(syntax.IdentifierToken.Text, out _))
         {
             var archiveScope = _symbols.CreateChildScope();
@@ -666,10 +671,10 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             archiveScope.Declare(alias);
             var archiveBinder = new StatementBinder(archiveScope, _returnType, _allowsReturnValue, _allowDynamicMembers,
                 functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
-                optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds, forLoopIds: _forLoopIds);
+                optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds, forLoopIds: _forLoopIds, forAllLoopIds: nestedForAllLoopIds);
             var archiveBody = syntax.Statements.Select(archiveBinder.Bind).OfType<BoundStatement>().ToArray();
             _diagnostics.AddRange(archiveBinder.Diagnostics);
-            return new BoundForAllStatement(new BoundNameExpression(alias), collection, archiveBody);
+            return new BoundForAllStatement(loopId, new BoundNameExpression(alias), collection, archiveBody);
         }
         if (AstCsvSupport.IsCsv(collection.SemanticType.Name) || AstXmlSupport.IsXml(collection.SemanticType.Name))
         {
@@ -699,10 +704,10 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             scope.Declare(alias);
             var binder = new StatementBinder(scope, _returnType, _allowsReturnValue, _allowDynamicMembers,
                 functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
-                optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds, forLoopIds: _forLoopIds);
+                optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds, forLoopIds: _forLoopIds, forAllLoopIds: nestedForAllLoopIds);
             var body = syntax.Statements.Select(binder.Bind).OfType<BoundStatement>().ToArray();
             _diagnostics.AddRange(binder.Diagnostics);
-            return new BoundForAllStatement(new BoundNameExpression(alias), collection, body);
+            return new BoundForAllStatement(loopId, new BoundNameExpression(alias), collection, body);
         }
         if (collection.SemanticType is { IsList: true, ElementType: { } element })
         {
@@ -713,10 +718,10 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             scope.Declare(alias);
             var binder = new StatementBinder(scope, _returnType, _allowsReturnValue, _allowDynamicMembers,
                 functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
-                optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds, forLoopIds: _forLoopIds);
+                optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds, forLoopIds: _forLoopIds, forAllLoopIds: nestedForAllLoopIds);
             var body = syntax.Statements.Select(binder.Bind).OfType<BoundStatement>().ToArray();
             _diagnostics.AddRange(binder.Diagnostics);
-            return new BoundForAllStatement(new BoundNameExpression(alias), collection, body);
+            return new BoundForAllStatement(loopId, new BoundNameExpression(alias), collection, body);
         }
         if (!collection.SemanticType.IsList && !collection.SemanticType.IsArray && !collection.SemanticType.IsEnumerable && !collection.Type.IsArray && collection.Type != typeof(string)
             && !string.Equals(collection.SemanticType.Name, "XPJsonArray", StringComparison.OrdinalIgnoreCase)
@@ -771,10 +776,10 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
 
         var bodyBinder = new StatementBinder(bodyScope, _returnType, _allowsReturnValue, _allowDynamicMembers,
             functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
-            optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds, forLoopIds: _forLoopIds);
+            optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds, forLoopIds: _forLoopIds, forAllLoopIds: nestedForAllLoopIds);
         var statements = syntax.Statements.Select(bodyBinder.Bind).OfType<BoundStatement>().ToArray();
         _diagnostics.AddRange(bodyBinder.Diagnostics);
-        return new BoundForAllStatement(variable, collection, statements);
+        return new BoundForAllStatement(loopId, variable, collection, statements);
     }
 
     private BoundStatement? BindSelect(SelectStatementSyntax syntax)
@@ -902,7 +907,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
                     "Exit ForAll is valid only inside ForAll.", syntax.Span));
                 return null;
             }
-            return new BoundExitForAllStatement();
+            return new BoundExitForAllStatement(_forAllLoopIds[^1]);
         }
         if (syntax.TargetKeyword.Kind is not (SyntaxKind.SubKeyword or SyntaxKind.FunctionKeyword))
             return BindUnsupported(syntax);

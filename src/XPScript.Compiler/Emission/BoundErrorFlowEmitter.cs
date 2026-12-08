@@ -90,6 +90,7 @@ internal sealed class BoundErrorFlowEmitter
         : throw new InvalidOperationException($"Unknown label '{name}'.");
     private static string DoLabel(int loopId) => "__xps_exit_do_" + loopId;
     private static string ForLabel(int loopId) => "__xps_exit_for_" + loopId;
+    private static string ForAllLabel(int loopId) => "__xps_exit_forall_" + loopId;
 
     private int Sequence(IEnumerable<BoundStatement> statements, int next, int exit)
     {
@@ -188,13 +189,17 @@ internal sealed class BoundErrorFlowEmitter
                     if (!isList) Write($"{E(loop.Variable)} = {_expressions.IterationValue(loop.Variable, $"{items}[{itemIndex}]")};", indent + 1, statement);
                     Write($"{itemIndex}++; {_next} = {allBody}; }}", indent + 1, statement);
                 });
+                _labels[ForAllLabel(loop.LoopId)] = next;
                 if (isList)
                     _expressions.WithListAlias(loop.Variable.Symbol, $"{items}[{itemIndex} - 1].Value", $"{items}[{itemIndex} - 1].Tag",
                         () => allBody = Sequence(loop.Statements, allTest, next));
                 else allBody = Sequence(loop.Statements, allTest, next);
+                _labels.Remove(ForAllLabel(loop.LoopId));
                 return Add(statement, next, indent => Write($"{items} = {(isList ? $"{E(loop.Collection)}.Aliases().ToArray()" : $"System.Linq.Enumerable.Cast<object?>(LSForAllRuntime.Enumerate({E(loop.Collection)}, {loop.Collection.SemanticType.IsVariant.ToString().ToLowerInvariant()})).ToArray()")}; {itemIndex} = 0; {_next} = {allTest};", indent, statement));
-            case BoundExitForAllStatement:
-                return Add(statement, next, indent => Write($"{_next} = {exit};", indent, statement));
+            case BoundExitForAllStatement exitForAll:
+                if (!_labels.TryGetValue(ForAllLabel(exitForAll.LoopId), out var forAllExit))
+                    throw new InvalidOperationException("Exit ForAll target was not registered.");
+                return Add(statement, next, indent => Write($"{_next} = {forAllExit};", indent, statement));
             case BoundSelectStatement select:
                 var selector = _output.Temporary();
                 _storage.Add($"object? {selector} = null;");
