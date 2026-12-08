@@ -31,6 +31,8 @@ Sub Main()
     Dim color As NotesColorObject
     Dim style As NotesRichTextStyle
     Dim table As NotesRichTextTable
+    Dim navigator As NotesRichTextNavigator
+    Dim navigatorClone As NotesRichTextNavigator
     Dim failedFields As Variant
     Set session = New NotesSession()
     session.ConvertMIME = False
@@ -129,5 +131,12 @@ Sub Main()
     Print table.RightToLeft
     Print table.Style
     Call table.Recycle()
+    Print navigator.RTELEM_TYPE_SECTION
+    Print navigator.FindFirstElement(6)
+    Print navigator.FindFirstString("section")
+    Call navigator.SetCharOffset(0)
+    Set navigatorClone = navigator.Clone()
+    Call navigatorClone.Recycle()
+    Call navigator.Recycle()
     Call session.Recycle()
 End Sub

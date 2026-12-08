@@ -137,6 +137,8 @@ paths, including the Section `Title` and `IsExpanded` properties and typed
 `BarColor.NotesColor` and `TitleStyle` access through their helper types.
 `NotesRichTextTable` is also retained as a typed local; the identity fixture
 and surface audit cover dimensions, direction, style and recycle.
+Typed `NotesRichTextNavigator` locals bind element/string search, constants,
+clone and recycle without dynamic member fallback.
 The bound assignment emitter evaluates a replacement once, recycles the prior
 reference, and stores the new value; `NotesFullRuntimeSurfaceAudit` verifies
 typed storage and replacement cleanup. Module fields with non-null

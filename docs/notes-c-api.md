@@ -424,6 +424,16 @@ table exposes its dimensions, direction and style:
 Recycle the table when finished;
 it depends on its owning rich-text item remaining alive.
 
+## NotesRichTextNavigator
+
+`NotesRichTextNavigator` is returned by `NotesRichTextItem.CreateNavigator()`.
+It supports typed search and position operations, including `FindFirstElement`,
+`FindNextElement`, `FindFirstString`, `FindNextString`, and `SetCharOffset`.
+`Clone()` returns another `NotesRichTextNavigator`. The `RTELEM_TYPE_*` and
+`RT_FIND_*` properties expose the element and search-option constants.
+
+Recycle each navigator when finished; it depends on its owning rich-text item.
+
 ## NotesName
 
 Create a name from `NotesSession.CreateName`.
