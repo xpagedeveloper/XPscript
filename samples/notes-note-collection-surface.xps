@@ -33,3 +33,43 @@ Sub Main()
     Call db.Recycle()
     Call session.Recycle()
 End Sub
+
+Sub CompileFullNotesNoteCollectionSurface()
+    Dim nc As NotesNoteCollection
+    Dim since As NotesDateTime
+    Print nc.LastBuildTime
+    Set nc.SinceTime = since
+    Set since = nc.SinceTime
+    nc.SelectACL = True
+    nc.SelectActions = True
+    Call nc.SelectAllAdminNotes(True)
+    Call nc.SelectAllCodeElements(True)
+    Call nc.SelectAllDataNotes(True)
+    Call nc.SelectAllFormatElements(True)
+    Call nc.SelectAllIndexElements(True)
+    Call nc.SelectAllNotes(True)
+    nc.SelectDatabaseScript = True
+    nc.SelectDataConnections = True
+    nc.SelectFolders = True
+    nc.SelectForms = True
+    nc.SelectFrameSets = True
+    nc.SelectHelpAbout = True
+    nc.SelectHelpIndex = True
+    nc.SelectHelpUsing = True
+    nc.SelectIcon = True
+    nc.SelectImageResources = True
+    nc.SelectJavaResources = True
+    nc.SelectMiscCodeElements = True
+    nc.SelectMiscFormatElements = True
+    nc.SelectMiscIndexElements = True
+    nc.SelectNavigators = True
+    nc.SelectOutlines = True
+    nc.SelectPages = True
+    nc.SelectProfiles = True
+    nc.SelectReplicationFormulas = True
+    nc.SelectScriptLibraries = True
+    nc.SelectSharedFields = True
+    nc.SelectStyleSheetResources = True
+    nc.SelectSubforms = True
+    nc.SelectViews = True
+End Sub

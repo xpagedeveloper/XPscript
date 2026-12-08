@@ -3485,3 +3485,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   local Windows Notes FullTest passed with `FULLTEST_SUITE_PASSED=notes`,
   including the DXL surface sample and full runtime audit. The overall AST
   migration Definition of Done remains open.
+- 2026-12-08 NotesNoteCollection typed AST slice: promoted
+  `NotesNoteCollection` to generated-signature typed local storage and added
+  all 47 public members to the strict audit sample, including the selection
+  flags, grouped selection methods, `SinceTime`, and Note ID iteration. The
+  strict audit reports no missing FullTest coverage and confirms concrete
+  generated storage. Release compiler build, sample CLI validation, and local
+  Windows Notes FullTest passed (`FULLTEST_SUITE_PASSED=notes`). The broader
+  AST migration Definition of Done remains open.

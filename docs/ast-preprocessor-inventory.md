@@ -249,6 +249,11 @@ probe and the strict Notes runtime surface audit. The executable view
 navigation sample declares all three with their Notes types; Variant-backed
 receivers retain the compatibility rewrite.
 
+`NotesNoteCollection` joins the generated-signature typed Notes surface. Its
+existing design-note selection and Note ID iteration sample is included in the
+strict surface audit, which checks its public members and asserts concrete
+generated storage.
+
 `NotesDXLImporter` and `NotesDXLExporter` are also included in the generated-
 signature typed Notes surface. Their existing DXL import/export sample already
 exercises the full declared API and lifecycle; the strict audit now asserts

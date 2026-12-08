@@ -17,6 +17,7 @@ var samplePaths = new[]
     Path.Combine(repoRoot, "samples", "notes-database-full-runtime-test.xps"),
     Path.Combine(repoRoot, "samples", "notes-database-query-access-runtime-test.xps"),
     Path.Combine(repoRoot, "samples", "notes-database-full-surface-test.xps"),
+    Path.Combine(repoRoot, "samples", "notes-note-collection-surface.xps"),
     Path.Combine(repoRoot, "samples", "notes-document-collection-extended-surface.xps"),
     Path.Combine(repoRoot, "samples", "notes-dbdirectory-runtime-test.xps"),
     Path.Combine(repoRoot, "samples", "notes-extended-surface.xps"),
@@ -356,6 +357,17 @@ foreach (var runtimeType in new[] { "XPScriptNotesDXLImporter", "XPScriptNotesDX
 }
 Console.WriteLine("Typed Notes DXL importer and exporter storage: OK");
 
+const string typedNoteCollection = "Sub Main()\nDim notes As NotesNoteCollection\nPrint notes.Count\nPrint notes.GetFirstNoteID()\nEnd Sub";
+var typedNoteCollectionPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-note-collection.xps");
+await File.WriteAllTextAsync(typedNoteCollectionPath, typedNoteCollection);
+var typedNoteCollectionSource = await AstCompiler.GenerateSourceAsync(
+    typedNoteCollectionPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-note-collection-source"),
+    "linux-x64");
+if (!typedNoteCollectionSource.Contains("XPScriptNotesNoteCollection", StringComparison.Ordinal))
+    throw new InvalidOperationException("Typed NotesNoteCollection locals must retain generated runtime storage in AST emission.");
+Console.WriteLine("Typed NotesNoteCollection storage: OK");
+
 const string reusedNotesLocalName = "Sub First()\nDim item As NotesItem\nEnd Sub\nSub Second()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
 var reusedNotesLocalNameAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [reusedNotesLocalName])!;
@@ -583,6 +595,7 @@ var classes = new[]
     (Runtime: "XPScriptNotesViewNavigator", Surface: "NotesViewNavigator", Anchor: (string?)null),
     (Runtime: "XPScriptNotesViewEntry", Surface: "NotesViewEntry", Anchor: (string?)null),
     (Runtime: "XPScriptNotesViewEntryCollection", Surface: "NotesViewEntryCollection", Anchor: (string?)null),
+    (Runtime: "XPScriptNotesNoteCollection", Surface: "NotesNoteCollection", Anchor: (string?)null),
     (Runtime: "XPScriptNotesRichTextItem", Surface: "NotesRichTextItem", Anchor: (string?)null),
     (Runtime: "XPScriptNotesRichTextNavigator", Surface: "NotesRichTextNavigator", Anchor: (string?)null),
     (Runtime: "XPScriptNotesRichTextRange", Surface: "NotesRichTextRange", Anchor: (string?)null),

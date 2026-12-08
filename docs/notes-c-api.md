@@ -14,6 +14,7 @@ The supported XPscript Notes classes are:
 - `NotesDatabase`
 - `NotesView`
 - `NotesDocumentCollection`
+- `NotesNoteCollection`
 - `NotesDocument`
 - `NotesItem`
 - `NotesRichTextItem`
@@ -232,6 +233,14 @@ If docs.Count > 0 Then
     Set doc = db.GetDocumentByNoteId(noteId)
 End If
 ```
+
+## NotesNoteCollection
+
+Create a design-note collection from an open database, select note classes or
+design elements, and call `BuildCollection()` before iterating Note IDs. Keep
+the result typed as `NotesNoteCollection` for checked access to members such as
+`Count`, `GetFirstNoteID()`, and `GetNextNoteID(noteId)`. See
+`samples/notes-note-collection-surface.xps`.
 
 ## NotesDocument
 

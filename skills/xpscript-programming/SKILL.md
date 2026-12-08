@@ -356,6 +356,10 @@ Keep view-navigation results typed: use `NotesViewNavigator`,
 `NotesView` and the entry collection. This enables checked member binding and
 typed recycle handling; see `samples/notes-view-navigator-entry-extended-surface.xps`.
 
+Keep database design-note collections typed as `NotesNoteCollection` after
+`db.CreateNoteCollection(...)`; call `BuildCollection()` before iterating its
+Note IDs. See `samples/notes-note-collection-surface.xps`.
+
 For `NotesMail`, use the typed factory result so property names and value types are checked by the compiler:
 
 ```xpscript
