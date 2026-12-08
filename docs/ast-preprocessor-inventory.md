@@ -249,6 +249,12 @@ probe and the strict Notes runtime surface audit. The executable view
 navigation sample declares all three with their Notes types; Variant-backed
 receivers retain the compatibility rewrite.
 
+`NotesDXLImporter` and `NotesDXLExporter` are also included in the generated-
+signature typed Notes surface. Their existing DXL import/export sample already
+exercises the full declared API and lifecycle; the strict audit now asserts
+that both locals retain concrete generated runtime storage. Variant-backed
+receivers retain the compatibility rewrite.
+
 Typed AST binding for Notes methods/properties that may return Nothing leaves
 the nullable result unnormalized until a typed `Set` assignment checks it.
 Wrapping the result in `NormalizeObjectResult` first caused a cast of the

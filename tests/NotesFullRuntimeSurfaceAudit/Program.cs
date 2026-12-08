@@ -342,6 +342,20 @@ foreach (var runtimeType in new[] { "XPScriptNotesViewNavigator", "XPScriptNotes
 }
 Console.WriteLine("Typed Notes view navigator, entry and entry-collection storage: OK");
 
+const string typedDxl = "Sub Main()\nDim importer As NotesDXLImporter\nDim exporter As NotesDXLExporter\nPrint importer.Log\nPrint exporter.Log\nEnd Sub";
+var typedDxlPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-dxl.xps");
+await File.WriteAllTextAsync(typedDxlPath, typedDxl);
+var typedDxlSource = await AstCompiler.GenerateSourceAsync(
+    typedDxlPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-dxl-source"),
+    "linux-x64");
+foreach (var runtimeType in new[] { "XPScriptNotesDXLImporter", "XPScriptNotesDXLExporter" })
+{
+    if (!typedDxlSource.Contains(runtimeType, StringComparison.Ordinal))
+        throw new InvalidOperationException($"Typed DXL Notes local '{runtimeType}' must retain generated runtime storage in AST emission.");
+}
+Console.WriteLine("Typed Notes DXL importer and exporter storage: OK");
+
 const string reusedNotesLocalName = "Sub First()\nDim item As NotesItem\nEnd Sub\nSub Second()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
 var reusedNotesLocalNameAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [reusedNotesLocalName])!;

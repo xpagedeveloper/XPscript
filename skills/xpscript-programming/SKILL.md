@@ -440,7 +440,7 @@ View key lookup supports scalar keys and one-dimensional arrays. An array key ta
 
 NotesStream relative file paths remain based on the application's initial working directory after Notes initialization. Use `stream.Open(path, "readonly")` for read-only file access; `Close()` closes a file without recycling the stream. See `samples/notes-stream-runtime-test.xps`.
 
-For DXL, obtain the importer with `session.CreateDXLImporter()` and call `importer.Import(path, database)` with an open NotesDatabase (a Variant-held reference is accepted). Read `importer.Log` after import or a handled error; repeated reads leave the importer alive. Recycle the importer explicitly when finished. See `samples/notes-dxl-log-runtime-test.xps`.
+For DXL, declare factory results as `NotesDXLImporter` or `NotesDXLExporter`. Obtain them from `session.CreateDXLImporter()` / `CreateDXLExporter()` so the compiler checks their API and lifecycle. Call `importer.Import(path, database)` with an open NotesDatabase. Read `Log` after import/export or a handled error; repeated reads leave the object alive. Recycle it explicitly when finished. See `samples/notes-dxl-import-export-surface.xps` and `samples/notes-dxl-log-runtime-test.xps`.
 
 Use `NotesMIMEEntity` only with the currently documented native MIME subset in `docs/notes-mime-entity.md`.
 

@@ -3473,3 +3473,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   and the complete runtime surface audit. Release compiler build and CLI
   validation also passed; the overall AST migration Definition of Done remains
   open.
+- 2026-12-08 Notes DXL typed AST slice: `NotesDXLImporter` and
+  `NotesDXLExporter` have generated-signature typed local storage, so the
+  existing import/export sample binds their members and recycle calls through
+  the AST. The strict Notes surface audit asserts concrete generated storage
+  for both types. Documentation and the compatibility matrix are synchronized.
+  The focused strict surface audit passed for all 31 public members (12
+  importer, 19 exporter), including generated-storage assertions. Release
+  compiler build and CLI validation of the import/export surface sample passed.
+  Typed Notes CLI/MCP compile parity passed for the shared identity fixture, and
+  local Windows Notes FullTest passed with `FULLTEST_SUITE_PASSED=notes`,
+  including the DXL surface sample and full runtime audit. The overall AST
+  migration Definition of Done remains open.
