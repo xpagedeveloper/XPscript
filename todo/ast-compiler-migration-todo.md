@@ -3383,3 +3383,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   suites do not close the still-open complete syntax/runtime compatibility
   matrix, Notes manual integration gate, Android device interaction, or
   cross-platform manual checks.
+- 2026-12-08 local Notes integration follow-up: `ast-run --debug` with a
+  temporary Windows-only fixture verified `New NotesSession(notesIniPath,
+  password)`, local `testxp.nsf` open, Variant missing-key `Nothing`, and
+  create/save/find/remove/absence verification through the `test` view. The
+  fixture removed its temporary records and was deleted. This exposed an
+  unresolved null-reference failure when `UniversalID` or `Remove()` is
+  invoked on a document returned by view navigation; `Remove()` on the
+  created document itself succeeds. Investigate this view-wrapper lifecycle
+  path before considering the full manual Notes gate complete. Notes tests
+  remain local Windows-only per project instructions.
