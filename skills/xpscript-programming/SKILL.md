@@ -79,6 +79,13 @@ and give each its own type, for example `Dim name As String, enabled As
 Boolean`. Each local `Dim` declarator may also have its own initializer. See
 `samples/local-multiple-declarations.xps` for an executable example.
 
+At module scope, Notes object fields can keep typed storage when initialized
+from a factory call returning that same Notes type, for example
+`Dim session As New NotesSession()` followed by
+`Dim name As NotesName = session.CreateName("CN=Module/OU=AST/O=Example")`.
+The initializer runs before the entry procedure and a mismatched return type is
+diagnosed. See `tests/ast-compile-probe/notes-session-identity.xps`.
+
 An explicitly declared `Variant` can receive dynamic member calls such as
 `parsed.Stringify()` even with `Option Declare`; undeclared variable names
 remain subject to `Option Declare`. See `docs/language-reference.md` and

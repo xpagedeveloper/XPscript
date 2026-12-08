@@ -154,7 +154,8 @@ internal sealed class NotesRuntimePreprocessor
                         moduleFieldDeclaration.Initializer is LiteralExpressionSyntax
                         {
                             LiteralToken.Kind: SyntaxKind.NothingKeyword or SyntaxKind.NullKeyword or SyntaxKind.EmptyKeyword
-                        });
+                        } || AstNotesRuntimeSurfaceSupport.IsTypedLocalType(type) &&
+                        moduleFieldDeclaration.Initializer is CallExpressionSyntax);
                 if (dimDeclaration is null && moduleFieldDeclaration is not null &&
                     hasSupportedTypedModuleFieldInitializer &&
                     AstNotesRuntimeSurfaceSupport.IsTypedLocalType(type))

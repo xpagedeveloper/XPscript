@@ -52,7 +52,9 @@ internal static class AstModuleFieldSupport
                 // Numeric literal initializers have the same direct typed storage contract as
                 // uninitialized scalar fields. Other initialized/reference forms retain the
                 // compatibility path until their expression/lifetime lowering is migrated.
-                var hasSupportedInitializer = initializer is null || isNumeric || isBoolean || isStringInitializer || isNothing || supportedNewInitializer || dateInitializer;
+                var hasNotesFactoryInitializer = AstNotesRuntimeSurfaceSupport.IsTypedLocalType(typeName) &&
+                    initializer is CallExpressionSyntax;
+                var hasSupportedInitializer = initializer is null || isNumeric || isBoolean || isStringInitializer || isNothing || supportedNewInitializer || dateInitializer || hasNotesFactoryInitializer;
                 var typed = !notesSessionInitializer && (type != typeof(object) || semantic is not null && !semantic.IsVariant) && hasSupportedInitializer &&
                     (isNumeric || isBoolean ? type == typeof(long) || type == typeof(double) || type == typeof(bool) :
                         isStringInitializer ? type == typeof(string) :

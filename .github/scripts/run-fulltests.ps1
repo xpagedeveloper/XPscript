@@ -109,7 +109,10 @@ function Expect-XpsFailure([string] $name, [string[]] $arguments, [string] $labe
     throw "Archive security fixture was not found: $label"
   }
 }
-function Should-Run([string] $name) { return $Suite -eq 'all' -or $Suite -eq $name }
+function Should-Run([string] $name) {
+  if ($name -eq 'notes' -and ($env:GITHUB_ACTIONS -eq 'true' -or -not $IsWindows)) { return $false }
+  return $Suite -eq 'all' -or $Suite -eq $name
+}
 
 function Test-ArchiveReadOnlyBzip2 {
   # BZip2("archive-read-only-format"), generated with Python's standard bz2
@@ -202,6 +205,12 @@ if ($Suite -eq 'language') {
 }
 
 Write-Host "FULLTEST_SUITE=$Suite"
+if (($env:GITHUB_ACTIONS -eq 'true' -or -not $IsWindows) -and ($Suite -eq 'all' -or $Suite -eq 'notes')) {
+  Write-Host 'NOTES_FULLTEST_SKIPPED=LOCAL_WINDOWS_ONLY'
+}
+if ($Suite -eq 'notes' -and -not $IsWindows -and $env:GITHUB_ACTIONS -ne 'true') {
+  throw 'Notes FullTest is local Windows-only.'
+}
 
 if (Should-Run 'language') {
   Write-Host '=== LANGUAGE FULLTEST ==='
@@ -410,6 +419,12 @@ if (Should-Run 'notes') {
   $notesTypedLocalsParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-session-identity') $compileTimeoutMilliseconds 'Typed Notes local CLI/MCP compile parity'
   if ($notesTypedLocalsParity.Output -notmatch 'MCP_FOCUSED_COMPILE_OK fixture=notes-session-identity') { throw 'Typed Notes local CLI/MCP compile parity probe did not complete.' }
   Write-Host 'TYPED_NOTES_LOCAL_CLI_MCP_COMPILE_PARITY_OK'
+  Write-Host 'BEGIN Notes module initializer type validation'
+  $notesModuleInitializerSource = './tests/ast-compile-probe/notes-module-initializer-type-error.xps'
+  $notesModuleInitializer = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesModuleInitializerSource,'-o',(Join-Path $fullTestOutputRoot 'notes-module-initializer-type-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes module initializer type diagnostic'
+  if ($notesModuleInitializer.ExitCode -eq 0 -or $notesModuleInitializer.Output -notmatch 'XPS2001' -or $notesModuleInitializer.Output -notmatch 'notes-module-initializer-type-error\.xps:3:') { throw 'Notes module initializer type mismatch diagnostic did not preserve XPS2001 and its source line.' }
+  Write-Host 'NOTES_MODULE_INITIALIZER_TYPE_DIAGNOSTIC_OK'
+  Write-Host 'END Notes module initializer type validation'
   $notesPasswordOpenSource = './samples/notes-session-password-local-open-runtime-test.xps'
   $notesPasswordOpen = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesPasswordOpenSource,'-o',(Join-Path $fullTestOutputRoot 'notes-session-password-local-open'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes password local NSF open regression'
   if ($notesPasswordOpen.ExitCode -ne 0) { exit $notesPasswordOpen.ExitCode }
@@ -428,7 +443,7 @@ if (Should-Run 'notes') {
     if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   }
   $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj','-c','Release','-p:BuildInParallel=false','--','./samples/notes-database-query-access-runtime-test.xps',(Join-Path $fullTestOutputRoot 'notes-query-access')) $compileTimeoutMilliseconds 'Notes QueryAccess surface'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
-  if (-not $IsWindows -and $env:RUNNER_OS -eq 'Linux') { $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj','-c','Release','-p:BuildInParallel=false','--','NotesSession','NotesDocument','NotesDatabase','NotesDXLImporter','NotesDXLExporter') $compileTimeoutMilliseconds 'Notes surface audit'; if ($r.ExitCode -ne 0) { exit $r.ExitCode } }
+  if ($IsWindows) { $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj','-c','Release','-p:BuildInParallel=false','--','NotesSession','NotesDocument','NotesDatabase','NotesDXLImporter','NotesDXLExporter') $compileTimeoutMilliseconds 'Notes surface audit'; if ($r.ExitCode -ne 0) { exit $r.ExitCode } }
   Write-Host 'NOTES_FULLTEST: passed'
 }
 

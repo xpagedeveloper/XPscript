@@ -3320,6 +3320,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   FullTest compiles the matching sample. Remaining Notes Variant ownership,
   recursive value-read, Nothing normalization, constructor/lifecycle and
   initializer paths remain open.
+- 2026-12-08 Notes module initializer slice: typed module fields initialized by
+  a Notes factory call now retain parsed initializer syntax and typed storage
+  when the call result exactly matches the declared Notes type. A mismatched
+  result produces XPS2001 at the initializer span. The Windows Notes surface
+  audit and focused CLI/MCP compile parity pass; the permanent Windows Notes
+  FullTest rerun remains pending.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.

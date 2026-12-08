@@ -243,10 +243,16 @@ if (!generatedModuleFieldSource.Contains(
         "public static XPScriptNotesDocument moduleNote = default!;",
         StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains("moduleNote = null;", StringComparison.Ordinal) ||
+    !generatedModuleFieldSource.Contains(
+        "public static XPScriptNotesName moduleName = default!;",
+        StringComparison.Ordinal) ||
+    !generatedModuleFieldSource.Contains(
+        "moduleName = initializedModuleSession.CreateName(\"CN=Module Initializer/OU=AST/O=Example\")",
+        StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains("GetFirstItem", StringComparison.Ordinal))
-    throw new InvalidOperationException("Nothing-initialized Notes module fields must use typed runtime storage and lower their initializer through AST. Generated references: " +
-        string.Join(" | ", generatedModuleFieldSource.Split('\n').Where(line => line.Contains("moduleNote", StringComparison.OrdinalIgnoreCase))));
-Console.WriteLine("Nothing-initialized Notes module field AST initializer lowering: OK");
+    throw new InvalidOperationException("Notes module fields must retain typed storage for Nothing and compatible factory-call initializers lowered through AST. Generated references: " +
+        string.Join(" | ", generatedModuleFieldSource.Split('\n').Where(line => line.Contains("moduleNote", StringComparison.OrdinalIgnoreCase) || line.Contains("moduleName", StringComparison.OrdinalIgnoreCase))));
+Console.WriteLine("Notes module field initializer AST lowering: OK");
 
 const string typedNotesValues = "Sub Main()\nDim item As NotesItem\nDim document As NotesDocument\nPrint item.Values(1)\nPrint document.GetItemValue(\"Subject\")(1)\nSet document = item.Values(2)\nEnd Sub";
 var typedNotesValuesAfterPreprocessing = (string)transformNotes.Invoke(
