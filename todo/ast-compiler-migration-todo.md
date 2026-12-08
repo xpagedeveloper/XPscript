@@ -3284,8 +3284,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   pinned pre-migration `394720a6` exactly, including Static outputs `1`, `2`.
   The focused MCP runtime fixture and compiler Release build pass. Updated the
   language reference and XPscript programming skill. A focused TypeName probe
-  found an AST/reference difference (`LONG` vs `INTEGER`) for a DefInt local;
-  keep this matrix area open for review. The complete Windows Language FullTest
+  found an AST/reference difference (`LONG` vs `INTEGER`) for a DefInt local.
+  Reviewed against the documented Int64 runtime contract: `DefInt` resolves
+  the local to `Integer`, whose AST storage is 64-bit, so `LONG` is intentional;
+  clarified this in the language reference, programming skill and compatibility
+  classification. The complete Windows Language FullTest
   passed afterward, including the expanded fixture, all 82 compatibility
   programs, six AST CLI shards and CLI/MCP runtime checks.
 - NotesSession type-ahead catalog audit: the API reference already documents
@@ -3324,8 +3327,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   a Notes factory call now retain parsed initializer syntax and typed storage
   when the call result exactly matches the declared Notes type. A mismatched
   result produces XPS2001 at the initializer span. The Windows Notes surface
-  audit and focused CLI/MCP compile parity pass; the permanent Windows Notes
-  FullTest rerun remains pending.
+  audit and focused CLI/MCP compile parity pass. The local Windows Notes
+  FullTest passed on 2026-12-08 with
+  `FULLTEST_SUITE_PASSED=notes`, including the initializer diagnostic, CLI/MCP
+  compile parity and full runtime surface audit.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.

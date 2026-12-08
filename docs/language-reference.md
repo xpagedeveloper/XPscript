@@ -152,7 +152,7 @@ Array-consuming operations normalize an object reference whose value is `Nothing
 | `CVDate` | `CVDate(value)` | value. | Converts to Date using reference-runtime compatibility semantics. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `CVar` | `CVar(value)` | value. | Returns Variant value. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `CType` | `CType(value, typeName)` | value and XPScript target type name. | Converts using runtime type name. | [coercion.xps](../samples/coercion.xps) |
-| `TypeName` | `TypeName(value)` | value. | Returns runtime type name. Integral literals and `Integer`/`Long` values stored as 64-bit report `LONG`; a 32-bit `CInt` result reports `INTEGER`. | [typename-64bit-runtime.xps](../tests/ast-compile-probe/typename-64bit-runtime.xps) |
+| `TypeName` | `TypeName(value)` | value. | Returns runtime type name. Integral literals and `Integer`/`Long` values stored as 64-bit report `LONG`, including `Integer` locals whose type comes from `DefInt`; a 32-bit `CInt` result reports `INTEGER`. | [typename-64bit-runtime.xps](../tests/ast-compile-probe/typename-64bit-runtime.xps) |
 | `DataType` | `DataType(value)` | value. | Returns datatype code. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `IsArray` | `IsArray(value)` | value. | Tests array state. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `IsDate` | `IsDate(value)` | value. | Tests date compatibility. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
