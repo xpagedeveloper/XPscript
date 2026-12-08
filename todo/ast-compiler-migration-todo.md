@@ -2445,6 +2445,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     audit cover typed `SetTab` results, `Position`, `Type`, replacement and
     recycle; local Windows Notes FullTest passed on 2026-12-08. CLI/MCP compile
     parity is covered by the identity fixture checkpoint.
+  - [x] Preserve uninitialized local `NotesRichTextDocLink` declarations and
+    import its generated runtime signatures. The identity fixture and surface
+    audit cover typed metadata property reads and recycle; the local Windows
+    Notes FullTest passed on 2026-12-08. CLI/MCP compile parity is covered by
+    the identity fixture checkpoint. Reading live document-link metadata still
+    requires a configured Notes/Domino host.
   - [ ] Migrate the remaining Notes types individually. Runtime-backed
     local types now preserve direct `Set` and standalone `Recycle()` syntax for
     AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment

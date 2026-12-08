@@ -308,6 +308,17 @@ Print tab.Type
 Call tab.Recycle()
 ```
 
+Declare document links returned by a rich-text navigator as
+`NotesRichTextDocLink` to get checked metadata property access:
+
+```xpscript
+Dim link As NotesRichTextDocLink
+Print link.DbReplicaID
+Print link.DocUNID
+Print link.DisplayComment
+Call link.Recycle()
+```
+
 Use the documented `NotesConst` members such as `NotesConst.All` for note-class masks instead of hard-coding the numeric values.
 
 Use `New NotesSession()` for platform autodetection. On Windows it resolves the HCL Notes/Domino installer registry entries for the program directory, then the shared runtime resolves `notes.ini` and its `Directory=` data path. You can also pass a `notes.ini` path as the first argument: `New NotesSession(notesIni)` reads `NotesProgram` to locate the native runtime, and `New NotesSession(notesIni, idPassword)` also supplies the ID password. With a runtime-directory first argument, the existing forms remain `New NotesSession(runtimeDirectory, notesIni)` and `New NotesSession(runtimeDirectory, notesIni, idPassword)`.

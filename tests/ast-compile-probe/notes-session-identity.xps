@@ -24,6 +24,7 @@ Sub Main()
     Dim mail As NotesMail
     Dim paragraphStyle As NotesRichTextParagraphStyle
     Dim tab As NotesRichTextTab
+    Dim docLink As NotesRichTextDocLink
     Dim failedFields As Variant
     Set session = New NotesSession()
     session.ConvertMIME = False
@@ -94,5 +95,12 @@ Sub Main()
     Print tab.Type
     Set tab = Nothing
     Call tab.Recycle()
+    Print docLink.DbReplicaID
+    Print docLink.DocUNID
+    Print docLink.DisplayComment
+    Print docLink.HotSpotText
+    Print docLink.ServerHint
+    Print docLink.ViewUNID
+    Call docLink.Recycle()
     Call session.Recycle()
 End Sub
