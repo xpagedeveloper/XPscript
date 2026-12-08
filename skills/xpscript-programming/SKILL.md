@@ -282,6 +282,19 @@ not make native Notes execution available in the browser.
 
 Only `NotesSession` is constructed with `New`. Obtain databases, views, documents, items, names, date/time values, MIME entities, collections and agent results from their owning Notes objects.
 
+For `NotesMail`, use the typed factory result so property names and value types are checked by the compiler:
+
+```xpscript
+Dim session As NotesSession
+Dim mail As NotesMail
+Set session = New NotesSession()
+Set mail = session.CreateMail()
+mail.Subject = "Status"
+Print mail.Subject
+Call mail.Recycle()
+Call session.Recycle()
+```
+
 Use the documented `NotesConst` members such as `NotesConst.All` for note-class masks instead of hard-coding the numeric values.
 
 Use `New NotesSession()` for platform autodetection. On Windows it resolves the HCL Notes/Domino installer registry entries for the program directory, then the shared runtime resolves `notes.ini` and its `Directory=` data path. You can also pass a `notes.ini` path as the first argument: `New NotesSession(notesIni)` reads `NotesProgram` to locate the native runtime, and `New NotesSession(notesIni, idPassword)` also supplies the ID password. With a runtime-directory first argument, the existing forms remain `New NotesSession(runtimeDirectory, notesIni)` and `New NotesSession(runtimeDirectory, notesIni, idPassword)`.

@@ -91,10 +91,25 @@ var astNotesRuntimeTypeNames = astNotesRuntimeClasses.Cast<object>()
     .Select(identifier => identifier?.GetType().GetProperty("ValueText")?.GetValue(identifier)?.ToString())
     .Where(name => name is not null)
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream" })
+foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail" })
     if (!astNotesRuntimeTypeNames.Contains(runtimeType))
         throw new InvalidOperationException($"AST Notes runtime surface is missing {runtimeType}.");
-Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName and NotesStream runtime surfaces: OK");
+Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream and NotesMail runtime surfaces: OK");
+
+const string typedNotesMail = "Sub Main()\nDim session As NotesSession\nDim mail As NotesMail\nSet mail = session.CreateMail()\nmail.Subject = \"AST compile only\"\nPrint mail.Subject\nSet mail = Nothing\nCall mail.Recycle()\nEnd Sub";
+var typedNotesMailPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-mail.xps");
+await File.WriteAllTextAsync(typedNotesMailPath, typedNotesMail);
+var typedNotesMailSource = await AstCompiler.GenerateSourceAsync(
+    typedNotesMailPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-mail-source"),
+    "linux-x64");
+if (!typedNotesMailSource.Contains("XPScriptNotesMail mail", StringComparison.Ordinal) ||
+    !typedNotesMailSource.Contains("session.CreateMail()", StringComparison.Ordinal) ||
+    !typedNotesMailSource.Contains("mail.Subject =", StringComparison.Ordinal) ||
+    !typedNotesMailSource.Contains("XPScriptNotes.RecycleValue(mail)", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesMail locals must retain typed storage and bind factory, property and lifecycle members. Generated references: " +
+        string.Join(" | ", typedNotesMailSource.Split('\n').Where(line => line.Contains("mail", StringComparison.OrdinalIgnoreCase) || line.Contains("CreateMail", StringComparison.Ordinal))));
+Console.WriteLine("Typed NotesMail factory, property and lifecycle binding: OK");
 
 const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nstream.Position = 0\nCall stream.ReadText()\nEnd Sub";
 var typedNotesStreamPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream.xps");

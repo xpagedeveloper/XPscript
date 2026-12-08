@@ -21,6 +21,7 @@ Sub Main()
     Dim item As NotesItem
     Dim dateTime As NotesDateTime
     Dim agent As NotesAgent
+    Dim mail As NotesMail
     Dim failedFields As Variant
     Set session = New NotesSession()
     session.ConvertMIME = False
@@ -81,5 +82,10 @@ Sub Main()
     Print agent.Trigger
     Set agent = Nothing
     Call agent.Recycle()
+    Set mail = session.CreateMail()
+    mail.Subject = "AST compile only"
+    Print mail.Subject
+    Set mail = Nothing
+    Call mail.Recycle()
     Call session.Recycle()
 End Sub

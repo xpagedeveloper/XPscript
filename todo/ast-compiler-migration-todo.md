@@ -2434,7 +2434,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     members, and Windows Notes FullTest passes. Item access still requires a
     configured host. The same fixture compiles through Linux CLI using the
     isolated .NET 10.0.115 snapshot on 2026-12-05.
-  - [ ] Migrate the remaining Notes types individually. Ten runtime-backed
+  - [x] Preserve uninitialized local `NotesMail` declarations and import its
+    generated runtime signatures. The identity fixture covers `CreateMail`,
+    `Subject` get/set, typed replacement and `Recycle`; the surface audit and
+    local Windows Notes FullTest passed on 2026-12-08. CLI/MCP compile parity
+    is provided by the identity fixture checkpoint in Notes FullTest. Runtime
+    mail delivery remains dependent on a configured Notes/Domino host.
+  - [ ] Migrate the remaining Notes types individually. Runtime-backed
     local types now preserve direct `Set` and standalone `Recycle()` syntax for
     AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment
     emission evaluates the replacement once,

@@ -125,7 +125,10 @@ declaration-form `As New NotesSession` fields now stay as parsed declarations
 and use AST module storage/member binding; other initialized module fields,
 constructor/lifecycle expansions and Variant-backed member fallbacks remain
 in the active audit.
-Supported typed `NotesRichTextItem` locals now remain typed through AST binding.
+Supported typed `NotesRichTextItem` and `NotesMail` locals now remain typed
+through AST binding. The NotesMail slice imports its generated runtime
+signatures and exercises `CreateMail`, `Subject`, typed replacement and
+`Recycle` through the identity fixture and `NotesFullRuntimeSurfaceAudit`.
 The bound assignment emitter evaluates a replacement once, recycles the prior
 reference, and stores the new value; `NotesFullRuntimeSurfaceAudit` verifies
 typed storage and replacement cleanup. Module fields with non-null
