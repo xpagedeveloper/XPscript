@@ -368,6 +368,17 @@ if (!typedNoteCollectionSource.Contains("XPScriptNotesNoteCollection", StringCom
     throw new InvalidOperationException("Typed NotesNoteCollection locals must retain generated runtime storage in AST emission.");
 Console.WriteLine("Typed NotesNoteCollection storage: OK");
 
+const string typedDbDirectory = "Sub Main()\nDim session As NotesSession\nDim directory As NotesDBDirectory\nDim database As NotesDatabase\nSet directory = session.GetDbDirectory(\"\")\nPrint directory.Name\nSet database = directory.GetFirstDatabase(1247)\nSet database = directory.GetNextDatabase()\nCall directory.Recycle()\nEnd Sub";
+var typedDbDirectoryPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-dbdirectory.xps");
+await File.WriteAllTextAsync(typedDbDirectoryPath, typedDbDirectory);
+var typedDbDirectorySource = await AstCompiler.GenerateSourceAsync(
+    typedDbDirectoryPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-dbdirectory-source"),
+    "linux-x64");
+if (!typedDbDirectorySource.Contains("XPScriptNotesDbDirectory", StringComparison.Ordinal))
+    throw new InvalidOperationException("Typed NotesDBDirectory locals must retain generated runtime storage in AST emission.");
+Console.WriteLine("Typed NotesDBDirectory storage: OK");
+
 const string reusedNotesLocalName = "Sub First()\nDim item As NotesItem\nEnd Sub\nSub Second()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
 var reusedNotesLocalNameAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [reusedNotesLocalName])!;
@@ -587,6 +598,7 @@ if (parseErrors.Length != 0)
 var classes = new[]
 {
     (Runtime: "XPScriptNotesSession", Surface: "NotesSession", Anchor: (string?)null),
+    (Runtime: "XPScriptNotesDbDirectory", Surface: "NotesDBDirectory", Anchor: (string?)null),
     (Runtime: "XPScriptNotesDocument", Surface: "NotesDocument", Anchor: (string?)"NoteID"),
     (Runtime: "XPScriptNotesDatabase", Surface: "NotesDatabase", Anchor: (string?)"QueryAccess"),
     (Runtime: "XPScriptNotesItem", Surface: "NotesItem", Anchor: (string?)null),

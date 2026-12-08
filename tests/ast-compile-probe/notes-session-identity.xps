@@ -183,3 +183,15 @@ Sub CompileTypedViewNavigation()
     Call viewEntry.Recycle()
     Call viewEntryCollection.Recycle()
 End Sub
+
+Sub CompileTypedDbDirectory()
+    Dim session As NotesSession
+    Dim directory As NotesDBDirectory
+    Dim database As NotesDatabase
+    Set directory = session.GetDbDirectory("")
+    Print directory.Name
+    Set database = directory.GetFirstDatabase(1247)
+    Set database = directory.GetNextDatabase()
+    Set database = directory.OpenDatabase("names.nsf")
+    Call directory.Recycle()
+End Sub

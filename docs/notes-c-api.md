@@ -12,6 +12,7 @@ The supported XPscript Notes classes are:
 
 - `NotesSession`
 - `NotesDatabase`
+- `NotesDBDirectory`
 - `NotesView`
 - `NotesDocumentCollection`
 - `NotesNoteCollection`
@@ -81,6 +82,15 @@ The INI-based form requires a non-empty `NotesProgram` entry. It also honors the
 | `CreateDateTime(value)` | `NotesDateTime` | Parses a Notes date/time value. |
 | `CreateDateTimeNow()` | `NotesDateTime` | Creates a Notes date/time representing the current time. |
 | `Recycle()` | Void | Recycles child objects, terminates the Notes runtime, releases the password hook if used, and unloads the native runtime. |
+
+## NotesDBDirectory
+
+Obtain a directory with `session.GetDbDirectory(server)`. Its `Name` and
+`Parent` identify the selected directory; `GetFirstDatabase(type)` and
+`GetNextDatabase()` enumerate database wrappers without opening each database.
+Use `OpenDatabase(filePath)` when you want to open one explicitly. Keep the
+result typed as `NotesDBDirectory` for checked member access and recycle
+handling. See `samples/notes-dbdirectory-runtime-test.xps`.
 
 ## NotesDatabase
 

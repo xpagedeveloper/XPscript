@@ -351,6 +351,11 @@ not make native Notes execution available in the browser.
 
 Only `NotesSession` is constructed with `New`. Obtain databases, views, documents, items, names, date/time values, MIME entities, collections and agent results from their owning Notes objects.
 
+Keep database directories typed as `NotesDBDirectory` after
+`session.GetDbDirectory(server)` so enumeration, `OpenDatabase`, parent/name,
+and recycle calls bind against the Notes API; see
+`samples/notes-dbdirectory-runtime-test.xps`.
+
 Keep view-navigation results typed: use `NotesViewNavigator`,
 `NotesViewEntryCollection`, and `NotesViewEntry` for results returned by
 `NotesView` and the entry collection. This enables checked member binding and

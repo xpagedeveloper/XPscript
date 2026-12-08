@@ -24,7 +24,7 @@ internal static class AstNotesRuntimeSurfaceSupport
 
     private static readonly string[] TypedRuntimeTypeNames =
     [
-        "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument",
+        "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDbDirectory", "XPScriptNotesDocument",
         "XPScriptNotesView", "XPScriptNotesViewNavigator", "XPScriptNotesViewEntry",
         "XPScriptNotesViewEntryCollection", "XPScriptNotesNoteCollection",
         "XPScriptNotesName", "XPScriptNotesDatabaseAccess",
@@ -62,7 +62,9 @@ internal static class AstNotesRuntimeSurfaceSupport
     internal static void ImportTypedRuntimeSurfaces(SymbolTable symbols) => Import(symbols, TypedRuntimeTypeNames);
 
     internal static bool IsTypedLocalType(string languageTypeName) =>
-        TypedRuntimeTypeNames.Contains("XPScript" + languageTypeName, StringComparer.OrdinalIgnoreCase);
+        TypedRuntimeTypeNames.Contains(
+            AstObjectSupportRegistry.NotesRuntimeType(languageTypeName) ?? "XPScript" + languageTypeName,
+            StringComparer.OrdinalIgnoreCase);
 
     internal static bool IsNothingReturningMethod(string typeName, string memberName) =>
         NothingReturningMethods.TryGetValue(typeName, out var names) && names.Contains(memberName, StringComparer.OrdinalIgnoreCase);

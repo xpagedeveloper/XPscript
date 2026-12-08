@@ -2486,6 +2486,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     fixture and strict surface audit cover creation, numeric properties, tab
     methods and recycle; local Windows Notes FullTest passed on 2026-12-08.
     CLI/MCP compile parity is covered by the identity fixture checkpoint.
+  - [x] Preserve `NotesDBDirectory` typed locals and map its public alias to
+    `XPScriptNotesDbDirectory`. The strict surface audit checks all five public
+    members, no missing FullTest coverage, and concrete generated storage. The
+    identity fixture passes focused CLI/MCP compile parity; the local Windows
+    DBDirectory runtime fixture verifies enumeration, opening, and lifecycle.
+    The local Windows Notes FullTest passed (`FULLTEST_SUITE_PASSED=notes`).
   - [ ] Migrate the remaining Notes types individually. Runtime-backed
     local types now preserve direct `Set` and standalone `Recycle()` syntax for
     AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment
@@ -3400,6 +3406,16 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   autodetection can return the Notes Nothing sentinel. The fixture checks both
   forms; CLI compile, CLI/MCP compile parity, Notes surface audit, and the full
   local Windows Notes FullTest passed (`FULLTEST_SUITE_PASSED=notes`). The AST
+  migration Definition of Done remains open.
+- 2026-12-08 NotesDBDirectory typed AST slice: added the generated runtime alias
+  for language type `NotesDBDirectory` (`XPScriptNotesDbDirectory`) to AST
+  binding and typed local handling. The strict surface audit passed for all
+  five public members with no missing FullTest coverage and verified concrete
+  generated storage. Release compiler build and CLI validation passed. The
+  existing read-only NotesDBDirectory integration fixture ran against the local
+  Windows Notes client and passed parent/name, database enumeration, type
+  switching, open, invalid-type handling, and recycle checks. The local Windows
+  Notes FullTest passed (`FULLTEST_SUITE_PASSED=notes`). The broader AST
   migration Definition of Done remains open.
 - 2026-12-08 typed Notes module read rewrite slice: typed module `NotesItem` and
   `NotesDocument` fields were incorrectly left in the dynamic source-rewrite

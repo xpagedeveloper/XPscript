@@ -85,7 +85,12 @@ internal static class AstObjectSupportRegistry
         "NotesViewEntry",
         "NotesViewEntryCollection",
         "NotesViewNavigator",
-    }.ToDictionary(name => name, name => "XPScript" + name, StringComparer.OrdinalIgnoreCase);
+        "NotesDBDirectory",
+    }.ToDictionary(name => name,
+        name => name.Equals("NotesDBDirectory", StringComparison.OrdinalIgnoreCase)
+            ? "XPScriptNotesDbDirectory"
+            : "XPScript" + name,
+        StringComparer.OrdinalIgnoreCase);
 
     internal static string? NotesRuntimeType(string name) =>
         NotesRuntimeTypes.TryGetValue(name.Trim(), out var runtimeType) ? runtimeType : null;

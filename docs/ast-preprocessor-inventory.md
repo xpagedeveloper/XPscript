@@ -254,6 +254,10 @@ existing design-note selection and Note ID iteration sample is included in the
 strict surface audit, which checks its public members and asserts concrete
 generated storage.
 
+`NotesDBDirectory` now uses typed local storage and generated-signature AST
+binding. The existing Windows runtime sample exercises all directory members,
+and the strict audit checks the full surface and concrete generated type.
+
 `NotesDXLImporter` and `NotesDXLExporter` are also included in the generated-
 signature typed Notes surface. Their existing DXL import/export sample already
 exercises the full declared API and lifecycle; the strict audit now asserts
