@@ -97,6 +97,8 @@ remain subject to `Option Declare`. See `docs/language-reference.md` and
 
 Use `Sub ... End Sub` for procedures without a result and `Function ... End Function` for value-returning procedures.
 
+Use `Exit Do` to leave the nearest enclosing `Do`/`Loop`, including when the statement is inside a nested loop. See the executable regression `tests/ast-compile-probe/exit-do.xps` and the loop entries in `docs/language-reference.md`.
+
 Procedure parameters default to `ByRef`. Passing writable storage aliases the caller's value; passing an expression uses temporary storage and does not copy changes back. Declare `ByVal` when the procedure should receive a value copy. See `docs/language-reference.md` and `samples/function-not-byref-regression.xps`.
 
 `Type` declarations have value-copy semantics: `target = source` and passing a Type to a `ByVal` parameter copy its fields, nested Types, and array fields. Use `Class` and `Set` when shared object identity is intended. See `samples/type-value-copy.xps`, `samples/type-nested-value-copy.xps`, `samples/module-nested-type-value-copy.xps`, and `samples/type-byval-copy.xps`.

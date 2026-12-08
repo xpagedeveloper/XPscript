@@ -88,6 +88,7 @@ internal sealed class BoundErrorFlowEmitter
     private void Write(string code, int indent, BoundStatement source) => _output.Write(code, indent, source.Span);
     private int Target(string name) => _labels.TryGetValue(name, out var id) ? id
         : throw new InvalidOperationException($"Unknown label '{name}'.");
+    private static string DoLabel(int loopId) => "__xps_exit_do_" + loopId;
 
     private int Sequence(IEnumerable<BoundStatement> statements, int next, int exit)
     {
@@ -104,6 +105,10 @@ internal sealed class BoundErrorFlowEmitter
                 return next;
             case BoundGoToStatement transfer:
                 return Add(statement, next, indent => Write($"{_next} = {Target(transfer.Target)};", indent, statement));
+            case BoundExitDoStatement exitDo:
+                if (!_labels.TryGetValue(DoLabel(exitDo.LoopId), out var doExit))
+                    throw new InvalidOperationException("Exit Do target was not registered.");
+                return Add(statement, next, indent => Write($"{_next} = {doExit};", indent, statement));
             case BoundGoSubStatement goSub:
                 return Add(statement, next, indent => Write($"__xps_gosub_{Sanitize(goSub.Target)}();", indent, statement));
             case BoundGoSubReturnStatement:
@@ -147,7 +152,9 @@ internal sealed class BoundErrorFlowEmitter
                 var condition = loop.Condition is null ? "true" : Condition(loop.Condition);
                 if (loop.ConditionKind == SyntaxKind.UntilKeyword) condition = $"!({condition})";
                 Add(statement, next, indent => Write($"{_next} = {condition} ? {doBody} : {next};", indent, statement));
+                _labels[DoLabel(loop.LoopId)] = next;
                 doBody = Sequence(loop.Statements, doTest, exit);
+                _labels.Remove(DoLabel(loop.LoopId));
                 return loop.IsPostTest ? doBody : doTest;
             case BoundForStatement loop:
                 var values = _output.Temporary(); var index = _output.Temporary();

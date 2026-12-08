@@ -152,11 +152,11 @@ var lessThan = new BoundBinaryExpression(name, SyntaxKind.LessToken, new BoundLi
 var body = statements.Emit([
     boundIf,
     new BoundWhileStatement(lessThan, [increment]),
-    new BoundDoStatement(new BoundLiteralExpression(true, typeof(bool)), SyntaxKind.UntilKeyword, true, [increment]),
+    new BoundDoStatement(0, new BoundLiteralExpression(true, typeof(bool)), SyntaxKind.UntilKeyword, true, [increment]),
     new BoundReturnStatement(name)
 ]);
 Equal("return 1L;\n", statements.Emit([new BoundReturnStatement(new BoundLiteralExpression(1L, typeof(long)))]));
-Equal("while (!(true))\n{\n}\n", statements.Emit([new BoundDoStatement(new BoundLiteralExpression(true, typeof(bool)), SyntaxKind.UntilKeyword, false, [])]));
+Equal("while (!(true))\n{\n}\n", statements.Emit([new BoundDoStatement(0, new BoundLiteralExpression(true, typeof(bool)), SyntaxKind.UntilKeyword, false, [])]));
 var widened = new BoundConversionExpression(new BoundLiteralExpression(7L, typeof(long)), XpTypeSymbol.FromClr(typeof(double)), new Conversion(ConversionKind.NumericWidening));
 Equal("((double)(7L))", expressions.Emit(widened));
 var byRefReceiver = new ParameterSymbol("receiver", typeof(object), true, XpTypeSymbol.User("Receiver"));
@@ -197,7 +197,7 @@ var dynamicReferenceCall = expressions.Emit(new BoundCallExpression(
     [new BoundNameExpression(new VariableSymbol("other", typeof(object), XpTypeSymbol.Variant))]));
 Equal("XPScriptRuntime.CLng(value)", expressions.Emit(new BoundConversionExpression(variant, XpTypeSymbol.FromClr(typeof(long)), new Conversion(ConversionKind.FromVariant))));
 Equal("while (XPScriptNullRuntime.ConditionValue(value))\n{\n}\n", statements.Emit([new BoundWhileStatement(variant, [])]));
-Equal("while (true)\n{\n}\n", statements.Emit([new BoundDoStatement(null, null, false, [])]));
+Equal("while (true)\n{\n}\n", statements.Emit([new BoundDoStatement(0, null, null, false, [])]));
 var boxed = new BoundConversionExpression(new BoundLiteralExpression(7L, typeof(long)), XpTypeSymbol.Variant, new Conversion(ConversionKind.ToVariant));
 var forBody = statements.Emit([new BoundForStatement(name, new BoundLiteralExpression(0L, typeof(long)), new BoundLiteralExpression(1L, typeof(long)), null, [increment])]);
 if (!forBody.Contains("XPScriptRuntime.Range(0L, 1L, 1L)", StringComparison.Ordinal) || !forBody.Contains("number = XPScriptRuntime.CLng", StringComparison.Ordinal))

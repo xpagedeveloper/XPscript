@@ -3388,8 +3388,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   password)`, local `testxp.nsf` open, Variant missing-key `Nothing`, and
   create/save/find/remove/absence verification through the `test` view. The
   fixture removed its temporary records and was deleted. This exposed an
-  unresolved null-reference failure when `UniversalID` or `Remove()` is
-  invoked on a document returned by view navigation; `Remove()` on the
-  created document itself succeeds. Investigate this view-wrapper lifecycle
-  path before considering the full manual Notes gate complete. Notes tests
-  remain local Windows-only per project instructions.
+  an apparent `UniversalID`/`Remove()` failure on a view-returned document.
+  Follow-up proved the Notes wrapper was working: `Exit Do` was silently
+  ignored by the AST binder, so the loop continued and eventually dereferenced
+  `Nothing`. Direct `UniversalID`, view lookup, and `Remove()` on the created
+  document all succeeded, and the uniquely marked record was removed. The
+  language regression is addressed by the Exit Do implementation and focused
+  Language FullTest coverage. Notes tests remain local Windows-only per
+  project instructions.

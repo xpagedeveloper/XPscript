@@ -130,6 +130,12 @@ function Test-ArchiveReadOnlyBzip2 {
 }
 
 if ($Suite -eq 'language') {
+  Write-Host 'BEGIN AST Exit Do nearest-loop runtime regression'
+  $exitDo = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--exit-do-runtime-only') $compileTimeoutMilliseconds 'AST Exit Do nested-loop and error-flow regression'
+  if ($exitDo.ExitCode -ne 0 -or $exitDo.Output -notmatch 'AST_EXIT_DO_RUNTIME_OK exit-do' -or
+      $exitDo.Output -notmatch 'AST_EXIT_DO_RUNTIME_OK exit-do-error-flow' -or
+      $exitDo.Output -notmatch 'AST_EXIT_DO_OUTSIDE_LOOP_REJECTED') { throw "AST Exit Do regression failed.`n$($exitDo.Output)" }
+  Write-Host 'END AST Exit Do nearest-loop runtime regression'
   Write-Host 'BEGIN AST numbered On Error handler routing'
   $numberedErrorHandlers = Run-Xps ./tests/ast-compile-probe/on-error-numbered.xps on-error-numbered
   if ($numberedErrorHandlers.Output -notmatch '(?m)^MAIL-22\r?$' -or

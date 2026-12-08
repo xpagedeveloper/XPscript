@@ -80,7 +80,7 @@ initializer, including when several variables share the statement.
 | `Case` | `Case value` or `Case Else` | match expression/range or fallback. | Defines one Select Case branch. | [core-language.xps](../samples/core-language.xps) |
 | `For` / `Next` | `For i = start To finish [Step step] ... Next` | loop variable, start, finish, optional step. | Numeric loop. | [hello.xps](../demo/console/hello.xps) |
 | `ForAll` | `ForAll item In collection ... End ForAll` | item variable and supported iterable. | Iterates one-dimensional arrays, Lists and enumerable runtime values, including `XPJsonArray`. Multidimensional arrays yield one row array per first-dimension index; remaining dimensions form columns in row-major order. A non-array Variant is one item. | [lists-classes.xps](../samples/lists-classes.xps) |
-| `Do` / `Loop` | `Do ... Loop` | none. | Repeats until exited/condition form ends. | [statement-layout-audit.xps](../samples/statement-layout-audit.xps) |
+| `Do` / `Loop` | `Do ... Loop` | none. | Repeats until exited or its condition form ends. `Exit Do` exits the nearest enclosing `Do` loop, including from inside a nested loop. | [exit-do.xps](../tests/ast-compile-probe/exit-do.xps) |
 | `Do While` | `Do While condition ... Loop` | loop condition. | Repeats while condition is true. | [statement-layout-audit.xps](../samples/statement-layout-audit.xps) |
 | `Do Until` | `Do Until condition ... Loop` | loop condition. | Repeats until condition becomes true. | [statement-layout-audit.xps](../samples/statement-layout-audit.xps) |
 | `While` / `Wend` | `While condition ... Wend` | loop condition. | Legacy-style while loop. | [statement-layout-audit.xps](../samples/statement-layout-audit.xps) |

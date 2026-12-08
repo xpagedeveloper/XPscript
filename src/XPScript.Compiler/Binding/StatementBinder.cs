@@ -7,8 +7,10 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
     string? procedureIdentity = null, int forAllDepth = 0, bool allowDynamicConversions = true,
     bool allowGoSubReturn = false, BoundExpression? implicitReceiver = null, int optionBase = 0,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>>? typeArrayFields = null,
-    IReadOnlySet<string>? userDefinedValueTypes = null)
+    IReadOnlySet<string>? userDefinedValueTypes = null,
+    IReadOnlyList<int>? doLoopIds = null)
 {
+    private static int _nextDoLoopId;
     private readonly SymbolTable _symbols = symbols ?? new SymbolTable();
     private readonly XpTypeSymbol? _returnType = returnType;
     private readonly bool _allowsReturnValue = allowsReturnValue;
@@ -17,6 +19,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
     private readonly bool _allowGoSubReturn = allowGoSubReturn;
     private readonly List<SyntaxDiagnostic> _diagnostics = [];
     private readonly int _forAllDepth = forAllDepth;
+    private readonly List<int> _doLoopIds = doLoopIds?.ToList() ?? [];
     private readonly int _optionBase = optionBase;
     private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>> _typeArrayFields = typeArrayFields ??
         new Dictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>>(StringComparer.OrdinalIgnoreCase);
@@ -609,11 +612,15 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         if (syntax.Condition is not null)
             condition = BindBooleanCondition(syntax.Condition, "Do/Loop");
 
-        var statements = BindStatements(syntax.Statements);
+        var loopId = Interlocked.Increment(ref _nextDoLoopId);
+        _doLoopIds.Add(loopId);
+        IReadOnlyList<BoundStatement> statements;
+        try { statements = BindStatements(syntax.Statements); }
+        finally { _doLoopIds.RemoveAt(_doLoopIds.Count - 1); }
         if (syntax.Condition is not null && condition is null)
             return null;
 
-        return new BoundDoStatement(condition, syntax.ConditionKeyword?.Kind, syntax.IsPostTest, statements);
+        return new BoundDoStatement(loopId, condition, syntax.ConditionKeyword?.Kind, syntax.IsPostTest, statements);
     }
 
     private BoundStatement? BindFor(ForStatementSyntax syntax)
@@ -652,7 +659,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             archiveScope.Declare(alias);
             var archiveBinder = new StatementBinder(archiveScope, _returnType, _allowsReturnValue, _allowDynamicMembers,
                 functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
-                optionBase: _optionBase, typeArrayFields: _typeArrayFields);
+                optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds);
             var archiveBody = syntax.Statements.Select(archiveBinder.Bind).OfType<BoundStatement>().ToArray();
             _diagnostics.AddRange(archiveBinder.Diagnostics);
             return new BoundForAllStatement(new BoundNameExpression(alias), collection, archiveBody);
@@ -685,7 +692,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             scope.Declare(alias);
             var binder = new StatementBinder(scope, _returnType, _allowsReturnValue, _allowDynamicMembers,
                 functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
-                optionBase: _optionBase, typeArrayFields: _typeArrayFields);
+                optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds);
             var body = syntax.Statements.Select(binder.Bind).OfType<BoundStatement>().ToArray();
             _diagnostics.AddRange(binder.Diagnostics);
             return new BoundForAllStatement(new BoundNameExpression(alias), collection, body);
@@ -699,7 +706,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             scope.Declare(alias);
             var binder = new StatementBinder(scope, _returnType, _allowsReturnValue, _allowDynamicMembers,
                 functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
-                optionBase: _optionBase, typeArrayFields: _typeArrayFields);
+                optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds);
             var body = syntax.Statements.Select(binder.Bind).OfType<BoundStatement>().ToArray();
             _diagnostics.AddRange(binder.Diagnostics);
             return new BoundForAllStatement(new BoundNameExpression(alias), collection, body);
@@ -757,7 +764,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
 
         var bodyBinder = new StatementBinder(bodyScope, _returnType, _allowsReturnValue, _allowDynamicMembers,
             functionName, functionResult, procedureIdentity, _forAllDepth + 1, _allowDynamicConversions,
-            optionBase: _optionBase, typeArrayFields: _typeArrayFields);
+            optionBase: _optionBase, typeArrayFields: _typeArrayFields, userDefinedValueTypes: _userDefinedValueTypes, doLoopIds: _doLoopIds);
         var statements = syntax.Statements.Select(bodyBinder.Bind).OfType<BoundStatement>().ToArray();
         _diagnostics.AddRange(bodyBinder.Diagnostics);
         return new BoundForAllStatement(variable, collection, statements);
@@ -860,6 +867,16 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
 
     private BoundStatement? BindExit(ExitStatementSyntax syntax)
     {
+        if (syntax.TargetKeyword.Kind == SyntaxKind.DoKeyword)
+        {
+            if (_doLoopIds.Count == 0)
+            {
+                _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.InvalidSyntax,
+                    "Exit Do is valid only inside Do/Loop.", syntax.Span));
+                return null;
+            }
+            return new BoundExitDoStatement(_doLoopIds[^1]);
+        }
         if (syntax.TargetKeyword.Kind == SyntaxKind.ForAllKeyword)
         {
             if (_forAllDepth == 0)

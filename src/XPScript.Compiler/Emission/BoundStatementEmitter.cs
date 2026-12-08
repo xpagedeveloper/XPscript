@@ -17,7 +17,7 @@ public sealed class BoundStatementEmitter
         _expressions.BeginMethodEmission();
         if (ContainsErrorFlow(statements))
             return new BoundErrorFlowEmitter(ImageScopeEnabled).Emit(statements) + EmitGoSubHelpersCode(statements);
-        _flatControlFlow = Collect(statements).Any();
+        _flatControlFlow = Collect(statements).Any() || HasExitDo(statements);
         var output = new BoundEmissionContext(statements);
         _expressions.UseTemporaryProvider(output.Temporary);
         if (_flatControlFlow)
@@ -48,7 +48,7 @@ public sealed class BoundStatementEmitter
         SourceMap? sourceMap, bool trackSourceLines)
     {
         _expressions.BeginMethodEmission();
-        _flatControlFlow = Collect(statements).Any();
+        _flatControlFlow = Collect(statements).Any() || HasExitDo(statements);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         var output = new BoundEmissionContext(statements, source, sourcePath, sourceMap, trackSourceLines);
@@ -106,6 +106,9 @@ public sealed class BoundStatementEmitter
                 break;
             case BoundExitForAllStatement:
                 Line("break;");
+                break;
+            case BoundExitDoStatement exitDo:
+                Line($"goto {DoLabel(exitDo.LoopId)};");
                 break;
             case BoundNoOpStatement:
                 break;
@@ -430,6 +433,7 @@ public sealed class BoundStatementEmitter
                 Block(output, @do.Statements, indent);
                 if (@do.IsPostTest)
                     output.Write($"while ({condition});", indent, @do.Condition?.Span ?? statement.Span);
+                if (HasExitDo(@do.Statements)) output.Write($"{DoLabel(@do.LoopId)}:;", indent, statement.Span);
                 break;
             case BoundWithStatement with:
                 // The receiver is already captured in each bound member access;
@@ -470,6 +474,7 @@ public sealed class BoundStatementEmitter
         => EmitStatement(output, statement, indent, markSourceLine);
 
     private static string Label(string name) => "__xps_label_" + name.ToUpperInvariant();
+    private static string DoLabel(int loopId) => "__xps_exit_do_" + loopId;
     private static string GoSubMethod(string name) => "__xps_gosub_" + new string(name.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_').ToArray());
 
     private string PrintPart(BoundExpression expression)
@@ -548,6 +553,9 @@ public sealed class BoundStatementEmitter
 
     private static IEnumerable<BoundGoToStatement> Collect(IEnumerable<BoundStatement> statements)
         => BoundStatementTraversal.Descendants(statements).OfType<BoundGoToStatement>();
+
+    private static bool HasExitDo(IEnumerable<BoundStatement> statements)
+        => BoundStatementTraversal.Descendants(statements).Any(item => item is BoundExitDoStatement);
 
     private bool EmitFlatControlFlow(BoundEmissionContext output, BoundStatement statement, int indent)
     {
@@ -632,7 +640,9 @@ public sealed class BoundStatementEmitter
                 return true;
             case BoundDoStatement value:
                 var loop = output.Temporary();
-                var done = output.Temporary();
+                var done = DoLabel(value.LoopId);
+                var previousFlat = _flatControlFlow;
+                _flatControlFlow = true;
                 var condition = value.Condition is null ? "true" : Condition(value.Condition);
                 if (value.ConditionKind == SyntaxKind.UntilKeyword) condition = $"!({condition})";
                 Line($"{loop}:;");
@@ -640,6 +650,7 @@ public sealed class BoundStatementEmitter
                 Body(value.Statements);
                 Line(value.IsPostTest ? $"if ({condition}) goto {loop};" : $"goto {loop};");
                 Line($"{done}:;");
+                _flatControlFlow = previousFlat;
                 return true;
             case BoundSelectStatement value:
                 var selector = output.Temporary();

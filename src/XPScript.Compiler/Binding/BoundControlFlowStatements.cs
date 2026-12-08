@@ -130,11 +130,13 @@ public sealed class BoundWhileStatement(BoundExpression condition, IReadOnlyList
 }
 
 public sealed class BoundDoStatement(
+    int loopId,
     BoundExpression? condition,
     SyntaxKind? conditionKind,
     bool isPostTest,
     IReadOnlyList<BoundStatement> statements) : BoundStatement
 {
+    public int LoopId { get; } = loopId;
     public BoundExpression? Condition { get; } = condition;
     public SyntaxKind? ConditionKind { get; } = conditionKind;
     public bool IsPostTest { get; } = isPostTest;
