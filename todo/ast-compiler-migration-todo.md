@@ -3302,6 +3302,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   synchronization guard to treat `Erase list(tag)` as statement syntax rather
   than a callable built-in. The guard now reports 103 documented callables,
   103 AST matches, and zero missing entries.
+- 2026-12-08 TypeName compatibility probe: compared a numeric literal, typed
+  `Integer` and `Long` locals, `CInt`, and `CLng` through AST and independent
+  pre-migration compilers. AST prints `LONG,LONG,LONG,INTEGER,LONG`; the
+  reference prints `INTEGER,INTEGER,LONG,INTEGER,LONG`. The existing language
+  contract uses 64-bit arithmetic for Integer and Long, but the compatibility
+  decision for the observable TypeName difference remains open.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.
