@@ -91,7 +91,7 @@ var astNotesRuntimeTypeNames = astNotesRuntimeClasses.Cast<object>()
     .Select(identifier => identifier?.GetType().GetProperty("ValueText")?.GetValue(identifier)?.ToString())
     .Where(name => name is not null)
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail", "XPScriptNotesRichTextTab", "XPScriptNotesRichTextDocLink", "XPScriptNotesEmbeddedObject" })
+foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail", "XPScriptNotesRichTextTab", "XPScriptNotesRichTextDocLink", "XPScriptNotesEmbeddedObject", "XPScriptNotesRichTextSection" })
     if (!astNotesRuntimeTypeNames.Contains(runtimeType))
         throw new InvalidOperationException($"AST Notes runtime surface is missing {runtimeType}.");
 Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream, NotesMail, NotesRichTextTab, NotesRichTextDocLink and NotesEmbeddedObject runtime surfaces: OK");
@@ -155,6 +155,22 @@ if (!typedNotesEmbeddedObjectSource.Contains("XPScriptNotesEmbeddedObject embedd
     !typedNotesEmbeddedObjectSource.Contains("XPScriptNotes.RecycleValue(embedded)", StringComparison.Ordinal))
     throw new InvalidOperationException("NotesEmbeddedObject locals must retain typed storage and bind rich-text factory, metadata, extraction and lifecycle members.");
 Console.WriteLine("Typed NotesEmbeddedObject factory, metadata and lifecycle binding: OK");
+
+const string typedNotesRichTextSection = "Sub Main()\nDim section As NotesRichTextSection\nDim color As NotesColorObject\nDim style As NotesRichTextStyle\nPrint section.Title\nPrint section.IsExpanded\nSet color = section.BarColor\nPrint color.NotesColor\nSet style = section.TitleStyle\nPrint style.FontSize\nstyle.NotesColor = 0\nCall section.Recycle()\nEnd Sub";
+var typedNotesRichTextSectionPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-section.xps");
+await File.WriteAllTextAsync(typedNotesRichTextSectionPath, typedNotesRichTextSection);
+var typedNotesRichTextSectionSource = await AstCompiler.GenerateSourceAsync(
+    typedNotesRichTextSectionPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-section-source"),
+    "linux-x64");
+if (!typedNotesRichTextSectionSource.Contains("XPScriptNotesRichTextSection section", StringComparison.Ordinal) ||
+    !typedNotesRichTextSectionSource.Contains("section.Title", StringComparison.Ordinal) ||
+    !typedNotesRichTextSectionSource.Contains("section.IsExpanded", StringComparison.Ordinal) ||
+    !typedNotesRichTextSectionSource.Contains("color.NotesColor", StringComparison.Ordinal) ||
+    !typedNotesRichTextSectionSource.Contains("style.FontSize", StringComparison.Ordinal) ||
+    !typedNotesRichTextSectionSource.Contains("XPScriptNotes.RecycleValue(section)", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesRichTextSection locals must retain typed storage and bind metadata properties and lifecycle members.");
+Console.WriteLine("Typed NotesRichTextSection metadata and lifecycle binding: OK");
 
 const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nstream.Position = 0\nCall stream.ReadText()\nEnd Sub";
 var typedNotesStreamPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream.xps");

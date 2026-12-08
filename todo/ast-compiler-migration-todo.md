@@ -2457,6 +2457,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     recycle; the local Windows Notes FullTest passed on 2026-12-08. CLI/MCP
     compile parity is covered by the identity fixture checkpoint. Reading or
     extracting a live attachment still requires a configured Notes/Domino host.
+  - [x] Preserve uninitialized local `NotesRichTextSection` declarations and
+    import its generated runtime signatures. The identity fixture and surface
+    audit cover typed `Title`, `IsExpanded`, `BarColor.NotesColor`, `TitleStyle.FontSize` and recycle; the local Windows
+    Notes FullTest passed on 2026-12-08. CLI/MCP compile parity is covered by
+    the identity fixture checkpoint. Reading live section data requires a
+    configured Notes/Domino host.
   - [ ] Migrate the remaining Notes types individually. Runtime-backed
     local types now preserve direct `Set` and standalone `Recycle()` syntax for
     AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment

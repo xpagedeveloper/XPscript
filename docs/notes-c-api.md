@@ -391,6 +391,24 @@ can extract the file or return its bytes.
 Recycle the wrapper when finished. The returned wrapper depends on its owning
 rich-text item remaining alive.
 
+## NotesRichTextSection
+
+`NotesRichTextSection` is returned by rich-text navigator element access. It
+exposes the section title and expanded state, plus its bar color and title
+style:
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `Title` | String | Section title text. |
+| `IsExpanded` | Boolean | Whether the section is expanded. |
+| `BarColor` | NotesColorObject | Section bar color. |
+| `TitleStyle` | NotesRichTextStyle | Section title text style. |
+
+`NotesColorObject.NotesColor` and `NotesRichTextStyle` properties can be read
+or assigned on these typed objects.
+
+Recycle the wrapper when finished. Its owning rich-text item must remain alive.
+
 ## NotesName
 
 Create a name from `NotesSession.CreateName`.

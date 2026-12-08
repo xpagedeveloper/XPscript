@@ -126,14 +126,15 @@ and use AST module storage/member binding; other initialized module fields,
 constructor/lifecycle expansions and Variant-backed member fallbacks remain
 in the active audit.
 Supported typed `NotesRichTextItem`, `NotesMail`, `NotesRichTextTab`,
-`NotesRichTextDocLink` and `NotesEmbeddedObject` locals
+`NotesRichTextDocLink`, `NotesEmbeddedObject` and `NotesRichTextSection` locals
 now remain typed through AST binding. The NotesMail slice imports its generated
 runtime signatures and exercises `CreateMail`, `Subject`, typed replacement and
 `Recycle`; the NotesRichTextTab slice covers `SetTab`, `Position`, `Type` and
 recycling, NotesRichTextDocLink covers metadata properties and recycling, and
 NotesEmbeddedObject covers rich-text factory results, metadata, extraction and
 recycling. The identity fixture and `NotesFullRuntimeSurfaceAudit` cover these
-paths.
+paths, including the Section `Title` and `IsExpanded` properties and typed
+`BarColor.NotesColor` and `TitleStyle` access through their helper types.
 The bound assignment emitter evaluates a replacement once, recycles the prior
 reference, and stores the new value; `NotesFullRuntimeSurfaceAudit` verifies
 typed storage and replacement cleanup. Module fields with non-null

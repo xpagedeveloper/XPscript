@@ -27,6 +27,9 @@ Sub Main()
     Dim docLink As NotesRichTextDocLink
     Dim richText As NotesRichTextItem
     Dim embedded As NotesEmbeddedObject
+    Dim section As NotesRichTextSection
+    Dim color As NotesColorObject
+    Dim style As NotesRichTextStyle
     Dim failedFields As Variant
     Set session = New NotesSession()
     session.ConvertMIME = False
@@ -112,5 +115,13 @@ Sub Main()
     Print embedded.Type
     Call embedded.ExtractFile("sample.bin")
     Call embedded.Recycle()
+    Print section.Title
+    Print section.IsExpanded
+    Set color = section.BarColor
+    Print color.NotesColor
+    Set style = section.TitleStyle
+    Print style.FontSize
+    style.NotesColor = 0
+    Call section.Recycle()
     Call session.Recycle()
 End Sub
