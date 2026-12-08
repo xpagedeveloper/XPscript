@@ -145,6 +145,13 @@ Set view = db.OpenView("People")
 
 `NotesViewEntry.IsConflict` is `True` when the underlying document contains the native `$Conflict` marker. Category and total entries return `False`; the AST runtime reads the marker through the native Notes API.
 
+Declare navigation results with their Notes types: `CreateViewNav()` returns
+`NotesViewNavigator`, `CreateViewEntryCollection()` returns
+`NotesViewEntryCollection`, and entry retrieval methods return
+`NotesViewEntry`. These types receive AST member checking and typed recycle
+handling. See `samples/notes-view-navigator-entry-extended-surface.xps` for
+the supported navigation calls.
+
 ### Properties
 
 | Property | Type | Access | Description |

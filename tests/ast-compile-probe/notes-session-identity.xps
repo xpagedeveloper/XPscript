@@ -4,6 +4,9 @@ Dim moduleSession As NotesSession
 Dim moduleNote As NotesDocument = Nothing
 Dim moduleItem As NotesItem = Nothing
 Dim moduleView As NotesView
+Dim moduleViewNavigator As NotesViewNavigator
+Dim moduleViewEntry As NotesViewEntry
+Dim moduleViewEntryCollection As NotesViewEntryCollection
 Dim moduleFound As NotesDocument
 Dim defaultModuleSession As New NotesSession()
 Dim initializedModuleSession As New NotesSession("notes.ini")
@@ -16,6 +19,9 @@ Sub Main()
     Dim database As NotesDatabase
     Dim note As NotesDocument
     Dim view As NotesView
+    Dim viewNavigator As NotesViewNavigator
+    Dim viewEntry As NotesViewEntry
+    Dim viewEntryCollection As NotesViewEntryCollection
     Dim access As NotesDatabaseAccess
     Dim documents As NotesDocumentCollection
     Dim item As NotesItem
@@ -162,4 +168,18 @@ Sub Main()
     Call rangeNavigator.Recycle()
     Call textRange.Recycle()
     Call session.Recycle()
+End Sub
+
+Sub CompileTypedViewNavigation()
+    Dim viewNavigator As NotesViewNavigator
+    Dim viewEntry As NotesViewEntry
+    Dim viewEntryCollection As NotesViewEntryCollection
+    Print viewNavigator.Count
+    Print viewNavigator.ParentView
+    Print viewEntry.NoteID
+    Print viewEntry.IsDocument
+    Print viewEntryCollection.Count
+    Call viewNavigator.Recycle()
+    Call viewEntry.Recycle()
+    Call viewEntryCollection.Recycle()
 End Sub

@@ -5,9 +5,9 @@ Sub CompileNotesViewNavigatorSurface()
     Dim session As NotesSession
     Dim db As NotesDatabase
     Dim view As NotesView
-    Dim nav As Variant
-    Dim entries As Variant
-    Dim entry As Variant
+    Dim nav As NotesViewNavigator
+    Dim entries As NotesViewEntryCollection
+    Dim entry As NotesViewEntry
 
     Set session = New NotesSession()
     Set db = session.OpenDatabase("", "apps\customers.nsf")

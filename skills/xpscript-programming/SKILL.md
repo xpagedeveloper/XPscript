@@ -351,6 +351,11 @@ not make native Notes execution available in the browser.
 
 Only `NotesSession` is constructed with `New`. Obtain databases, views, documents, items, names, date/time values, MIME entities, collections and agent results from their owning Notes objects.
 
+Keep view-navigation results typed: use `NotesViewNavigator`,
+`NotesViewEntryCollection`, and `NotesViewEntry` for results returned by
+`NotesView` and the entry collection. This enables checked member binding and
+typed recycle handling; see `samples/notes-view-navigator-entry-extended-surface.xps`.
+
 For `NotesMail`, use the typed factory result so property names and value types are checked by the compiler:
 
 ```xpscript

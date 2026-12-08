@@ -3461,3 +3461,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   pass in normal and protected error-flow emission. The shared Language FullTest
   workflow probes include these fixtures. This narrows the tested transfer
   matrix; it does not close the broader GoTo/Resume compatibility audit.
+- 2026-12-08 Notes view-navigation typed AST slice: added generated-signature
+  typed storage for `NotesViewNavigator`, `NotesViewEntry`, and
+  `NotesViewEntryCollection`. The existing view-navigation sample now declares
+  those results with their Notes types, and the identity compile probe checks
+  typed members and recycle calls. The focused strict Notes surface audit
+  passed for all three classes (41 navigator, 17 entry, and 25 collection
+  members). Documentation and the AST compatibility matrix are synchronized.
+  The local Windows Notes FullTest passed with
+  `FULLTEST_SUITE_PASSED=notes`, including typed Notes CLI/MCP compile parity
+  and the complete runtime surface audit. Release compiler build and CLI
+  validation also passed; the overall AST migration Definition of Done remains
+  open.

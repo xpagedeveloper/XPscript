@@ -328,6 +328,20 @@ if (!typedRichTextLocalSource.Contains("XPScriptNotesRichTextItem item", StringC
     throw new InvalidOperationException("Typed NotesRichTextItem locals must retain runtime storage and replacement cleanup in AST emission.");
 Console.WriteLine("Typed NotesRichTextItem storage and replacement cleanup: OK");
 
+const string typedViewNavigation = "Sub Main()\nDim navigator As NotesViewNavigator\nDim entry As NotesViewEntry\nDim entries As NotesViewEntryCollection\nPrint navigator.Count\nPrint entry.NoteID\nPrint entries.Count\nEnd Sub";
+var typedViewNavigationPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-view-navigation.xps");
+await File.WriteAllTextAsync(typedViewNavigationPath, typedViewNavigation);
+var typedViewNavigationSource = await AstCompiler.GenerateSourceAsync(
+    typedViewNavigationPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-view-navigation-source"),
+    "linux-x64");
+foreach (var runtimeType in new[] { "XPScriptNotesViewNavigator", "XPScriptNotesViewEntry", "XPScriptNotesViewEntryCollection" })
+{
+    if (!typedViewNavigationSource.Contains(runtimeType, StringComparison.Ordinal))
+        throw new InvalidOperationException($"Typed Notes view navigation local '{runtimeType}' must retain generated runtime storage in AST emission.");
+}
+Console.WriteLine("Typed Notes view navigator, entry and entry-collection storage: OK");
+
 const string reusedNotesLocalName = "Sub First()\nDim item As NotesItem\nEnd Sub\nSub Second()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
 var reusedNotesLocalNameAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [reusedNotesLocalName])!;
