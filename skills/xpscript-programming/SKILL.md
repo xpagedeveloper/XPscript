@@ -319,6 +319,21 @@ Print link.DisplayComment
 Call link.Recycle()
 ```
 
+`NotesRichTextItem.GetEmbeddedObject(name)` returns a `NotesEmbeddedObject` or
+Nothing. Declare the result with that type to check its metadata and extraction
+members:
+
+```xpscript
+Dim embedded As NotesEmbeddedObject
+Set embedded = richText.GetEmbeddedObject("attachment.bin")
+If Not embedded Is Nothing Then
+    Print embedded.Name
+    Print embedded.FileSize
+    Call embedded.ExtractFile("attachment.bin")
+    Call embedded.Recycle()
+End If
+```
+
 Use the documented `NotesConst` members such as `NotesConst.All` for note-class masks instead of hard-coding the numeric values.
 
 Use `New NotesSession()` for platform autodetection. On Windows it resolves the HCL Notes/Domino installer registry entries for the program directory, then the shared runtime resolves `notes.ini` and its `Directory=` data path. You can also pass a `notes.ini` path as the first argument: `New NotesSession(notesIni)` reads `NotesProgram` to locate the native runtime, and `New NotesSession(notesIni, idPassword)` also supplies the ID password. With a runtime-directory first argument, the existing forms remain `New NotesSession(runtimeDirectory, notesIni)` and `New NotesSession(runtimeDirectory, notesIni, idPassword)`.

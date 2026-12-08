@@ -91,10 +91,10 @@ var astNotesRuntimeTypeNames = astNotesRuntimeClasses.Cast<object>()
     .Select(identifier => identifier?.GetType().GetProperty("ValueText")?.GetValue(identifier)?.ToString())
     .Where(name => name is not null)
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail", "XPScriptNotesRichTextTab", "XPScriptNotesRichTextDocLink" })
+foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail", "XPScriptNotesRichTextTab", "XPScriptNotesRichTextDocLink", "XPScriptNotesEmbeddedObject" })
     if (!astNotesRuntimeTypeNames.Contains(runtimeType))
         throw new InvalidOperationException($"AST Notes runtime surface is missing {runtimeType}.");
-Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream, NotesMail, NotesRichTextTab and NotesRichTextDocLink runtime surfaces: OK");
+Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream, NotesMail, NotesRichTextTab, NotesRichTextDocLink and NotesEmbeddedObject runtime surfaces: OK");
 
 const string typedNotesMail = "Sub Main()\nDim session As NotesSession\nDim mail As NotesMail\nSet mail = session.CreateMail()\nmail.Subject = \"AST compile only\"\nPrint mail.Subject\nSet mail = Nothing\nCall mail.Recycle()\nEnd Sub";
 var typedNotesMailPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-mail.xps");
@@ -140,6 +140,21 @@ if (!typedNotesRichTextDocLinkSource.Contains("XPScriptNotesRichTextDocLink link
     !typedNotesRichTextDocLinkSource.Contains("XPScriptNotes.RecycleValue(link)", StringComparison.Ordinal))
     throw new InvalidOperationException("NotesRichTextDocLink locals must retain typed storage and bind metadata properties and lifecycle members.");
 Console.WriteLine("Typed NotesRichTextDocLink metadata and lifecycle binding: OK");
+
+const string typedNotesEmbeddedObject = "Sub Main()\nDim richText As NotesRichTextItem\nDim embedded As NotesEmbeddedObject\nSet embedded = richText.GetEmbeddedObject(\"sample.bin\")\nPrint embedded.FileEncoding\nPrint embedded.FileSize\nPrint embedded.Name\nPrint embedded.Source\nPrint embedded.Type\nCall embedded.ExtractFile(\"sample.bin\")\nCall embedded.Recycle()\nEnd Sub";
+var typedNotesEmbeddedObjectPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-embedded-object.xps");
+await File.WriteAllTextAsync(typedNotesEmbeddedObjectPath, typedNotesEmbeddedObject);
+var typedNotesEmbeddedObjectSource = await AstCompiler.GenerateSourceAsync(
+    typedNotesEmbeddedObjectPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-embedded-object-source"),
+    "linux-x64");
+if (!typedNotesEmbeddedObjectSource.Contains("XPScriptNotesEmbeddedObject embedded", StringComparison.Ordinal) ||
+    !typedNotesEmbeddedObjectSource.Contains("richText.GetEmbeddedObject(", StringComparison.Ordinal) ||
+    !typedNotesEmbeddedObjectSource.Contains("embedded.FileSize", StringComparison.Ordinal) ||
+    !typedNotesEmbeddedObjectSource.Contains("embedded.ExtractFile(", StringComparison.Ordinal) ||
+    !typedNotesEmbeddedObjectSource.Contains("XPScriptNotes.RecycleValue(embedded)", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesEmbeddedObject locals must retain typed storage and bind rich-text factory, metadata, extraction and lifecycle members.");
+Console.WriteLine("Typed NotesEmbeddedObject factory, metadata and lifecycle binding: OK");
 
 const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nstream.Position = 0\nCall stream.ReadText()\nEnd Sub";
 var typedNotesStreamPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream.xps");

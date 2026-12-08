@@ -25,6 +25,8 @@ Sub Main()
     Dim paragraphStyle As NotesRichTextParagraphStyle
     Dim tab As NotesRichTextTab
     Dim docLink As NotesRichTextDocLink
+    Dim richText As NotesRichTextItem
+    Dim embedded As NotesEmbeddedObject
     Dim failedFields As Variant
     Set session = New NotesSession()
     session.ConvertMIME = False
@@ -102,5 +104,13 @@ Sub Main()
     Print docLink.ServerHint
     Print docLink.ViewUNID
     Call docLink.Recycle()
+    Set embedded = richText.GetEmbeddedObject("sample.bin")
+    Print embedded.FileEncoding
+    Print embedded.FileSize
+    Print embedded.Name
+    Print embedded.Source
+    Print embedded.Type
+    Call embedded.ExtractFile("sample.bin")
+    Call embedded.Recycle()
     Call session.Recycle()
 End Sub

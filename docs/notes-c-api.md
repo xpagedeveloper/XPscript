@@ -354,6 +354,7 @@ Other native Notes item types are mapped when the runtime recognizes them; unkno
 | --- | --- | --- |
 | `GetUnformattedText()` | String | Converts the rich-text item to unformatted text through the native C API. |
 | `SaveAttachment(attachmentName, path)` | Boolean | Extracts an attachment associated with this rich-text item to `path`. |
+| `GetEmbeddedObject(name)` | `NotesEmbeddedObject` or Nothing | Returns a typed wrapper for the named rich-text attachment when it exists. |
 
 ```xpscript
 Dim item As NotesItem
@@ -367,6 +368,28 @@ If item <> Nothing Then
     End If
 End If
 ```
+
+## NotesEmbeddedObject
+
+`NotesEmbeddedObject` is returned by `NotesRichTextItem.GetEmbeddedObject` or
+rich-text navigator element access. The wrapper exposes attachment metadata and
+can extract the file or return its bytes.
+
+| Member | Return type | Description |
+| --- | --- | --- |
+| `FileCreated` | `NotesDateTime` | Attachment creation timestamp. |
+| `FileEncoding` | Long | Native Notes attachment encoding value. |
+| `FileModified` | `NotesDateTime` | Attachment modification timestamp. |
+| `FileSize` | Long | Attachment size in bytes. |
+| `Name` | String | Attachment name. |
+| `Parent` | `NotesRichTextItem` | Owning rich-text item. |
+| `Source` | String | Attachment source path. |
+| `Type` | Long | Native Notes embedded-object type. |
+| `ExtractFile(path)` | Void | Extracts the attachment to `path`. |
+| `ToByteArray()` | Byte array | Returns the attachment contents as a zero-based byte array. |
+
+Recycle the wrapper when finished. The returned wrapper depends on its owning
+rich-text item remaining alive.
 
 ## NotesName
 
