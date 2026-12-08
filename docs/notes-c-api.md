@@ -442,6 +442,13 @@ The range exposes its type and text, a `Navigator` and `Style`, and can be
 cloned or reset. Recycle the range and any returned navigator/style wrappers
 when finished.
 
+## NotesRichTextParagraphStyle
+
+Create a paragraph style with `NotesSession.CreateRichTextParagraphStyle()`.
+It exposes alignment, margins, pagination, spacing and tab operations. `SetTab()`
+returns a `NotesRichTextTab`; use `ClearAllTabs()` to remove its current tabs.
+Recycle the style and any returned tab wrappers when finished.
+
 ## NotesName
 
 Create a name from `NotesSession.CreateName`.

@@ -91,10 +91,10 @@ var astNotesRuntimeTypeNames = astNotesRuntimeClasses.Cast<object>()
     .Select(identifier => identifier?.GetType().GetProperty("ValueText")?.GetValue(identifier)?.ToString())
     .Where(name => name is not null)
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail", "XPScriptNotesRichTextTab", "XPScriptNotesRichTextDocLink", "XPScriptNotesEmbeddedObject", "XPScriptNotesRichTextSection", "XPScriptNotesRichTextTable", "XPScriptNotesRichTextNavigator", "XPScriptNotesRichTextRange" })
+foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail", "XPScriptNotesRichTextTab", "XPScriptNotesRichTextDocLink", "XPScriptNotesEmbeddedObject", "XPScriptNotesRichTextSection", "XPScriptNotesRichTextTable", "XPScriptNotesRichTextNavigator", "XPScriptNotesRichTextRange", "XPScriptNotesRichTextParagraphStyle" })
     if (!astNotesRuntimeTypeNames.Contains(runtimeType))
         throw new InvalidOperationException($"AST Notes runtime surface is missing {runtimeType}.");
-Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream, NotesMail, NotesRichTextTab, NotesRichTextDocLink, NotesEmbeddedObject, NotesRichTextSection, NotesRichTextTable, NotesRichTextNavigator and NotesRichTextRange runtime surfaces: OK");
+Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream, NotesMail, NotesRichTextTab, NotesRichTextDocLink, NotesEmbeddedObject, NotesRichTextSection, NotesRichTextTable, NotesRichTextNavigator, NotesRichTextRange and NotesRichTextParagraphStyle runtime surfaces: OK");
 
 const string typedNotesMail = "Sub Main()\nDim session As NotesSession\nDim mail As NotesMail\nSet mail = session.CreateMail()\nmail.Subject = \"AST compile only\"\nPrint mail.Subject\nSet mail = Nothing\nCall mail.Recycle()\nEnd Sub";
 var typedNotesMailPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-mail.xps");
@@ -229,6 +229,23 @@ if (!typedNotesRichTextRangeSource.Contains("XPScriptNotesRichTextRange textRang
     !typedNotesRichTextRangeSource.Contains("XPScriptNotes.RecycleValue(textRange)", StringComparison.Ordinal))
     throw new InvalidOperationException("NotesRichTextRange locals must bind typed creation, boundaries, text/style access, clone and lifecycle without dynamic fallback.");
 Console.WriteLine("Typed NotesRichTextRange factory, boundaries, text/style, clone and lifecycle binding: OK");
+
+const string typedNotesRichTextParagraphStyle = "Sub Main()\nDim session As NotesSession\nDim paragraphStyle As NotesRichTextParagraphStyle\nDim tab As NotesRichTextTab\nSet paragraphStyle = session.CreateRichTextParagraphStyle()\nparagraphStyle.Alignment = 1\nparagraphStyle.LeftMargin = 1440\nparagraphStyle.RightMargin = 1440\nparagraphStyle.FirstLineLeftMargin = 0\nparagraphStyle.Pagination = 1\nSet tab = paragraphStyle.SetTab(1440, 0)\nPrint tab.Position\nCall paragraphStyle.ClearAllTabs()\nCall tab.Recycle()\nCall paragraphStyle.Recycle()\nEnd Sub";
+var typedNotesRichTextParagraphStylePath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-paragraph-style.xps");
+await File.WriteAllTextAsync(typedNotesRichTextParagraphStylePath, typedNotesRichTextParagraphStyle);
+var typedNotesRichTextParagraphStyleSource = await AstCompiler.GenerateSourceAsync(
+    typedNotesRichTextParagraphStylePath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-paragraph-style-source"),
+    "linux-x64",
+    allowDynamicMembers: false);
+if (!typedNotesRichTextParagraphStyleSource.Contains("XPScriptNotesRichTextParagraphStyle paragraphStyle", StringComparison.Ordinal) ||
+    !typedNotesRichTextParagraphStyleSource.Contains("session.CreateRichTextParagraphStyle()", StringComparison.Ordinal) ||
+    !typedNotesRichTextParagraphStyleSource.Contains("paragraphStyle.Alignment = Convert.ToInt32(1L)", StringComparison.Ordinal) ||
+    !typedNotesRichTextParagraphStyleSource.Contains("paragraphStyle.SetTab", StringComparison.Ordinal) ||
+    !typedNotesRichTextParagraphStyleSource.Contains("paragraphStyle.ClearAllTabs", StringComparison.Ordinal) ||
+    !typedNotesRichTextParagraphStyleSource.Contains("XPScriptNotes.RecycleValue(paragraphStyle)", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesRichTextParagraphStyle locals must bind typed creation, numeric properties, tab methods and lifecycle without dynamic fallback.");
+Console.WriteLine("Typed NotesRichTextParagraphStyle factory, numeric properties, tabs and lifecycle binding: OK");
 
 const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nstream.Position = 0\nCall stream.ReadText()\nEnd Sub";
 var typedNotesStreamPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream.xps");

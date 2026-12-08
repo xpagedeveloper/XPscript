@@ -101,11 +101,19 @@ Sub Main()
     Print mail.Subject
     Set mail = Nothing
     Call mail.Recycle()
+    Set paragraphStyle = session.CreateRichTextParagraphStyle()
+    paragraphStyle.Alignment = 1
+    paragraphStyle.LeftMargin = 1440
+    paragraphStyle.RightMargin = 1440
+    paragraphStyle.FirstLineLeftMargin = 0
+    paragraphStyle.Pagination = 1
     Set tab = paragraphStyle.SetTab(1440, 0)
     Print tab.Position
     Print tab.Type
     Set tab = Nothing
     Call tab.Recycle()
+    Call paragraphStyle.ClearAllTabs()
+    Call paragraphStyle.Recycle()
     Print docLink.DbReplicaID
     Print docLink.DocUNID
     Print docLink.DisplayComment

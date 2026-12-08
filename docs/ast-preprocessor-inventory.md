@@ -141,6 +141,8 @@ Typed `NotesRichTextNavigator` locals bind element/string search, constants,
 clone and recycle without dynamic member fallback.
 Typed `NotesRichTextRange` locals bind range creation, boundaries, text/style,
 clone and lifecycle operations without dynamic member fallback.
+Typed `NotesRichTextParagraphStyle` locals bind numeric properties, tab methods
+and lifecycle operations without dynamic member fallback.
 The bound assignment emitter evaluates a replacement once, recycles the prior
 reference, and stores the new value; `NotesFullRuntimeSurfaceAudit` verifies
 typed storage and replacement cleanup. Module fields with non-null
