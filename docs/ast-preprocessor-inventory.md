@@ -135,6 +135,8 @@ NotesEmbeddedObject covers rich-text factory results, metadata, extraction and
 recycling. The identity fixture and `NotesFullRuntimeSurfaceAudit` cover these
 paths, including the Section `Title` and `IsExpanded` properties and typed
 `BarColor.NotesColor` and `TitleStyle` access through their helper types.
+`NotesRichTextTable` is also retained as a typed local; the identity fixture
+and surface audit cover dimensions, direction, style and recycle.
 The bound assignment emitter evaluates a replacement once, recycles the prior
 reference, and stores the new value; `NotesFullRuntimeSurfaceAudit` verifies
 typed storage and replacement cleanup. Module fields with non-null

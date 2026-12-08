@@ -30,6 +30,7 @@ Sub Main()
     Dim section As NotesRichTextSection
     Dim color As NotesColorObject
     Dim style As NotesRichTextStyle
+    Dim table As NotesRichTextTable
     Dim failedFields As Variant
     Set session = New NotesSession()
     session.ConvertMIME = False
@@ -123,5 +124,10 @@ Sub Main()
     Print style.FontSize
     style.NotesColor = 0
     Call section.Recycle()
+    Print table.RowCount
+    Print table.ColumnCount
+    Print table.RightToLeft
+    Print table.Style
+    Call table.Recycle()
     Call session.Recycle()
 End Sub

@@ -91,10 +91,10 @@ var astNotesRuntimeTypeNames = astNotesRuntimeClasses.Cast<object>()
     .Select(identifier => identifier?.GetType().GetProperty("ValueText")?.GetValue(identifier)?.ToString())
     .Where(name => name is not null)
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail", "XPScriptNotesRichTextTab", "XPScriptNotesRichTextDocLink", "XPScriptNotesEmbeddedObject", "XPScriptNotesRichTextSection" })
+foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail", "XPScriptNotesRichTextTab", "XPScriptNotesRichTextDocLink", "XPScriptNotesEmbeddedObject", "XPScriptNotesRichTextSection", "XPScriptNotesRichTextTable" })
     if (!astNotesRuntimeTypeNames.Contains(runtimeType))
         throw new InvalidOperationException($"AST Notes runtime surface is missing {runtimeType}.");
-Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream, NotesMail, NotesRichTextTab, NotesRichTextDocLink and NotesEmbeddedObject runtime surfaces: OK");
+Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream, NotesMail, NotesRichTextTab, NotesRichTextDocLink, NotesEmbeddedObject, NotesRichTextSection and NotesRichTextTable runtime surfaces: OK");
 
 const string typedNotesMail = "Sub Main()\nDim session As NotesSession\nDim mail As NotesMail\nSet mail = session.CreateMail()\nmail.Subject = \"AST compile only\"\nPrint mail.Subject\nSet mail = Nothing\nCall mail.Recycle()\nEnd Sub";
 var typedNotesMailPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-mail.xps");
@@ -162,7 +162,8 @@ await File.WriteAllTextAsync(typedNotesRichTextSectionPath, typedNotesRichTextSe
 var typedNotesRichTextSectionSource = await AstCompiler.GenerateSourceAsync(
     typedNotesRichTextSectionPath,
     Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-section-source"),
-    "linux-x64");
+    "linux-x64",
+    allowDynamicMembers: false);
 if (!typedNotesRichTextSectionSource.Contains("XPScriptNotesRichTextSection section", StringComparison.Ordinal) ||
     !typedNotesRichTextSectionSource.Contains("section.Title", StringComparison.Ordinal) ||
     !typedNotesRichTextSectionSource.Contains("section.IsExpanded", StringComparison.Ordinal) ||
@@ -171,6 +172,23 @@ if (!typedNotesRichTextSectionSource.Contains("XPScriptNotesRichTextSection sect
     !typedNotesRichTextSectionSource.Contains("XPScriptNotes.RecycleValue(section)", StringComparison.Ordinal))
     throw new InvalidOperationException("NotesRichTextSection locals must retain typed storage and bind metadata properties and lifecycle members.");
 Console.WriteLine("Typed NotesRichTextSection metadata and lifecycle binding: OK");
+
+const string typedNotesRichTextTable = "Sub Main()\nDim table As NotesRichTextTable\nPrint table.RowCount\nPrint table.ColumnCount\nPrint table.RightToLeft\nPrint table.Style\nCall table.Recycle()\nEnd Sub";
+var typedNotesRichTextTablePath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-table.xps");
+await File.WriteAllTextAsync(typedNotesRichTextTablePath, typedNotesRichTextTable);
+var typedNotesRichTextTableSource = await AstCompiler.GenerateSourceAsync(
+    typedNotesRichTextTablePath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-table-source"),
+    "linux-x64",
+    allowDynamicMembers: false);
+if (!typedNotesRichTextTableSource.Contains("XPScriptNotesRichTextTable table", StringComparison.Ordinal) ||
+    !typedNotesRichTextTableSource.Contains("table.RowCount", StringComparison.Ordinal) ||
+    !typedNotesRichTextTableSource.Contains("table.ColumnCount", StringComparison.Ordinal) ||
+    !typedNotesRichTextTableSource.Contains("table.RightToLeft", StringComparison.Ordinal) ||
+    !typedNotesRichTextTableSource.Contains("table.Style", StringComparison.Ordinal) ||
+    !typedNotesRichTextTableSource.Contains("XPScriptNotes.RecycleValue(table)", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesRichTextTable locals must retain typed storage and bind metadata and lifecycle members.");
+Console.WriteLine("Typed NotesRichTextTable metadata and lifecycle binding: OK");
 
 const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nstream.Position = 0\nCall stream.ReadText()\nEnd Sub";
 var typedNotesStreamPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream.xps");

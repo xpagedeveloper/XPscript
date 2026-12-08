@@ -409,6 +409,21 @@ or assigned on these typed objects.
 
 Recycle the wrapper when finished. Its owning rich-text item must remain alive.
 
+## NotesRichTextTable
+
+`NotesRichTextTable` is returned by rich-text navigator element access. The
+table exposes its dimensions, direction and style:
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `RowCount` | Long | Number of rows. |
+| `ColumnCount` | Long | Number of columns. |
+| `RightToLeft` | Boolean | Whether the table uses right-to-left layout. |
+| `Style` | Long | Table style flags. |
+
+Recycle the table when finished;
+it depends on its owning rich-text item remaining alive.
+
 ## NotesName
 
 Create a name from `NotesSession.CreateName`.

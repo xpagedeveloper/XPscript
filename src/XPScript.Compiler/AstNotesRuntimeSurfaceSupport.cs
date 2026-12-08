@@ -30,7 +30,8 @@ internal static class AstNotesRuntimeSurfaceSupport
         "XPScriptNotesAgent", "XPScriptNotesStream", "XPScriptNotesMail",
         "XPScriptNotesRichTextTab", "XPScriptNotesRichTextDocLink",
         "XPScriptNotesEmbeddedObject", "XPScriptNotesRichTextSection",
-        "XPScriptNotesRichTextStyle", "XPScriptNotesColorObject"
+        "XPScriptNotesRichTextStyle", "XPScriptNotesColorObject",
+        "XPScriptNotesRichTextTable"
     ];
 
     private static readonly ClassDeclarationSyntax[] RuntimeClasses = CSharpSyntaxTree
