@@ -1,0 +1,15 @@
+Sub Main()
+    Dim outer As Long
+    Dim item As Variant
+    Dim count As Long
+    On Error Resume Next
+    For outer = 1 To 2
+        ForAll item In Array(1, 2)
+            count = count + 1
+            Exit For
+        End ForAll
+        count = count + 10
+    Next
+    Print "ERROR_FLOW=" & count
+    Print "OUTER=" & outer
+End Sub

@@ -3404,3 +3404,8 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   cover the added forms. The branching/loop compatibility row is updated, but
   broader GoTo/Resume combinations and cross-feature interactions remain open.
   The overall AST migration Definition of Done remains open.
+- Follow-up cross-loop tests for the same slice: `Exit For` from a `ForAll`
+  inside a numeric `For`, and `Exit ForAll` from a `Do` inside a `ForAll`, both
+  pass in normal and protected error-flow emission. The shared Language FullTest
+  workflow probes include these fixtures. This narrows the tested transfer
+  matrix; it does not close the broader GoTo/Resume compatibility audit.

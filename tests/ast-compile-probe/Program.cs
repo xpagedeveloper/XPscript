@@ -15,11 +15,15 @@ if (args.Contains("--exit-do-runtime-only") || args.Contains("--exit-for-runtime
     var fixtures = args.Contains("--exit-forall-runtime-only") ? new[]
     {
         (Name: "exit-forall", Expected: new[] { "COUNT=1", "INNER=1" }),
-        (Name: "exit-forall-error-flow", Expected: new[] { "ERROR_FLOW=1", "INNER=1" })
+        (Name: "exit-forall-error-flow", Expected: new[] { "ERROR_FLOW=1", "INNER=1" }),
+        (Name: "exit-forall-cross-do", Expected: new[] { "COUNT=1" }),
+        (Name: "exit-forall-cross-do-error-flow", Expected: new[] { "ERROR_FLOW=1" })
     } : args.Contains("--exit-for-runtime-only") ? new[]
     {
         (Name: "exit-for", Expected: new[] { "COUNT=11", "OUTER=1" }),
-        (Name: "exit-for-error-flow", Expected: new[] { "ERROR_FLOW=11" })
+        (Name: "exit-for-error-flow", Expected: new[] { "ERROR_FLOW=11" }),
+        (Name: "exit-for-cross-forall", Expected: new[] { "COUNT=1", "OUTER=1" }),
+        (Name: "exit-for-cross-forall-error-flow", Expected: new[] { "ERROR_FLOW=1", "OUTER=1" })
     } : new[]
     {
         (Name: "exit-do", Expected: new[] { "INNER=1", "AFTER=1" }),
