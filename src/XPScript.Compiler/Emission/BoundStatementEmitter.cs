@@ -110,6 +110,9 @@ public sealed class BoundStatementEmitter
             case BoundExitDoStatement exitDo:
                 Line($"goto {DoLabel(exitDo.LoopId)};");
                 break;
+            case BoundExitForStatement exitFor:
+                Line($"goto {ForLabel(exitFor.LoopId)};");
+                break;
             case BoundNoOpStatement:
                 break;
             case BoundAssignmentStatement assignment:
@@ -383,6 +386,8 @@ public sealed class BoundStatementEmitter
                 foreach (var child in @for.Statements)
                     EmitStatement(output, child, indent + 1);
                 output.Write("}", indent);
+                if (BoundStatementTraversal.Descendants(@for.Statements).Any(item => item is BoundExitForStatement exitFor && exitFor.LoopId == @for.LoopId))
+                    output.Write($"{ForLabel(@for.LoopId)}:;", indent, statement.Span);
                 break;
             case BoundForAllStatement forAll:
                 var item = output.Temporary();
@@ -475,6 +480,7 @@ public sealed class BoundStatementEmitter
 
     private static string Label(string name) => "__xps_label_" + name.ToUpperInvariant();
     private static string DoLabel(int loopId) => "__xps_exit_do_" + loopId;
+    private static string ForLabel(int loopId) => "__xps_exit_for_" + loopId;
     private static string GoSubMethod(string name) => "__xps_gosub_" + new string(name.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' ? ch : '_').ToArray());
 
     private string PrintPart(BoundExpression expression)
@@ -651,6 +657,9 @@ public sealed class BoundStatementEmitter
                 Line(value.IsPostTest ? $"if ({condition}) goto {loop};" : $"goto {loop};");
                 Line($"{done}:;");
                 _flatControlFlow = previousFlat;
+                return true;
+            case BoundExitForStatement exitFor:
+                Line($"goto {ForLabel(exitFor.LoopId)};");
                 return true;
             case BoundSelectStatement value:
                 var selector = output.Temporary();

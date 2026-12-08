@@ -34,3 +34,9 @@ public sealed class BoundExitDoStatement(int loopId) : BoundStatement
     public int LoopId { get; } = loopId;
     public override BoundNodeKind Kind => BoundNodeKind.ExitDoStatement;
 }
+
+public sealed class BoundExitForStatement(int loopId) : BoundStatement
+{
+    public int LoopId { get; } = loopId;
+    public override BoundNodeKind Kind => BoundNodeKind.ExitForStatement;
+}

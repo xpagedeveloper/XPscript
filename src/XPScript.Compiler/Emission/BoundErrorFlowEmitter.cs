@@ -89,6 +89,7 @@ internal sealed class BoundErrorFlowEmitter
     private int Target(string name) => _labels.TryGetValue(name, out var id) ? id
         : throw new InvalidOperationException($"Unknown label '{name}'.");
     private static string DoLabel(int loopId) => "__xps_exit_do_" + loopId;
+    private static string ForLabel(int loopId) => "__xps_exit_for_" + loopId;
 
     private int Sequence(IEnumerable<BoundStatement> statements, int next, int exit)
     {
@@ -109,6 +110,10 @@ internal sealed class BoundErrorFlowEmitter
                 if (!_labels.TryGetValue(DoLabel(exitDo.LoopId), out var doExit))
                     throw new InvalidOperationException("Exit Do target was not registered.");
                 return Add(statement, next, indent => Write($"{_next} = {doExit};", indent, statement));
+            case BoundExitForStatement exitFor:
+                if (!_labels.TryGetValue(ForLabel(exitFor.LoopId), out var forExit))
+                    throw new InvalidOperationException("Exit For target was not registered.");
+                return Add(statement, next, indent => Write($"{_next} = {forExit};", indent, statement));
             case BoundGoSubStatement goSub:
                 return Add(statement, next, indent => Write($"__xps_gosub_{Sanitize(goSub.Target)}();", indent, statement));
             case BoundGoSubReturnStatement:
@@ -164,7 +169,9 @@ internal sealed class BoundErrorFlowEmitter
                 {
                     Write($"if ({index} < {values}.Length) {{ {E(loop.Variable)} = XPScriptRuntime.CLng({values}[{index}++]); {_next} = {forBody}; }}", indent, statement);
                 });
+                _labels[ForLabel(loop.LoopId)] = next;
                 forBody = Sequence(loop.Statements, forTest, exit);
+                _labels.Remove(ForLabel(loop.LoopId));
                 return Add(statement, next, indent => Write($"{values} = XPScriptRuntime.Range({E(loop.FromExpression)}, {E(loop.ToExpression)}, {(loop.StepExpression is null ? "1L" : E(loop.StepExpression))}).ToArray(); {index} = 0; {_next} = {forTest};", indent, statement));
             case BoundForAllStatement loop:
                 var items = _output.Temporary(); var itemIndex = _output.Temporary();

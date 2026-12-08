@@ -24,6 +24,7 @@ public enum BoundNodeKind
     GoSubStatement,
     GoSubReturnStatement,
     ExitForAllStatement,
+    ExitForStatement,
     ExitDoStatement,
     IfStatement,
     ForStatement,

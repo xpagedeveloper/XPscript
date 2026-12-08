@@ -7,12 +7,16 @@ using XPScript.Compiler.Binding;
 using XPScript.Compiler.Emission;
 using XPScript.Compiler.Syntax;
 
-if (args.Contains("--exit-do-runtime-only"))
+if (args.Contains("--exit-do-runtime-only") || args.Contains("--exit-for-runtime-only"))
 {
     var directory = new DirectoryInfo(AppContext.BaseDirectory);
     while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AstCompileProbe.csproj"))) directory = directory.Parent;
     var repo = directory!.Parent!.Parent!;
-    var fixtures = new[]
+    var fixtures = args.Contains("--exit-for-runtime-only") ? new[]
+    {
+        (Name: "exit-for", Expected: new[] { "COUNT=11", "OUTER=1" }),
+        (Name: "exit-for-error-flow", Expected: new[] { "ERROR_FLOW=11" })
+    } : new[]
     {
         (Name: "exit-do", Expected: new[] { "INNER=1", "AFTER=1" }),
         (Name: "exit-do-error-flow", Expected: new[] { "ERROR_FLOW=1", "ERROR_AFTER=1" })
@@ -22,8 +26,8 @@ if (args.Contains("--exit-do-runtime-only"))
     foreach (var fixture in fixtures)
     {
         var fixturePath = Path.Combine(repo.FullName, "tests", "ast-compile-probe", fixture.Name + ".xps");
-        var generatedSource = await AstCompiler.GenerateSourceAsync(fixturePath, Path.Combine(Path.GetTempPath(), "xps-exit-do-" + Guid.NewGuid().ToString("N")));
-        var fixtureCompilation = CSharpCompilation.Create("AstExitDo" + fixture.Name, [CSharpSyntaxTree.ParseText(generatedSource)], exitDoReferences,
+        var generatedSource = await AstCompiler.GenerateSourceAsync(fixturePath, Path.Combine(Path.GetTempPath(), "xps-exit-loop-" + Guid.NewGuid().ToString("N")));
+        var fixtureCompilation = CSharpCompilation.Create("AstExitLoop" + fixture.Name, [CSharpSyntaxTree.ParseText(generatedSource)], exitDoReferences,
             new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program", nullableContextOptions: NullableContextOptions.Enable));
         using var image = new MemoryStream();
         var fixtureEmit = fixtureCompilation.Emit(image);
@@ -36,17 +40,18 @@ if (args.Contains("--exit-do-runtime-only"))
         var actual = captured.ToString().Replace("\r", "", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
         if (!actual.SequenceEqual(fixture.Expected))
             throw new InvalidOperationException($"{fixture.Name}.xps expected [{string.Join("|", fixture.Expected)}], got [{string.Join("|", actual)}].");
-        Console.WriteLine($"AST_EXIT_DO_RUNTIME_OK {fixture.Name}");
+        Console.WriteLine($"{(args.Contains("--exit-for-runtime-only") ? "AST_EXIT_FOR_RUNTIME_OK" : "AST_EXIT_DO_RUNTIME_OK")} {fixture.Name}");
     }
     try
     {
-        await AstCompiler.GenerateSourceAsync(Path.Combine(repo.FullName, "tests", "ast-compile-probe", "exit-do-outside-loop.xps"),
-            Path.Combine(Path.GetTempPath(), "xps-exit-do-invalid-" + Guid.NewGuid().ToString("N")));
-        throw new InvalidOperationException("Exit Do outside a Do/Loop was accepted.");
+        var target = args.Contains("--exit-for-runtime-only") ? "exit-for-outside-loop.xps" : "exit-do-outside-loop.xps";
+        await AstCompiler.GenerateSourceAsync(Path.Combine(repo.FullName, "tests", "ast-compile-probe", target),
+            Path.Combine(Path.GetTempPath(), "xps-exit-invalid-" + Guid.NewGuid().ToString("N")));
+        throw new InvalidOperationException($"{target} was accepted.");
     }
     catch (CompilerException exception) when (exception.DiagnosticCode == "XPS1012")
     {
-        Console.WriteLine("AST_EXIT_DO_OUTSIDE_LOOP_REJECTED");
+        Console.WriteLine(args.Contains("--exit-for-runtime-only") ? "AST_EXIT_FOR_OUTSIDE_LOOP_REJECTED" : "AST_EXIT_DO_OUTSIDE_LOOP_REJECTED");
     }
     return;
 }

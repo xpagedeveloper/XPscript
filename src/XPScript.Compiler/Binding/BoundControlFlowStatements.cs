@@ -97,12 +97,18 @@ public sealed class BoundIfStatement(
 }
 
 public sealed class BoundForStatement(
+    int loopId,
     BoundNameExpression variable,
     BoundExpression fromExpression,
     BoundExpression toExpression,
     BoundExpression? stepExpression,
     IReadOnlyList<BoundStatement> statements) : BoundStatement
 {
+    public BoundForStatement(BoundNameExpression variable, BoundExpression fromExpression, BoundExpression toExpression,
+        BoundExpression? stepExpression, IReadOnlyList<BoundStatement> statements)
+        : this(0, variable, fromExpression, toExpression, stepExpression, statements) { }
+
+    public int LoopId { get; } = loopId;
     public BoundNameExpression Variable { get; } = variable;
     public BoundExpression FromExpression { get; } = fromExpression;
     public BoundExpression ToExpression { get; } = toExpression;
