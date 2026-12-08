@@ -1287,6 +1287,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   - [ ] Interactive Android UIForm control coverage is intentionally deferred to the next separate UIForm version; the current emulator gate verifies AST APK build/install, Activity startup, lifecycle and logcat only.
   - Emulator CI now requires KVM acceleration on Ubuntu 24.04 and bounds boot/install/log capture; BOOT_OK, INSTALL_OK and APP_START_OK identify progress. Runtime verification is pending the accelerated workflow result.
 - [ ] Run the full manual HCL Notes/Domino integration suite on configured Notes/Domino installations with `notes.ini`, ID, NSF data, and required credentials.
+  - 2026-12-08 local Windows smoke: `ast-run samples/notes-ping-server-runtime-test.xps --debug` ran externally with the Notes Client open. Login reported `CN=admin/O=test`; `server1/srvtestxp.nsf` opened; `PingServer("server1")` and `PingServer("Server1/test")` both returned True. A unique document with `Form="testform"` and the `name` field was created in that server database, found by navigating the `test` view, and removed; a follow-up formula search found zero remaining documents. `GetDocumentByKey(name, True)` returned Nothing because `name` is not the first sorted text key in this view. The missing-key typed assignment initially failed by casting the Notes Nothing sentinel to `NotesDocument`; after the binder fix it returned and compared as Nothing. This verifies login, remote open, ping, document create/save/read/delete, view navigation and typed missing-key handling on this Windows Notes setup. The full manual gate still requires local NSF operations, wider API/attachment/search/agent cases, repeated lifecycle/memory checks and multithreaded C API use.
 - [ ] Launch complete Avalonia desktop applications through both legacy and AST paths and compare runtime behavior on each available Windows, Linux, and macOS environment.
 - [ ] Run direct IIS Server/ARR deployment and hosting checks; IIS Express/WebIIS packaging and automated adapter checks remain covered by CI.
 - [ ] Run any remaining externally socketed Kestrel, CGI, and FastCGI checks that require local host permissions or machine-specific configuration.
@@ -3357,6 +3358,19 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   CLI/MCP compile parity passed with both expressions in
   `notes-session-identity.xps`. The full local Windows Notes FullTest passed.
   Variant-backed Notes reads and the wider source-preparation audit remain open.
+- 2026-12-08 typed Notes Nothing-return slice: `ExpressionBinder` had wrapped
+  typed Notes methods/properties that may return Nothing in
+  `NormalizeObjectResult`, which converted null to the sentinel before the
+  typed Set assignment and caused an invalid NotesDocument cast. Typed AST
+  calls/properties now preserve the nullable result through assignment; the
+  existing emitter performs the Nothing check before casting. The Notes
+  surface audit first reproduced the generated cast, then passed with direct
+  typed method/property binding. On the configured Windows host, external
+  `GetDocumentByKey` for a missing key now compares as Nothing. The same run
+  created a `testform` record, found its `name` in view `test` by navigation,
+  removed it, and verified no matching record remained. Notes FullTest and
+  focused CLI/MCP compile parity passed for this change. Wider Notes
+  runtime behavior and the AST migration Definition of Done remain open.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.

@@ -3,6 +3,8 @@ Option Declare
 Dim moduleSession As NotesSession
 Dim moduleNote As NotesDocument = Nothing
 Dim moduleItem As NotesItem = Nothing
+Dim moduleView As NotesView
+Dim moduleFound As NotesDocument
 Dim defaultModuleSession As New NotesSession()
 Dim initializedModuleSession As New NotesSession("notes.ini")
 Dim moduleName As NotesName = initializedModuleSession.CreateName("CN=Module Initializer/OU=AST/O=Example")
@@ -26,7 +28,10 @@ Sub Main()
     defaultModuleSession.ConvertMIME = False
     initializedModuleSession.ConvertMIME = False
     Print moduleItem.Values(1)
+    Print moduleItem.DateTimeValue
     Print moduleNote.GetItemValue("Subject")(1)
+    Set moduleFound = moduleView.GetDocumentByKey("XPSCRIPT-MISSING-MODULE-KEY", True)
+    If moduleFound Is Nothing Then Print "MODULE_LOOKUP_NOTHING"
     Print moduleName.Canonical
     Print moduleUserName.Canonical
     Print moduleNote.GetFirstItem("Subject")

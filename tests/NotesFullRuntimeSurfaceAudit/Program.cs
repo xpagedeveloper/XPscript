@@ -277,6 +277,19 @@ if (!generatedModuleFieldSource.Contains(
     !generatedModuleFieldSource.Contains(
         "initializedModuleSession = XPScriptNotes.CreateSession(\"notes.ini\")",
         StringComparison.Ordinal) ||
+    !generatedModuleFieldSource.Contains(
+        "moduleView.GetDocumentByKey(\"XPSCRIPT-MISSING-MODULE-KEY\", true)",
+        StringComparison.Ordinal) ||
+    generatedModuleFieldSource.Contains(
+        "NormalizeObjectResult((object)(moduleView.GetDocumentByKey",
+        StringComparison.Ordinal) ||
+    !generatedModuleFieldSource.Contains("moduleItem.DateTimeValue", StringComparison.Ordinal) ||
+    generatedModuleFieldSource.Contains(
+        "NormalizeObjectResult((object)(moduleItem.DateTimeValue",
+        StringComparison.Ordinal) ||
+    generatedModuleFieldSource.Contains(
+        "NormalizeObjectResult((object)(moduleNote.GetFirstItem",
+        StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains("GetFirstItem", StringComparison.Ordinal))
     throw new InvalidOperationException("Notes module fields must retain typed storage for Nothing and compatible explicit New/factory-call/member initializers lowered through AST while preserving the parameterless NotesSession fallback. Generated references: " +
         string.Join(" | ", generatedModuleFieldSource.Split('\n').Where(line => line.Contains("moduleNote", StringComparison.OrdinalIgnoreCase) || line.Contains("moduleName", StringComparison.OrdinalIgnoreCase) || line.Contains("moduleUserName", StringComparison.OrdinalIgnoreCase))));

@@ -225,6 +225,16 @@ boundary, and `notes-session-identity.xps` compiles both module-level indexed
 read forms through CLI and MCP. The local Windows Notes FullTest passed with
 this coverage.
 
+Typed AST binding for Notes methods/properties that may return Nothing leaves
+the nullable result unnormalized until a typed `Set` assignment checks it.
+Wrapping the result in `NormalizeObjectResult` first caused a cast of the
+Nothing sentinel to the declared Notes type. The Notes surface audit checks the
+generated module call/property form. A Windows external Notes run now verifies
+that a missing typed `GetDocumentByKey` result compares as Nothing; a temporary
+`testform` document in `server1/srvtestxp.nsf` was found by navigating the
+`test` view and removed after the check. The dynamic Variant normalization path
+remains in place.
+
 A further source-tree audit found and removed 17 unreferenced `*Preprocessor`
 classes with no production or test callers. They were not registered with the
 configurable `SourcePreprocessorPipeline`; its built-in factory explicitly

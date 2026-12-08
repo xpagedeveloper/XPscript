@@ -449,12 +449,7 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
                     return Error(syntax.NameToken, CompilerDiagnosticCodes.UnknownMember, $"CSV property '{property.Name.Split('.').Last()}' requires an instance.");
                 if (AstImageSupport.IsImage(receiver.SemanticType.Name) && receiver is BoundNameExpression { Symbol: TypeSymbol })
                     return Error(syntax.NameToken, CompilerDiagnosticCodes.UnknownMember, $"XPImage property '{property.Name.Split('.').Last()}' requires an image instance.");
-                var boundProperty = BindProperty(syntax, receiver, property);
-                if (!ReferenceEquals(syntax, assignmentTarget) &&
-                    AstNotesRuntimeSurfaceSupport.IsTypedLocalType(receiver.SemanticType.Name) &&
-                    AstNotesRuntimeSurfaceSupport.IsNothingReturningProperty(receiver.SemanticType.Name, property.Name.Split('.').Last()))
-                    return BindNotesValueHelper("XPScriptNotes.NormalizeObjectResult", [boundProperty]);
-                return boundProperty;
+                return BindProperty(syntax, receiver, property);
             }
             if (symbol is FunctionSymbol function)
                 return new BoundMemberAccessExpression(receiver, function.Name.Split('.').Last(), function.ReturnType, function.SemanticReturnType);
@@ -673,11 +668,7 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
             if (memberFunctions.Length == 0)
                 return Error(memberName, CompilerDiagnosticCodes.UnknownMember, $"Member '{name}' on '{receiver.SemanticType.Name}' is not callable.");
             target = new BoundMemberAccessExpression(receiver, memberFunctions[0].Name.Split('.').Last(), memberFunctions[0].ReturnType, memberFunctions[0].SemanticReturnType);
-            var boundCall = BindOverloadSet(syntax, target, memberKey, memberFunctions);
-            if (AstNotesRuntimeSurfaceSupport.IsTypedLocalType(receiver.SemanticType.Name) &&
-                AstNotesRuntimeSurfaceSupport.IsNothingReturningMethod(receiver.SemanticType.Name, name))
-                return BindNotesValueHelper("XPScriptNotes.NormalizeObjectResult", [boundCall]);
-            return boundCall;
+            return BindOverloadSet(syntax, target, memberKey, memberFunctions);
         }
         else
         {
