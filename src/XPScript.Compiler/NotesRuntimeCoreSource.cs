@@ -5,14 +5,58 @@ internal static class NotesRuntimeCoreSource
     public const string Code = """
 internal static class XPScriptNotes
 {
-    public static XPScriptNotesSession CreateSession(object? runtimeDirectory) =>
-        new(XPScriptRuntime.CStr(runtimeDirectory), null, null);
+    public static XPScriptNotesSession CreateSession(object? runtimeDirectory)
+    {
+        var firstArgument = XPScriptRuntime.CStr(runtimeDirectory).Trim();
+        return IsNotesIniArgument(firstArgument)
+            ? CreateSessionFromIni(firstArgument, null)
+            : new XPScriptNotesSession(firstArgument, null, null);
+    }
 
-    public static XPScriptNotesSession CreateSession(object? runtimeDirectory, object? notesIni) =>
-        new(XPScriptRuntime.CStr(runtimeDirectory), XPScriptRuntime.CStr(notesIni), null);
+    public static XPScriptNotesSession CreateSession(object? runtimeDirectory, object? notesIni)
+    {
+        var firstArgument = XPScriptRuntime.CStr(runtimeDirectory).Trim();
+        var secondArgument = XPScriptRuntime.CStr(notesIni);
+        return IsNotesIniArgument(firstArgument)
+            ? CreateSessionFromIni(firstArgument, secondArgument)
+            : new XPScriptNotesSession(firstArgument, secondArgument, null);
+    }
 
     public static XPScriptNotesSession CreateSession(object? runtimeDirectory, object? notesIni, object? idPassword) =>
         new(XPScriptRuntime.CStr(runtimeDirectory), XPScriptRuntime.CStr(notesIni), XPScriptRuntime.CStr(idPassword));
+
+    private static bool IsNotesIniArgument(string value) =>
+        string.Equals(Path.GetFileName(value), "notes.ini", StringComparison.OrdinalIgnoreCase);
+
+    private static XPScriptNotesSession CreateSessionFromIni(string notesIni, string? idPassword)
+    {
+        var iniPath = Path.GetFullPath(notesIni);
+        if (!File.Exists(iniPath))
+            throw new XPScriptRuntimeException(53, "NotesSession notes.ini file was not found: " + iniPath);
+
+        var runtimeDirectory = ResolveProgramDirectoryFromNotesIni(iniPath);
+        return new XPScriptNotesSession(runtimeDirectory, iniPath, idPassword);
+    }
+
+    private static string ResolveProgramDirectoryFromNotesIni(string notesIni)
+    {
+        foreach (var rawLine in File.ReadLines(notesIni))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0 || line.StartsWith(';') || line.StartsWith('#')) continue;
+            var separator = line.IndexOf('=');
+            if (separator <= 0 || !string.Equals(line[..separator].Trim(), "NotesProgram", StringComparison.OrdinalIgnoreCase)) continue;
+
+            var value = Environment.ExpandEnvironmentVariables(line[(separator + 1)..].Trim().Trim('"'));
+            if (value.Length == 0)
+                throw new XPScriptRuntimeException(5, "NotesSession found an empty NotesProgram entry in " + notesIni);
+            if (!Path.IsPathRooted(value))
+                value = Path.Combine(Path.GetDirectoryName(notesIni) ?? Environment.CurrentDirectory, value);
+            return Path.GetFullPath(value);
+        }
+
+        throw new XPScriptRuntimeException(5, "NotesSession requires a NotesProgram entry when constructed from notes.ini: " + notesIni);
+    }
 
     public static void SetConvertMIME(object? sessionValue, object? value)
     {
@@ -146,6 +190,12 @@ internal sealed class XPScriptNotesSession : IDisposable
     public string Platform { get; }
     public bool ConvertMIME { get; set; } = true;
     public bool IsRecycled => _recycled;
+
+    public bool PingServer(object? serverName)
+    {
+        EnsureAlive();
+        return Api.PingServer(XPScriptRuntime.CStr(serverName));
+    }
 
     private static void RecycleActiveSessionAtProcessExit()
     {
@@ -299,7 +349,10 @@ internal sealed class XPScriptNotesSession : IDisposable
 
         try
         {
-            return new XPScriptNotesDatabase(this, Api.OpenDatabase(server, file), server, file);
+            var apiFile = server.Length == 0 && !Path.IsPathRooted(file) && DataDir.Length > 0
+                ? Path.Combine(DataDir, file)
+                : file;
+            return new XPScriptNotesDatabase(this, Api.OpenDatabase(server, apiFile), server, file);
         }
         catch (XPScriptRuntimeException ex)
         {

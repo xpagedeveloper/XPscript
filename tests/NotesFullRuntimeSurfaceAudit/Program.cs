@@ -39,6 +39,8 @@ var samplePaths = new[]
     ,Path.Combine(repoRoot, "samples", "notes-agent-types-domino-runtime-test.xps")
     ,Path.Combine(repoRoot, "samples", "notes-dxl-import-export-surface.xps")
     ,Path.Combine(repoRoot, "samples", "notes-view-navigator-entry-extended-surface.xps")
+    ,Path.Combine(repoRoot, "samples", "notes-session-password-local-open-runtime-test.xps")
+    ,Path.Combine(repoRoot, "samples", "notes-ping-server-runtime-test.xps")
     ,Path.Combine(repoRoot, "tests", "ast-compile-probe", "notes-session-identity.xps")
 };
 foreach (var samplePath in samplePaths)
@@ -56,6 +58,21 @@ var build = builder.GetMethod("Build", BindingFlags.Static | BindingFlags.Public
     ?? throw new InvalidOperationException("NotesRuntimeSourceBuilder.Build() not found.");
 var source = (string?)build.Invoke(null, null) ?? throw new InvalidOperationException("Notes runtime source was null.");
 var sample = string.Join("\n", samplePaths.Select(File.ReadAllText));
+if (!source.Contains("Environment.GetEnvironmentVariable(\"KeyFileName\")", StringComparison.Ordinal) ||
+    !source.Contains("GetEnvironmentString(\"Directory\")", StringComparison.Ordinal) ||
+    !source.Contains("Path.Combine(dataDirectory, idFile)", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesSession password authentication must resolve relative ID filenames against the Notes data directory.");
+Console.WriteLine("NotesSession password ID path resolution: OK");
+if (!source.Contains("TryResolve<NSPingServerDelegate>(\"NSPingServer\"", StringComparison.Ordinal) ||
+    !source.Contains("ToServerNameLmbcs(serverName)", StringComparison.Ordinal) ||
+    !source.Contains("ping(serverText.Pointer, 0, 0)", StringComparison.Ordinal) ||
+    !source.Contains("value.Any(character => character <= 0x1f || character >= 0x80)", StringComparison.Ordinal) ||
+    !source.Contains("Encoding.UTF8.GetBytes(value)", StringComparison.Ordinal) ||
+    !source.Contains("ServerUnavailableStatus = 0x09de", StringComparison.Ordinal) ||
+    !source.Contains("ServerRestrictedStatus = 0x09fc", StringComparison.Ordinal) ||
+    !source.Contains("error == ServerUnavailableStatus || error == ServerRestrictedStatus", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesSession.PingServer must pass the original server name as null-terminated LMBCS, pass null for unused optional outputs, and treat busy/restricted statuses as reachable.");
+Console.WriteLine("NotesSession PingServer C API binding and reachable status handling: OK");
 
 var notesPreprocessor = compiler.GetType("XPScript.Compiler.NotesRuntimePreprocessor", throwOnError: true)!;
 var transformNotes = notesPreprocessor.GetMethod("Transform")!;
@@ -169,12 +186,14 @@ if (!reusedNotesLocalNameAfterPreprocessing.Contains("Dim item As NotesRichTextI
     throw new InvalidOperationException("Reused NotesRichTextItem local names must remain typed AST syntax.");
 Console.WriteLine("Reused typed NotesRichTextItem local name: OK");
 
-const string notesSessionConstructors = "Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")\nCall directSession.GetDatabase(\"\", \"names.nsf\")\nCall directSession.Recycle()\nNew NotesSession()\nSet session = New NotesSession(\"notes-runtime\", \"notes.ini\")";
+const string notesSessionConstructors = "Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")\nCall directSession.GetDatabase(\"\", \"names.nsf\")\nCall directSession.Recycle()\nNew NotesSession()\nSet session = New NotesSession(\"notes-runtime\", \"notes.ini\")\nSet session = New NotesSession(\"notes.ini\")\nSet session = New NotesSession(\"notes.ini\", \"password\")";
 var constructorsAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [notesSessionConstructors])!;
 if (!constructorsAfterPreprocessing.Contains("Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")", StringComparison.OrdinalIgnoreCase) ||
     !constructorsAfterPreprocessing.Contains("New NotesSession()", StringComparison.OrdinalIgnoreCase) ||
     !constructorsAfterPreprocessing.Contains("New NotesSession(\"notes-runtime\", \"notes.ini\")", StringComparison.OrdinalIgnoreCase) ||
+    !constructorsAfterPreprocessing.Contains("New NotesSession(\"notes.ini\")", StringComparison.OrdinalIgnoreCase) ||
+    !constructorsAfterPreprocessing.Contains("New NotesSession(\"notes.ini\", \"password\")", StringComparison.OrdinalIgnoreCase) ||
     !constructorsAfterPreprocessing.Contains("Call directSession.GetDatabase(\"\", \"names.nsf\")", StringComparison.Ordinal) ||
     !constructorsAfterPreprocessing.Contains("Call directSession.Recycle()", StringComparison.Ordinal))
     throw new InvalidOperationException("NotesSession constructor syntax and following lifecycle calls must be retained for AST binding.");

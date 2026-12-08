@@ -331,7 +331,7 @@ if (Should-Run 'language') {
   $astBinding = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-binding/AstBindingProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST semantic binder regression'
   if ($astBinding.ExitCode -ne 0) { exit $astBinding.ExitCode }
   if ($astBinding.Output -notmatch 'AST_BINDING_NOTES_NATIVE_ROUTES_OK') { throw 'AST native Notes routing regression missing.' }
-  foreach ($marker in @('AST_BINDING_APPLICATION_NATIVE_OK','AST_BINDING_SPREADSHEET_NATIVE_OK','AST_BINDING_HTTP_NATIVE_OK','AST_BINDING_XML_NATIVE_OK','AST_BINDING_CSV_NATIVE_OK','AST_BINDING_RECEIVER_DIAGNOSTICS_OK','AST_BINDING_DECLARED_CALL_DIAGNOSTICS_OK','AST_BINDING_TYPE_DIAGNOSTICS_OK','AST_BINDING_COLLECTION_TYPES_OK','AST_BINDING_VARIANT_SEMANTICS_OK','AST_BINDING_OBJECT_SEMANTICS_OK','AST_BINDING_NULL_EMPTY_NOTHING_SEMANTICS_OK','AST_BINDING_BRIDGE_RUNTIME_FEATURE_DETECTION_OK')) {
+  foreach ($marker in @('AST_BINDING_INT32_LONG_ARITHMETIC_OK','AST_BINDING_APPLICATION_NATIVE_OK','AST_BINDING_SPREADSHEET_NATIVE_OK','AST_BINDING_HTTP_NATIVE_OK','AST_BINDING_XML_NATIVE_OK','AST_BINDING_CSV_NATIVE_OK','AST_BINDING_RECEIVER_DIAGNOSTICS_OK','AST_BINDING_DECLARED_CALL_DIAGNOSTICS_OK','AST_BINDING_TYPE_DIAGNOSTICS_OK','AST_BINDING_COLLECTION_TYPES_OK','AST_BINDING_VARIANT_SEMANTICS_OK','AST_BINDING_OBJECT_SEMANTICS_OK','AST_BINDING_NULL_EMPTY_NOTHING_SEMANTICS_OK','AST_BINDING_BRIDGE_RUNTIME_FEATURE_DETECTION_OK')) {
     if ($astBinding.Output -notmatch $marker) { throw "AST semantic binder regression missing: $marker" }
   }
   $emission = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-emission/AstEmissionProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'bound C# emission'
@@ -402,11 +402,19 @@ if (Should-Run 'notes') {
   $notesTypedLocalsParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-session-identity') $compileTimeoutMilliseconds 'Typed Notes local CLI/MCP compile parity'
   if ($notesTypedLocalsParity.Output -notmatch 'MCP_FOCUSED_COMPILE_OK fixture=notes-session-identity') { throw 'Typed Notes local CLI/MCP compile parity probe did not complete.' }
   Write-Host 'TYPED_NOTES_LOCAL_CLI_MCP_COMPILE_PARITY_OK'
+  $notesPasswordOpenSource = './samples/notes-session-password-local-open-runtime-test.xps'
+  $notesPasswordOpen = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesPasswordOpenSource,'-o',(Join-Path $fullTestOutputRoot 'notes-session-password-local-open'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes password local NSF open regression'
+  if ($notesPasswordOpen.ExitCode -ne 0) { exit $notesPasswordOpen.ExitCode }
+  Write-Host 'NOTES_PASSWORD_LOCAL_NSF_OPEN_COMPILE_OK'
+  $notesCountArithmeticSource = './tests/ast-compile-probe/notes-count-long-arithmetic.xps'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesCountArithmeticSource,'-o',(Join-Path $fullTestOutputRoot 'notes-count-long-arithmetic'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes collection count Long arithmetic'
+  if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  Write-Host 'NOTES_COUNT_LONG_ARITHMETIC_OK'
   $notesStreamPositionSource = './tests/ast-compile-probe/notes-stream-position-int32.xps'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesStreamPositionSource,'-o',(Join-Path $fullTestOutputRoot 'notes-stream-position-int32'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Typed NotesStream Int32 property assignment'
   if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   Write-Host 'NOTES_STREAM_TYPED_INT32_PROPERTY_OK'
-  foreach ($sample in @('notes-dxl-import-export-surface','notes-stream-runtime-test','notes-view-key-runtime-test','notes-richtext-numeric-setters-runtime-test','notes-item-array-runtime-test','notes-dxl-log-runtime-test','notes-modified-documents-runtime-test','notes-computewithform-byref-runtime-test','notes-full-domino-runtime-test','notes-mail-surface','notes-mail-no-mime-surface')) {
+  foreach ($sample in @('notes-dxl-import-export-surface','notes-stream-runtime-test','notes-view-key-runtime-test','notes-richtext-numeric-setters-runtime-test','notes-item-array-runtime-test','notes-dxl-log-runtime-test','notes-modified-documents-runtime-test','notes-computewithform-byref-runtime-test','notes-full-domino-runtime-test','notes-mail-surface','notes-mail-no-mime-surface','notes-ping-server-runtime-test')) {
     $source = "./samples/$sample.xps"
     $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$source,'-o',(Join-Path $fullTestOutputRoot "ast-$sample"),'--runtime=false','--debug') $compileTimeoutMilliseconds "Notes AST compile $source"
     if ($r.ExitCode -ne 0) { exit $r.ExitCode }

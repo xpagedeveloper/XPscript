@@ -13,7 +13,7 @@ internal static class NotesRuntimeMemberTrapPostProcessor
 
         source = ReplaceRequired(
             source,
-            "    public static XPScriptNotesSession CreateSession(object? runtimeDirectory) =>\n        new(XPScriptRuntime.CStr(runtimeDirectory), null, null);",
+            "    public static XPScriptNotesSession CreateSession(object? runtimeDirectory)\n    {\n        var firstArgument = XPScriptRuntime.CStr(runtimeDirectory).Trim();\n        return IsNotesIniArgument(firstArgument)\n            ? CreateSessionFromIni(firstArgument, null)\n            : new XPScriptNotesSession(firstArgument, null, null);\n    }",
             """
     public static object CreateSession()
     {

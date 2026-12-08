@@ -56,6 +56,8 @@ Integer size literals support case-insensitive `kb`, `mb`, and `gb` suffixes. Th
 
 Exponentiation (`^`) accepts `Integer`/`Long` and floating-point operand combinations and returns `Double`.
 
+`Integer` and `Long` arithmetic uses 64-bit values, including native API values whose CLR type is `Int32` but whose XPscript surface type is `Integer` or `Long`. See the arithmetic entry in `docs/language-reference.md`.
+
 Multiline string literals use `{...}` or `|...|`. Double the closing delimiter to include it in the value. Embedded line breaks are always LF (`Chr(10)`), independent of whether the `.xps` file uses CRLF or LF. See `samples/multiline-string-literals.xps`.
 
 Prefer explicit declarations in generated programs:
@@ -267,7 +269,9 @@ Only `NotesSession` is constructed with `New`. Obtain databases, views, document
 
 Use the documented `NotesConst` members such as `NotesConst.All` for note-class masks instead of hard-coding the numeric values.
 
-Use `New NotesSession()` for platform autodetection. On Windows it resolves the HCL Notes/Domino installer registry entries for the program directory, then the shared runtime resolves `notes.ini` and its `Directory=` data path. Pass an explicit program directory only when the documented installation is intentionally outside that configuration.
+Use `New NotesSession()` for platform autodetection. On Windows it resolves the HCL Notes/Domino installer registry entries for the program directory, then the shared runtime resolves `notes.ini` and its `Directory=` data path. You can also pass a `notes.ini` path as the first argument: `New NotesSession(notesIni)` reads `NotesProgram` to locate the native runtime, and `New NotesSession(notesIni, idPassword)` also supplies the ID password. With a runtime-directory first argument, the existing forms remain `New NotesSession(runtimeDirectory, notesIni)` and `New NotesSession(runtimeDirectory, notesIni, idPassword)`.
+
+Use `session.PingServer(serverName)` to ask the native Notes C API whether a Domino server responds. It returns `True` for reachable, busy, or restricted servers, and `False` for a blank name or other ping failures. See `samples/notes-ping-server-runtime-test.xps`.
 
 `NotesSession.EffectiveUserName` returns the active native session user name, and `NotesSession.UserNameObject` creates a `NotesName` wrapper for that value. Recycle the returned `NotesName` when it is no longer needed.
 

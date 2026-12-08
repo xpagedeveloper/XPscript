@@ -3224,9 +3224,36 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   CLR `int` now retain Int32 storage for emission, and typed property assignment
   converts XPscript Long values to Int32. The Linux Python-driven compiler and
   `NotesFullRuntimeSurfaceAudit` checks passed; the FullTest runner now compiles
-  `notes-stream-position-int32.xps` early with `--debug`. Next step: run Notes
-  FullTest on the Windows development machine and macOS GitHub workflow, then
-  record both results here. Cross-platform verification is pending.
+  `notes-stream-position-int32.xps` early with `--debug`. Windows Notes FullTest
+  passed locally; Notes integration testing remains Windows-only per user
+  direction. macOS Notes testing is not required.
+- 2026-12-07 Notes `Count` Long arithmetic regression: the binder now accepts
+  native Int32 carrier values surfaced semantically as XPscript Long, and the
+  emitter promotes both operands to C# Int64 before arithmetic. Added the
+  early Notes FullTest compile fixture and platform-neutral AST binder/emitter
+  assertion; updated the language reference and programming skill. Windows
+  build, Notes FullTest, and Language FullTest passed. A first Notes FullTest
+  run exposed the regression in `notes-modified-documents-runtime-test.xps`;
+  the focused coverage now runs before the broader Notes fixtures.
+- Local environment check: Ponytail guidance applies and was followed. The
+  checked-in Graphify graph exists, but `graphify update .` could not run because
+  this machine has no Graphify CLI/Python package; no PATH or package changes
+  were made. Notes path diagnosis confirmed the C API DLL directory and explicit
+  notes.ini resolve to `C:\Program Files\HCL\Notes`; NotesSession identifies
+  `CN=admin/O=test`. Opening local `testxp.nsf` with the Notes Client and
+  Domino Designer running returns `NSFDbOpen` status `0x1786` (ID file locked).
+  The discovered GUI processes are `nlnotes.exe` and `notes2.exe`, with Designer
+  open on `testxp.nsf`. The legacy baseline uses the same Notes C API and DLL
+  path; removing the newer KeyFileName override did not change the lock result.
+  HCL documentation says other Notes-based programs can reuse the open client
+  login when the Notes security preference “Don't prompt for a password from
+  other Notes-based programs” is enabled. Do not change client security settings
+  automatically; have the user verify this preference, then rerun the API probe.
+  The earlier testform view enumeration returned a recycled NotesDocument
+  wrapper. Its temporary record status remains unknown because the API cannot
+  open the database while the ID file is locked; the reported NoteID was
+  `0000090E`, with test name
+  `XPScript-Codex-testform-local-20261207165311898`.
 - Continue the syntax/runtime matrix and CLI/MCP parity audit, including Type
   visibility/bounds/`Option Base`, initializer/storage cases and
   command-line/target-specific differences. Continue auditing active

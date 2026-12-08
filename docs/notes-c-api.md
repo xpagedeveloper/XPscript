@@ -33,7 +33,7 @@ DXL importer/exporter `Log` reads a native result-log copy using the MEMHANDLE m
 
 `database.GetModifiedDocuments(since, NotesConst.All)` selects all supported note classes (`32767`). Use `NotesConst.Data` for data documents, or omit the class argument for the data-document default. Zero is not a valid note-class mask. The executable regression is `samples/notes-modified-documents-runtime-test.xps`.
 
-Exactly one `NotesSession` may be active in a process. The first constructor argument is the directory containing the Notes/Domino native runtime. The second argument is an optional explicit `notes.ini`. The third optional argument is an ID password used during Notes initialization.
+Exactly one `NotesSession` may be active in a process. The first constructor argument can be the directory containing the Notes/Domino native runtime, or a path to `notes.ini`. When it is a `notes.ini` path, XPscript reads its `NotesProgram` entry to locate the native runtime and uses that INI for session initialization. In that form, the optional second argument is the ID password. When the first argument is a runtime directory, the second argument remains an optional explicit `notes.ini`, and the third optional argument is the ID password.
 
 `New NotesSession()` performs platform autodetection. On Windows it checks the HCL Notes installer key and then the HCL Domino installer key for `PROGDIR`. If registry access is unavailable, it also checks the standard `Program Files\HCL\Notes` and `Program Files\HCL\Domino` directories. A candidate is accepted only when `nnotes.dll` exists and `notes.ini` exists either beside it or in its `Data` subdirectory. The shared runtime then resolves `notes.ini` from an explicit value, `NOTESINI`, the program/current directory, or the registry `DATADIR`; its `Directory=` entry supplies `DataDir`. If no valid installation is found, the constructor returns `Nothing` rather than guessing a runtime path. Native Notes initialization still requires a usable local ID file and matching Notes configuration.
 
@@ -43,7 +43,15 @@ Set session = New NotesSession("C:\Program Files\HCL\Notes")
 
 Dim sessionWithIni As NotesSession
 Set sessionWithIni = New NotesSession("C:\Program Files\HCL\Notes", "C:\NotesData\notes.ini")
+
+Dim sessionFromIni As NotesSession
+Set sessionFromIni = New NotesSession("C:\Program Files\HCL\Notes\notes.ini")
+
+Dim sessionFromIniWithPassword As NotesSession
+Set sessionFromIniWithPassword = New NotesSession("C:\Program Files\HCL\Notes\notes.ini", Environ("NOTES_ID_PASSWORD"))
 ```
+
+The INI-based form requires a non-empty `NotesProgram` entry. It also honors the INI's `Directory` and `KeyFileName` entries for the Notes data directory and ID file.
 
 ### Properties
 
@@ -65,6 +73,7 @@ Set sessionWithIni = New NotesSession("C:\Program Files\HCL\Notes", "C:\NotesDat
 
 | Member | Return type | Description |
 | --- | --- | --- |
+| `PingServer(serverName)` | Boolean | Uses the native `NSPingServer` call to determine whether a Domino server is reachable. Returns `True` for reachable, busy, or restricted servers, and `False` for empty names, unresolved/unreachable servers, or other ping errors. |
 | `OpenDatabase(server, filePath)` | `NotesDatabase` | Opens a local or server NSF. An empty server selects a local database. If the database cannot be opened, a `NotesDatabase` object is still returned with `IsOpen = False`. |
 | `OpenByReplicaID(server, replicaId)` | `NotesDatabase` | Locates and opens a database by replica ID. Returns a closed `NotesDatabase` wrapper if the database cannot be located or opened. |
 | `CreateName(value)` | `NotesName` | Creates and parses a Notes name. |

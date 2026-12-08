@@ -1161,7 +1161,11 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         if (op is SyntaxKind.AndKeyword or SyntaxKind.OrKeyword or SyntaxKind.XorKeyword or SyntaxKind.EqvKeyword or SyntaxKind.ImpKeyword && left.Type == typeof(long) && right.Type == typeof(long))
             return new BoundBinaryExpression(left, op, right, typeof(long));
         if (op is SyntaxKind.PlusToken or SyntaxKind.MinusToken or SyntaxKind.StarToken or SyntaxKind.SlashToken or SyntaxKind.ModKeyword &&
-            left.Type == right.Type && (left.Type == typeof(long) || left.Type == typeof(double)))
+            left.SemanticType.RuntimeType == typeof(long) && right.SemanticType.RuntimeType == typeof(long) &&
+            (left.Type == typeof(long) || left.Type == typeof(int)) && (right.Type == typeof(long) || right.Type == typeof(int)))
+            return new BoundBinaryExpression(left, op, right, typeof(long));
+        if (op is SyntaxKind.PlusToken or SyntaxKind.MinusToken or SyntaxKind.StarToken or SyntaxKind.SlashToken or SyntaxKind.ModKeyword &&
+            left.Type == right.Type && left.Type == typeof(double))
             return new BoundBinaryExpression(left, op, right, left.Type);
         if (op == SyntaxKind.BackslashToken && left.Type == right.Type && (left.Type == typeof(long) || left.Type == typeof(double)))
             return new BoundBinaryExpression(left, op, right, typeof(long));

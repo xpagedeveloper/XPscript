@@ -517,6 +517,19 @@ if (member is not BoundMemberAccessExpression || member.Type != typeof(string))
 
 Console.WriteLine("AST_BINDING_MEMBER_LOOKUP_OK");
 
+var intCarrierSymbols = new SymbolTable();
+var intCarrierType = XpTypeSymbol.User("IntCarrier");
+intCarrierSymbols.Declare(new VariableSymbol("counts", typeof(object), intCarrierType));
+intCarrierSymbols.Declare(new PropertySymbol("IntCarrier.Count", typeof(int), XpTypeSymbol.FromClr(typeof(long))));
+var intCarrierBinder = new ExpressionBinder(intCarrierSymbols);
+var intCarrierSum = intCarrierBinder.Bind(Parse("counts.Count + counts.Count"));
+var intCarrierCode = new BoundExpressionEmitter().Emit(intCarrierSum);
+if (intCarrierBinder.Diagnostics.Count != 0 || intCarrierSum is not BoundBinaryExpression { Type: var sumType } || sumType != typeof(long) ||
+    intCarrierCode != "(((long)(counts.Count)) + ((long)(counts.Count)))")
+    throw new InvalidOperationException($"Int32-backed Long properties must use 64-bit arithmetic; type={intCarrierSum.Type.Name}, code={intCarrierCode}, diagnostics={string.Join("; ", intCarrierBinder.Diagnostics.Select(d => d.Message))}.");
+
+Console.WriteLine("AST_BINDING_INT32_LONG_ARITHMETIC_OK");
+
 var missingMemberBinder = new ExpressionBinder(symbols);
 _ = missingMemberBinder.Bind(Parse("widget.Missing"));
 if (missingMemberBinder.Diagnostics.Count != 1 || missingMemberBinder.Diagnostics[0].Code != "XPS2009")

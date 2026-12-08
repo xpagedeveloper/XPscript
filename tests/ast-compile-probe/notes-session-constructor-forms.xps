@@ -10,5 +10,7 @@ Sub Main()
     Set session = New NotesSession
     Set session = New NotesSession(NOTES_RUNTIME)
     Set session = New NotesSession(NOTES_RUNTIME, NOTES_INI)
+    Set session = New NotesSession(NOTES_INI)
+    Set session = New NotesSession(NOTES_INI, "password")
     Print "NOTES_SESSION_CONSTRUCTORS_OK"
 End Sub

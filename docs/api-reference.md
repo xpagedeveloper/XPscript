@@ -155,6 +155,7 @@ See [Native Notes C API runtime](notes-c-api.md) for the complete Notes object m
 
 | Member | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
+| `NotesSession.PingServer` | `session.PingServer(serverName)` | Domino server name. | Returns `True` when the server responds to the native `NSPingServer` call, including busy or restricted servers; otherwise returns `False`. | [notes-ping-server-runtime-test.xps](../samples/notes-ping-server-runtime-test.xps) |
 | `NotesSession.OpenDatabase` | `session.OpenDatabase(server, filePath)` | Notes server and NSF path. | Opens a native Notes/Domino database. Use an empty server for a local NSF. | [notes-c-api-v1.xps](../samples/notes-c-api-v1.xps) |
 | `NotesView.GetDocumentByKey` | `view.GetDocumentByKey(key [, exactMatch])` | Scalar key or one-dimensional key array; optional exact/partial mode. | Scalar text keys search the first sorted column. Array keys match successive sorted columns. Arrays containing numeric or `NotesDateTime` keys use native `NIFFindByKey`; text-only arrays use the managed comparison path. | [notes-view-native-multikey-dxl.xps](../samples/notes-view-native-multikey-dxl.xps) |
 | `NotesView.GetAllDocumentsByKey` | `view.GetAllDocumentsByKey(key [, exactMatch])` | Same key forms as above. | Returns all documents matching the supplied scalar or multi-column key. | [notes-view-native-multikey-dxl.xps](../samples/notes-view-native-multikey-dxl.xps) |
