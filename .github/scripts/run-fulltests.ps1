@@ -224,6 +224,14 @@ if (Should-Run 'language') {
   $escapedQuote = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=string-quote-invalid-variable') $compileTimeoutMilliseconds 'AST escaped quote CLI/MCP diagnostic parity'
   if ($escapedQuote.ExitCode -ne 0 -or $escapedQuote.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=string-quote-invalid-variable') { throw "AST escaped quote diagnostic parity failed: $($escapedQuote.Output)" }
   Write-Host 'END AST escaped quote lexer and CLI/MCP parity'
+  Write-Host 'BEGIN AST size-literal positive CLI runtime'
+  $sizeLiteralRuntime = Run-Xps './tests/ast-compile-probe/size-literals.xps' 'size-literals'
+  if ($sizeLiteralRuntime.Output -notmatch '(?m)^SIZE_LITERALS_OK=2048:104857600:3221225472\r?$') { throw 'AST size-literal positive CLI runtime failed.' }
+  Write-Host 'END AST size-literal positive CLI runtime'
+  Write-Host 'BEGIN AST size-literal positive MCP runtime'
+  $sizeLiteralMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=size-literals', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST size-literal positive CLI/MCP runtime parity'
+  if ($sizeLiteralMcp.ExitCode -ne 0 -or $sizeLiteralMcp.TimedOut -or $sizeLiteralMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=size-literals') { throw "AST size-literal positive MCP runtime failed.`n$($sizeLiteralMcp.Output)" }
+  Write-Host 'END AST size-literal positive MCP runtime'
   Write-Host 'BEGIN AST size-literal invalid diagnostics CLI/MCP'
   $sizeLiteralDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--size-literals-diagnostics-only', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST size-literal invalid diagnostics CLI/MCP parity'
   if ($sizeLiteralDiagnostics.ExitCode -ne 0 -or $sizeLiteralDiagnostics.TimedOut -or $sizeLiteralDiagnostics.Output -notmatch 'SIZE_LITERAL_DIAGNOSTICS_OK') { throw "AST size-literal invalid diagnostics CLI/MCP parity failed.`n$($sizeLiteralDiagnostics.Output)" }

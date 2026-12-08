@@ -3254,6 +3254,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   open the database while the ID file is locked; the reported NoteID was
   `0000090E`, with test name
   `XPScript-Codex-testform-local-20261207165311898`.
+- 2026-12-08 size-literal compatibility coverage: added the positive
+  `size-literals.xps` fixture to the AST compatibility runner, with a marker
+  checking the exact `kb`/`mb`/`gb` scaled values. Verified the pinned 0.9.3
+  compiler rejects those suffixes, so the case is explicitly AST-only. Added
+  CLI and MCP-generated runtime checks plus the three existing invalid-suffix
+  CLI/MCP diagnostic comparisons to Language FullTest. The full Windows
+  Language FullTest passed, including all 81 compatibility programs and six
+  CLI shards. The broader syntax/runtime and source-preparation audit remains
+  open.
 - Continue the syntax/runtime matrix and CLI/MCP parity audit, including Type
   visibility/bounds/`Option Base`, initializer/storage cases and
   command-line/target-specific differences. Continue auditing active

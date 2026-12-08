@@ -507,6 +507,7 @@ if (focusedFixture is not null)
         "file-delete-open-semantics" => OperatingSystem.IsWindows() ? new[] { "DELETE_WHILE_OPEN_BLOCKED" } : new[] { "DELETE_WHILE_OPEN_SUCCEEDED" },
         "file-runtime-next" => new[] { "FILE_RUNTIME_OK" },
         "array-storage-bounds" => new[] { "ARRAY_STORAGE_BOUNDS_OK" },
+        "size-literals" => new[] { "SIZE_LITERALS_OK=2048:104857600:3221225472" },
         "application-crypto" => new[] { "APPLICATION_CRYPTO_OK" },
         "xml-parity" => new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" },
         "json-runtime" => new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range." },

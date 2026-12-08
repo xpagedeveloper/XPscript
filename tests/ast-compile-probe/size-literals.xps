@@ -10,4 +10,5 @@ Sub Main()
     If kilobytes <> 2048 Then Error 5, "kb literal failed"
     If megabytes <> 104857600 Then Error 5, "mb literal failed"
     If gigabytes <> 3221225472 Then Error 5, "gb literal failed"
+    Print "SIZE_LITERALS_OK=" & CStr(kilobytes) & ":" & CStr(megabytes) & ":" & CStr(gigabytes)
 End Sub
