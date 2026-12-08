@@ -3285,8 +3285,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   The focused MCP runtime fixture and compiler Release build pass. Updated the
   language reference and XPscript programming skill. A focused TypeName probe
   found an AST/reference difference (`LONG` vs `INTEGER`) for a DefInt local;
-  keep this matrix area open for review and rerun Language FullTest before
-  marking the change complete.
+  keep this matrix area open for review. The complete Windows Language FullTest
+  passed afterward, including the expanded fixture, all 82 compatibility
+  programs, six AST CLI shards and CLI/MCP runtime checks.
 - NotesSession type-ahead catalog audit: the API reference already documents
   `PingServer` as a callable member and the Notes C API page describes the
   notes.ini constructor, but both were missing from the machine-readable
