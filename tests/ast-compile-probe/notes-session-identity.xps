@@ -4,6 +4,7 @@ Dim moduleSession As NotesSession
 Dim moduleNote As NotesDocument = Nothing
 Dim initializedModuleSession As New NotesSession()
 Dim moduleName As NotesName = initializedModuleSession.CreateName("CN=Module Initializer/OU=AST/O=Example")
+Dim moduleUserName As NotesName = initializedModuleSession.UserNameObject
 
 Sub Main()
     Dim session As NotesSession
@@ -22,6 +23,7 @@ Sub Main()
     moduleSession.ConvertMIME = False
     initializedModuleSession.ConvertMIME = False
     Print moduleName.Canonical
+    Print moduleUserName.Canonical
     Print moduleNote.GetFirstItem("Subject")
     Print session.EffectiveUserName
     Set name = session.UserNameObject

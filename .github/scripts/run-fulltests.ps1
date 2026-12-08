@@ -423,6 +423,9 @@ if (Should-Run 'notes') {
   $notesModuleInitializerSource = './tests/ast-compile-probe/notes-module-initializer-type-error.xps'
   $notesModuleInitializer = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesModuleInitializerSource,'-o',(Join-Path $fullTestOutputRoot 'notes-module-initializer-type-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes module initializer type diagnostic'
   if ($notesModuleInitializer.ExitCode -eq 0 -or $notesModuleInitializer.Output -notmatch 'XPS2001' -or $notesModuleInitializer.Output -notmatch 'notes-module-initializer-type-error\.xps:3:') { throw 'Notes module initializer type mismatch diagnostic did not preserve XPS2001 and its source line.' }
+  $notesModulePropertyInitializerSource = './tests/ast-compile-probe/notes-module-initializer-property-type-error.xps'
+  $notesModulePropertyInitializer = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesModulePropertyInitializerSource,'-o',(Join-Path $fullTestOutputRoot 'notes-module-initializer-property-type-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes module property initializer type diagnostic'
+  if ($notesModulePropertyInitializer.ExitCode -eq 0 -or $notesModulePropertyInitializer.Output -notmatch 'XPS2001' -or $notesModulePropertyInitializer.Output -notmatch 'notes-module-initializer-property-type-error\.xps:3:') { throw 'Notes module property initializer type mismatch diagnostic did not preserve XPS2001 and its source line.' }
   Write-Host 'NOTES_MODULE_INITIALIZER_TYPE_DIAGNOSTIC_OK'
   Write-Host 'END Notes module initializer type validation'
   $notesPasswordOpenSource = './samples/notes-session-password-local-open-runtime-test.xps'

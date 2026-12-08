@@ -3331,6 +3331,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   FullTest passed on 2026-12-08 with
   `FULLTEST_SUITE_PASSED=notes`, including the initializer diagnostic, CLI/MCP
   compile parity and full runtime surface audit.
+- 2026-12-08 Notes typed member initializer slice: module fields initialized
+  from a Notes member/property expression now retain typed storage when AST
+  binding confirms the result is exactly the declared Notes type. The positive
+  `NotesSession.UserNameObject` to `NotesName` case passes the Notes surface
+  audit and CLI/MCP compile parity; an incompatible `NotesSession.Username`
+  result produces XPS2001 at the initializer span. The full local Windows Notes
+  FullTest passed with both call and property mismatch diagnostics. Other
+  initialized field shapes and the broader Notes Variant ownership/read/
+  lifecycle audit remain open.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.
