@@ -379,6 +379,17 @@ if (!typedDbDirectorySource.Contains("XPScriptNotesDbDirectory", StringCompariso
     throw new InvalidOperationException("Typed NotesDBDirectory locals must retain generated runtime storage in AST emission.");
 Console.WriteLine("Typed NotesDBDirectory storage: OK");
 
+const string typedViewColumn = "Sub Main()\nDim column As NotesViewColumn\nPrint column.Parent.Name\nPrint column.Title\nPrint column.IsFormula\nCall column.Recycle()\nEnd Sub";
+var typedViewColumnPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-view-column.xps");
+await File.WriteAllTextAsync(typedViewColumnPath, typedViewColumn);
+var typedViewColumnSource = await AstCompiler.GenerateSourceAsync(
+    typedViewColumnPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-view-column-source"),
+    "linux-x64");
+if (!typedViewColumnSource.Contains("XPScriptNotesViewColumn", StringComparison.Ordinal))
+    throw new InvalidOperationException("Typed NotesViewColumn locals must retain generated runtime storage in AST emission.");
+Console.WriteLine("Typed NotesViewColumn storage: OK");
+
 const string reusedNotesLocalName = "Sub First()\nDim item As NotesItem\nEnd Sub\nSub Second()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
 var reusedNotesLocalNameAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [reusedNotesLocalName])!;
@@ -603,6 +614,7 @@ var classes = new[]
     (Runtime: "XPScriptNotesDatabase", Surface: "NotesDatabase", Anchor: (string?)"QueryAccess"),
     (Runtime: "XPScriptNotesItem", Surface: "NotesItem", Anchor: (string?)null),
     (Runtime: "XPScriptNotesView", Surface: "NotesView", Anchor: (string?)null),
+    (Runtime: "XPScriptNotesViewColumn", Surface: "NotesViewColumn", Anchor: (string?)null),
     (Runtime: "XPScriptNotesDocumentCollection", Surface: "NotesDocumentCollection", Anchor: (string?)null),
     (Runtime: "XPScriptNotesViewNavigator", Surface: "NotesViewNavigator", Anchor: (string?)null),
     (Runtime: "XPScriptNotesViewEntry", Surface: "NotesViewEntry", Anchor: (string?)null),

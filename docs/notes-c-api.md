@@ -13,6 +13,7 @@ The supported XPscript Notes classes are:
 - `NotesSession`
 - `NotesDatabase`
 - `NotesDBDirectory`
+- `NotesViewColumn`
 - `NotesView`
 - `NotesDocumentCollection`
 - `NotesNoteCollection`
@@ -153,6 +154,13 @@ Create a view from an open `NotesDatabase`.
 Dim view As NotesView
 Set view = db.OpenView("People")
 ```
+
+`view.Columns` returns typed `NotesViewColumn` objects. Each column exposes
+its position, item name, title/formula, width, font and number/date formatting,
+sort/display flags, and Domino query classification. Recycle a column when
+finished. The compile-only `samples/notes-view-extended-surface.xps` covers
+all exposed column members; `samples/notes-view-columnnames-domino-runtime-test.xps`
+covers live view metadata.
 
 `NotesViewEntry.IsConflict` is `True` when the underlying document contains the native `$Conflict` marker. Category and total entries return `False`; the AST runtime reads the marker through the native Notes API.
 

@@ -85,6 +85,7 @@ internal static class AstObjectSupportRegistry
         "NotesViewEntry",
         "NotesViewEntryCollection",
         "NotesViewNavigator",
+        "NotesViewColumn",
         "NotesDBDirectory",
     }.ToDictionary(name => name,
         name => name.Equals("NotesDBDirectory", StringComparison.OrdinalIgnoreCase)

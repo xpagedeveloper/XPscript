@@ -258,6 +258,11 @@ generated storage.
 binding. The existing Windows runtime sample exercises all directory members,
 and the strict audit checks the full surface and concrete generated type.
 
+`NotesViewColumn` now uses typed local storage for values returned by
+`NotesView.Columns`. The compile-only view sample covers all 45 public
+properties, and the strict audit verifies the generated CLR type and complete
+member surface.
+
 `NotesDXLImporter` and `NotesDXLExporter` are also included in the generated-
 signature typed Notes surface. Their existing DXL import/export sample already
 exercises the full declared API and lifecycle; the strict audit now asserts

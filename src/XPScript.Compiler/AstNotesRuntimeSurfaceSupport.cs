@@ -25,7 +25,7 @@ internal static class AstNotesRuntimeSurfaceSupport
     private static readonly string[] TypedRuntimeTypeNames =
     [
         "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDbDirectory", "XPScriptNotesDocument",
-        "XPScriptNotesView", "XPScriptNotesViewNavigator", "XPScriptNotesViewEntry",
+        "XPScriptNotesView", "XPScriptNotesViewColumn", "XPScriptNotesViewNavigator", "XPScriptNotesViewEntry",
         "XPScriptNotesViewEntryCollection", "XPScriptNotesNoteCollection",
         "XPScriptNotesName", "XPScriptNotesDatabaseAccess",
         "XPScriptNotesDocumentCollection", "XPScriptNotesItem", "XPScriptNotesRichTextItem", "XPScriptNotesDateTime",

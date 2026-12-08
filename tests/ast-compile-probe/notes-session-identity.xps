@@ -195,3 +195,19 @@ Sub CompileTypedDbDirectory()
     Set database = directory.OpenDatabase("names.nsf")
     Call directory.Recycle()
 End Sub
+
+Sub CompileTypedViewColumn()
+    Dim session As NotesSession
+    Dim database As NotesDatabase
+    Dim view As NotesView
+    Dim column As NotesViewColumn
+    Dim columns As Variant
+    Set database = session.OpenDatabase("", "names.nsf")
+    Set view = database.GetView("($Users)")
+    columns = view.Columns
+    Set column = columns(0)
+    Print column.Parent.Name
+    Print column.Title
+    Print column.IsFormula
+    Call column.Recycle()
+End Sub

@@ -2492,6 +2492,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     identity fixture passes focused CLI/MCP compile parity; the local Windows
     DBDirectory runtime fixture verifies enumeration, opening, and lifecycle.
     The local Windows Notes FullTest passed (`FULLTEST_SUITE_PASSED=notes`).
+  - [x] Preserve typed `NotesViewColumn` locals from the `NotesView.Columns`
+    array. The strict audit covers all 45 public column members and confirms
+    concrete generated storage with no missing FullTest coverage. The view
+    sample and identity compile probe cover typed element properties and
+    recycle; Release build, CLI validation, CLI/MCP compile parity, and local
+    Windows Notes FullTest passed (`FULLTEST_SUITE_PASSED=notes`).
   - [ ] Migrate the remaining Notes types individually. Runtime-backed
     local types now preserve direct `Set` and standalone `Recycle()` syntax for
     AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment
