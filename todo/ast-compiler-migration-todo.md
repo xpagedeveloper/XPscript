@@ -3374,3 +3374,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.
+- 2026-12-08 local Windows regression gates: on committed revision `58f26bd0`,
+  XP Runtime FullTest passed (`FULLTEST_SUITE_PASSED=runtime`) and Platform
+  FullTest passed (`FULLTEST_SUITE_PASSED=platform`). This adds Windows-local
+  evidence for runtime behavior, application isolation/concurrency, archive,
+  spreadsheet, HTTP/TLS, NetworkTools and CLI/MCP fixtures. Generated XLSX
+  files modified by the runtime suite were restored after verification. These
+  suites do not close the still-open complete syntax/runtime compatibility
+  matrix, Notes manual integration gate, Android device interaction, or
+  cross-platform manual checks.
