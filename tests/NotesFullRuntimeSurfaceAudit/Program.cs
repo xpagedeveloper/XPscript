@@ -91,10 +91,10 @@ var astNotesRuntimeTypeNames = astNotesRuntimeClasses.Cast<object>()
     .Select(identifier => identifier?.GetType().GetProperty("ValueText")?.GetValue(identifier)?.ToString())
     .Where(name => name is not null)
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail" })
+foreach (var runtimeType in new[] { "XPScriptNotesSession", "XPScriptNotesDatabase", "XPScriptNotesDocument", "XPScriptNotesView", "XPScriptNotesName", "XPScriptNotesStream", "XPScriptNotesMail", "XPScriptNotesRichTextTab" })
     if (!astNotesRuntimeTypeNames.Contains(runtimeType))
         throw new InvalidOperationException($"AST Notes runtime surface is missing {runtimeType}.");
-Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream and NotesMail runtime surfaces: OK");
+Console.WriteLine("AST NotesSession, NotesDatabase, NotesDocument, NotesView, NotesName, NotesStream, NotesMail and NotesRichTextTab runtime surfaces: OK");
 
 const string typedNotesMail = "Sub Main()\nDim session As NotesSession\nDim mail As NotesMail\nSet mail = session.CreateMail()\nmail.Subject = \"AST compile only\"\nPrint mail.Subject\nSet mail = Nothing\nCall mail.Recycle()\nEnd Sub";
 var typedNotesMailPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-mail.xps");
@@ -110,6 +110,22 @@ if (!typedNotesMailSource.Contains("XPScriptNotesMail mail", StringComparison.Or
     throw new InvalidOperationException("NotesMail locals must retain typed storage and bind factory, property and lifecycle members. Generated references: " +
         string.Join(" | ", typedNotesMailSource.Split('\n').Where(line => line.Contains("mail", StringComparison.OrdinalIgnoreCase) || line.Contains("CreateMail", StringComparison.Ordinal))));
 Console.WriteLine("Typed NotesMail factory, property and lifecycle binding: OK");
+
+const string typedNotesRichTextTab = "Sub Main()\nDim style As NotesRichTextParagraphStyle\nDim tab As NotesRichTextTab\nSet tab = style.SetTab(1440, 0)\nPrint tab.Position\nPrint tab.Type\nCall tab.Recycle()\nEnd Sub";
+var typedNotesRichTextTabPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-tab.xps");
+await File.WriteAllTextAsync(typedNotesRichTextTabPath, typedNotesRichTextTab);
+var typedNotesRichTextTabSource = await AstCompiler.GenerateSourceAsync(
+    typedNotesRichTextTabPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-tab-source"),
+    "linux-x64");
+if (!typedNotesRichTextTabSource.Contains("XPScriptNotesRichTextTab tab", StringComparison.Ordinal) ||
+    !typedNotesRichTextTabSource.Contains("SetTab(", StringComparison.Ordinal) ||
+    !typedNotesRichTextTabSource.Contains("tab.Position", StringComparison.Ordinal) ||
+    !typedNotesRichTextTabSource.Contains("tab.Type", StringComparison.Ordinal) ||
+    !typedNotesRichTextTabSource.Contains("XPScriptNotes.RecycleValue(tab)", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesRichTextTab locals must retain typed storage and bind SetTab results, numeric properties and lifecycle members. Generated references: " +
+        string.Join(" | ", typedNotesRichTextTabSource.Split('\n').Where(line => line.Contains("tab", StringComparison.OrdinalIgnoreCase) || line.Contains("SetTab", StringComparison.Ordinal))));
+Console.WriteLine("Typed NotesRichTextTab SetTab, numeric properties and lifecycle binding: OK");
 
 const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nstream.Position = 0\nCall stream.ReadText()\nEnd Sub";
 var typedNotesStreamPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream.xps");

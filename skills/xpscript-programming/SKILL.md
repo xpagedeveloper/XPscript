@@ -295,6 +295,19 @@ Call mail.Recycle()
 Call session.Recycle()
 ```
 
+When using rich-text paragraph tabs, declare the returned tab with its Notes
+type to get checked property access and lifecycle handling. The paragraph style
+is currently dynamically bound:
+
+```xpscript
+Dim paragraphStyle As Variant
+Dim tab As NotesRichTextTab
+Set tab = paragraphStyle.SetTab(1440, 0)
+Print tab.Position
+Print tab.Type
+Call tab.Recycle()
+```
+
 Use the documented `NotesConst` members such as `NotesConst.All` for note-class masks instead of hard-coding the numeric values.
 
 Use `New NotesSession()` for platform autodetection. On Windows it resolves the HCL Notes/Domino installer registry entries for the program directory, then the shared runtime resolves `notes.ini` and its `Directory=` data path. You can also pass a `notes.ini` path as the first argument: `New NotesSession(notesIni)` reads `NotesProgram` to locate the native runtime, and `New NotesSession(notesIni, idPassword)` also supplies the ID password. With a runtime-directory first argument, the existing forms remain `New NotesSession(runtimeDirectory, notesIni)` and `New NotesSession(runtimeDirectory, notesIni, idPassword)`.

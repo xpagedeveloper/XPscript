@@ -2440,6 +2440,11 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     local Windows Notes FullTest passed on 2026-12-08. CLI/MCP compile parity
     is provided by the identity fixture checkpoint in Notes FullTest. Runtime
     mail delivery remains dependent on a configured Notes/Domino host.
+  - [x] Preserve uninitialized local `NotesRichTextTab` declarations and
+    import its generated runtime signatures. The identity fixture and surface
+    audit cover typed `SetTab` results, `Position`, `Type`, replacement and
+    recycle; local Windows Notes FullTest passed on 2026-12-08. CLI/MCP compile
+    parity is covered by the identity fixture checkpoint.
   - [ ] Migrate the remaining Notes types individually. Runtime-backed
     local types now preserve direct `Set` and standalone `Recycle()` syntax for
     AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment

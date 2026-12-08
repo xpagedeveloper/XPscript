@@ -22,6 +22,8 @@ Sub Main()
     Dim dateTime As NotesDateTime
     Dim agent As NotesAgent
     Dim mail As NotesMail
+    Dim paragraphStyle As NotesRichTextParagraphStyle
+    Dim tab As NotesRichTextTab
     Dim failedFields As Variant
     Set session = New NotesSession()
     session.ConvertMIME = False
@@ -87,5 +89,10 @@ Sub Main()
     Print mail.Subject
     Set mail = Nothing
     Call mail.Recycle()
+    Set tab = paragraphStyle.SetTab(1440, 0)
+    Print tab.Position
+    Print tab.Type
+    Set tab = Nothing
+    Call tab.Recycle()
     Call session.Recycle()
 End Sub
