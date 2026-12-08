@@ -268,6 +268,9 @@ identity fixture checks a `NotesName` initialized from
 `NotesSession.CreateName` and another initialized from
 `NotesSession.UserNameObject`; the strict audit asserts concrete generated
 storage for both factory and member initializers.
+The full Notes session runtime sample also initializes `NotesName` directly
+from `UserNameObject`, verifies the value, and recycles it; the local Windows
+run passed.
 
 `NotesDXLImporter` and `NotesDXLExporter` are also included in the generated-
 signature typed Notes surface. Their existing DXL import/export sample already

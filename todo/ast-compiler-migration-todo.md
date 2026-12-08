@@ -2510,7 +2510,9 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     initializes a local `NotesName` from `NotesSession.UserNameObject`; the
     strict surface audit confirms concrete `XPScriptNotesName` storage in AST
     output. Focused audit, compiler Release build, CLI validation, CLI/MCP
-    compile parity, and local Windows Notes FullTest passed.
+    compile parity, and local Windows Notes FullTest passed. The full Notes
+    session runtime sample now also exercises the initialized local against the
+    installed Notes client; the external Windows run passed.
   - [ ] Migrate the remaining Notes types individually. Runtime-backed
     local types now preserve direct `Set` and standalone `Recycle()` syntax for
     AST binding, including `NotesDateTime` and `NotesAgent`. Typed assignment

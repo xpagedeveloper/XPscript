@@ -446,7 +446,7 @@ if (Should-Run 'notes') {
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesStreamPositionSource,'-o',(Join-Path $fullTestOutputRoot 'notes-stream-position-int32'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Typed NotesStream Int32 property assignment'
   if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   Write-Host 'NOTES_STREAM_TYPED_INT32_PROPERTY_OK'
-  foreach ($sample in @('notes-dxl-import-export-surface','notes-stream-runtime-test','notes-view-key-runtime-test','notes-richtext-numeric-setters-runtime-test','notes-item-array-runtime-test','notes-dxl-log-runtime-test','notes-modified-documents-runtime-test','notes-computewithform-byref-runtime-test','notes-full-domino-runtime-test','notes-mail-surface','notes-mail-no-mime-surface','notes-ping-server-runtime-test')) {
+  foreach ($sample in @('notes-dxl-import-export-surface','notes-stream-runtime-test','notes-view-key-runtime-test','notes-richtext-numeric-setters-runtime-test','notes-item-array-runtime-test','notes-dxl-log-runtime-test','notes-modified-documents-runtime-test','notes-computewithform-byref-runtime-test','notes-full-domino-runtime-test','notes-session-full-runtime-test','notes-mail-surface','notes-mail-no-mime-surface','notes-ping-server-runtime-test')) {
     $source = "./samples/$sample.xps"
     $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$source,'-o',(Join-Path $fullTestOutputRoot "ast-$sample"),'--runtime=false','--debug') $compileTimeoutMilliseconds "Notes AST compile $source"
     if ($r.ExitCode -ne 0) { exit $r.ExitCode }

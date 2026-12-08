@@ -11,12 +11,19 @@ Sub Main()
 
     failures = 0
     Set session = New NotesSession()
+    Dim initializedUsernameObject As NotesName = session.UserNameObject
 
     If session.EffectiveUserName <> session.UserName Then
         Print "FAIL EffectiveUserName must match the active Notes user"
         failures = failures + 1
     End If
     Set usernameObject = session.UserNameObject
+    If initializedUsernameObject Is Nothing Then
+        Print "FAIL typed UserNameObject initializer must return the active Notes user"
+        failures = failures + 1
+    Else
+        Call initializedUsernameObject.Recycle()
+    End If
     If usernameObject Is Nothing Then
         Print "FAIL UserNameObject must be created from the active Notes user"
         failures = failures + 1
