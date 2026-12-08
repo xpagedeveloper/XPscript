@@ -255,8 +255,20 @@ if (!generatedModuleFieldSource.Contains(
     !generatedModuleFieldSource.Contains(
         "moduleUserName = initializedModuleSession.UserNameObject",
         StringComparison.Ordinal) ||
+    !generatedModuleFieldSource.Contains(
+        "public static dynamic defaultModuleSession = null;",
+        StringComparison.Ordinal) ||
+    !generatedModuleFieldSource.Contains(
+        "defaultModuleSession = XPScriptNotes.CreateSession()",
+        StringComparison.Ordinal) ||
+    !generatedModuleFieldSource.Contains(
+        "public static XPScriptNotesSession initializedModuleSession = default!;",
+        StringComparison.Ordinal) ||
+    !generatedModuleFieldSource.Contains(
+        "initializedModuleSession = XPScriptNotes.CreateSession(\"notes.ini\")",
+        StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains("GetFirstItem", StringComparison.Ordinal))
-    throw new InvalidOperationException("Notes module fields must retain typed storage for Nothing and compatible factory-call/member initializers lowered through AST. Generated references: " +
+    throw new InvalidOperationException("Notes module fields must retain typed storage for Nothing and compatible explicit New/factory-call/member initializers lowered through AST while preserving the parameterless NotesSession fallback. Generated references: " +
         string.Join(" | ", generatedModuleFieldSource.Split('\n').Where(line => line.Contains("moduleNote", StringComparison.OrdinalIgnoreCase) || line.Contains("moduleName", StringComparison.OrdinalIgnoreCase) || line.Contains("moduleUserName", StringComparison.OrdinalIgnoreCase))));
 Console.WriteLine("Notes module field initializer AST lowering: OK");
 

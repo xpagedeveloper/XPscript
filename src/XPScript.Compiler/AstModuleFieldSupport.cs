@@ -46,7 +46,9 @@ internal static class AstModuleFieldSupport
                 var isNothing = initializer is LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.NothingKeyword or SyntaxKind.NullKeyword or SyntaxKind.EmptyKeyword };
                 var newInitializer = initializer as NewExpressionSyntax;
                 var supportedNewInitializer = newInitializer is not null && newInitializer.Arguments.All(IsSupportedConstructorArgument);
-                var notesSessionInitializer = field.IsNewInitializer && typeName.Equals("NotesSession", StringComparison.OrdinalIgnoreCase) && supportedNewInitializer;
+                var notesSessionInitializer = field.IsNewInitializer &&
+                    typeName.Equals("NotesSession", StringComparison.OrdinalIgnoreCase) &&
+                    supportedNewInitializer && newInitializer!.Arguments.Count == 0;
                 var dateInitializer = IsSupportedDateInitializer(initializer);
                 var isStringInitializer = stringValue is not null;
                 // Numeric literal initializers have the same direct typed storage contract as
@@ -55,6 +57,8 @@ internal static class AstModuleFieldSupport
                 var hasNotesTypedInitializer = AstNotesRuntimeSurfaceSupport.IsTypedLocalType(typeName) &&
                     initializer is CallExpressionSyntax or MemberAccessExpressionSyntax;
                 var hasSupportedInitializer = initializer is null || isNumeric || isBoolean || isStringInitializer || isNothing || supportedNewInitializer || dateInitializer || hasNotesTypedInitializer;
+                // Parameterless NotesSession creation may return the Notes Nothing sentinel when no runtime is found.
+                // Keep that no-argument case on its compatibility storage path; explicit constructors return sessions.
                 var typed = !notesSessionInitializer && (type != typeof(object) || semantic is not null && !semantic.IsVariant) && hasSupportedInitializer &&
                     (isNumeric || isBoolean ? type == typeof(long) || type == typeof(double) || type == typeof(bool) :
                         isStringInitializer ? type == typeof(string) :

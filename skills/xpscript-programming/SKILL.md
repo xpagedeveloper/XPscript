@@ -80,12 +80,15 @@ Boolean`. Each local `Dim` declarator may also have its own initializer. See
 `samples/local-multiple-declarations.xps` for an executable example.
 
 At module scope, Notes object fields can keep typed storage when initialized
-from a factory call or member/property expression returning that same Notes type, for example
-`Dim session As New NotesSession()` followed by
+with an explicit-argument constructor such as
+`Dim session As New NotesSession("notes.ini")`, or from a factory call or
+member/property expression returning that same Notes type, for example
 `Dim name As NotesName = session.CreateName("CN=Module/OU=AST/O=Example")` or
 `Dim userName As NotesName = session.UserNameObject`.
 The initializer runs before the entry procedure and a mismatched return type is
-diagnosed. See `tests/ast-compile-probe/notes-session-identity.xps`.
+diagnosed. Parameterless `As New NotesSession()` retains compatibility storage
+because runtime autodetection can return the Notes Nothing sentinel. See
+`tests/ast-compile-probe/notes-session-identity.xps`.
 
 An explicitly declared `Variant` can receive dynamic member calls such as
 `parsed.Stringify()` even with `Option Declare`; undeclared variable names

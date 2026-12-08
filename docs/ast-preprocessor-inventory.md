@@ -207,13 +207,15 @@ The active `AstCompiler` Notes runtime gate reads parsed identifier tokens, so N
 
 Application UI and executable metadata are now selected from parsed assignment nodes. The AST compiler emits build markers from literal right-hand-side values, including assignments in top-level statements. The compilation snapshot reuses the parsed unit to stage `Application.Icon` dependencies; it no longer runs `ApplicationObjectPreprocessor` or rewrites XPscript source for metadata. `ApplicationUiMetadataProbe` covers icon metadata, missing/empty icons, and Windows executable output; its focused Windows wrapper run passed. `AstApplicationRuntimeProbe` verifies icon dependency inclusion and ignores comment/string-only mentions; its focused Windows run passed. Both probes are wired into XP Runtime FullTest, which passed on Windows on 2026-12-05 with both Application checkpoints green. The Language FullTest also passed on Windows, including CLI/MCP runtime-feature selection. The wider pre-parse pass audit remains open.
 
-Follow-up for Notes module initializers: a typed module field initialized by a
-Notes factory call or member/property expression remains syntax for binding and
-keeps typed storage when the result exactly matches the declared Notes type.
-Mismatches are reported as XPS2001. `notes-session-identity.xps` covers the
-positive CLI/MCP compile path, and the Notes surface audit checks generated
-typed fields and initializers. Other initialized field forms remain part of
-the migration audit.
+Follow-up for Notes module initializers: a typed module field initialized by an
+explicit-argument `As New NotesSession(...)`, a Notes factory call, or a
+member/property expression remains syntax for binding and keeps typed storage
+when the result exactly matches the declared Notes type. Parameterless
+`As New NotesSession()` retains compatibility storage because runtime
+autodetection can return the Notes Nothing sentinel. Mismatches are reported as
+XPS2001. `notes-session-identity.xps` covers CLI/MCP compile parity, and the
+Notes surface audit checks explicit and parameterless generated fields and
+initializers. Other initialized field forms remain part of the migration audit.
 
 A further source-tree audit found and removed 17 unreferenced `*Preprocessor`
 classes with no production or test callers. They were not registered with the

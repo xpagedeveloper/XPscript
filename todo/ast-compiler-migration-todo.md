@@ -3340,6 +3340,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   FullTest passed with both call and property mismatch diagnostics. Other
   initialized field shapes and the broader Notes Variant ownership/read/
   lifecycle audit remain open.
+- 2026-12-08 NotesSession module constructor slice: explicit-argument module
+  fields such as `Dim initializedModuleSession As New NotesSession("notes.ini")`
+  now use typed NotesSession storage and AST initializer binding. Parameterless
+  `As New NotesSession()` remains dynamically stored because runtime
+  autodetection can return the Notes Nothing sentinel. The fixture checks both
+  forms; CLI compile, CLI/MCP compile parity, Notes surface audit, and the full
+  local Windows Notes FullTest passed (`FULLTEST_SUITE_PASSED=notes`). The AST
+  migration Definition of Done remains open.
 - The AST migration Definition of Done remains open. Do not change the release
   version or close rollout gates until the outstanding audit and required
   FullTest evidence are complete.
