@@ -3601,6 +3601,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   agent calls; the full local Windows Notes FullTest passed. Both RunOnServer
   overloads remain covered by the typed Notes surface audit. The Notes API
   compatibility matrix remains partial.
+- 2026-12-09 NotesAgent parameter Note ID follow-up: clarified that omitted IDs
+  are passed to the native API as zero/empty, while `Run(noteId)` passes its
+  parsed hexadecimal Note ID to `SetParamNoteID` and `RunOnServer(noteId)` passes
+  it as `nidParamDoc` to `ClientRunServerAgent`. Added the local parameterized
+  run to the NotesAgent sample and typed surface audit, and documented both
+  `Run` overloads in API and IntelliSense references.
 - 2026-12-09 NotesAgent.RunOnServer dispatch correction: remote database calls
   now invoke HCL `ClientRunServerAgent` with the agent Note ID and optional
   parameter Note ID; local databases retain LotusScript's local-run behavior.

@@ -123,7 +123,7 @@ if (!typedNotesMailSource.Contains("XPScriptNotesMail mail", StringComparison.Or
         string.Join(" | ", typedNotesMailSource.Split('\n').Where(line => line.Contains("mail", StringComparison.OrdinalIgnoreCase) || line.Contains("CreateMail", StringComparison.Ordinal))));
 Console.WriteLine("Typed NotesMail factory, property and lifecycle binding: OK");
 
-const string typedNotesAgent = "Sub Main()\nDim db As NotesDatabase\nDim agent As NotesAgent\nDim doc As NotesDocument\nDim status As Integer\nSet agent = db.GetAgent(\"CompileProbeAgent\")\nstatus = agent.Run()\nstatus = agent.RunOnServer()\nstatus = agent.RunOnServer(\"00000001\")\nstatus = agent.RunWithDocumentContext(doc)\nPrint agent.ReturnMessage\nCall agent.Recycle()\nEnd Sub";
+const string typedNotesAgent = "Sub Main()\nDim db As NotesDatabase\nDim agent As NotesAgent\nDim doc As NotesDocument\nDim status As Integer\nSet agent = db.GetAgent(\"CompileProbeAgent\")\nstatus = agent.Run()\nstatus = agent.Run(\"00000001\")\nstatus = agent.RunOnServer()\nstatus = agent.RunOnServer(\"00000001\")\nstatus = agent.RunWithDocumentContext(doc)\nPrint agent.ReturnMessage\nCall agent.Recycle()\nEnd Sub";
 var typedNotesAgentPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-agent.xps");
 await File.WriteAllTextAsync(typedNotesAgentPath, typedNotesAgent);
 var typedNotesAgentSource = await AstCompiler.GenerateSourceAsync(
@@ -131,6 +131,7 @@ var typedNotesAgentSource = await AstCompiler.GenerateSourceAsync(
     Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-agent-source"),
     "linux-x64");
 if (!typedNotesAgentSource.Contains("agent.Run()", StringComparison.Ordinal) ||
+    !typedNotesAgentSource.Contains("agent.Run(\"00000001\")", StringComparison.Ordinal) ||
     !typedNotesAgentSource.Contains("agent.RunOnServer()", StringComparison.Ordinal) ||
     !typedNotesAgentSource.Contains("agent.RunOnServer(\"00000001\")", StringComparison.Ordinal) ||
     !typedNotesAgentSource.Contains("agent.RunWithDocumentContext(", StringComparison.Ordinal) ||

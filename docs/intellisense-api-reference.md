@@ -13,6 +13,8 @@
 |---|---|---|---|---|
 | `NotesAgent.RunOnServer()` | `agent.RunOnServer()` | none | Runs through the native Notes server-run API; local databases follow LotusScript behavior and run locally. Returns the native status code. | [notes-agent-runtime-test.xps](../samples/notes-agent-runtime-test.xps) |
 | `NotesAgent.RunOnServer` | `agent.RunOnServer(noteId)` | non-zero hexadecimal parameter Note ID. | Runs on the computer containing the database with the parameter Note ID; local databases run locally. Returns the native status code. | [notes-agent-runtime-test.xps](../samples/notes-agent-runtime-test.xps) |
+| `NotesAgent.Run()` | `agent.Run()` | none | Runs locally without a parameter Note ID; zero is the native empty Note ID. | [notes-agent-runtime-test.xps](../samples/notes-agent-runtime-test.xps) |
+| `NotesAgent.Run` | `agent.Run(noteId)` | non-zero hexadecimal parameter Note ID. | Runs locally with the supplied parameter Note ID. | [notes-agent-runtime-test.xps](../samples/notes-agent-runtime-test.xps) |
 
 ## Native JSON conversion
 
