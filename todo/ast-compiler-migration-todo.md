@@ -3624,3 +3624,5 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Language FullTest and the legacy-comparison corpus. Focused Windows CLI and
   MCP runtime probes pass.
   The AST migration Definition of Done remains open.
+
+- 2026-12-09 DoD audit: reviewed the documented Regex contract and added it as a separate partial row in the AST compatibility matrix. The complete Windows XP Runtime FullTest passed, including AST Spreadsheet runtime (AST_SPREADSHEET_RUNTIME_OK), XPAI stream/provider/tool checks, and structured-output runtime. The matrix remains an initial bounded inventory; broad API and documented built-in family audits remain open. The updated Regex checks passed focused Release CLI/MCP probes but were added after the most recent complete Language FullTest run, so a complete Language FullTest against this revision remains outstanding.
