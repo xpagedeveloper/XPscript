@@ -146,7 +146,7 @@ Array-consuming operations normalize an object reference whose value is `Nothing
 | `CLng` | `CLng(value)` | value. | Converts to Long. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `CSng` | `CSng(value)` | value. | Converts to Single. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `CDbl` | `CDbl(value)` | value. | Converts to Double. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
-| `CCur` | `CCur(value)` | value. | Converts to Currency. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
+| `CCur` | `CCur(value)` | value. | Converts to Currency. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
 | `CBool` | `CBool(value)` | value. | Converts to Boolean. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `CDate` | `CDate(value)` | value. | Converts to Date. | [date-object-enhancements.xps](../samples/date-object-enhancements.xps) |
 | `CVDate` | `CVDate(value)` | value. | Converts to Date using reference-runtime compatibility semantics. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
@@ -187,17 +187,17 @@ See [multiline-string-literals.xps](../samples/multiline-string-literals.xps).
 | `Replace` | `Replace(text, find, replacement)` | source text, find text, replacement. | Replaces matching text. | [compatibility.xps](../samples/compatibility.xps) |
 | `LCase` | `LCase(text)` | text. | Converts to lower case. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `UCase` | `UCase(text)` | text. | Converts to upper case. | [hello.xps](../demo/console/hello.xps) |
-| `LTrim` | `LTrim(text)` | text. | Removes leading whitespace. | [compatibility.xps](../samples/compatibility.xps) |
-| `RTrim` | `RTrim(text)` | text. | Removes trailing whitespace. | [compatibility.xps](../samples/compatibility.xps) |
+| `LTrim` | `LTrim(text)` | text. | Removes leading whitespace. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
+| `RTrim` | `RTrim(text)` | text. | Removes trailing whitespace. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
 | `Trim` | `Trim(text)` | text. | Removes surrounding whitespace. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
-| `StrReverse` | `StrReverse(text)` | text. | Reverses text. | [compatibility.xps](../samples/compatibility.xps) |
+| `StrReverse` | `StrReverse(text)` | text. | Reverses text. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
 | `Space` | `Space(count)` | number of spaces. | Creates repeated spaces. | [compatibility.xps](../samples/compatibility.xps) |
 | `String` | `String(count, character)` | repeat count and character/value. | Creates repeated-character string. | [compatibility.xps](../samples/compatibility.xps) |
 | `Chr` | `Chr(code)` | character code. | Converts code to character. | [compatibility.xps](../samples/compatibility.xps) |
-| `Asc` | `Asc(text)` | text. | Returns first character code. | [compatibility.xps](../samples/compatibility.xps) |
+| `Asc` | `Asc(text)` | text. | Returns first character code. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
 | `Val` | `Val(text)` | numeric text. | Parses leading numeric content. | [compatibility.xps](../samples/compatibility.xps) |
-| `Str` | `Str(number)` | number. | Formats number as text. | [compatibility.xps](../samples/compatibility.xps) |
-| `StrCompare` | `StrCompare(left, right [, compare])` | two strings and optional comparison mode. | Compares strings using XPScript compatibility semantics. | [compatibility.xps](../samples/compatibility.xps) |
+| `Str` | `Str(number)` | number. | Formats number as text, prefixing nonnegative values with a space. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
+| `StrCompare` | `StrCompare(left, right [, compare])` | two strings and optional comparison mode. | Compares strings using XPScript compatibility semantics. | [strcompare-runtime-next.xps](../tests/ast-compile-probe/strcompare-runtime-next.xps) |
 | `StrConv` | `StrConv(text, conversion)` | text; `upper/lower/proper` or numeric 1/2/3. | Applies case conversion. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `StrLeft` | `StrLeft(text, delimiter)` | text and delimiter. | Text before first delimiter. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `StrLeftBack` | `StrLeftBack(text, delimiter)` | text and delimiter. | Text before last delimiter. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
@@ -231,7 +231,7 @@ See [Date and time](date-time.md) for Date object extensions.
 |---|---|---|---|---|
 | `Abs` | `Abs(number)` | number. | Absolute value. | [compatibility.xps](../samples/compatibility.xps) |
 | `Int` | `Int(number)` | number. | Floors value. | [compatibility.xps](../samples/compatibility.xps) |
-| `Fix` | `Fix(number)` | number. | Truncates toward zero. | [compatibility.xps](../samples/compatibility.xps) |
+| `Fix` | `Fix(number)` | number. | Truncates toward zero. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
 | `Round` | `Round(number [, digits])` | number and optional decimal digits. | Rounds value. | [compatibility.xps](../samples/compatibility.xps) |
 | `Sqr` | `Sqr(number)` | non-negative number. | Square root. | [compatibility.xps](../samples/compatibility.xps) |
 | `Sgn` | `Sgn(number)` | number. | Returns sign. | [compatibility.xps](../samples/compatibility.xps) |
@@ -243,7 +243,7 @@ See [Date and time](date-time.md) for Date object extensions.
 | `Hex` | `Hex(number)` | integer value. | Formats value as hexadecimal text. | [compatibility.xps](../samples/compatibility.xps) |
 | `Bin` | `Bin(number)` | integer value. | Formats value as binary text. | [compatibility.xps](../samples/compatibility.xps) |
 | `Date` | `Date()` | none | Current local date. | [date-object-enhancements.xps](../samples/date-object-enhancements.xps) |
-| `Now` | `Now()` | none | Current local date/time. | [date-object-enhancements.xps](../samples/date-object-enhancements.xps) |
+| `Now` | `Now()` | none | Current local date/time. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
 | `DateNumber` | `DateNumber(year, month, day)` | year, month, day. | Creates Date. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `TimeNumber` | `TimeNumber(hour, minute, second)` | hour, minute, second. | Creates time value. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `DateAdd` | `DateAdd(interval, number, date)` | interval, signed amount, source Date. | Adds date interval. | [compatibility.xps](../samples/compatibility.xps) |

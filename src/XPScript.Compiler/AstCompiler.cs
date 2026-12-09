@@ -332,6 +332,9 @@ public static class AstCompiler
         }
         var runtimeSyntax = AstRuntimeFeatureSupport.ParseForRuntimeFeatureDetection(fullSource, optionBase);
         var runtimeFeatures = RuntimeFeatures.Detect(runtimeSyntax);
+        var usesReferenceStringRuntime = AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(runtimeSyntax,
+            "Base64Decode", "Base64Encode", "InstrB", "IsList", "LSet", "LeftB", "MidB", "RSet", "RightB",
+            "StrConv", "StrLeft", "StrLeftBack", "StrRight", "StrRightBack", "StrToken", "UChr", "Uni");
         if (usesNetworkTools)
             runtimeFeatures = runtimeFeatures with { NetworkTools = true };
         var targetRestriction = runtimeFeatures.UnavailableFor(activeTarget).FirstOrDefault();
@@ -629,6 +632,7 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("Array", typeof(long[]), [typeof(long), typeof(long)]));
         symbols.Declare(new FunctionSymbol("Array", typeof(object[]), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("CStr", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("ListTag", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("LBound", typeof(long), [typeof(object)]));
         symbols.Declare(new FunctionSymbol("UBound", typeof(long), [typeof(object)]));
         symbols.Declare(new FunctionSymbol("LBound", typeof(long), [typeof(object), typeof(long)]));
@@ -718,8 +722,21 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("Join", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Join", typeof(string), [typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("CDate", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
-        foreach (var builtin in new[] { "Base64Decode", "Base64Encode", "CByte", "CCur", "CSng", "CVar", "DataType", "DateAdd", "DateDiff", "Day", "FromBase64", "InstrB", "IsArray", "IsDate", "IsObject", "IsScalar", "LeftB", "ListTag", "LSet", "Month", "RightB", "RSet", "Space", "String", "StrLeft", "StrLeftBack", "StrReverse", "StrRight", "StrRightBack", "StrToken", "TimeNumber", "ToBase64", "UrlDecode", "UrlEncode", "MD5", "SHA1", "SHA256", "SHA384", "SHA512", "HMACSHA256", "HMACSHA384", "HMACSHA512" })
+        foreach (var builtin in new[] { "Base64Decode", "Base64Encode", "CByte", "CCur", "CSng", "CVar", "DataType", "DateAdd", "DateDiff", "Day", "FromBase64", "IsArray", "IsDate", "IsObject", "IsScalar", "Month", "Space", "String", "StrReverse", "TimeNumber", "ToBase64", "UrlDecode", "UrlEncode", "MD5", "SHA1", "SHA256", "SHA384", "SHA512", "HMACSHA256", "HMACSHA384", "HMACSHA512" })
             symbols.Declare(new FunctionSymbol(builtin, typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("InstrB", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("InstrB", typeof(object), [typeof(object), typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("LeftB", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("RightB", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("Base64Decode", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("Base64Encode", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("LSet", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("RSet", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("StrLeft", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("StrLeftBack", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("StrRight", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("StrRightBack", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("StrToken", typeof(object), [typeof(object), typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("RegexValidate", typeof(bool), [typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(bool)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         // These predicates are Boolean-valued even though the compatibility
         // runtime exposes most legacy built-ins through Variant carriers.
@@ -846,6 +863,7 @@ public static class AstCompiler
         { NativeTargetName = "XPScriptNativeJson.Parse" });
         symbols.Declare(new FunctionSymbol("Date", typeof(object), [], XpTypeSymbol.Variant, []));
         symbols.Declare(new FunctionSymbol("Date$", typeof(object), [], XpTypeSymbol.Variant, []));
+        symbols.Declare(new FunctionSymbol("Now", typeof(object), [], XpTypeSymbol.Variant, []));
         symbols.Declare(new FunctionSymbol("InputBox", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("InputBox", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("InputBox", typeof(object), [typeof(object), typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
@@ -1188,6 +1206,7 @@ using XpJsonArray = XPScriptJsonArray;
 using XpJsonElement = XPScriptJsonElement;
 {{AstJsonRuntimeSource.Code}}
 {{AstPrintFormattingRuntimeSource.Code}}
+{{(usesReferenceStringRuntime ? ReferenceRuntimeExtensionsSource.Code : "")}}
 {{(AstDialogSupport.UsesRuntime(runtimeSyntax) ? UIDialogRuntimeSource.Code : "")}}
 {{(runtimeFeatures.Ui ? UIExtensionRuntimeSource.Code + (AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(runtimeSyntax, "UIListView") ? UIListViewRuntimeSource.Code : "") + (usesUIFormSchema ? Environment.NewLine + UIFormValidationRuntimeSource.Code : "") : "")}}
 {{(usesArchive ? ArchiveRuntimeSource.Code + ArchiveMemoryRuntimeSource.Code + ArchiveIteratorRuntimeSource.Code : "")}}
@@ -1537,21 +1556,18 @@ internal static class Program
     public static object WeekdayName(object? weekday, object? abbreviate = null) => XPScriptRuntime.WeekdayName(Convert.ToInt32(weekday), abbreviate is not null && Convert.ToBoolean(abbreviate));
     public static object Day(object value) => ToDateTime(value).Day;
     public static object FromBase64(object value) => Base64Decode(value);
-    public static object InstrB(params object?[] values) => InStr(1L, values.Length > 1 ? values[0] : null, values.Length > 1 ? values[1] : null);
     public static object IsArray(object value) => XPScriptRuntime.IsArray(value);
     public static object IsDate(object value) => DateTime.TryParse(CStr(value), out _);
     public static object IsElement(object value) => value is not null;
     public static bool IsEmpty(object value) => value is null;
     public static object IsObject(object value) => XPScriptNullRuntime.IsObject(value);
     public static object IsScalar(object value) => XPScriptNullRuntime.IsScalar(value);
-    public static object LeftB(object value, object count) => Left(value, count);
     public static object ListTag(object value) => value is System.Collections.DictionaryEntry entry ? CStr(entry.Key) : value.GetType().GetProperty("Key")?.GetValue(value)?.ToString() ?? string.Empty;
     public static object LSet(object value, object width) => CStr(value).PadRight(Convert.ToInt32(width));
     public static object Mid(object value, object start, object? count = null)
     {
         return count is null ? XPScriptRuntime.Mid(value, Convert.ToInt32(start)) : XPScriptRuntime.Mid(value, Convert.ToInt32(start), Convert.ToInt32(count));
     }
-    public static object MidB(object value, object start, object? count = null) => Mid(value, start, count);
     public static object MidBP(object value, object start, object? count = null) => Mid(value, start, count);
     public static object Month(object value) => ToDateTime(value).Month;
     public static object Hour(object? value) => XPScriptRuntime.Hour(ToDateTime(value));
@@ -1578,7 +1594,6 @@ internal static class Program
         }
     }
     public static bool RegexValidate(object? value, object? pattern) => CompileRegex(pattern).IsMatch(CStr(value));
-    public static object RightB(object value, object count) => Right(value, count);
     public static object Rnd(object? value = null) => Random.Shared.NextDouble();
     public static long ShellId(object? program, object? windowStyle = null)
     {
@@ -1712,8 +1727,8 @@ internal static class Program
     public static string LTrim(object? value) => value?.ToString()?.TrimStart() ?? string.Empty;
     public static string RTrim(object? value) => value?.ToString()?.TrimEnd() ?? string.Empty;
     public static object Val(object value) => double.TryParse(value?.ToString(), out var result) ? result : 0d;
-    public static string Str(object value) => Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
-    public static object CVDate(object value) => Convert.ToDateTime(value);
+    public static string Str(object value) => XPScriptRuntime.Str(value);
+    public static object CVDate(object value) => new XpDate(Convert.ToDateTime(value));
     public static string UChr(object value) => char.ConvertFromUtf32(Convert.ToInt32(value));
     public static long Uni(object value) => char.ConvertToUtf32((value?.ToString() ?? "\0"), 0);
     public static long Year(object value) => ToDateTime(value).Year;
@@ -1887,6 +1902,7 @@ internal static class Program
     public static XpDate TimeValue(object? value) => new XpDate(XPScriptRuntime.TimeValue(value));
     private static DateTime ToDateTime(object? value) => value is XpDate date ? date.Value : Convert.ToDateTime(value);
     public static object Date() => new XpDate(DateTime.Today);
+    public static object Now() => new XpDate(DateTime.Now);
     public static object Format(object? value, object? pattern = null) => pattern is null ? CStr(value) : (value is XpDate date ? date.Value : Convert.ToDateTime(value)).ToString(CStr(pattern), System.Globalization.CultureInfo.InvariantCulture);
     public static object InputBox(object? prompt = null, object? title = null, object? defaultValue = null) => XPScriptRuntime.InputBox(prompt);
     public static object MsgBox(object? prompt = null, object? boxType = null, object? title = null) => XPScriptRuntime.MsgBox(prompt);

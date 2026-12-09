@@ -1,5 +1,14 @@
 # AST test coverage map
 
+## Latest Windows Language FullTest — 2026-12-09
+
+The complete local Windows Language FullTest passed with
+`FULLTEST_SUITE_PASSED=language`. It included the 88-case AST compatibility
+corpus, all six bounded CLI shards, the Regex runtime checks, the documented
+built-in runtime batches, and the CLI/MCP runtime-feature selection probe.
+This verifies the current regression suite, not every documented language or
+runtime API behavior; the AST Definition of Done remains open.
+
 ## Full Windows compatibility corpus — 2026-11-30
 
 The full `tests/ast-compat/run-ast-compat.ps1` run compiled and executed 79

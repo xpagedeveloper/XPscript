@@ -377,6 +377,30 @@ public sealed class BoundExpressionEmitter
             return (byRef ? "ref " : "") + Emit(argument);
         });
         var functionName = call.Function.Name.EndsWith("$", StringComparison.Ordinal) ? call.Function.Name.TrimEnd('$') : call.Function.Name;
+        if (call.Target is null && functionName.ToUpperInvariant() is "BASE64DECODE" or "BASE64ENCODE" or "INSTRB" or "ISLIST" or "LSET" or "LEFTB" or "MIDB" or "RSET" or "RIGHTB" or "STRCONV" or "STRLEFT" or "STRLEFTBACK" or "STRRIGHT" or "STRRIGHTBACK" or "STRTOKEN" or "UCHR" or "UNI")
+        {
+            var referenceRuntimeName = functionName.ToUpperInvariant() switch
+            {
+                "BASE64DECODE" => "Base64Decode",
+                "BASE64ENCODE" => "Base64Encode",
+                "INSTRB" => "InstrB",
+                "ISLIST" => "IsList",
+                "LSET" => "LSet",
+                "LEFTB" => "LeftB",
+                "RSET" => "RSet",
+                "RIGHTB" => "RightB",
+                "STRCONV" => "StrConv",
+                "STRLEFT" => "StrLeft",
+                "STRLEFTBACK" => "StrLeftBack",
+                "STRRIGHT" => "StrRight",
+                "STRRIGHTBACK" => "StrRightBack",
+                "STRTOKEN" => "StrToken",
+                "UCHR" => "UChr",
+                "UNI" => "Uni",
+                _ => "MidB"
+            };
+            return $"XPScriptReferenceRuntime.{referenceRuntimeName}({string.Join(", ", arguments)})";
+        }
         if (functionName.Equals("StrTemplate", StringComparison.OrdinalIgnoreCase)) functionName = "Program.StrTemplate";
         if (functionName.Equals("Seek", StringComparison.OrdinalIgnoreCase)) functionName = "Program.Seek";
         if (call.Target is BoundNameExpression { Symbol: TypeSymbol { Name: "XPJsonSchema" } } && call.Function.Name is "Parse" or "FromJson")

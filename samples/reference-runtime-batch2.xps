@@ -1,0 +1,13 @@
+Option Declare
+
+Sub Main()
+    Print "CCUR=" & CStr(CCur(12))
+    Print "FIX=" & CStr(Fix(-3.9))
+    Print "LTRIM=[" & LTrim("  x ") & "]"
+    Print "RTRIM=[" & RTrim(" x  ") & "]"
+    Print "STRREVERSE=" & StrReverse("abc")
+    Print "ASC=" & CStr(Asc("A"))
+    Print "STRPOS=" & Str(42)
+    Print "STRNEG=" & Str(-42)
+    Print "NOW_ISDATE=" & CStr(IsDate(Now()))
+End Sub

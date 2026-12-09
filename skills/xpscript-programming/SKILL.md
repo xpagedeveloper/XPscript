@@ -24,6 +24,12 @@ For regular expressions, use `RegexValidate(source, pattern)` for a Boolean
 match check and `RegexMatch(source, pattern)` for the full matched strings as
 an array. See `docs/regex.md` for limits and error behavior.
 
+Use `LenB`, `InstrB`, `LeftB`, `RightB` and `MidB` when positions and counts
+refer to encoded bytes. `InstrB(text, search)` starts at byte 1;
+`InstrB(start, text, search)` uses a one-based byte start. These functions use
+the runtime byte encoding; see the string built-in entries in
+`docs/language-reference.md`.
+
 On Android, call `UIForm.ShowDialog()` from the script entry point to wait for `OK` or `Cancel`. Read submitted fields after `OK`. From an Android UI callback, use `Show(False)` for a modeless form.
 
 Use `ShowToast(message [, kind [, position [, durationSeconds]]])` for a
@@ -63,6 +69,8 @@ Exponentiation (`^`) accepts `Integer`/`Long` and floating-point operand combina
 `Integer` and `Long` arithmetic uses 64-bit values, including native API values whose CLR type is `Int32` but whose XPscript surface type is `Integer` or `Long`. See the arithmetic entry in `docs/language-reference.md`.
 
 `TypeName` reports the runtime representation: integral literals and `Integer`/`Long` locals stored as 64-bit values report `LONG`, including an `Integer` local defaulted by `DefInt`; `CInt(value)` returns a 32-bit value and reports `INTEGER`. See the [TypeName regression](../../tests/ast-compile-probe/typename-64bit-runtime.xps).
+
+Use `Fix(number)` to truncate toward zero; it differs from `Int(number)` for negative fractions. `Str(number)` prefixes nonnegative values with a space. `Now()` returns the current local date and time as an XPscript Date value. See `samples/reference-runtime-batch2.xps` for executable conversion, string, math and date built-in examples.
 
 Multiline string literals use `{...}` or `|...|`. Double the closing delimiter to include it in the value. Embedded line breaks are always LF (`Chr(10)`), independent of whether the `.xps` file uses CRLF or LF. See `samples/multiline-string-literals.xps`.
 

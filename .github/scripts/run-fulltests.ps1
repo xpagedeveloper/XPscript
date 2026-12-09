@@ -130,6 +130,44 @@ function Test-ArchiveReadOnlyBzip2 {
 }
 
 if ($Suite -eq 'language') {
+  Write-Host 'BEGIN documented reference runtime callable batch'
+  $referenceRuntimeBatch = Run-Xps './samples/reference-runtime-batch1.xps' 'reference-runtime-batch1'
+  $expectedReferenceRuntimeBatch = @(
+    'INSTRB=3', 'LEFTB=abc', 'RIGHTB=def', 'MIDB=bcd', 'STRLEFT=one', 'STRLEFTBACK=one/two',
+    'STRRIGHT=two/three', 'STRRIGHTBACK=three', 'STRTOKEN=two', 'LSET=abc  !', 'RSET=  abc!',
+    'UCHR=☃', 'UNI=65', 'CVDATE=2026', 'ISLIST=True', 'ISUNKNOWN=True', 'ISNUMERIC=True',
+    'REGEXVALIDATE=True', 'REGEXINVALID=False', 'REGEXMATCHV=12,345,7', 'REGEXMATCHS=9,88',
+    'B64ENC=RnJlZHJpaw==', 'B64DEC=Fredrik'
+  ) -join [Environment]::NewLine
+  if ($referenceRuntimeBatch.Output.Trim() -cne $expectedReferenceRuntimeBatch) {
+    throw "Documented callable runtime batch output mismatch for ./samples/reference-runtime-batch1.xps.`n$($referenceRuntimeBatch.Output)"
+  }
+  Write-Host 'REFERENCE_RUNTIME_BATCH_OK'
+  Write-Host 'END documented reference runtime callable batch'
+  Write-Host 'BEGIN additional documented built-in runtime batch'
+  $referenceRuntimeBatch2 = Run-Xps './samples/reference-runtime-batch2.xps' 'reference-runtime-batch2'
+  $expectedReferenceRuntimeBatch2 = @(
+    'CCUR=12', 'FIX=-3', 'LTRIM=[x ]', 'RTRIM=[ x]', 'STRREVERSE=cba', 'ASC=65', 'STRPOS= 42', 'STRNEG=-42', 'NOW_ISDATE=True'
+  ) -join [Environment]::NewLine
+  if ($referenceRuntimeBatch2.Output.Trim() -cne $expectedReferenceRuntimeBatch2) {
+    throw "Documented built-in runtime batch output mismatch for ./samples/reference-runtime-batch2.xps.`n$($referenceRuntimeBatch2.Output)"
+  }
+  Write-Host 'REFERENCE_RUNTIME_BATCH2_OK'
+  $strCompare = Run-Xps './tests/ast-compile-probe/strcompare-runtime-next.xps' 'strcompare-runtime-next'
+  $expectedStrCompare = @('STRCOMPARE_EQUAL=0', 'STRCOMPARE_ORDER=-1') -join [Environment]::NewLine
+  if ($strCompare.Output.Trim() -cne $expectedStrCompare) {
+    throw "StrCompare runtime output mismatch for ./tests/ast-compile-probe/strcompare-runtime-next.xps.`n$($strCompare.Output)"
+  }
+  Write-Host 'STRCOMPARE_RUNTIME_OK'
+  Write-Host 'END additional documented built-in runtime batch'
+  Write-Host 'BEGIN InstrB documented byte-position regression'
+  $instrBRuntime = Run-Xps './tests/ast-compile-probe/instrb-runtime-next.xps' 'instrb-runtime-next'
+  $expectedInstrB = @('INSTRB_DEFAULT=2', 'INSTRB_START=5', 'INSTRB_BYTE_POSITION=3', 'INSTRB_MISSING=0', 'INSTRB_EMPTY=4') -join [Environment]::NewLine
+  if ($instrBRuntime.Output.Trim() -cne $expectedInstrB) {
+    throw "InstrB byte-position regression failed for ./tests/ast-compile-probe/instrb-runtime-next.xps.`n$($instrBRuntime.Output)"
+  }
+  Write-Host 'INSTRB_BYTE_POSITION_OK'
+  Write-Host 'END InstrB documented byte-position regression'
   Write-Host 'BEGIN RegexValidate and RegexMatch CLI/MCP runtime regression'
   $regexRuntime = Run-Xps './tests/ast-compile-probe/regex-runtime.xps' 'regex-runtime'
   if ($regexRuntime.ExitCode -ne 0 -or $regexRuntime.Output -notmatch 'REGEX_RUNTIME=OK') { throw "Regex runtime regression failed.`n$($regexRuntime.Output)" }
