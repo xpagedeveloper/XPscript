@@ -718,8 +718,9 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("Join", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Join", typeof(string), [typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("CDate", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
-        foreach (var builtin in new[] { "Base64Decode", "Base64Encode", "CByte", "CCur", "CSng", "CVar", "DataType", "DateAdd", "DateDiff", "Day", "FromBase64", "InstrB", "IsArray", "IsDate", "IsObject", "IsScalar", "LeftB", "ListTag", "LSet", "Month", "RegexValidate", "RightB", "RSet", "Space", "String", "StrLeft", "StrLeftBack", "StrReverse", "StrRight", "StrRightBack", "StrToken", "TimeNumber", "ToBase64", "UrlDecode", "UrlEncode", "MD5", "SHA1", "SHA256", "SHA384", "SHA512", "HMACSHA256", "HMACSHA384", "HMACSHA512" })
+        foreach (var builtin in new[] { "Base64Decode", "Base64Encode", "CByte", "CCur", "CSng", "CVar", "DataType", "DateAdd", "DateDiff", "Day", "FromBase64", "InstrB", "IsArray", "IsDate", "IsObject", "IsScalar", "LeftB", "ListTag", "LSet", "Month", "RightB", "RSet", "Space", "String", "StrLeft", "StrLeftBack", "StrReverse", "StrRight", "StrRightBack", "StrToken", "TimeNumber", "ToBase64", "UrlDecode", "UrlEncode", "MD5", "SHA1", "SHA256", "SHA384", "SHA512", "HMACSHA256", "HMACSHA384", "HMACSHA512" })
             symbols.Declare(new FunctionSymbol(builtin, typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("RegexValidate", typeof(bool), [typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(bool)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         // These predicates are Boolean-valued even though the compatibility
         // runtime exposes most legacy built-ins through Variant carriers.
         symbols.Declare(new FunctionSymbol("IsEmpty", typeof(bool), [typeof(object)], XpTypeSymbol.FromClr(typeof(bool)), [XpTypeSymbol.Variant]));
@@ -1556,7 +1557,27 @@ internal static class Program
     public static object Hour(object? value) => XPScriptRuntime.Hour(ToDateTime(value));
     public static object Minute(object? value) => XPScriptRuntime.Minute(ToDateTime(value));
     public static object Second(object? value) => XPScriptRuntime.Second(ToDateTime(value));
-    public static object RegexValidate(object value, object pattern) => System.Text.RegularExpressions.Regex.IsMatch(CStr(value), CStr(pattern));
+    private static readonly System.TimeSpan RegexTimeout = System.TimeSpan.FromMilliseconds(250);
+    private static System.Text.RegularExpressions.Regex CompileRegex(object? pattern)
+    {
+        var value = CStr(pattern);
+        if (value.Length > 4096)
+            throw new XPScriptRuntimeException(5, "Regex pattern must contain at most 4096 characters.");
+        if (value.Any(char.IsControl))
+            throw new XPScriptRuntimeException(5, "Regex pattern contains a control character.");
+        try
+        {
+            return new System.Text.RegularExpressions.Regex(
+                value,
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+                RegexTimeout);
+        }
+        catch (System.ArgumentException ex)
+        {
+            throw new XPScriptRuntimeException(5, "Regex pattern is invalid: " + ex.Message);
+        }
+    }
+    public static bool RegexValidate(object? value, object? pattern) => CompileRegex(pattern).IsMatch(CStr(value));
     public static object RightB(object value, object count) => Right(value, count);
     public static object Rnd(object? value = null) => Random.Shared.NextDouble();
     public static long ShellId(object? program, object? windowStyle = null)
@@ -1700,7 +1721,7 @@ internal static class Program
     public static bool IsUnknown(object? value) => value is null;
     public static bool IsNumeric(object? value) => XPScriptRuntime.IsNumeric(value);
     public static bool IsNull(object? value) => value is null;
-    public static object RegexMatch(object? value, object? pattern) => System.Text.RegularExpressions.Regex.Matches(value?.ToString() ?? "", pattern?.ToString() ?? "").Select(match => match.Value).ToArray();
+    public static object RegexMatch(object? value, object? pattern) => CompileRegex(pattern).Matches(CStr(value)).Select(match => match.Value).ToArray();
     public static object ArrayAppend(object? value, object? item)
     {
         if (value is System.Array source && source.Rank == 1)

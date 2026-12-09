@@ -3614,3 +3614,13 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   and XPscript programming documentation, and added a generated-runtime source
   audit assertion. Local Windows Notes execution is still required to validate
   actual remote dispatch against the configured Domino server.
+- 2026-12-09 Regex AST compatibility follow-up: the documented two-argument
+  `RegexValidate` call was rejected because the AST symbol catalog registered
+  it as a one-argument Variant function. Corrected its Boolean signature and
+  brought AST-generated Regex helpers in line with `docs/regex.md` pattern
+  validation, culture-invariant matching, and the 250 ms timeout. Added runtime
+  checks for `RegexValidate`, `RegexMatch`, typed String-array assignment,
+  no-match arrays, invalid patterns, and the bounded timeout; wired them into
+  Language FullTest and the legacy-comparison corpus. Focused Windows CLI and
+  MCP runtime probes pass.
+  The AST migration Definition of Done remains open.

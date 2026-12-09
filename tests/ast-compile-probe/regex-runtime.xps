@@ -1,0 +1,28 @@
+Option Declare
+
+Sub Main()
+    Dim valid As Boolean
+    Dim matches As Variant
+    Dim typedMatches() As String
+    Dim noMatches As Variant
+
+    valid = RegexValidate("ABC-123", "^[A-Z]+-[0-9]+$")
+    If Not valid Then Error 9901, "RegexValidate rejected a matching value"
+    valid = RegexValidate("ABC-X", "^[A-Z]+-[0-9]+$")
+    If valid Then Error 9902, "RegexValidate accepted a non-matching value"
+
+    matches = RegexMatch("A12 B345 C7", "[0-9]+")
+    If LBound(matches) <> 0 Or UBound(matches) <> 2 Then Error 9903, "RegexMatch result bounds mismatch"
+    If CStr(matches(0)) <> "12" Or CStr(matches(1)) <> "345" Or CStr(matches(2)) <> "7" Then
+        Error 9904, "RegexMatch values mismatch"
+    End If
+
+    typedMatches = RegexMatch("X9 Y88", "[0-9]+")
+    If LBound(typedMatches) <> 0 Or UBound(typedMatches) <> 1 Then Error 9905, "Typed RegexMatch result bounds mismatch"
+    If typedMatches(0) <> "9" Or typedMatches(1) <> "88" Then Error 9906, "Typed RegexMatch values mismatch"
+
+    noMatches = RegexMatch("ABC", "[0-9]+")
+    If Not CBool(IsArray(noMatches)) Then Error 9907, "RegexMatch no-match result was not an array"
+
+    Print "REGEX_RUNTIME=OK"
+End Sub

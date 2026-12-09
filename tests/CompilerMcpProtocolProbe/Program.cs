@@ -473,6 +473,7 @@ if (focusedFixture is not null)
         : Path.Combine(focusedRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
     var expected = focusedFixture switch
     {
+        "regex-runtime" => new[] { "REGEX_RUNTIME=OK" },
         "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
         "resume-current-next-runtime" => new[] { "RESUME_NEXT_RUNTIME=OK" },
         "nested-resume-targets" => new[] { "outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after" },

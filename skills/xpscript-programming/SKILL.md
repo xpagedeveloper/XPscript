@@ -14,11 +14,15 @@ When syntax or behavior is uncertain, consult these files in this order:
 2. `docs/api-reference.md` — runtime objects and higher-level APIs.
 3. `docs/forall-iteration.md` — the common `ForAll` iterable contract.
 4. `docs/file-io-reference.md` — filesystem and file I/O.
-5. Feature references such as `docs/native-xml.md`, `docs/notes-mime-entity.md`, `docs/sqlite.md` and `docs/mssql.md`.
+5. Feature references such as `docs/native-xml.md`, `docs/notes-mime-entity.md`, `docs/regex.md`, `docs/sqlite.md` and `docs/mssql.md`.
 6. `samples/*.xps` and `demo/**/*.xps` — executable examples.
 7. Compiler/runtime implementation only when documentation is ambiguous.
 
 Do not invent a built-in or class member because it exists in a related language.
+
+For regular expressions, use `RegexValidate(source, pattern)` for a Boolean
+match check and `RegexMatch(source, pattern)` for the full matched strings as
+an array. See `docs/regex.md` for limits and error behavior.
 
 On Android, call `UIForm.ShowDialog()` from the script entry point to wait for `OK` or `Cancel`. Read submitted fields after `OK`. From an Android UI callback, use `Show(False)` for a modeless form.
 
