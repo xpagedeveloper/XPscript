@@ -301,7 +301,7 @@ foreach ($test in $tests) {
                 throw "Reference compiler produced no executable for $($test.Name).`n$($referenceCompile.Output)"
             }
             $referenceWorkingDirectory = if ($test.Name -in @("file-copy-name", "file-attributes", "inline-kill", "file-delete-open", "file-runtime")) {
-                Split-Path -Parent $source
+                $referenceSourceDirectory
             } elseif ($referenceAssembly -eq $referenceOutput) {
                 $outRoot
             } else {
@@ -315,7 +315,7 @@ foreach ($test in $tests) {
         }
         $publishedLines = @($referenceRun.Output -split "`r?`n")
         if ($referenceRun.ExitCode -ne 0) {
-            throw "Reference compiler failed: $($test.Name), exit code $($referenceRun.ExitCode)`n$($publishedLines -join "`n")"
+            throw "Reference compiler failed: fixture=$($test.Name) source=$source exit code $($referenceRun.ExitCode)`n$($publishedLines -join "`n")"
         }
         $publishedActual = @($publishedLines |
             ForEach-Object { "$_".TrimEnd() } |

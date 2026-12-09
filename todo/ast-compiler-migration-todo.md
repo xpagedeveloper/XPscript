@@ -3553,3 +3553,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   Windows Language FullTest (`FULLTEST_SUITE_PASSED=language`). This improves
   failure isolation and reporting; the AST migration Definition of Done and
   broader compatibility audit remain open.
+- 2026-12-09 independent legacy parity follow-up: the pinned pre-migration
+  compiler at `394720a6` exposed a harness isolation error in `file-copy-name`.
+  The reference executable was launched from the AST fixture's source-context
+  directory; launching it from its own copied reference source directory
+  reproduces the intended behavior. The runner now uses the reference source
+  directory and includes the fixture source path in reference failures. All 83
+  compatibility fixtures passed in six bounded sections: 61 legacy-compatible
+  outputs matched the pinned compiler, and the other 22 were explicitly
+  classified as AST-only differences. The focused `file-copy-name` check and
+  the complete local Windows Language FullTest passed. This improves the
+  independent parity evidence but does not close the broader compatibility
+  matrix or AST migration Definition of Done.
