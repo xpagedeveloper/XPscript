@@ -192,17 +192,25 @@ if ($Suite -eq 'language') {
   Write-Host 'END InstrB documented byte-position regression'
   Write-Host 'BEGIN RegexValidate and RegexMatch CLI/MCP runtime regression'
   $regexRuntime = Run-Xps './tests/ast-compile-probe/regex-runtime.xps' 'regex-runtime'
-  if ($regexRuntime.ExitCode -ne 0 -or $regexRuntime.Output -notmatch 'REGEX_RUNTIME=OK') { throw "Regex runtime regression failed.`n$($regexRuntime.Output)" }
+  if ($regexRuntime.ExitCode -ne 0 -or $regexRuntime.Output -notmatch 'REGEX_RUNTIME=OK' -or $regexRuntime.Output -notmatch 'REGEX_MAX_LENGTH=OK') { throw "Regex runtime regression failed.`n$($regexRuntime.Output)" }
   $regexRuntimeMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=regex-runtime') $compileTimeoutMilliseconds 'Regex CLI/MCP runtime parity'
   if ($regexRuntimeMcp.ExitCode -ne 0 -or $regexRuntimeMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=regex-runtime') { throw "Regex CLI/MCP runtime parity failed.`n$($regexRuntimeMcp.Output)" }
   Compile-Xps './tests/ast-compile-probe/regex-invalid-pattern.xps' 'regex-invalid-pattern'
   $regexInvalidPattern = Invoke-CompiledXps 'regex-invalid-pattern' @() 'invalid Regex pattern runtime error'
   if ($regexInvalidPattern.ExitCode -eq 0 -or $regexInvalidPattern.Output -notmatch 'Regex pattern is invalid') { throw "Invalid Regex pattern did not produce the documented runtime error (tests/ast-compile-probe/regex-invalid-pattern.xps:4).`n$($regexInvalidPattern.Output)" }
+  Compile-Xps './tests/ast-compile-probe/regex-pattern-too-long.xps' 'regex-pattern-too-long'
+  $regexPatternTooLong = Invoke-CompiledXps 'regex-pattern-too-long' @() 'Regex maximum pattern length runtime error'
+  if ($regexPatternTooLong.ExitCode -eq 0 -or $regexPatternTooLong.Output -notmatch 'at most 4096 characters') { throw "Regex pattern longer than 4096 characters did not produce the documented runtime error (tests/ast-compile-probe/regex-pattern-too-long.xps:11).`n$($regexPatternTooLong.Output)" }
+  Compile-Xps './tests/ast-compile-probe/regex-control-character.xps' 'regex-control-character'
+  $regexControlCharacter = Invoke-CompiledXps 'regex-control-character' @() 'Regex control character runtime error'
+  if ($regexControlCharacter.ExitCode -eq 0 -or $regexControlCharacter.Output -notmatch 'contains a control character') { throw "Regex control character did not produce the documented runtime error (tests/ast-compile-probe/regex-control-character.xps:7).`n$($regexControlCharacter.Output)" }
   Compile-Xps './tests/ast-compile-probe/regex-timeout.xps' 'regex-timeout'
   $regexTimeout = Invoke-CompiledXps 'regex-timeout' @() 'Regex 250 ms timeout runtime error'
   if ($regexTimeout.ExitCode -eq 0 -or $regexTimeout.Output -notmatch '(?i)timed out|timeout') { throw "Regex matching did not enforce the documented timeout (tests/ast-compile-probe/regex-timeout.xps:12).`n$($regexTimeout.Output)" }
   Write-Host 'REGEX_CLI_MCP_RUNTIME_OK'
   Write-Host 'REGEX_INVALID_PATTERN_ERROR_OK'
+  Write-Host 'REGEX_PATTERN_LENGTH_LIMIT_OK'
+  Write-Host 'REGEX_CONTROL_CHARACTER_LIMIT_OK'
   Write-Host 'REGEX_TIMEOUT_OK'
   Write-Host 'END RegexValidate and RegexMatch CLI/MCP runtime regression'
   Write-Host 'BEGIN scalar module initializer CLI/MCP runtime regression'

@@ -5,6 +5,8 @@ Sub Main()
     Dim matches As Variant
     Dim typedMatches() As String
     Dim noMatches As Variant
+    Dim boundaryPattern As String
+    Dim index As Integer
 
     valid = RegexValidate("ABC-123", "^[A-Z]+-[0-9]+$")
     If Not valid Then Error 9901, "RegexValidate rejected a matching value"
@@ -24,5 +26,11 @@ Sub Main()
     noMatches = RegexMatch("ABC", "[0-9]+")
     If Not CBool(IsArray(noMatches)) Then Error 9907, "RegexMatch no-match result was not an array"
 
+    For index = 1 To 4096
+        boundaryPattern = boundaryPattern & "a"
+    Next
+    If Not RegexValidate(boundaryPattern, boundaryPattern) Then Error 9910, "Regex pattern at the documented length limit did not match"
+
     Print "REGEX_RUNTIME=OK"
+    Print "REGEX_MAX_LENGTH=OK"
 End Sub

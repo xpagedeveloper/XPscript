@@ -6,7 +6,10 @@ The complete local Windows Language FullTest passed with
 `FULLTEST_SUITE_PASSED=language`. It included the 91-case AST compatibility
 corpus, all six bounded CLI shards, the Regex runtime checks, all five
 documented function batches (including optional Base64 charsets and
-Randomize/Rnd), and the CLI/MCP runtime-feature selection probe.
+Randomize/Rnd), and the CLI/MCP runtime-feature selection probe. Regex checks
+include CLI/MCP acceptance at the 4096-character boundary, CLI rejection of
+over-limit and control-character patterns, malformed-pattern errors, and the
+250 ms timeout.
 This verifies the current regression suite, not every documented language or
 runtime API behavior; the AST Definition of Done remains open.
 

@@ -53,7 +53,7 @@ The returned value uses normal XPScript array semantics and can be stored in a `
 
 ## Errors and limits
 
-Patterns are limited to 4096 characters and cannot contain control characters. Invalid patterns raise an XPScript runtime error. Regex execution uses a 250 ms timeout to limit pathological expressions.
+Patterns are limited to 4096 characters and cannot contain control characters. Invalid patterns raise an XPScript runtime error. Regex execution uses a 250 ms timeout to limit pathological expressions. Executable regressions cover the exact maximum length in [regex-runtime.xps](../tests/ast-compile-probe/regex-runtime.xps), over-limit length in [regex-pattern-too-long.xps](../tests/ast-compile-probe/regex-pattern-too-long.xps), control characters in [regex-control-character.xps](../tests/ast-compile-probe/regex-control-character.xps), invalid syntax in [regex-invalid-pattern.xps](../tests/ast-compile-probe/regex-invalid-pattern.xps), and timeout behavior in [regex-timeout.xps](../tests/ast-compile-probe/regex-timeout.xps).
 
 ## UIForm validation
 
