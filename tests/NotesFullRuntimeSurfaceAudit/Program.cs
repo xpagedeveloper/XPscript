@@ -84,6 +84,13 @@ if (notesTextOnlyResult != notesNamesInTextOnly)
     throw new InvalidOperationException("Notes names in strings/comments changed source without an executable Notes identifier.");
 Console.WriteLine("Notes text-only source preservation: OK");
 
+const string removedNotesAgentResult = "Sub Main()\r\n    Dim result As NotesAgentResult\r\nEnd Sub\r\n";
+var removedNotesAgentResultOutput = (string)transformNotes.Invoke(
+    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [removedNotesAgentResult])!;
+if (removedNotesAgentResultOutput != removedNotesAgentResult)
+    throw new InvalidOperationException("Removed NotesAgentResult must not activate Notes compatibility rewriting.");
+Console.WriteLine("Removed NotesAgentResult is not treated as a Notes runtime type: OK");
+
 var astNotesSurfaceSupport = compiler.GetType("XPScript.Compiler.AstNotesRuntimeSurfaceSupport", throwOnError: true)!;
 var astNotesRuntimeClasses = astNotesSurfaceSupport.GetField("RuntimeClasses", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null) as Array
     ?? throw new InvalidOperationException("AST Notes runtime surfaces were not parsed.");
@@ -111,6 +118,22 @@ if (!typedNotesMailSource.Contains("XPScriptNotesMail mail", StringComparison.Or
     throw new InvalidOperationException("NotesMail locals must retain typed storage and bind factory, property and lifecycle members. Generated references: " +
         string.Join(" | ", typedNotesMailSource.Split('\n').Where(line => line.Contains("mail", StringComparison.OrdinalIgnoreCase) || line.Contains("CreateMail", StringComparison.Ordinal))));
 Console.WriteLine("Typed NotesMail factory, property and lifecycle binding: OK");
+
+const string typedNotesAgent = "Sub Main()\nDim db As NotesDatabase\nDim agent As NotesAgent\nDim doc As NotesDocument\nDim status As Integer\nSet agent = db.GetAgent(\"CompileProbeAgent\")\nstatus = agent.Run()\nstatus = agent.RunOnServer()\nstatus = agent.RunOnServer(\"00000001\")\nstatus = agent.RunWithDocumentContext(doc)\nPrint agent.ReturnMessage\nCall agent.Recycle()\nEnd Sub";
+var typedNotesAgentPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-agent.xps");
+await File.WriteAllTextAsync(typedNotesAgentPath, typedNotesAgent);
+var typedNotesAgentSource = await AstCompiler.GenerateSourceAsync(
+    typedNotesAgentPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-agent-source"),
+    "linux-x64");
+if (!typedNotesAgentSource.Contains("agent.Run()", StringComparison.Ordinal) ||
+    !typedNotesAgentSource.Contains("agent.RunOnServer()", StringComparison.Ordinal) ||
+    !typedNotesAgentSource.Contains("agent.RunOnServer(\"00000001\")", StringComparison.Ordinal) ||
+    !typedNotesAgentSource.Contains("agent.RunWithDocumentContext(", StringComparison.Ordinal) ||
+    !typedNotesAgentSource.Contains("agent.ReturnMessage", StringComparison.Ordinal) ||
+    !typedNotesAgentSource.Contains("XPScriptNotes.RecycleValue(agent)", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesAgent locals must bind Run, both RunOnServer overloads, document context, ReturnMessage and lifecycle members.");
+Console.WriteLine("Typed NotesAgent Run, RunOnServer and document-context binding: OK");
 
 const string typedNotesRichTextTab = "Sub Main()\nDim style As NotesRichTextParagraphStyle\nDim tab As NotesRichTextTab\nSet tab = style.SetTab(1440, 0)\nPrint tab.Position\nPrint tab.Type\nCall tab.Recycle()\nEnd Sub";
 var typedNotesRichTextTabPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-tab.xps");

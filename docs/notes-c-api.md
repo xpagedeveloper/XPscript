@@ -141,7 +141,7 @@ Set serverDb = session.OpenDatabase("CN=Domino01/O=Example", "apps\customers.nsf
 | `Search(formula, maxResults)` | `NotesDocumentCollection` or `Nothing` | Executes a formula search and limits results when `maxResults > 0`. |
 | `FTSearch(query)` | `NotesDocumentCollection` or `Nothing` | Runs a full-text search against the database. |
 | `FTSearch(query, maxResults)` | `NotesDocumentCollection` or `Nothing` | Runs a full-text search with a result limit. The database must have the required FT index for the query. |
-| `GetAgent(name)` | `NotesAgent` or `Nothing` | Obtains an agent; use `Run()` or `RunWithDocumentContext(document)` to execute it. |
+| `GetAgent(name)` | `NotesAgent` or `Nothing` | Obtains an agent; use `Run()`, `RunWithDocumentContext(document)`, or `RunOnServer()` to execute it. |
 | `Recycle()` | Void | Recycles owned views, documents, collections, agent results, and then closes the native database handle. |
 
 `FullTextSearch` was an earlier internal/public name. The supported XPscript API is `FTSearch`.
@@ -633,7 +633,7 @@ These classes must be obtained from the owning Notes object:
 - `NotesItem` and `NotesRichTextItem` from `NotesDocument`
 - `NotesName` from `NotesSession.CreateName`
 - `NotesDateTime` from `NotesSession.CreateDateTime`, `CreateDateTimeNow`, document/item time access, or item metadata
-- `NotesAgent` from `NotesDatabase.GetAgent`; read `ReturnMessage` for captured agent output after `Run()` or `RunWithDocumentContext(document)`.
+- `NotesAgent` from `NotesDatabase.GetAgent`; use `RunOnServer([noteId])` for server-side execution and read `ReturnMessage` for captured output after any run method.
 
 Attempting to use `New` with the other Notes classes is rejected by the compiler.
 

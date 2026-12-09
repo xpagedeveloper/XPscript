@@ -6,7 +6,7 @@ Sub Main()
     Dim view As NotesView
     Dim doc As NotesDocument
     Dim docs As NotesDocumentCollection
-    Dim agentResult As NotesAgentResult
+    Dim agent As NotesAgent
     Dim noteCollection As NotesNoteCollection
     Dim access As NotesDatabaseAccess
     Dim created As NotesDateTime
@@ -27,8 +27,13 @@ Sub Main()
     Set doc = db.GetDocumentByNoteId(1)
     Set doc = db.GetDocumentByUNID("0123456789ABCDEF0123456789ABCDEF")
     Set docs = db.Search("Form = \"Customer\"")
-    Set docs = db.FullTextSearch("customer")
-    Set agentResult = db.RunAgent("RefreshCustomers", doc)
+    Set docs = db.FTSearch("customer")
+    Set agent = db.GetAgent("RefreshCustomers")
+    If Not agent Is Nothing Then
+        Call agent.RunWithDocumentContext(doc)
+        Print agent.ReturnMessage
+        Call agent.Recycle()
+    End If
     Set doc = db.CreateDocument()
     Set noteCollection = db.CreateNoteCollection(True)
     Set docs = db.AllDocuments
@@ -64,7 +69,6 @@ Sub Main()
     Set item = doc.CopyItem(item, "StatusCopy")
     Print doc.Remove(True)
     Print docs.Count
-    Print docs.FirstNoteId
     Set doc = docs.GetFirstDocument()
     Set doc = docs.GetLastDocument()
     Set doc = docs.GetNthDocument(1)
@@ -105,7 +109,7 @@ Sub Main()
     Set created = item.DateTimeValue
     Set item = item.CopyToDocument(doc)
     Set item = item.CopyToDocument(doc, "StatusCopy2")
-    Call item.SaveAttachment("file.txt", "file.txt")
+    Call doc.SaveAttachment("file.txt", "file.txt")
     Call item.Remove()
     Print access.Parent.FilePath
     Print access.UserName
@@ -132,7 +136,7 @@ Sub Main()
     Print view.Columns
     Set doc = view.GetDocumentByKey("Customer")
     Set docs = view.GetAllDocumentsByKey("Customer", True)
-    Set docs = view.FullTextSearch("customer")
+    Set docs = view.FTSearch("customer")
     Set doc = view.GetFirstDocument()
     Set doc = view.GetNextDocument(doc)
     view.AutoUpdate = False

@@ -140,7 +140,6 @@ End Function
 Function TestAgentType(ByVal db As Variant, ByVal agentType As String, ByVal agentName As String) As Integer
     Dim failures As Integer
     Dim agent As NotesAgent
-    Dim result As NotesAgentResult
     Dim doc As NotesDocument
     Dim runResult As Variant
     Dim errCode As Integer
@@ -158,7 +157,7 @@ Function TestAgentType(ByVal db As Variant, ByVal agentType As String, ByVal age
     Print "AgentName=" & agent.Name
     Print "AgentOwner=" & agent.Owner
     Print "AgentTrigger=" & CStr(agent.Trigger)
-    Print "AgentTarget=" & CStr(agent.Target)
+    Print "AgentComment=" & agent.Comment
 
     errCode = 0
     On Error Resume Next
@@ -170,25 +169,7 @@ Function TestAgentType(ByVal db As Variant, ByVal agentType As String, ByVal age
         Print "AGENT-FAIL Type=" & agentType & " Stage=NotesAgent.Run Err=" & CStr(errCode)
     Else
         Print "AGENT-RUN Type=" & agentType & " Result=" & CStr(runResult)
-    End If
-    Call agent.Recycle()
-
-    errCode = 0
-    Set result = Nothing
-    On Error Resume Next
-    Set result = db.RunAgent(agentName)
-    errCode = Err
-    On Error GoTo 0
-    If errCode <> 0 Then
-        failures = failures + 1
-        Print "AGENT-FAIL Type=" & agentType & " Stage=NotesDatabase.RunAgent Err=" & CStr(errCode)
-    ElseIf result Is Nothing Then
-        failures = failures + 1
-        Print "AGENT-FAIL Type=" & agentType & " Stage=NotesDatabase.RunAgent Result=Nothing"
-    Else
-        Print "AGENT-RESULT Type=" & agentType & " Success=" & CStr(result.Success) & " Status=" & CStr(result.Status)
-        Print "AGENT-OUTPUT Type=" & agentType & " Value=" & result.Output
-        Call result.Recycle()
+        Print "AGENT-OUTPUT Type=" & agentType & " Value=" & agent.ReturnMessage
     End If
 
     Set doc = db.CreateDocument()
@@ -197,25 +178,21 @@ Function TestAgentType(ByVal db As Variant, ByVal agentType As String, ByVal age
     Call doc.Save()
 
     errCode = 0
-    Set result = Nothing
     On Error Resume Next
-    Set result = db.RunAgent(agentName, doc)
+    runResult = agent.RunWithDocumentContext(doc)
     errCode = Err
     On Error GoTo 0
     If errCode <> 0 Then
         failures = failures + 1
-        Print "AGENT-FAIL Type=" & agentType & " Stage=RunAgentDocumentContext Err=" & CStr(errCode)
-    ElseIf result Is Nothing Then
-        failures = failures + 1
-        Print "AGENT-FAIL Type=" & agentType & " Stage=RunAgentDocumentContext Result=Nothing"
+        Print "AGENT-FAIL Type=" & agentType & " Stage=NotesAgent.RunWithDocumentContext Err=" & CStr(errCode)
     Else
-        Print "AGENT-DOC-RESULT Type=" & agentType & " Success=" & CStr(result.Success) & " Status=" & CStr(result.Status)
-        Print "AGENT-DOC-OUTPUT Type=" & agentType & " Value=" & result.Output
-        Call result.Recycle()
+        Print "AGENT-DOC-RESULT Type=" & agentType & " ReturnCode=" & CStr(runResult)
+        Print "AGENT-DOC-OUTPUT Type=" & agentType & " Value=" & agent.ReturnMessage
     End If
 
     Call doc.Remove(True)
     Call doc.Recycle()
+    Call agent.Recycle()
 
     If failures = 0 Then
         Print "AGENT-PASS Type=" & agentType

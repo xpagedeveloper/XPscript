@@ -5,7 +5,7 @@
 '
 ' The suite exercises the currently exposed runtime surface for:
 ' NotesSession, NotesDatabase, NotesView, NotesDocumentCollection, NotesDocument,
-' NotesItem, NotesRichTextItem, NotesName, NotesDateTime and NotesAgentResult.
+' NotesItem, NotesRichTextItem, NotesName, NotesDateTime and NotesAgent.
 '
 ' Temporary saved documents are removed. Database metadata is restored after writes.
 ' RemoveFTIndex is intentionally tested last because it is destructive.
@@ -195,7 +195,7 @@ Function TestDatabase(ByVal session As Variant, ByVal db As Variant, ByVal viewN
     Dim profile As NotesDocument
     Dim temp As NotesDocument
     Dim opened As NotesDocument
-    Dim result As NotesAgentResult
+    Dim agent As NotesAgent
     Dim oldTitle As String
     Dim oldCategories As String
     Dim oldTemplate As String
@@ -299,10 +299,14 @@ Function TestDatabase(ByVal session As Variant, ByVal db As Variant, ByVal viewN
     If profile.GetString("XPScriptProfileMarker") <> "profile-ok" Then failures = failures + 1
     Call profile.Recycle()
 
-    Set result = db.RunAgent(agentName)
-    If result Is Nothing Then failures = failures + 1 Else Call result.Recycle()
-    Set result = db.RunAgent(agentName, temp)
-    If result Is Nothing Then failures = failures + 1 Else Call result.Recycle()
+    Set agent = db.GetAgent(agentName)
+    If agent Is Nothing Then
+        failures = failures + 1
+    Else
+        Call agent.Run()
+        Call agent.RunWithDocumentContext(temp)
+        Call agent.Recycle()
+    End If
 
     Call temp.Remove(True)
     Call temp.Recycle()
@@ -628,29 +632,27 @@ End Function
 
 Function TestAgent(ByVal db As Variant, ByVal agentName As String) As Integer
     Dim failures As Integer
-    Dim result As NotesAgentResult
+    Dim agent As NotesAgent
     Dim doc As NotesDocument
 
     failures = 0
-    Print "SECTION=NotesAgentResult"
-    Set result = db.RunAgent(agentName)
-    If result Is Nothing Then
+    Print "SECTION=NotesAgent"
+    Set agent = db.GetAgent(agentName)
+    If agent Is Nothing Then
         failures = failures + 1
     Else
-        Print "Success=" & CStr(result.Success)
-        Print "Status=" & CStr(result.Status)
-        Print "Output=" & result.Output
-        Call result.Recycle()
+        Print "ReturnCode=" & CStr(agent.Run())
+        Print "ReturnMessage=" & agent.ReturnMessage
     End If
 
     Set doc = db.CreateDocument()
     Call doc.ReplaceItemValue("Form", "XPScriptTest")
-    Set result = db.RunAgent(agentName, doc)
-    If result Is Nothing Then
+    If agent Is Nothing Then
         failures = failures + 1
     Else
-        Print "ContextOutput=" & result.Output
-        Call result.Recycle()
+        Print "ContextReturnCode=" & CStr(agent.RunWithDocumentContext(doc))
+        Print "ContextReturnMessage=" & agent.ReturnMessage
+        Call agent.Recycle()
     End If
     Call doc.Recycle()
     TestAgent = failures

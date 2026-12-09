@@ -434,7 +434,7 @@ Use `session.PingServer(serverName)` to ask the native Notes C API whether a Dom
 
 `NotesSession.EffectiveUserName` returns the active native session user name, and `NotesSession.UserNameObject` creates a `NotesName` wrapper for that value. Recycle the returned `NotesName` when it is no longer needed.
 
-Run agents through `db.GetAgent(name)`, then `agent.Run()` or `agent.RunWithDocumentContext(document)`. Read `agent.ReturnMessage` for captured output and recycle the agent afterwards. `NotesDatabase.RunAgent` and `NotesAgentResult` were removed; do not generate those obsolete forms.
+Run agents through `db.GetAgent(name)`. Use `agent.Run()` for a local run, `agent.RunWithDocumentContext(document)` to supply an open document, or `agent.RunOnServer([noteId])` for server-side execution. Read `agent.ReturnMessage` for captured output and recycle the agent afterwards. `NotesDatabase.RunAgent` and `NotesAgentResult` were removed; do not generate those obsolete forms.
 
 Use `item.Values = Array("one", "two")` for a Notes text list; homogeneous numeric and NotesDateTime arrays are also supported through AST and legacy. Mixed-type arrays raise error 13. Empty arrays write empty text. See `samples/notes-item-array-runtime-test.xps`.
 

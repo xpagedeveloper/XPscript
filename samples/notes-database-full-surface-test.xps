@@ -27,7 +27,8 @@ Sub Main()
     Dim profile As NotesDocument
     Dim created As NotesDateTime
     Dim modified As NotesDateTime
-    Dim agentResult As NotesAgentResult
+    Dim agent As NotesAgent
+    Dim agentRunResult As Variant
     Dim originalTitle As String
     Dim originalCategories As String
     Dim originalTemplate As String
@@ -169,15 +170,21 @@ Sub Main()
     End If
 
     If ENABLE_AGENT_TEST Then
-        Set agentResult = db.RunAgent(TEST_AGENT)
-        If agentResult Is Nothing Then failures = failures + 1
+        Set agent = db.GetAgent(TEST_AGENT)
+        If agent Is Nothing Then
+            failures = failures + 1
+        Else
+            agentRunResult = agent.Run()
+            Print "Agent.ReturnCode=" & CStr(agentRunResult)
+            Print "Agent.ReturnMessage=" & agent.ReturnMessage
+        End If
     End If
 
     failures = failures + TestChangedDatabaseSurface(session, db, COPY_DATABASE, ENABLE_REMOVE_FT_INDEX)
     failures = failures + TestRichTextSurface(session, db)
 
 Cleanup:
-    If agentResult Is Not Nothing Then Call agentResult.Recycle()
+    If agent Is Not Nothing Then Call agent.Recycle()
     If profile Is Not Nothing Then Call profile.Recycle()
     If byUnid Is Not Nothing Then Call byUnid.Recycle()
     If byId Is Not Nothing Then Call byId.Recycle()

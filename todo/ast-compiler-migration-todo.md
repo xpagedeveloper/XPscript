@@ -3565,3 +3565,19 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   the complete local Windows Language FullTest passed. This improves the
   independent parity evidence but does not close the broader compatibility
   matrix or AST migration Definition of Done.
+- 2026-12-09 Notes agent API sample cleanup: migrated stale manual samples and
+  the AST first-slice probe from removed `NotesDatabase.RunAgent`/
+  `NotesAgentResult` forms to `NotesDatabase.GetAgent` and `NotesAgent.Run`/
+  `RunWithDocumentContext`, using `ReturnMessage`. Removed `NotesAgentResult`
+  from the Notes runtime preprocessor's recognized type names and added a
+  focused assertion that it does not activate Notes source rewriting. Updated
+  the database surface-test instructions. The local Windows Notes FullTest
+  passed (`FULLTEST_SUITE_PASSED=notes`), including the focused assertion and
+  complete Notes runtime surface audit. Added a permanent AST binding check
+  for `NotesAgent.Run`, both `RunOnServer` overloads, and
+  `RunWithDocumentContext`; the separate Windows Notes agent sample also
+  retains local/server execution coverage. All six edited XPscript samples
+  compiled locally after replacing stale APIs in the first-slice probe. The
+  older internal generated-runtime helper remains isolated behind its cleanup
+  postprocessor; removing that helper pipeline is still part of the pre-parser
+  rewrite migration and the AST migration Definition of Done remains open.
