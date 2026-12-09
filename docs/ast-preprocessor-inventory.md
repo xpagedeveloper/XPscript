@@ -398,13 +398,14 @@ to a typed null. The Variant compatibility path retains its helper sequence.
 `NotesFullRuntimeSurfaceAudit` verifies typed `Set Nothing` preservation and
 the identity fixture covers typed replacement and recycle through CLI/MCP
 compile parity. Typed local Nothing-returning Notes methods and properties now
-remain syntax through preprocessing and are normalized by `ExpressionBinder`
-using the generated runtime surface. The audit verifies the preprocessor
-boundary, the identity fixture compiles through CLI/MCP, and Windows Notes
-FullTest passed on 2026-12-05. Variant-backed Nothing normalization remains in
-the compatibility rewrite. Non-`New` initializers on supported typed Notes
-locals now remain as parsed declarations for binder type checking and typed
-storage emission. The rich-text surface sample initializes a
+remain syntax through preprocessing and bind against the generated runtime
+surface. Their nullable results stay nullable through typed assignments, while
+the emitter handles `Is Nothing` before any typed conversion. The audit verifies
+the preprocessing boundary, the identity fixture compiles through CLI/MCP, and
+the Windows Notes FullTest passed on 2026-12-09. Variant-backed Nothing
+normalization remains in the compatibility rewrite. Non-`New` initializers on
+supported typed Notes locals now remain as parsed declarations for binder type
+checking and typed storage emission. The rich-text surface sample initializes a
 `NotesRichTextItem` from `CreateRichTextItem`, and its diagnostic runner checks
 the generated C# declaration; Notes FullTest runs that diagnostic on Windows
 and macOS. Notes item values and document item values still use recursive source rewriting selected from syntax nodes before binding, including nested/indexed reads and `Set` right-hand sides. `ConvertMIME` remains rewritten only for Variant-backed receivers; the typed local path now binds the property directly. The existing
