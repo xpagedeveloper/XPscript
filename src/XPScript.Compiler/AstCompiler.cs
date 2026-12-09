@@ -730,6 +730,8 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("RightB", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Base64Decode", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Base64Encode", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("FromBase64", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("ToBase64", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("LSet", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("RSet", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("StrLeft", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
@@ -1539,8 +1541,8 @@ internal static class Program
     public static string Join(object? value, object? separator = null) => value is System.Collections.IEnumerable items ? string.Join(separator is null ? " " : CStr(separator), items.Cast<object?>().Where(item => item is not null).Select(CStr)) : string.Empty;
     public static string Implode(object? value, object? separator = null) => Join(value, separator);
     public static object CDate(object value) => new XpDate(XPScriptRuntime.CDate(value));
-    public static object Base64Decode(params object?[] values) => values.Length == 0 ? string.Empty : Convert.FromBase64String(CStr(values[0]));
-    public static object Base64Encode(params object?[] values) => values.Length == 0 ? string.Empty : Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(CStr(values[0])));
+    public static object Base64Decode(params object?[] values) => values.Length == 0 ? string.Empty : XPScriptTextIO.FromBase64(values[0], values.ElementAtOrDefault(1));
+    public static object Base64Encode(params object?[] values) => values.Length == 0 ? string.Empty : XPScriptTextIO.ToBase64(values[0], values.ElementAtOrDefault(1));
     public static byte CByte(object value) => XPScriptRuntime.CByte(value);
     public static object CCur(object value) => XPScriptRuntime.CCur(value);
     public static object CSng(object value) => XPScriptRuntime.CSng(value);
@@ -1557,7 +1559,8 @@ internal static class Program
     public static object MonthName(object? month, object? abbreviate = null) => XPScriptRuntime.MonthName(Convert.ToInt32(month), abbreviate is not null && Convert.ToBoolean(abbreviate));
     public static object WeekdayName(object? weekday, object? abbreviate = null) => XPScriptRuntime.WeekdayName(Convert.ToInt32(weekday), abbreviate is not null && Convert.ToBoolean(abbreviate));
     public static object Day(object value) => ToDateTime(value).Day;
-    public static object FromBase64(object value) => Base64Decode(value);
+    public static object FromBase64(object value) => XPScriptTextIO.FromBase64(value);
+    public static object FromBase64(object value, object charset) => XPScriptTextIO.FromBase64(value, charset);
     public static object IsArray(object value) => XPScriptRuntime.IsArray(value);
     public static object IsDate(object value) => DateTime.TryParse(CStr(value), out _);
     public static object IsElement(object value) => value is not null;
@@ -1702,7 +1705,8 @@ internal static class Program
     public static object StrRightBack(object value, object count) => Right(value, count);
     public static object StrToken(object value, object token) => CStr(value).Split(CStr(token))[0];
     public static object TimeNumber(object hour, object minute, object second) => new XpDate(XPScriptRuntime.TimeNumber(Convert.ToInt32(hour), Convert.ToInt32(minute), Convert.ToInt32(second)));
-    public static object ToBase64(object value) => Base64Encode(value);
+    public static object ToBase64(object value) => XPScriptTextIO.ToBase64(value);
+    public static object ToBase64(object value, object charset) => XPScriptTextIO.ToBase64(value, charset);
     public static object UrlDecode(object value) => Uri.UnescapeDataString(CStr(value));
     public static object UrlEncode(object value) => Uri.EscapeDataString(CStr(value));
     public static string StrConv(object value, object style) => Convert.ToString(value) ?? string.Empty;

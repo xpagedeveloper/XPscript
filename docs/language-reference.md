@@ -215,11 +215,11 @@ See [multiline-string-literals.xps](../samples/multiline-string-literals.xps).
 |---|---|---|---|---|
 | `RegexValidate` | `RegexValidate(text, pattern)` | source text and regex pattern. | Returns whether regex matches; runtime enforces regex limits/timeouts. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `RegexMatch` | `RegexMatch(text, pattern)` | source text and regex pattern. | Returns matching strings as XPScript array. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
-| `Base64Encode` | `Base64Encode(text [, charset])` | text and optional charset. | Base64-encodes text. | [base64-binary.xps](../samples/base64-binary.xps) |
-| `Base64Decode` | `Base64Decode(text [, charset])` | Base64 text and optional charset. | Decodes Base64 to text. | [base64-binary.xps](../samples/base64-binary.xps) |
+| `Base64Encode` | `Base64Encode(text [, charset])` | text and optional charset. | Base64-encodes text. | [reference-runtime-batch4.xps](../samples/reference-runtime-batch4.xps) |
+| `Base64Decode` | `Base64Decode(text [, charset])` | Base64 text and optional charset. | Decodes Base64 to text. | [reference-runtime-batch4.xps](../samples/reference-runtime-batch4.xps) |
 | `Base64DecodeBinary` | `Base64DecodeBinary(text)` | Base64 text. | Returns decoded bytes as normal XPScript Byte array. | [base64-binary.xps](../samples/base64-binary.xps) |
-| `ToBase64` | `ToBase64(text [, charset])` | text and optional charset. | Compatibility Base64 encoder. | [file-io-extensions.xps](../samples/file-io-extensions.xps) |
-| `FromBase64` | `FromBase64(text [, charset])` | Base64 text and optional charset. | Compatibility Base64 decoder. | [file-io-extensions.xps](../samples/file-io-extensions.xps) |
+| `ToBase64` | `ToBase64(text [, charset])` | text and optional charset. | Compatibility Base64 encoder. | [reference-runtime-batch4.xps](../samples/reference-runtime-batch4.xps) |
+| `FromBase64` | `FromBase64(text [, charset])` | Base64 text and optional charset. | Compatibility Base64 decoder. | [reference-runtime-batch4.xps](../samples/reference-runtime-batch4.xps) |
 | `UrlEncode` | `UrlEncode(text)` | text. | Percent-encodes URL component text. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `UrlDecode` | `UrlDecode(text)` | encoded text. | Decodes URL component text. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 

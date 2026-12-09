@@ -161,6 +161,14 @@ if ($Suite -eq 'language') {
     throw "Documented numeric and formatting runtime batch output mismatch for ./samples/reference-runtime-batch3.xps.`n$($referenceRuntimeBatch3.Output)"
   }
   Write-Host 'REFERENCE_RUNTIME_BATCH3_OK'
+  $referenceRuntimeBatch4 = Run-Xps './samples/reference-runtime-batch4.xps' 'reference-runtime-batch4'
+  $expectedReferenceRuntimeBatch4 = @(
+    'BASE64_ENCODE_CHARSET=QQA=', 'BASE64_DECODE_CHARSET=A', 'TOBASE64_CHARSET=QQA=', 'FROMBASE64_CHARSET=A'
+  ) -join [Environment]::NewLine
+  if ($referenceRuntimeBatch4.Output.Trim() -cne $expectedReferenceRuntimeBatch4) {
+    throw "Documented Base64 charset runtime batch output mismatch for ./samples/reference-runtime-batch4.xps.`n$($referenceRuntimeBatch4.Output)"
+  }
+  Write-Host 'REFERENCE_RUNTIME_BATCH4_OK'
   $strCompare = Run-Xps './tests/ast-compile-probe/strcompare-runtime-next.xps' 'strcompare-runtime-next'
   $expectedStrCompare = @('STRCOMPARE_EQUAL=0', 'STRCOMPARE_ORDER=-1') -join [Environment]::NewLine
   if ($strCompare.Output.Trim() -cne $expectedStrCompare) {

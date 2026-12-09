@@ -7,10 +7,10 @@ its topic references. The normal CLI and source-oriented MCP compilation route
 through `AstCompiler`, but shared routing alone does not prove equal observable
 behavior.
 
-The deterministic AST compatibility runner defines 89 named
+The deterministic AST compatibility runner defines 90 named
 cases, including general language cases, focused historical parity fixtures,
 samples and harness-generated Include input. Every case runs through the AST
-CLI; 65 are eligible for comparison against main's pre-migration compiler at
+CLI; 66 are eligible for comparison against main's pre-migration compiler at
 `394720a6`, while 24 are explicitly excluded by `LegacyCompatible = $false`.
 Selected cases also have AST-MCP runtime assertions. Eligibility is not proof
 that every reference comparison has already been run on every target.
@@ -137,6 +137,14 @@ asserts negative `Int`, fractional `Abs`, both `Round` signatures, and both
 `Format` signatures; its output matches the pinned compiler. These checks
 exposed and fixed AST catalog omissions for optional `Round`/`Format` arguments
 and a formatter that attempted to treat every masked value as a date.
+
+The optional-charset audit added `samples/reference-runtime-batch4.xps` for
+`Base64Encode`, `Base64Decode`, `ToBase64`, and `FromBase64`. The focused
+fixture matches the pinned compiler using UTF-16LE without a BOM. It exposed
+missing two-argument catalog entries for `ToBase64`/`FromBase64` and AST
+wrappers that ignored charsets; those wrappers now use the shared text-I/O
+charset resolver. The complete local Windows Language FullTest passed with all
+90 compatibility fixtures and six CLI shards.
 
 This closes those specific invocation gaps only. Remaining documented built-in
 overloads, boundary behavior, CLI/MCP consistency and other runtime API members
