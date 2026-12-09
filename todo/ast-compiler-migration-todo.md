@@ -3541,3 +3541,15 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   generated storage. Release compiler build, sample CLI validation, and local
   Windows Notes FullTest passed (`FULLTEST_SUITE_PASSED=notes`). The broader
   AST migration Definition of Done remains open.
+- 2026-12-09 compatibility runner diagnostics: split the 83-fixture AST
+  compatibility corpus into six named sections and added bounded AST compile
+  (180 seconds) and runtime (60 seconds) processes per fixture. Each fixture
+  now emits begin/end checkpoints, and failures include the fixture and
+  original XPscript source path with compiler diagnostics; runtime failures
+  also replay once with `XPSCRIPT_RUNTIME_DEBUG=1` to retain runtime source
+  diagnostics. The Language FullTest orchestrator bounds each section to
+  10 minutes and validates its completion marker. All six sections passed
+  locally, followed by the complete
+  Windows Language FullTest (`FULLTEST_SUITE_PASSED=language`). This improves
+  failure isolation and reporting; the AST migration Definition of Done and
+  broader compatibility audit remain open.

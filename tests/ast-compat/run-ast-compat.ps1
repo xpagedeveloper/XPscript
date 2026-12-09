@@ -2,7 +2,10 @@ param(
     [string]$CompilerPath,
     [string]$OutputRoot,
     [string]$PublishedCompilerPath,
-    [string]$OnlyName
+    [string]$OnlyName,
+    [int]$Section = 0,
+    [int]$SectionSize = 21,
+    [switch]$ListSections
 )
 
 $ErrorActionPreference = "Stop"
@@ -77,6 +80,47 @@ function Invoke-BoundedReferenceCompiler([string]$compilerPath, [string[]]$argum
         throw "Reference compiler descendants kept output handles open after exit: $($arguments -join ' ')"
     }
     return @{ ExitCode = $process.ExitCode; Output = $stdout.Result + $stderr.Result }
+}
+
+function Invoke-BoundedProcess([string]$fileName, [string[]]$arguments, [string]$workingDirectory, [int]$timeoutMilliseconds, [string]$label) {
+    $start = [System.Diagnostics.ProcessStartInfo]::new()
+    $start.FileName = $fileName
+    $start.WorkingDirectory = $workingDirectory
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $start.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+    foreach ($argument in $arguments) { [void]$start.ArgumentList.Add([string]$argument) }
+    $process = [System.Diagnostics.Process]::new()
+    $process.StartInfo = $start
+    [void]$process.Start()
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    $process.StandardInput.Close()
+    if (-not $process.WaitForExit($timeoutMilliseconds)) {
+        $process.Kill($true)
+        [void]$process.WaitForExit(5000)
+        $stdoutReady = $stdoutTask.Wait(5000)
+        $stderrReady = $stderrTask.Wait(5000)
+        $partialOutput = if ($stdoutReady) { $stdoutTask.Result } else { "<stdout still open>" }
+        $partialError = if ($stderrReady) { $stderrTask.Result } else { "<stderr still open>" }
+        throw "Process timed out after $timeoutMilliseconds ms: $label`nstdout:`n$partialOutput`nstderr:`n$partialError"
+    }
+    if (-not [System.Threading.Tasks.Task]::WaitAll(@($stdoutTask, $stderrTask), 5000)) {
+        try { $process.Kill($true) } catch { }
+        $stdoutReady = $stdoutTask.Wait(5000)
+        $stderrReady = $stderrTask.Wait(5000)
+        $partialOutput = if ($stdoutReady) { $stdoutTask.Result } else { "<stdout still open>" }
+        $partialError = if ($stderrReady) { $stderrTask.Result } else { "<stderr still open>" }
+        throw "Process descendants kept output handles open after exit: $label`nstdout:`n$partialOutput`nstderr:`n$partialError"
+    }
+    return [pscustomobject]@{
+        ExitCode = $process.ExitCode
+        Output = $stdoutTask.Result
+        Error = $stderrTask.Result
+    }
 }
 
 New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
@@ -193,11 +237,27 @@ if (-not [string]::IsNullOrWhiteSpace($OnlyName)) {
     if ($tests.Count -ne 1) { throw "Expected one compatibility fixture named '$OnlyName'; found $($tests.Count)." }
 }
 
+if ($SectionSize -lt 1) { throw "SectionSize must be positive; received $SectionSize." }
+$sectionCount = [int][Math]::Ceiling($tests.Count / [double]$SectionSize)
+if ($ListSections) {
+    Write-Output "AST_COMPATIBILITY_SECTION_COUNT=$sectionCount"
+    return
+}
+if ($Section -lt 0 -or $Section -gt $sectionCount) {
+    throw "Section must be zero (all fixtures) or between 1 and $sectionCount; received $Section."
+}
+if ($Section -gt 0) {
+    $allCount = $tests.Count
+    $firstIndex = ($Section - 1) * $SectionSize
+    $tests = @($tests | Select-Object -Skip $firstIndex -First $SectionSize)
+    Write-Output "BEGIN AST compatibility section $Section/$sectionCount ($($tests.Count) fixtures of $allCount)"
+}
+
 New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
 $referenceMatchedCount = 0
 
 foreach ($test in $tests) {
-    Write-Host "=== AST compatibility baseline: $($test.Name) ==="
+    Write-Host "BEGIN AST_COMPATIBILITY_FIXTURE fixture=$($test.Name)"
     $source = if ($test.SourcePath) { [System.IO.Path]::GetFullPath($test.SourcePath) } else { [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot $test.File)) }
     if ($test.Name -in @("file-copy-name", "file-attributes", "inline-kill", "file-delete-open", "file-runtime")) {
         $sourceContext = Join-Path $outRoot "source-context-$($test.Name)"
@@ -271,29 +331,56 @@ foreach ($test in $tests) {
     }
     $output = Join-Path $outRoot $test.Name
     if ($IsWindows) { $output += ".exe" }
-    dotnet $compiler ast-compile $source -o $output
-    if ($LASTEXITCODE -ne 0) { throw "Compilation failed: $($test.Name)" }
+    $compile = Invoke-BoundedProcess 'dotnet' @($compiler, 'ast-compile', $source, '-o', $output, '--debug') $root 180000 "AST compile fixture=$($test.Name) source=$source"
+    if ($compile.ExitCode -ne 0) {
+        throw "AST compilation failed: fixture=$($test.Name) source=$source exit=$($compile.ExitCode)`nstdout:`n$($compile.Output)`nstderr:`n$($compile.Error)"
+    }
+    if ($compile.Output) { Write-Host $compile.Output.TrimEnd() }
+    if ($compile.Error) { Write-Host $compile.Error.TrimEnd() }
 
     $generated = Join-Path $output "Generated.dll"
-    if (-not (Test-Path $generated)) { throw "AST compilation produced no executable: $($test.Name)" }
-    $runtimeExitCode = 0
-    if ($test.Name -in @("file-copy-name", "file-attributes", "inline-kill", "file-delete-open", "file-runtime")) {
-        Push-Location (Split-Path -Parent $source)
-        try { $lines = @(& dotnet $generated @runtimeArguments); $runtimeExitCode = $LASTEXITCODE }
-        finally { Pop-Location }
+    if (-not (Test-Path $generated)) { throw "AST compilation produced no executable: fixture=$($test.Name) source=$source expected=$generated" }
+    $runtimeWorkingDirectory = if ($test.Name -in @("file-copy-name", "file-attributes", "inline-kill", "file-delete-open", "file-runtime")) {
+        Split-Path -Parent $source
     } else {
-        $lines = @(& dotnet $generated @runtimeArguments)
-        $runtimeExitCode = $LASTEXITCODE
+        $root
     }
-    if ($runtimeExitCode -ne 0) { throw "Program failed: $($test.Name), exit code $runtimeExitCode" }
-    $actual = @($lines | ForEach-Object { "$_".TrimEnd() })
+    $runtimeFailure = $null
+    try {
+        $runtime = Invoke-BoundedProcess 'dotnet' (@($generated) + $runtimeArguments) $runtimeWorkingDirectory 60000 "AST runtime fixture=$($test.Name) source=$source"
+        if ($runtime.ExitCode -ne 0) {
+            $runtimeFailure = "exit code $($runtime.ExitCode)`nstdout:`n$($runtime.Output)`nstderr:`n$($runtime.Error)"
+        }
+    } catch {
+        $runtimeFailure = $_.Exception.Message
+    }
+    if ($runtimeFailure) {
+        $previousRuntimeDebug = $env:XPSCRIPT_RUNTIME_DEBUG
+        $env:XPSCRIPT_RUNTIME_DEBUG = '1'
+        try {
+            $debugRuntime = Invoke-BoundedProcess 'dotnet' (@($generated) + $runtimeArguments) $runtimeWorkingDirectory 60000 "AST debug runtime replay fixture=$($test.Name) source=$source"
+            $debugReplay = "exit code $($debugRuntime.ExitCode)`nstdout:`n$($debugRuntime.Output)`nstderr:`n$($debugRuntime.Error)"
+        } catch {
+            $debugReplay = $_.Exception.Message
+        } finally {
+            $env:XPSCRIPT_RUNTIME_DEBUG = $previousRuntimeDebug
+        }
+        throw "AST program failed: fixture=$($test.Name) source=$source`n$runtimeFailure`n--debug runtime replay --`n$debugReplay"
+    }
+    if ($runtime.Error) { Write-Host $runtime.Error.TrimEnd() }
+    $actual = @($runtime.Output -split "`r?`n" | ForEach-Object { "$($_)".TrimEnd() } | Where-Object { $_ -ne '' })
     if (($actual -join "\n") -cne ($expected -join "\n")) {
-        throw "Output mismatch for $($test.Name). Expected [$($expected -join ', ')] but got [$($actual -join ', ')]"
+        throw "Output mismatch: fixture=$($test.Name) source=$source. Expected [$($expected -join ', ')] but got [$($actual -join ', ')]"
     }
     if ($publishedActual -and ($actual -join "`n") -cne ($publishedActual -join "`n")) {
-        throw "Published/AST runtime mismatch for $($test.Name). Published [$($publishedActual -join ', ')] but AST [$($actual -join ', ')]"
+        throw "Published/AST runtime mismatch: fixture=$($test.Name) source=$source. Published [$($publishedActual -join ', ')] but AST [$($actual -join ', ')]"
     }
+    Write-Host "END AST_COMPATIBILITY_FIXTURE fixture=$($test.Name) source=$source"
 }
 
 $baselineSummary = if ($publishedCompiler) { "; matched $referenceMatchedCount legacy-compatible fixtures to pre-migration compiler $publishedCompiler" } else { " against checked-in output expectations" }
 Write-Host "AST compatibility baseline passed: $($tests.Count) deterministic programs compiled and executed through AST$baselineSummary."
+if ($Section -gt 0) {
+    Write-Output "AST_COMPATIBILITY_SECTION_PASSED=$Section/$sectionCount fixtures=$($tests.Count)"
+    Write-Output "END AST compatibility section $Section/$sectionCount"
+}

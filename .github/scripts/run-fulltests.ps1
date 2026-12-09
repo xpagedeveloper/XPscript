@@ -202,9 +202,26 @@ if ($Suite -eq 'language') {
       throw "Focused nested relative and bare Include compatibility regression failed.`n$($includeCompatibility.Output)"
     }
     Write-Host 'AST_COMPATIBILITY_FOCUSED_INCLUDE=OK'
-    $compatibility = Invoke-Bounded 'pwsh' $compatibilityArguments 1500000 'pre-migration main/AST compatibility corpus'
-    if ($compatibility.ExitCode -ne 0 -or $compatibility.Output -notmatch 'AST compatibility baseline passed') {
-      throw "Pre-migration main/AST compatibility corpus regression failed.`n$($compatibility.Output)"
+    $sectionSize = 14
+    $sectionListArguments = @($compatibilityArguments + @('-SectionSize', $sectionSize, '-ListSections'))
+    $sectionList = Invoke-Bounded 'pwsh' $sectionListArguments 30000 'list AST compatibility corpus sections'
+    if ($sectionList.ExitCode -ne 0 -or $sectionList.Output -notmatch 'AST_COMPATIBILITY_SECTION_COUNT=(\d+)') {
+      throw "Could not determine AST compatibility corpus sections.`n$($sectionList.Output)"
+    }
+    $sectionCount = [int]$Matches[1]
+    for ($section = 1; $section -le $sectionCount; $section++) {
+      Write-Host "BEGIN AST compatibility FullTest section $section/$sectionCount"
+      $sectionArguments = @($compatibilityArguments + @('-SectionSize', $sectionSize, '-Section', $section))
+      $sectionResult = Invoke-Bounded 'pwsh' $sectionArguments 600000 "AST compatibility corpus section $section/$sectionCount"
+      $sectionMarker = "AST_COMPATIBILITY_SECTION_PASSED=$section/$sectionCount"
+      if ($sectionResult.ExitCode -ne 0 -or $sectionResult.Output -notmatch [regex]::Escape($sectionMarker)) {
+        throw "AST compatibility corpus section $section/$sectionCount failed.`n$($sectionResult.Output)"
+      }
+      Write-Host "END AST compatibility FullTest section $section/$sectionCount"
+    }
+    Write-Host "AST_COMPATIBILITY_CORPUS_PASSED sections=$sectionCount section_size=$sectionSize"
+    if ($sectionCount -lt 1) {
+      throw 'AST compatibility corpus did not contain any sections.'
     }
     $diagnosticArguments = @('-NoProfile','-File','./tests/ast-compat/run-diagnostic-compat.ps1','-OutputRoot',$compatibilityOutputRoot)
     if (-not [string]::IsNullOrWhiteSpace($baselineCompiler)) {
