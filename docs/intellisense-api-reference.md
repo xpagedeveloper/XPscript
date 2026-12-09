@@ -7,6 +7,13 @@
 | `NotesDXLImporter.Log` | `importer.Log` | none | Returns the import result log; repeated reads release each native log copy without recycling the importer. | [notes-dxl-log-runtime-test.xps](../samples/notes-dxl-log-runtime-test.xps) |
 | `NotesDXLExporter.Log` | `exporter.Log` | none | Returns the export result log and releases its native log copy. | [notes-dxl-import-export-surface.xps](../samples/notes-dxl-import-export-surface.xps) |
 
+## NotesAgent server execution
+
+| Member | Syntax | Parameters | Description | Example |
+|---|---|---|---|---|
+| `NotesAgent.RunOnServer()` | `agent.RunOnServer()` | none | Runs through the native Notes server-run API; local databases follow LotusScript behavior and run locally. Returns the native status code. | [notes-agent-runtime-test.xps](../samples/notes-agent-runtime-test.xps) |
+| `NotesAgent.RunOnServer` | `agent.RunOnServer(noteId)` | non-zero hexadecimal parameter Note ID. | Runs on the computer containing the database with the parameter Note ID; local databases run locally. Returns the native status code. | [notes-agent-runtime-test.xps](../samples/notes-agent-runtime-test.xps) |
+
 ## Native JSON conversion
 
 | Member | Syntax | Parameters | Description | Example |

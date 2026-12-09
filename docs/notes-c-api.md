@@ -615,8 +615,8 @@ Represents an agent design element returned by `NotesDatabase.GetAgent` or `Note
 | `Run(noteId)` | Integer | Runs the agent with a non-zero hexadecimal parameter Note ID. |
 | `RunWithDocumentContext(document)` | Integer | Runs the agent with an open `NotesDocument` as document context. |
 | `RunWithDocumentContext(document, noteId)` | Integer | Runs with document context and a non-zero hexadecimal parameter Note ID. |
-| `RunOnServer()` | Integer | Runs the agent without a parameter note. |
-| `RunOnServer(noteId)` | Integer | Runs the agent with a non-zero hexadecimal parameter Note ID. |
+| `RunOnServer()` | Integer | Runs the agent on the computer containing the database using `ClientRunServerAgent`; local databases use the local run path. Returns the native status code. |
+| `RunOnServer(noteId)` | Integer | Runs the agent on the computer containing the database with a non-zero hexadecimal parameter Note ID; local databases use the local run path. Returns the native status code. |
 | `Save()` | Void | Persists pending enabled/server-name changes or saves the current agent design state. |
 | `Remove()` | Void | Permanently deletes the agent design note when permitted. |
 
@@ -633,7 +633,7 @@ These classes must be obtained from the owning Notes object:
 - `NotesItem` and `NotesRichTextItem` from `NotesDocument`
 - `NotesName` from `NotesSession.CreateName`
 - `NotesDateTime` from `NotesSession.CreateDateTime`, `CreateDateTimeNow`, document/item time access, or item metadata
-- `NotesAgent` from `NotesDatabase.GetAgent`; use `RunOnServer([noteId])` for server-side execution and read `ReturnMessage` for captured output after any run method.
+- `NotesAgent` from `NotesDatabase.GetAgent`; use `RunOnServer([noteId])` for remote server execution. On a local database it runs locally, matching LotusScript. It returns the native status code; agent output is written to the Domino log for remote runs, while `ReturnMessage` captures output only from local C API runs.
 
 Attempting to use `New` with the other Notes classes is rejected by the compiler.
 

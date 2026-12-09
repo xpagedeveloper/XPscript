@@ -138,6 +138,15 @@ if (!typedNotesAgentSource.Contains("agent.Run()", StringComparison.Ordinal) ||
     !typedNotesAgentSource.Contains("XPScriptNotes.RecycleValue(agent)", StringComparison.Ordinal))
     throw new InvalidOperationException("NotesAgent locals must bind Run, both RunOnServer overloads, document context, ReturnMessage and lifecycle members.");
 Console.WriteLine("Typed NotesAgent Run, RunOnServer and document-context binding: OK");
+var notesAgentOnServerSource = File.ReadAllText(Path.Combine(repoRoot, "src", "XPScript.Compiler", "NotesAgentPostProcessor.cs"));
+if (!notesAgentOnServerSource.Contains("ClientRunServerAgentDelegate", StringComparison.Ordinal) ||
+    !notesAgentOnServerSource.Contains("internal int RunAgentOnServer(nint db, uint agentNoteId, uint parameterNoteId)", StringComparison.Ordinal) ||
+    !notesAgentOnServerSource.Contains("parameterNoteId, 0, 1)", StringComparison.Ordinal) ||
+    !notesAgentOnServerSource.Contains("Session.Api.RunAgentOnServer(_database.Handle, _noteId, noteId)", StringComparison.Ordinal) ||
+    !notesAgentOnServerSource.Contains("RunAgent(_database.Handle, _name, 0, noteId)", StringComparison.Ordinal) ||
+    !notesAgentOnServerSource.Contains("RunAgent(_database.Handle, _name, 0, 0)", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesAgent.RunOnServer must dispatch remote database calls through ClientRunServerAgent.");
+Console.WriteLine("NotesAgent remote RunOnServer uses ClientRunServerAgent: OK");
 
 const string typedNotesRichTextTab = "Sub Main()\nDim style As NotesRichTextParagraphStyle\nDim tab As NotesRichTextTab\nSet tab = style.SetTab(1440, 0)\nPrint tab.Position\nPrint tab.Type\nCall tab.Recycle()\nEnd Sub";
 var typedNotesRichTextTabPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-tab.xps");

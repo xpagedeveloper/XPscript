@@ -3601,3 +3601,10 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   agent calls; the full local Windows Notes FullTest passed. Both RunOnServer
   overloads remain covered by the typed Notes surface audit. The Notes API
   compatibility matrix remains partial.
+- 2026-12-09 NotesAgent.RunOnServer dispatch correction: remote database calls
+  now invoke HCL `ClientRunServerAgent` with the agent Note ID and optional
+  parameter Note ID; local databases retain LotusScript's local-run behavior.
+  The method returns the native status code. Updated Notes API, IntelliSense,
+  and XPscript programming documentation, and added a generated-runtime source
+  audit assertion. Local Windows Notes execution is still required to validate
+  actual remote dispatch against the configured Domino server.
