@@ -1,0 +1,7 @@
+Option Declare
+
+Sub Main()
+    Dim pattern As String
+    pattern = "abc" & Chr(1) & "def"
+    Print RegexValidate("abcdef", pattern)
+End Sub
