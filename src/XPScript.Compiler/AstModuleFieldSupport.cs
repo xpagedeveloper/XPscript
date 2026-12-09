@@ -56,12 +56,15 @@ internal static class AstModuleFieldSupport
                 // compatibility path until their expression/lifetime lowering is migrated.
                 var hasNotesTypedInitializer = AstNotesRuntimeSurfaceSupport.IsTypedLocalType(typeName) &&
                     initializer is CallExpressionSyntax or MemberAccessExpressionSyntax;
-                var hasSupportedInitializer = initializer is null || isNumeric || isBoolean || isStringInitializer || isNothing || supportedNewInitializer || dateInitializer || hasNotesTypedInitializer;
+                var scalarExpressionInitializer = initializer is CallExpressionSyntax or NameExpressionSyntax or BinaryExpressionSyntax or UnaryExpressionSyntax;
+                var hasSupportedInitializer = initializer is null || isNumeric || isBoolean || isStringInitializer || isNothing || supportedNewInitializer || dateInitializer || hasNotesTypedInitializer || scalarExpressionInitializer;
                 // Parameterless NotesSession creation may return the Notes Nothing sentinel when no runtime is found.
                 // Keep that no-argument case on its compatibility storage path; explicit constructors return sessions.
                 var typed = !notesSessionInitializer && (type != typeof(object) || semantic is not null && !semantic.IsVariant) && hasSupportedInitializer &&
-                    (isNumeric || isBoolean ? type == typeof(long) || type == typeof(double) || type == typeof(bool) :
+                    (hasNotesTypedInitializer ? type == typeof(object) && semantic is { Shape: XpTypeShape.Scalar, IsVariant: false } :
+                        isNumeric || isBoolean ? type == typeof(long) || type == typeof(double) || type == typeof(bool) :
                         isStringInitializer ? type == typeof(string) :
+                        scalarExpressionInitializer ? type == typeof(long) || type == typeof(double) || type == typeof(bool) || type == typeof(string) :
                         supportedNewInitializer ? type == typeof(object) && semantic is { Shape: XpTypeShape.Scalar, IsVariant: false } && semantic.Name.Equals(newInitializer!.TypeName.Text, StringComparison.OrdinalIgnoreCase) :
                         dateInitializer ? type == typeof(object) && semantic is { Shape: XpTypeShape.Scalar, IsVariant: false } && semantic.Name.Equals("Date", StringComparison.OrdinalIgnoreCase) : true);
                 return new Field(new VariableSymbol(field.Identifier.Text, type,

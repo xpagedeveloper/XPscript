@@ -547,6 +547,7 @@ if (focusedFixture is not null)
         "module-nested-type-value-copy" => new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" },
         "type-byval-copy" => new[] { "10" },
         "module-array-default-private" => new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" },
+        "module-initializer-function-call" => new[] { "41", "42", "initialized" },
         "local-multiple-declarations" => new[] { "XPscript: 42" },
         "reserved-identifier-member-scope" => new[] { "RESERVED_IDENTIFIER_MEMBER_SCOPE_OK" },
         "initialized-module-date-builtins-next" => new[] { "1899-12-30 12:34:56", "2026-10-31 00:00:00", "1899-12-30 12:34:56", "2026" },
@@ -617,6 +618,7 @@ if (focusedDiagnosticFixture is not null)
         "notes-document-collection-get-error" => (Code: "XPS2009", Line: 3, Column: 16),
         "notes-document-collection-get-note-id-string-error" => (Code: "XPS2009", Line: 3, Column: 16),
         "notes-local-initializer-type-error" => (Code: "XPS2001", Line: 3, Column: 29),
+        "module-initializer-function-type-error" => (Code: "XPS2001", Line: 2, Column: 28),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
     };
     var expectedConstruct = focusedDiagnosticFixture switch

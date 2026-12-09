@@ -130,6 +130,21 @@ function Test-ArchiveReadOnlyBzip2 {
 }
 
 if ($Suite -eq 'language') {
+  Write-Host 'BEGIN scalar module initializer CLI/MCP runtime regression'
+  $moduleInitializer = Run-Xps './samples/module-initializer-function-call.xps' 'module-initializer-function-call'
+  $moduleInitializerOutput = $moduleInitializer.Output.Trim()
+  if ($moduleInitializer.ExitCode -ne 0 -or $moduleInitializerOutput -ne [string]::Join([Environment]::NewLine, @('41','42','initialized'))) { throw "Module initializer CLI runtime regression failed.`n$($moduleInitializer.Output)" }
+  $moduleInitializerParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=module-initializer-function-call') $compileTimeoutMilliseconds 'Module initializer CLI/MCP runtime parity'
+  if ($moduleInitializerParity.ExitCode -ne 0 -or $moduleInitializerParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=module-initializer-function-call') { throw "Module initializer CLI/MCP runtime parity failed.`n$($moduleInitializerParity.Output)" }
+  Write-Host 'MODULE_INITIALIZER_CLI_MCP_RUNTIME_OK'
+  Write-Host 'END scalar module initializer CLI/MCP runtime regression'
+  Write-Host 'BEGIN scalar module initializer type diagnostic'
+  $moduleInitializerTypeError = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/module-initializer-function-type-error.xps','-o',(Join-Path $fullTestOutputRoot 'module-initializer-function-type-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Module initializer function result type diagnostic'
+  if ($moduleInitializerTypeError.ExitCode -eq 0 -or $moduleInitializerTypeError.Output -notmatch 'XPS2001') { throw 'Incompatible scalar module initializer function result was not rejected.' }
+  $moduleInitializerTypeParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=module-initializer-function-type-error') $compileTimeoutMilliseconds 'Module initializer function CLI/MCP type diagnostic parity'
+  if ($moduleInitializerTypeParity.ExitCode -ne 0 -or $moduleInitializerTypeParity.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=module-initializer-function-type-error') { throw "Module initializer function CLI/MCP diagnostic parity failed.`n$($moduleInitializerTypeParity.Output)" }
+  Write-Host 'MODULE_INITIALIZER_FUNCTION_TYPE_DIAGNOSTIC_OK'
+  Write-Host 'END scalar module initializer type diagnostic'
   Write-Host 'BEGIN AST Exit Do nearest-loop runtime regression'
   $exitDo = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--exit-do-runtime-only') $compileTimeoutMilliseconds 'AST Exit Do nested-loop and error-flow regression'
   if ($exitDo.ExitCode -ne 0 -or $exitDo.Output -notmatch 'AST_EXIT_DO_RUNTIME_OK exit-do' -or

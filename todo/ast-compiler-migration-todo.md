@@ -2902,8 +2902,17 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   remaining inventory includes the full module-initializer compatibility and
   parity audit (initializer expressions are parsed and supported literal,
   `Nothing`, `New`, direct Date/Time built-ins and date/time constructor
-  argument shapes are now classified from syntax nodes; other initializer
-  forms remain), remaining Archive class-field state propagation for loops,
+  argument shapes are now classified from syntax nodes; scalar call, name,
+  unary and binary initializers now retain declared primitive storage and bind
+  through the shared CLI/MCP path, with incompatible function results mapped
+  to `XPS2001`; focused CLI/MCP runtime and diagnostic probes pass. The local
+  Language FullTest timed out in the pre-migration compatibility corpus after
+  reaching `list-erase` (the focused `list-erase` fixture passes). The local
+  Notes FullTest timed out during its earlier `Notes Is Nothing` CLI/MCP probe;
+  that focused probe and the strict Notes surface audit pass. Full-suite reruns
+  remain required. The broader initializer shape inventory and parity audit
+  remain),
+  remaining Archive class-field state propagation for loops,
   `Select`, `With`, helper-mediated assignments and divergent constructor
   outcomes, plus
   multiline top-level scanning, Notes lifecycle/member

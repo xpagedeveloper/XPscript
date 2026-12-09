@@ -688,8 +688,12 @@ and `TimeValue` shapes are classified and emitted from those nodes. Direct
 Date fields also support `TimeNumber`, `DateValue`, `TimeValue` and `Date()`
 initializers; the combined Windows CLI regression passes. The initialized
 user-class DateValue/TimeValue regressions pass on Windows as well. The
-remaining initializer compatibility shapes and ByRef/storage behavior still
-need a complete parity audit. Module-level `Const` declarations now retain their
+module initializer sample now validates and runs through both CLI and MCP with
+typed `Long`/`String` storage for function-call and dependent arithmetic
+initializers. Incompatible function results produce matching `XPS2001` CLI/MCP
+diagnostics at the initializer span. Other initializer compatibility shapes
+and ByRef/storage behavior still need a complete parity audit. Module-level
+`Const` declarations now retain their
 identifier, optional type and value in `ApplicationConstDeclarationSyntax`;
 `AstCompiler` emits constants from those nodes, and the module/local constant
 runtime samples pass on Windows. The broader initializer classification and

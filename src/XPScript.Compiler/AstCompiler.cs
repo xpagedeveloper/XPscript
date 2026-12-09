@@ -874,6 +874,12 @@ public static class AstCompiler
                     throw MappedDiagnostic(declarator.Initializer.Span, sourcePath, fullSource,
                         $"Module initializer for Notes field '{declarator.Identifier.Text}' must return '{field.Symbol.SemanticType!.Name}'.",
                         CompilerDiagnosticCodes.TypeMismatch);
+                if (field.Symbol.HasTypedStorage &&
+                    !AstNotesRuntimeSurfaceSupport.IsTypedLocalType(field.Symbol.SemanticType?.Name ?? string.Empty) &&
+                    !symbols.ClassifyConversion(bound.SemanticType, field.Symbol.SemanticType!).IsImplicit)
+                    throw MappedDiagnostic(declarator.Initializer.Span, sourcePath, fullSource,
+                        $"Cannot assign {bound.SemanticType.Name} to {field.Symbol.SemanticType!.Name}.",
+                        CompilerDiagnosticCodes.TypeMismatch);
                 initializer = moduleInitializerEmitter.Emit(bound);
             }
             moduleInitializerAssignments.Add($"{field.Symbol.Name} = {initializer};");
