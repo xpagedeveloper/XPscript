@@ -1,4 +1,5 @@
-' Runtime regression for LotusScript-compatible NotesAgent.
+' Runtime regression for the supported NotesAgent properties and execution
+' methods.
 Option Declare
 
 Sub Main()
@@ -33,8 +34,6 @@ Sub Main()
     Print "AGENT-IS-NOTES-AGENT=" & CStr(agent.IsNotesAgent)
     Print "AGENT-IS-PUBLIC=" & CStr(agent.IsPublic)
     Print "AGENT-TRIGGER=" & CStr(agent.Trigger)
-    Print "AGENT-TARGET=" & CStr(agent.Target)
-    Print "AGENT-HTTP-URL=" & agent.HttpURL
     Print "AGENT-ON-BEHALF-OF=" & agent.OnBehalfOf
     Print "AGENT-NOTES-URL=" & agent.NotesURL
     Print "AGENT-PARAMETER-DOC-ID=" & agent.ParameterDocID

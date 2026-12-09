@@ -457,6 +457,11 @@ if (Should-Run 'notes') {
   $notesTypedLocalsParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-session-identity') $compileTimeoutMilliseconds 'Typed Notes local CLI/MCP compile parity'
   if ($notesTypedLocalsParity.Output -notmatch 'MCP_FOCUSED_COMPILE_OK fixture=notes-session-identity') { throw 'Typed Notes local CLI/MCP compile parity probe did not complete.' }
   Write-Host 'TYPED_NOTES_LOCAL_CLI_MCP_COMPILE_PARITY_OK'
+  Write-Host 'BEGIN NotesAgent RunOnServer CLI/MCP compile parity'
+  $notesAgentParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-agent-runtime-test') $compileTimeoutMilliseconds 'NotesAgent RunOnServer CLI/MCP compile parity'
+  if ($notesAgentParity.ExitCode -ne 0 -or $notesAgentParity.TimedOut -or $notesAgentParity.Output -notmatch 'MCP_FOCUSED_COMPILE_OK fixture=notes-agent-runtime-test') { throw "NotesAgent RunOnServer CLI/MCP compile parity failed.`n$($notesAgentParity.Output)" }
+  Write-Host 'NOTES_AGENT_RUN_ON_SERVER_CLI_MCP_COMPILE_PARITY_OK'
+  Write-Host 'END NotesAgent RunOnServer CLI/MCP compile parity'
   Write-Host 'BEGIN Notes module initializer type validation'
   $notesModuleInitializerSource = './tests/ast-compile-probe/notes-module-initializer-type-error.xps'
   $notesModuleInitializer = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesModuleInitializerSource,'-o',(Join-Path $fullTestOutputRoot 'notes-module-initializer-type-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes module initializer type diagnostic'

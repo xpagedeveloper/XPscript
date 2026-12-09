@@ -3592,3 +3592,12 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   complete local Windows Notes FullTest passed. This reduces generated-source
   rewriting; the larger AST syntax inventory and remaining pre-parser rewrite
   chain remain open.
+- 2026-12-09 NotesAgent CLI/MCP regression follow-up: strict CLI validation
+  exposed two NotesAgent properties referenced by the runtime sample but not
+  included in the documented XPscript surface (`Target` and `HttpURL`). The
+  sample now stays within the currently documented surface while retaining
+  local and server-side `RunOnServer(noteId)` calls. Notes FullTest validates
+  this sample through CLI and MCP and compiles it through MCP without executing
+  agent calls; the full local Windows Notes FullTest passed. Both RunOnServer
+  overloads remain covered by the typed Notes surface audit. The Notes API
+  compatibility matrix remains partial.

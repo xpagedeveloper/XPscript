@@ -74,6 +74,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         "notes-session-constructor-forms" => Path.Combine("tests", "ast-compile-probe", "notes-session-constructor-forms.xps"),
         "notes-session-core-next" => Path.Combine("tests", "ast-compile-probe", "notes-session-core-next.xps"),
         "notes-session-identity" => Path.Combine("tests", "ast-compile-probe", "notes-session-identity.xps"),
+        "notes-agent-runtime-test" => Path.Combine("samples", "notes-agent-runtime-test.xps"),
         "networktools-local-safe" => Path.Combine("tests", "ast-compile-probe", "networktools-local-safe.xps"),
         "systeminventory-local-smoke" => Path.Combine("samples", "systeminventory-local-smoke.xps"),
         "xpjsonschema-runtime" => Path.Combine("samples", "xpjsonschema-runtime.xps"),
@@ -542,6 +543,7 @@ if (focusedFixture is not null)
         "xpjsonschema-runtime" => new[] { "XPJSONSCHEMA-RUNTIME=OK" },
         "ui-dialog-functions" => Array.Empty<string>(),
         "notes-session-identity" => Array.Empty<string>(),
+        "notes-agent-runtime-test" => Array.Empty<string>(),
         "type-value-copy" => new[] { "FIRST=Changed:99", "SECOND=Alice:40" },
         "type-nested-value-copy" => new[] { "NAME=Fredrik", "CITY=Linkoping", "CODE=A", "VALUE=10" },
         "module-nested-type-value-copy" => new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" },
@@ -568,7 +570,8 @@ if (focusedFixture is not null)
     };
     var execute = !focusedFixture.Equals("notes-session-constructor-forms", StringComparison.OrdinalIgnoreCase) &&
         !focusedFixture.Equals("ui-dialog-functions", StringComparison.OrdinalIgnoreCase) &&
-        !focusedFixture.Equals("notes-session-identity", StringComparison.OrdinalIgnoreCase);
+        !focusedFixture.Equals("notes-session-identity", StringComparison.OrdinalIgnoreCase) &&
+        !focusedFixture.Equals("notes-agent-runtime-test", StringComparison.OrdinalIgnoreCase);
     await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected, execute);
     return;
 }
