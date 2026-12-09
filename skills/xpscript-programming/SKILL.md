@@ -795,7 +795,7 @@ and `SelectedBold` for the active tab state; use
 `VisibleTab`/`SetVisibleTab` for selection. This API is shared by desktop,
 Android, server-rendered web, and Browser-WASM.
 
-The compiler uses shared runtime implementations for `CStr`, `CInt`, `CLng`, `CDbl`, `CBool`, byte/single/currency/date conversions, printing, Null/Empty, string helpers and `Environ`. `CInt` checks the Integer range; overflow can be handled with ordinary XPscript `On Error` handling. `XPScriptRuntime` is internal generated support, not a user-facing XPscript object.
+The compiler uses shared runtime implementations for `CStr`, `CInt`, `CLng`, `CDbl`, `CBool`, byte/single/currency/date conversions, printing, Null/Empty, string helpers and `Environ`. `CCur` returns a Currency value rounded to four decimal places and raises an error outside the Currency range. `CInt` checks the Integer range; overflow can be handled with ordinary XPscript `On Error` handling. `XPScriptRuntime` is internal generated support, not a user-facing XPscript object.
 
 XPscript targets Windows, Linux, and macOS. When writing portable programs:
 

@@ -204,7 +204,8 @@ public sealed class SymbolTable
         "BOOLEAN" => typeof(bool),
         "STRING" => typeof(string),
         "INTEGER" or "LONG" => typeof(long),
-        "SINGLE" or "DOUBLE" or "CURRENCY" => typeof(double),
+        "SINGLE" or "DOUBLE" => typeof(double),
+        "CURRENCY" => typeof(decimal),
         _ => typeof(object)
     };
 

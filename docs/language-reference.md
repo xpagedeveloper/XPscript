@@ -146,7 +146,7 @@ Array-consuming operations normalize an object reference whose value is `Nothing
 | `CLng` | `CLng(value)` | value. | Converts to Long. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `CSng` | `CSng(value)` | value. | Converts to Single. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `CDbl` | `CDbl(value)` | value. | Converts to Double. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
-| `CCur` | `CCur(value)` | value. | Converts to Currency. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
+| `CCur` | `CCur(value)` | value. | Converts to Currency, rounding to four decimal places and raising an error when the Currency range is exceeded ([LotusScript definition](https://help.hcl-software.com/dom_designer/14.5.0/basic/LSAZ_CCUR_FUNCTION.html)). | [ccur-currency-rounding.xps](../samples/ccur-currency-rounding.xps) |
 | `CBool` | `CBool(value)` | value. | Converts to Boolean. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `CDate` | `CDate(value)` | value. | Converts to Date. | [date-object-enhancements.xps](../samples/date-object-enhancements.xps) |
 | `CVDate` | `CVDate(value)` | value. | Converts to Date using reference-runtime compatibility semantics. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |

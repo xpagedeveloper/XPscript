@@ -2713,7 +2713,7 @@ internal static class Program
     internal static Type ResolveRuntimeType(string? name) => name?.Trim().ToUpperInvariant() switch
     {
         "BOOLEAN" => typeof(bool), "BYTE" => typeof(byte), "STRING" => typeof(string), "INTEGER" or "LONG" => typeof(long),
-        "SINGLE" or "DOUBLE" or "CURRENCY" => typeof(double), _ => typeof(object)
+        "SINGLE" or "DOUBLE" => typeof(double), "CURRENCY" => typeof(decimal), _ => typeof(object)
     };
     private static string CSharpType(Type type) => type == typeof(void) ? "void" : type == typeof(byte) ? "byte" : type == typeof(int) ? "int" : type == typeof(long) ? "long" : type == typeof(double) ? "double" : type == typeof(float) ? "float" : type == typeof(decimal) ? "decimal" : type == typeof(bool) ? "bool" : type == typeof(string) ? "string" : type == typeof(DateTime) ? "System.DateTime" : "object";
 
@@ -2785,7 +2785,8 @@ internal static class Program
         {
             "BYTE" => "byte",
             "INTEGER" or "LONG" => "long",
-            "SINGLE" or "DOUBLE" or "CURRENCY" => "double",
+            "SINGLE" or "DOUBLE" => "double",
+            "CURRENCY" => "decimal",
             "BOOLEAN" => "bool",
             "STRING" => "string",
             _ => "object"

@@ -168,7 +168,8 @@ public sealed class BoundExpressionEmitter
     internal static string? RuntimeObjectType(string name) => name.Trim().ToUpperInvariant() switch
     {
         "BYTE" or "INTEGER" or "LONG" => "long",
-        "SINGLE" or "DOUBLE" or "CURRENCY" => "double",
+        "SINGLE" or "DOUBLE" => "double",
+        "CURRENCY" => "decimal",
         "BOOLEAN" => "bool",
         "STRING" => "string",
         "VARIANT" => "object",
@@ -856,6 +857,7 @@ public sealed class BoundExpressionEmitter
         string value => SymbolDisplay.FormatLiteral(value, quote: true),
         DBNull => "global::System.DBNull.Value",
         long value => value == long.MinValue ? "global::System.Int64.MinValue" : value.ToString(CultureInfo.InvariantCulture) + "L",
+        decimal value => value.ToString(CultureInfo.InvariantCulture) + "m",
         double value => double.IsNaN(value) ? "global::System.Double.NaN" : double.IsPositiveInfinity(value) ? "global::System.Double.PositiveInfinity" : double.IsNegativeInfinity(value) ? "global::System.Double.NegativeInfinity" : value.ToString("R", CultureInfo.InvariantCulture) + "D",
         IFormattable value => value.ToString(null, CultureInfo.InvariantCulture),
         _ => expression.Value.ToString() ?? "null"
@@ -901,6 +903,7 @@ public sealed class BoundExpressionEmitter
         : type == typeof(long) ? "CLng"
         : type == typeof(double) ? "CDbl"
         : type == typeof(bool) ? "CBool"
+        : type == typeof(decimal) ? "CCur"
         : type == typeof(byte) ? "Program.CByte"
         : type == typeof(object) ? "CObj"
         : throw new NotSupportedException($"Variant conversion to {type} is not supported.");

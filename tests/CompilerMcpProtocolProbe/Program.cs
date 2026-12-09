@@ -474,6 +474,7 @@ if (focusedFixture is not null)
     var expected = focusedFixture switch
     {
         "regex-runtime" => new[] { "REGEX_RUNTIME=OK", "REGEX_MAX_LENGTH=OK" },
+        "ccur-currency-rounding" => new[] { "CCUR_POSITIVE_PRECISION=True", "CCUR_NEGATIVE_PRECISION=True", "CCUR_TIES_TO_EVEN=True", "CCUR_STRING=True", "CCUR_EMPTY=True", "CCUR_CONSTANT=True", "CCUR_CURRENCY_BOUNDARIES=True", "CCUR_TYPE=CURRENCY" },
         "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
         "resume-current-next-runtime" => new[] { "RESUME_NEXT_RUNTIME=OK" },
         "nested-resume-targets" => new[] { "outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after" },

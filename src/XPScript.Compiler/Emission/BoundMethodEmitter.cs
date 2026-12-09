@@ -118,6 +118,7 @@ public sealed class BoundMethodEmitter
     internal static string CSharpType(Type type) => type == typeof(void) ? "void"
         : type == typeof(long) ? "long"
         : type == typeof(double) ? "double"
+        : type == typeof(decimal) ? "decimal"
         : type == typeof(bool) ? "bool"
         : type == typeof(string) ? "string"
         : type == typeof(object) ? "object"
@@ -126,7 +127,8 @@ public sealed class BoundMethodEmitter
     internal static string CSharpType(XpTypeSymbol type) => type.Name.ToUpperInvariant() switch
     {
         "BYTE" or "INTEGER" or "LONG" => "long",
-        "SINGLE" or "DOUBLE" or "CURRENCY" => "double",
+        "SINGLE" or "DOUBLE" => "double",
+        "CURRENCY" => "decimal",
         "BOOLEAN" => "bool",
         "STRING" => "string",
         "VARIANT" => "object",

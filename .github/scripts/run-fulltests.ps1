@@ -153,6 +153,22 @@ if ($Suite -eq 'language') {
     throw "Documented built-in runtime batch output mismatch for ./samples/reference-runtime-batch2.xps.`n$($referenceRuntimeBatch2.Output)"
   }
   Write-Host 'REFERENCE_RUNTIME_BATCH2_OK'
+  Write-Host 'BEGIN CCur four-place rounding and CLI/MCP runtime regression'
+  $ccurRuntime = Run-Xps './samples/ccur-currency-rounding.xps' 'ccur-currency-rounding'
+  $expectedCCurRuntime = @('CCUR_POSITIVE_PRECISION=True', 'CCUR_NEGATIVE_PRECISION=True', 'CCUR_TIES_TO_EVEN=True', 'CCUR_STRING=True', 'CCUR_EMPTY=True', 'CCUR_CONSTANT=True', 'CCUR_CURRENCY_BOUNDARIES=True', 'CCUR_TYPE=CURRENCY') -join [Environment]::NewLine
+  if ($ccurRuntime.ExitCode -ne 0 -or $ccurRuntime.Output.Trim() -cne $expectedCCurRuntime) { throw "CCur currency rounding CLI regression failed (samples/ccur-currency-rounding.xps:4).`n$($ccurRuntime.Output)" }
+  $ccurRuntimeMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=ccur-currency-rounding') $compileTimeoutMilliseconds 'CCur CLI/MCP runtime parity'
+  if ($ccurRuntimeMcp.ExitCode -ne 0 -or $ccurRuntimeMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=ccur-currency-rounding') { throw "CCur CLI/MCP runtime parity failed.`n$($ccurRuntimeMcp.Output)" }
+  foreach ($overflowCase in @(@('ccur-overflow','positive'), @('ccur-negative-overflow','negative'))) {
+    $fixture = [string]$overflowCase[0]
+    $sign = [string]$overflowCase[1]
+    Compile-Xps "./tests/ast-compile-probe/$fixture.xps" $fixture
+    $ccurOverflow = Invoke-CompiledXps $fixture @() "CCur $sign Currency range runtime error"
+    if ($ccurOverflow.ExitCode -eq 0 -or $ccurOverflow.Output -notmatch 'Currency range') { throw "CCur $sign value outside the Currency range did not produce the documented runtime error (tests/ast-compile-probe/$fixture.xps:7).`n$($ccurOverflow.Output)" }
+  }
+  Write-Host 'CCUR_CURRENCY_ROUNDING_OK'
+  Write-Host 'CCUR_CURRENCY_RANGE_ERROR_OK'
+  Write-Host 'END CCur four-place rounding and CLI/MCP runtime regression'
   $referenceRuntimeBatch3 = Run-Xps './samples/reference-runtime-batch3.xps' 'reference-runtime-batch3'
   $expectedReferenceRuntimeBatch3 = @(
     'ABS_FRACTION=True', 'INT_NEGATIVE=-4', 'ROUND_DEFAULT=3', 'ROUND_DIGITS=True', 'FORMAT_DEFAULT=12345', 'FORMAT_MASK=012345'

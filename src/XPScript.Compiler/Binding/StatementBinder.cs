@@ -184,12 +184,18 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             string => typeof(string),
             _ => typeof(object)
         };
+        if (syntax.TypeName?.Equals("Currency", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            value = decimal.Round(Convert.ToDecimal(value, System.Globalization.CultureInfo.CurrentCulture), 4, MidpointRounding.ToEven);
+            type = typeof(decimal);
+        }
         var semanticType = syntax.TypeName is null ? XpTypeSymbol.FromClr(type) : syntax.TypeName.Trim().ToUpperInvariant() switch
         {
             "BOOLEAN" => XpTypeSymbol.FromClr(typeof(bool)),
             "STRING" => XpTypeSymbol.FromClr(typeof(string)),
             "INTEGER" or "LONG" => XpTypeSymbol.FromClr(typeof(long)),
-            "SINGLE" or "DOUBLE" or "CURRENCY" => XpTypeSymbol.FromClr(typeof(double)),
+            "SINGLE" or "DOUBLE" => XpTypeSymbol.FromClr(typeof(double)),
+            "CURRENCY" => XpTypeSymbol.FromClr(typeof(decimal)),
             _ => XpTypeSymbol.Variant
         };
         if (!_symbols.TryDeclare(new ConstantSymbol(syntax.Name, value, type, semanticType), out var code, out var message))
@@ -381,7 +387,8 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             "BYTE" => (typeof(byte), XpTypeSymbol.FromClr(typeof(byte))),
             "STRING" => (typeof(string), XpTypeSymbol.FromClr(typeof(string))),
             "INTEGER" or "LONG" => (typeof(long), XpTypeSymbol.FromClr(typeof(long))),
-            "SINGLE" or "DOUBLE" or "CURRENCY" => (typeof(double), XpTypeSymbol.FromClr(typeof(double))),
+            "SINGLE" or "DOUBLE" => (typeof(double), XpTypeSymbol.FromClr(typeof(double))),
+            "CURRENCY" => (typeof(decimal), XpTypeSymbol.FromClr(typeof(decimal))),
             "VARIANT" => (typeof(object), XpTypeSymbol.Variant),
             _ => (typeof(object), compatibilityType ?? (string.IsNullOrWhiteSpace(name) ? XpTypeSymbol.Variant :
                 AstClassConstructorSupport.Find(_symbols, name.Trim())?.SemanticReturnType ??

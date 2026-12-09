@@ -78,7 +78,15 @@ internal static class XPScriptRuntime
         value?.GetType().Name == "XpDate" && value.GetType().GetProperty("Value")?.GetValue(value) is DateTime xpDate ? xpDate.ToOADate() :
         Convert.ToDouble(value, CultureInfo.CurrentCulture);
     public static float CSng(object? value) => Convert.ToSingle(value, CultureInfo.CurrentCulture);
-    public static decimal CCur(object? value) => Convert.ToDecimal(value, CultureInfo.CurrentCulture);
+    public static decimal CCur(object? value)
+    {
+        const decimal maxCurrency = 922337203685477.5807m;
+        var amount = Convert.ToDecimal(value, CultureInfo.CurrentCulture);
+        var currency = decimal.Round(amount, 4, MidpointRounding.ToEven);
+        if (currency < -maxCurrency || currency > maxCurrency)
+            throw new OverflowException("Value is outside the Currency range.");
+        return currency;
+    }
     public static bool CBool(object? value) => Convert.ToBoolean(value, CultureInfo.CurrentCulture);
     public static object? CVar(object? value) => value;
 

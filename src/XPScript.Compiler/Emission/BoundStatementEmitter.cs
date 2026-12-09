@@ -717,6 +717,7 @@ public sealed class BoundStatementEmitter
 
     private static string CSharpType(Type type) => type.IsArray ? $"{CSharpType(type.GetElementType()!)}[{(type.GetArrayRank() == 1 ? string.Empty : new string(',', type.GetArrayRank() - 1))}]" : type == typeof(Array) ? "System.Array" : type == typeof(Dictionary<string, object?>) ? "System.Collections.Generic.Dictionary<string, object?>" : type == typeof(byte) ? "byte" : type == typeof(long) ? "long"
         : type == typeof(double) ? "double"
+        : type == typeof(decimal) ? "decimal"
         : type == typeof(bool) ? "bool"
         : type == typeof(string) ? "string"
         : type == typeof(void) ? "void"
