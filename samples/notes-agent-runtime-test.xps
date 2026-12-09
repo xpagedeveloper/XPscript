@@ -42,6 +42,8 @@ Sub Main()
     result = agent.Run()
     Print "AGENT-RUN=" & CStr(result)
     Print "AGENT-RETURN-MESSAGE=" & agent.ReturnMessage
+    result = agent.Run("")
+    Print "AGENT-RUN-EMPTY-PARAMETER=" & CStr(result)
 
     Set contextDoc = db.CreateDocument()
     Call contextDoc.ReplaceItemValue("Form", "XPScriptTest")
@@ -52,6 +54,8 @@ Sub Main()
     Print "AGENT-RUN-WITH-DOCUMENT-CONTEXT=" & CStr(result)
     result = agent.RunOnServer(contextDoc.NoteID)
     Print "AGENT-RUN-ON-SERVER=" & CStr(result)
+    result = agent.RunOnServer("")
+    Print "AGENT-RUN-ON-SERVER-EMPTY-PARAMETER=" & CStr(result)
     Call contextDoc.Recycle()
 
     Print "AGENT-SERVER-BEGIN Server=" & AGENT_SERVER & " ReplicaID=" & db.ReplicaID

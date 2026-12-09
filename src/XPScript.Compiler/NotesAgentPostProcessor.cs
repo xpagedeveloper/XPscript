@@ -101,17 +101,14 @@ internal sealed class XPScriptNotesAgent : XPScriptNotesObject
 
     public int Run()
     {
-        EnsureAlive();
-        _parameterDocId = "";
-        _returnMessage = Session.Api.RunAgent(_database.Handle, _name, 0, 0) ?? "";
-        return 0;
+        return Run("");
     }
 
     public int Run(object? noteIdValue)
     {
         EnsureAlive();
         var noteId = ParseParameterNoteId(noteIdValue);
-        _parameterDocId = noteId.ToString("X", System.Globalization.CultureInfo.InvariantCulture);
+        _parameterDocId = noteId == 0 ? "" : noteId.ToString("X", System.Globalization.CultureInfo.InvariantCulture);
         _returnMessage = Session.Api.RunAgent(_database.Handle, _name, 0, noteId) ?? "";
         return 0;
     }
@@ -132,7 +129,7 @@ internal sealed class XPScriptNotesAgent : XPScriptNotesObject
         if (documentValue is not XPScriptNotesDocument doc)
             throw new XPScriptRuntimeException(13, "NotesAgent.RunWithDocumentContext requires a NotesDocument.");
         var noteId = ParseParameterNoteId(noteIdValue);
-        _parameterDocId = noteId.ToString("X", System.Globalization.CultureInfo.InvariantCulture);
+        _parameterDocId = noteId == 0 ? "" : noteId.ToString("X", System.Globalization.CultureInfo.InvariantCulture);
         RunDocumentContext(doc, noteId);
         return 0;
     }
@@ -146,25 +143,21 @@ internal sealed class XPScriptNotesAgent : XPScriptNotesObject
     private static uint ParseParameterNoteId(object? value)
     {
         var text = XPScriptRuntime.CStr(value).Trim();
-        if (text.Length == 0 || !uint.TryParse(text, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var noteId) || noteId == 0)
+        if (text.Length == 0) return 0;
+        if (!uint.TryParse(text, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var noteId) || noteId == 0)
             throw new XPScriptRuntimeException(5, "NotesAgent parameter NoteID must be a non-zero hexadecimal Note ID.");
         return noteId;
     }
 
     public int RunOnServer()
     {
-        EnsureAlive();
-        _parameterDocId = "";
-        _returnMessage = "";
-        return string.IsNullOrWhiteSpace(_database.Server)
-            ? RunLocalAgentOnServer(0)
-            : Session.Api.RunAgentOnServer(_database.Handle, _noteId, 0);
+        return RunOnServer("");
     }
     public int RunOnServer(object? noteIdValue)
     {
         EnsureAlive();
         var noteId = ParseParameterNoteId(noteIdValue);
-        _parameterDocId = noteId.ToString("X", System.Globalization.CultureInfo.InvariantCulture);
+        _parameterDocId = noteId == 0 ? "" : noteId.ToString("X", System.Globalization.CultureInfo.InvariantCulture);
         _returnMessage = "";
         return string.IsNullOrWhiteSpace(_database.Server)
             ? RunLocalAgentOnServer(noteId)

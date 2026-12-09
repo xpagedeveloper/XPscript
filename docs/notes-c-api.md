@@ -611,12 +611,12 @@ Represents an agent design element returned by `NotesDatabase.GetAgent` or `Note
 
 | Member | Return type | Description |
 | --- | --- | --- |
-| `Run()` | Integer | Runs the agent without document context or parameter note. The omitted Note ID is passed to the native API as zero (the empty Note ID). Returns 0 on success. |
-| `Run(noteId)` | Integer | Runs the agent with a non-zero hexadecimal parameter Note ID, passed to the native API as that Note ID. |
+| `Run()` | Integer | Runs the agent without document context or parameter note. The no-argument call forwards an empty string, equivalent to `Run("")`; an empty Note ID maps to zero for the native API. Returns 0 on success. |
+| `Run(noteId)` | Integer | Runs the agent with a non-zero hexadecimal parameter Note ID, passed to the native API as that Note ID. Empty string means no parameter Note ID. |
 | `RunWithDocumentContext(document)` | Integer | Runs the agent with an open `NotesDocument` as document context. |
-| `RunWithDocumentContext(document, noteId)` | Integer | Runs with document context and a non-zero hexadecimal parameter Note ID. |
-| `RunOnServer()` | Integer | Runs the agent on the computer containing the database using `ClientRunServerAgent`; the omitted Note ID is passed as zero (the empty Note ID). Local databases use the local run path. Returns the native status code. |
-| `RunOnServer(noteId)` | Integer | Runs the agent on the computer containing the database with a non-zero hexadecimal parameter Note ID; local databases use the local run path. Returns the native status code. |
+| `RunWithDocumentContext(document, noteId)` | Integer | Runs with document context and a non-zero hexadecimal parameter Note ID; empty string means no parameter Note ID. |
+| `RunOnServer()` | Integer | Runs the agent on the computer containing the database using `ClientRunServerAgent`; the no-argument call forwards an empty string, equivalent to `RunOnServer("")`, which maps to zero (the empty Note ID). Local databases use the local run path. Returns the native status code. |
+| `RunOnServer(noteId)` | Integer | Runs the agent on the computer containing the database with a non-zero hexadecimal parameter Note ID; empty string means no parameter Note ID. Local databases use the local run path. Returns the native status code. |
 | `Save()` | Void | Persists pending enabled/server-name changes or saves the current agent design state. |
 | `Remove()` | Void | Permanently deletes the agent design note when permitted. |
 

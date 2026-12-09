@@ -144,10 +144,14 @@ if (!notesAgentOnServerSource.Contains("ClientRunServerAgentDelegate", StringCom
     !notesAgentOnServerSource.Contains("internal int RunAgentOnServer(nint db, uint agentNoteId, uint parameterNoteId)", StringComparison.Ordinal) ||
     !notesAgentOnServerSource.Contains("parameterNoteId, 0, 1)", StringComparison.Ordinal) ||
     !notesAgentOnServerSource.Contains("Session.Api.RunAgentOnServer(_database.Handle, _noteId, noteId)", StringComparison.Ordinal) ||
-    !notesAgentOnServerSource.Contains("RunAgent(_database.Handle, _name, 0, noteId)", StringComparison.Ordinal) ||
-    !notesAgentOnServerSource.Contains("RunAgent(_database.Handle, _name, 0, 0)", StringComparison.Ordinal))
+    !notesAgentOnServerSource.Contains("RunAgent(_database.Handle, _name, 0, noteId)", StringComparison.Ordinal))
     throw new InvalidOperationException("NotesAgent.RunOnServer must dispatch remote database calls through ClientRunServerAgent.");
 Console.WriteLine("NotesAgent remote RunOnServer uses ClientRunServerAgent: OK");
+if (!notesAgentOnServerSource.Contains("return Run(\"\");", StringComparison.Ordinal) ||
+    !notesAgentOnServerSource.Contains("return RunOnServer(\"\");", StringComparison.Ordinal) ||
+    !notesAgentOnServerSource.Contains("if (text.Length == 0) return 0;", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesAgent no-argument Run and RunOnServer must forward an empty string that maps to the native empty Note ID.");
+Console.WriteLine("NotesAgent omitted and empty-string parameter handling: OK");
 
 const string typedNotesRichTextTab = "Sub Main()\nDim style As NotesRichTextParagraphStyle\nDim tab As NotesRichTextTab\nSet tab = style.SetTab(1440, 0)\nPrint tab.Position\nPrint tab.Type\nCall tab.Recycle()\nEnd Sub";
 var typedNotesRichTextTabPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-tab.xps");
