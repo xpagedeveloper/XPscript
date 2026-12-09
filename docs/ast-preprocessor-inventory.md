@@ -797,6 +797,16 @@ UIForm, AI and platform output. They do not parse XPscript or invoke a legacy
 transpiler. Their source-text assumptions and target-specific behavior require
 focused regression coverage when changed.
 
+The Notes agent runtime no longer generates the removed public
+`NotesDatabase.RunAgent` wrapper or `NotesAgentResult` class and then deletes
+them from generated source. Those obsolete members have been removed from the
+Notes runtime source itself. The remaining agent postprocessor handles native
+agent-not-found status and generated delegate deduplication; its C API
+`RunAgent` call remains necessary for `NotesAgent.Run`, `RunOnServer`, and
+document-context execution. `NotesFullRuntimeSurfaceAudit` asserts that the
+obsolete public surface is absent and that the supported `NotesAgent` methods
+bind. The local Windows Notes FullTest passed after this cleanup.
+
 The AST debugger gap is closed for the established debugger contract:
 `DebuggerCoreProbe` executes an AST-generated application and verifies root and
 included-file locations, breakpoints, stepping, direct scalar history,

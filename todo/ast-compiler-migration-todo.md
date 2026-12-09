@@ -3578,6 +3578,17 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `RunWithDocumentContext`; the separate Windows Notes agent sample also
   retains local/server execution coverage. All six edited XPscript samples
   compiled locally after replacing stale APIs in the first-slice probe. The
-  older internal generated-runtime helper remains isolated behind its cleanup
-  postprocessor; removing that helper pipeline is still part of the pre-parser
-  rewrite migration and the AST migration Definition of Done remains open.
+  internal native `RunAgent` call remains behind `NotesAgent`; removing its
+  obsolete public wrapper and result class is tracked in the following
+  generated-runtime cleanup entry. The AST migration Definition of Done remains
+  open.
+- 2026-12-09 Notes agent generated-runtime cleanup: removed the obsolete
+  `NotesDatabase.RunAgent` methods and `NotesAgentResult` class from the Notes
+  runtime source, so `NotesAgentNotFoundPostProcessor` no longer strips that
+  public surface from generated C#. The native C API `RunAgent` helper remains
+  for `NotesAgent.Run`, both `RunOnServer` overloads, and document-context
+  execution. The Notes surface audit asserts the removed wrappers stay absent
+  and supported agent methods remain bound. The focused NotesAgent audit and
+  complete local Windows Notes FullTest passed. This reduces generated-source
+  rewriting; the larger AST syntax inventory and remaining pre-parser rewrite
+  chain remain open.

@@ -10,8 +10,8 @@ internal static class NotesAgentPostProcessor
             return source;
 
         source = ReplaceRequired(source,
-            "    public XPScriptNotesAgentResult? RunAgent(object? nameValue)",
-            "    public XPScriptNotesAgent? GetAgent(object? nameValue)\n    {\n        EnsureAlive();\n        if (!IsOpen) return null;\n        var name = XPScriptRuntime.CStr(nameValue).Trim();\n        if (name.Length == 0) throw new XPScriptRuntimeException(5, \"Agent name cannot be empty.\");\n        var noteId = Session.Api.FindAgentNoteId(_handle, name);\n        return noteId == 0 ? null : new XPScriptNotesAgent(Session, this, noteId, name);\n    }\n\n    public XPScriptNotesAgentResult? RunAgent(object? nameValue)",
+            "    public XPScriptNotesView? OpenView(object? nameValue)",
+            "    public XPScriptNotesAgent? GetAgent(object? nameValue)\n    {\n        EnsureAlive();\n        if (!IsOpen) return null;\n        var name = XPScriptRuntime.CStr(nameValue).Trim();\n        if (name.Length == 0) throw new XPScriptRuntimeException(5, \"Agent name cannot be empty.\");\n        var noteId = Session.Api.FindAgentNoteId(_handle, name);\n        return noteId == 0 ? null : new XPScriptNotesAgent(Session, this, noteId, name);\n    }\n\n    public XPScriptNotesView? OpenView(object? nameValue)",
             "database-get-agent");
 
         source = ReplaceRequired(source,
@@ -103,7 +103,7 @@ internal sealed class XPScriptNotesAgent : XPScriptNotesObject
     {
         EnsureAlive();
         _parameterDocId = "";
-        _returnMessage = Session.Api.RunAgent(_database.Handle, _name, 0, 0);
+        _returnMessage = Session.Api.RunAgent(_database.Handle, _name, 0, 0) ?? "";
         return 0;
     }
 
@@ -112,7 +112,7 @@ internal sealed class XPScriptNotesAgent : XPScriptNotesObject
         EnsureAlive();
         var noteId = ParseParameterNoteId(noteIdValue);
         _parameterDocId = noteId.ToString("X", System.Globalization.CultureInfo.InvariantCulture);
-        _returnMessage = Session.Api.RunAgent(_database.Handle, _name, 0, noteId);
+        _returnMessage = Session.Api.RunAgent(_database.Handle, _name, 0, noteId) ?? "";
         return 0;
     }
 
@@ -140,7 +140,7 @@ internal sealed class XPScriptNotesAgent : XPScriptNotesObject
     private void RunDocumentContext(XPScriptNotesDocument doc, uint parameterNoteId)
     {
         if (doc.IsRecycled) throw new XPScriptRuntimeException(91, "NotesAgent document context has been recycled.");
-        _returnMessage = Session.Api.RunAgent(_database.Handle, _name, doc.NativeHandle, parameterNoteId);
+        _returnMessage = Session.Api.RunAgent(_database.Handle, _name, doc.NativeHandle, parameterNoteId) ?? "";
     }
 
     private static uint ParseParameterNoteId(object? value)
@@ -157,7 +157,7 @@ internal sealed class XPScriptNotesAgent : XPScriptNotesObject
         EnsureAlive();
         var noteId = ParseParameterNoteId(noteIdValue);
         _parameterDocId = noteId.ToString("X", System.Globalization.CultureInfo.InvariantCulture);
-        _returnMessage = Session.Api.RunAgent(_database.Handle, _name, 0, noteId);
+        _returnMessage = Session.Api.RunAgent(_database.Handle, _name, 0, noteId) ?? "";
         return 0;
     }
 

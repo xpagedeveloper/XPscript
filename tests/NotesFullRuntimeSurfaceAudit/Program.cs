@@ -59,6 +59,10 @@ var build = builder.GetMethod("Build", BindingFlags.Static | BindingFlags.Public
     ?? throw new InvalidOperationException("NotesRuntimeSourceBuilder.Build() not found.");
 var source = (string?)build.Invoke(null, null) ?? throw new InvalidOperationException("Notes runtime source was null.");
 var sample = string.Join("\n", samplePaths.Select(File.ReadAllText));
+if (source.Contains("XPScriptNotesAgentResult", StringComparison.Ordinal) ||
+    source.Contains("public XPScriptNotesAgentResult? RunAgent(object?", StringComparison.Ordinal))
+    throw new InvalidOperationException("Removed NotesDatabase.RunAgent and NotesAgentResult must not be present in the generated Notes runtime.");
+Console.WriteLine("Removed NotesDatabase.RunAgent and NotesAgentResult are absent from generated runtime: OK");
 if (!source.Contains("Environment.GetEnvironmentVariable(\"KeyFileName\")", StringComparison.Ordinal) ||
     !source.Contains("GetEnvironmentString(\"Directory\")", StringComparison.Ordinal) ||
     !source.Contains("Path.Combine(dataDirectory, idFile)", StringComparison.Ordinal))
