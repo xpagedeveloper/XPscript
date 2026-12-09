@@ -238,8 +238,8 @@ See [Date and time](date-time.md) for Date object extensions.
 | `Sin` | `Sin(radians)` | radians. | Sine. | [compatibility.xps](../samples/compatibility.xps) |
 | `Cos` | `Cos(radians)` | radians. | Cosine. | [compatibility.xps](../samples/compatibility.xps) |
 | `Tan` | `Tan(radians)` | radians. | Tangent. | [compatibility.xps](../samples/compatibility.xps) |
-| `Rnd` | `Rnd([number])` | optional number. | Returns pseudo-random value. | [compatibility.xps](../samples/compatibility.xps) |
-| `Randomize` | `Randomize [seed]` | optional seed. | Seeds random generator. | [compatibility.xps](../samples/compatibility.xps) |
+| `Rnd` | `Rnd([number])` | optional number. | Returns pseudo-random value. | [reference-runtime-batch5.xps](../samples/reference-runtime-batch5.xps) |
+| `Randomize` | `Randomize [seed]` | optional seed. | Seeds random generator. | [reference-runtime-batch5.xps](../samples/reference-runtime-batch5.xps) |
 | `Hex` | `Hex(number)` | integer value. | Formats value as hexadecimal text. | [compatibility.xps](../samples/compatibility.xps) |
 | `Bin` | `Bin(number)` | integer value. | Formats value as binary text. | [compatibility.xps](../samples/compatibility.xps) |
 | `Date` | `Date()` | none | Current local date. | [date-object-enhancements.xps](../samples/date-object-enhancements.xps) |

@@ -114,8 +114,8 @@ This is the compact reference for XPScript language commands, functions, runtime
 | `Sin` | `Sin(radians)` | radians | Returns sine. | [compatibility.xps](../samples/compatibility.xps) |
 | `Cos` | `Cos(radians)` | radians | Returns cosine. | [compatibility.xps](../samples/compatibility.xps) |
 | `Tan` | `Tan(radians)` | radians | Returns tangent. | [compatibility.xps](../samples/compatibility.xps) |
-| `Rnd` | `Rnd([number])` | optional number | Returns a pseudo-random value. | [compatibility.xps](../samples/compatibility.xps) |
-| `Randomize` | `Randomize [seed]` | optional seed | Seeds the random generator. | [compatibility.xps](../samples/compatibility.xps) |
+| `Rnd` | `Rnd([number])` | optional number | Returns a pseudo-random value. | [reference-runtime-batch5.xps](../samples/reference-runtime-batch5.xps) |
+| `Randomize` | `Randomize [seed]` | optional seed | Seeds the random generator. | [reference-runtime-batch5.xps](../samples/reference-runtime-batch5.xps) |
 | `DateNumber` | `DateNumber(year, month, day)` | year, month, day | Creates a date. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `TimeNumber` | `TimeNumber(hour, minute, second)` | hour, minute, second | Creates a time value. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `DateAdd` | `DateAdd(interval, number, date)` | interval, number, date | Adds a date interval. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |

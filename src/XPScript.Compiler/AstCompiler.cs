@@ -774,6 +774,8 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("Implode", typeof(string), [typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Rnd", typeof(object), [], XpTypeSymbol.Variant));
         symbols.Declare(new FunctionSymbol("Rnd", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("Randomize", typeof(void), []));
+        symbols.Declare(new FunctionSymbol("Randomize", typeof(void), [typeof(object)], null, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("ShellId", typeof(long), [typeof(object)], XpTypeSymbol.FromClr(typeof(long)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("ShellId", typeof(long), [typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(long)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("ShellExecute", typeof(object), [typeof(object), typeof(object), typeof(object)], XpTypeSymbol.User("XPShellResult"), [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
@@ -1599,7 +1601,11 @@ internal static class Program
         }
     }
     public static bool RegexValidate(object? value, object? pattern) => CompileRegex(pattern).IsMatch(CStr(value));
-    public static object Rnd(object? value = null) => Random.Shared.NextDouble();
+    public static object Rnd(object? value = null) => value is null
+        ? XPScriptRuntime.Rnd()
+        : XPScriptRuntime.Rnd(Convert.ToDouble(value));
+    public static void Randomize() => XPScriptRuntime.Randomize();
+    public static void Randomize(object? seed) => XPScriptRuntime.Randomize(seed);
     public static long ShellId(object? program, object? windowStyle = null)
     {
         var file = XPScriptRuntime.CStr(program).Trim();

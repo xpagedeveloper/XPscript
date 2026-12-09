@@ -1,0 +1,24 @@
+Option Declare
+
+Sub Main()
+    Dim firstRnd As Double
+    Dim repeatedRnd As Double
+    Dim negativeRnd As Double
+    Dim unseededRnd As Double
+    Dim positiveRnd As Double
+
+    Randomize
+    unseededRnd = Rnd()
+    Print "RANDOMIZE_NO_SEED=" & CStr((unseededRnd >= 0) And (unseededRnd < 1))
+
+    Randomize 123
+    firstRnd = Rnd()
+    repeatedRnd = Rnd(0)
+    Print "RND_ZERO_REPEAT=" & CStr(firstRnd = repeatedRnd)
+
+    negativeRnd = Rnd(-99)
+    Print "RND_NEGATIVE_REPEAT=" & CStr(negativeRnd = Rnd(-99))
+
+    positiveRnd = Rnd(1)
+    Print "RND_POSITIVE_RANGE=" & CStr((positiveRnd >= 0) And (positiveRnd < 1))
+End Sub

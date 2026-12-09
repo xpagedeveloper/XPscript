@@ -7,10 +7,10 @@ its topic references. The normal CLI and source-oriented MCP compilation route
 through `AstCompiler`, but shared routing alone does not prove equal observable
 behavior.
 
-The deterministic AST compatibility runner defines 90 named
+The deterministic AST compatibility runner defines 91 named
 cases, including general language cases, focused historical parity fixtures,
 samples and harness-generated Include input. Every case runs through the AST
-CLI; 66 are eligible for comparison against main's pre-migration compiler at
+CLI; 67 are eligible for comparison against main's pre-migration compiler at
 `394720a6`, while 24 are explicitly excluded by `LegacyCompatible = $false`.
 Selected cases also have AST-MCP runtime assertions. Eligibility is not proof
 that every reference comparison has already been run on every target.
@@ -150,6 +150,17 @@ This closes those specific invocation gaps only. Remaining documented built-in
 overloads, boundary behavior, CLI/MCP consistency and other runtime API members
 still need function-by-function evidence; the AST Definition of Done remains
 open.
+
+A focused optional-random audit added `samples/reference-runtime-batch5.xps`
+for `Randomize` with and without a seed, plus `Rnd()` and the zero, negative,
+and positive argument behaviors. The pinned pre-migration compiler and AST
+produce the same asserted results. This exposed that `Randomize` was not
+registered in the AST catalog, and AST `Rnd` bypassed the stateful runtime
+generator. AST now delegates both functions to the shared seeded generator,
+which remembers the previous value for `Rnd(0)` and deterministically restarts
+for negative arguments. Release build and the focused compatibility fixture
+pass; the complete local Windows Language FullTest also passed with all 91
+compatibility fixtures and six AST CLI shards.
 
 A follow-up textual sweep finds at least one call-shaped occurrence for all 113
 function names listed in the language-reference tables across checked-in

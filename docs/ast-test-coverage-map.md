@@ -3,10 +3,10 @@
 ## Latest Windows Language FullTest — 2026-12-09
 
 The complete local Windows Language FullTest passed with
-`FULLTEST_SUITE_PASSED=language`. It included the 90-case AST compatibility
-corpus, all six bounded CLI shards, the Regex runtime checks, all three
-documented function batches plus the optional Base64 charset batch, and the
-CLI/MCP runtime-feature selection probe.
+`FULLTEST_SUITE_PASSED=language`. It included the 91-case AST compatibility
+corpus, all six bounded CLI shards, the Regex runtime checks, all five
+documented function batches (including optional Base64 charsets and
+Randomize/Rnd), and the CLI/MCP runtime-feature selection probe.
 This verifies the current regression suite, not every documented language or
 runtime API behavior; the AST Definition of Done remains open.
 
