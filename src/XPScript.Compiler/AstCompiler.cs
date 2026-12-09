@@ -801,6 +801,7 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("Int", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Fix", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Round", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("Round", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Sqr", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Sgn", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Sin", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
@@ -854,10 +855,11 @@ public static class AstCompiler
              XpTypeSymbol.FromClr(typeof(long)), XpTypeSymbol.FromClr(typeof(long)), XpTypeSymbol.FromClr(typeof(long))]));
         symbols.Declare(new FunctionSymbol("Date.Difference", typeof(double), [typeof(object)],
             XpTypeSymbol.FromClr(typeof(double)), [XpTypeSymbol.User("Date")]));
+        symbols.Declare(new FunctionSymbol("Format", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Format", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         foreach (var (name, value) in new[] { ("Jsonelem_type_object", 1L), ("Jsonelem_type_array", 2L), ("Jsonelem_type_string", 3L), ("Jsonelem_type_number", 4L), ("Jsonelem_type_boolean", 5L), ("Jsonelem_type_utf8_bytearray", 6L), ("Jsonelem_type_empty", 64L) })
             symbols.Declare(new VariableSymbol(name, typeof(long), XpTypeSymbol.FromClr(typeof(long))));
-        foreach (var name in new[] { "Date", "Date$", "Format", "Format$", "ChDrive", "Erase" })
+        foreach (var name in new[] { "Date", "Date$", "Format$", "ChDrive", "Erase" })
             symbols.Declare(new FunctionSymbol(name, typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("JsonParse", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant])
         { NativeTargetName = "XPScriptNativeJson.Parse" });
@@ -1715,6 +1717,7 @@ internal static class Program
     public static object Int(object value) => Math.Floor(Convert.ToDouble(value));
     public static object Fix(object value) => Math.Truncate(Convert.ToDouble(value));
     public static object Round(object value) => Math.Round(Convert.ToDouble(value));
+    public static object Round(object value, object digits) => Math.Round(Convert.ToDouble(value), Convert.ToInt32(digits));
     public static object Sqr(object value) => Math.Sqrt(Convert.ToDouble(value));
     public static object Sgn(object value) => Math.Sign(Convert.ToDouble(value));
     public static object Sin(object value) => Math.Sin(Convert.ToDouble(value));
@@ -1903,7 +1906,7 @@ internal static class Program
     private static DateTime ToDateTime(object? value) => value is XpDate date ? date.Value : Convert.ToDateTime(value);
     public static object Date() => new XpDate(DateTime.Today);
     public static object Now() => new XpDate(DateTime.Now);
-    public static object Format(object? value, object? pattern = null) => pattern is null ? CStr(value) : (value is XpDate date ? date.Value : Convert.ToDateTime(value)).ToString(CStr(pattern), System.Globalization.CultureInfo.InvariantCulture);
+    public static object Format(object? value, object? pattern = null) => XPScriptRuntime.Format(value is XpDate date ? date.Value : value, pattern is null ? null : CStr(pattern));
     public static object InputBox(object? prompt = null, object? title = null, object? defaultValue = null) => XPScriptRuntime.InputBox(prompt);
     public static object MsgBox(object? prompt = null, object? boxType = null, object? title = null) => XPScriptRuntime.MsgBox(prompt);
     public static object ChDrive(object? drive) { LSFileRuntime.ChDrive(drive); return true; }

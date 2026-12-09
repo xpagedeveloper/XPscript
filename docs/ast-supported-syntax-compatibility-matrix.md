@@ -7,10 +7,10 @@ its topic references. The normal CLI and source-oriented MCP compilation route
 through `AstCompiler`, but shared routing alone does not prove equal observable
 behavior.
 
-The deterministic AST compatibility runner defines 88 named
+The deterministic AST compatibility runner defines 89 named
 cases, including general language cases, focused historical parity fixtures,
 samples and harness-generated Include input. Every case runs through the AST
-CLI; 64 are eligible for comparison against main's pre-migration compiler at
+CLI; 65 are eligible for comparison against main's pre-migration compiler at
 `394720a6`, while 24 are explicitly excluded by `LegacyCompatible = $false`.
 Selected cases also have AST-MCP runtime assertions. Eligibility is not proof
 that every reference comparison has already been run on every target.
@@ -119,7 +119,7 @@ complete. Keep fixture and workflow links current as the inventory grows.
 A textual sweep of the function tables in `docs/language-reference.md` found
 documented names that did not appear in any checked-in executable `.xps`
 sample or AST probe: `CCur`, `Fix`, `LTrim`, `RTrim`, `StrReverse`, `Asc`,
-`Str`, `Now`, and `StrCompare`. This is a candidate finder only; a name match
+`Str`, `Now`, `StrCompare`, `Abs`, `Format`, `Int`, and `Round`. This is a candidate finder only; a name match
 does not prove an invocation is an assertion, and names may appear in comments
 or strings.
 
@@ -132,9 +132,19 @@ The documented `Now()` call was also missing from the AST symbol catalog; it
 is now bound and returned as an XPscript Date value. `StrCompare` is covered by
 `tests/ast-compile-probe/strcompare-runtime-next.xps` through AST runtime
 assertions. The pinned pre-migration compiler rejects `StrCompare`, so this
-case is explicitly excluded from legacy parity.
+case is explicitly excluded from legacy parity. `samples/reference-runtime-batch3.xps`
+asserts negative `Int`, fractional `Abs`, both `Round` signatures, and both
+`Format` signatures; its output matches the pinned compiler. These checks
+exposed and fixed AST catalog omissions for optional `Round`/`Format` arguments
+and a formatter that attempted to treat every masked value as a date.
 
 This closes those specific invocation gaps only. Remaining documented built-in
 overloads, boundary behavior, CLI/MCP consistency and other runtime API members
 still need function-by-function evidence; the AST Definition of Done remains
 open.
+
+A follow-up textual sweep finds at least one call-shaped occurrence for all 113
+function names listed in the language-reference tables across checked-in
+samples, demos, and AST probes. This is only an inventory signal: it does not
+prove that every overload, boundary, expected result, or CLI/MCP route is
+asserted.

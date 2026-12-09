@@ -229,10 +229,10 @@ See [Date and time](date-time.md) for Date object extensions.
 
 | Command | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
-| `Abs` | `Abs(number)` | number. | Absolute value. | [compatibility.xps](../samples/compatibility.xps) |
-| `Int` | `Int(number)` | number. | Floors value. | [compatibility.xps](../samples/compatibility.xps) |
+| `Abs` | `Abs(number)` | number. | Absolute value. | [reference-runtime-batch3.xps](../samples/reference-runtime-batch3.xps) |
+| `Int` | `Int(number)` | number. | Floors value. | [reference-runtime-batch3.xps](../samples/reference-runtime-batch3.xps) |
 | `Fix` | `Fix(number)` | number. | Truncates toward zero. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
-| `Round` | `Round(number [, digits])` | number and optional decimal digits. | Rounds value. | [compatibility.xps](../samples/compatibility.xps) |
+| `Round` | `Round(number [, digits])` | number and optional decimal digits. | Rounds value. | [reference-runtime-batch3.xps](../samples/reference-runtime-batch3.xps) |
 | `Sqr` | `Sqr(number)` | non-negative number. | Square root. | [compatibility.xps](../samples/compatibility.xps) |
 | `Sgn` | `Sgn(number)` | number. | Returns sign. | [compatibility.xps](../samples/compatibility.xps) |
 | `Sin` | `Sin(radians)` | radians. | Sine. | [compatibility.xps](../samples/compatibility.xps) |
@@ -293,7 +293,7 @@ See [Date and time](date-time.md) for Date object extensions.
 | `ShellId` | `ShellId(program [, windowStyle])` | program and optional style. | Starts a program and returns its task identifier. | [platform-shell.xps](../samples/platform-shell.xps) |
 | `ShellArgs` | `ShellArgs(executable, arguments [, windowStyle])` | executable, one-dimensional argument array/list, optional style. | Starts an external process without waiting. Structured arguments are passed without command-string re-parsing where possible. | [shell-structured-arguments.xps](../samples/shell-structured-arguments.xps) |
 | `ShellExecute` | `ShellExecute(executable, arguments [, timeoutMilliseconds])` | executable, one-dimensional argument array/list, optional non-negative timeout in milliseconds; `0` means wait indefinitely. | Waits for completion and returns `XPShellResult`. `ExitCode` is the child exit code, `Output`/`Error` capture stdout/stderr, and `TimedOut` reports timeout. A timeout kills the process tree and returns `ExitCode=-1`; process-start failures remain runtime errors. `ShellExecute` has no external cancellation parameter; use `timeoutMilliseconds` when bounded execution is required. | [shellexecute-basic.xps](../samples/shellexecute-basic.xps) |
-| `Format` | `Format(value [, format])` | value and optional format mask. | Formats value. | [file-io-extensions.xps](../samples/file-io-extensions.xps) |
+| `Format` | `Format(value [, format])` | value and optional format mask. | Formats value. | [reference-runtime-batch3.xps](../samples/reference-runtime-batch3.xps) |
 
 ## Classes, types and properties
 

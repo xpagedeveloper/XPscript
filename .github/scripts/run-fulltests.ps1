@@ -153,6 +153,14 @@ if ($Suite -eq 'language') {
     throw "Documented built-in runtime batch output mismatch for ./samples/reference-runtime-batch2.xps.`n$($referenceRuntimeBatch2.Output)"
   }
   Write-Host 'REFERENCE_RUNTIME_BATCH2_OK'
+  $referenceRuntimeBatch3 = Run-Xps './samples/reference-runtime-batch3.xps' 'reference-runtime-batch3'
+  $expectedReferenceRuntimeBatch3 = @(
+    'ABS_FRACTION=True', 'INT_NEGATIVE=-4', 'ROUND_DEFAULT=3', 'ROUND_DIGITS=True', 'FORMAT_DEFAULT=12345', 'FORMAT_MASK=012345'
+  ) -join [Environment]::NewLine
+  if ($referenceRuntimeBatch3.Output.Trim() -cne $expectedReferenceRuntimeBatch3) {
+    throw "Documented numeric and formatting runtime batch output mismatch for ./samples/reference-runtime-batch3.xps.`n$($referenceRuntimeBatch3.Output)"
+  }
+  Write-Host 'REFERENCE_RUNTIME_BATCH3_OK'
   $strCompare = Run-Xps './tests/ast-compile-probe/strcompare-runtime-next.xps' 'strcompare-runtime-next'
   $expectedStrCompare = @('STRCOMPARE_EQUAL=0', 'STRCOMPARE_ORDER=-1') -join [Environment]::NewLine
   if ($strCompare.Output.Trim() -cne $expectedStrCompare) {
