@@ -547,7 +547,7 @@ if (focusedFixture is not null)
         "module-nested-type-value-copy" => new[] { "Original", "Stockholm", "11122", "10", "20", "Stockholm" },
         "type-byval-copy" => new[] { "10" },
         "module-array-default-private" => new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" },
-        "module-initializer-function-call" => new[] { "41", "42", "initialized" },
+        "module-initializer-function-call" => new[] { "41", "42", "initialized", "41", "-41" },
         "local-multiple-declarations" => new[] { "XPscript: 42" },
         "reserved-identifier-member-scope" => new[] { "RESERVED_IDENTIFIER_MEMBER_SCOPE_OK" },
         "initialized-module-date-builtins-next" => new[] { "1899-12-30 12:34:56", "2026-10-31 00:00:00", "1899-12-30 12:34:56", "2026" },

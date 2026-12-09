@@ -133,7 +133,7 @@ if ($Suite -eq 'language') {
   Write-Host 'BEGIN scalar module initializer CLI/MCP runtime regression'
   $moduleInitializer = Run-Xps './samples/module-initializer-function-call.xps' 'module-initializer-function-call'
   $moduleInitializerOutput = $moduleInitializer.Output.Trim()
-  if ($moduleInitializer.ExitCode -ne 0 -or $moduleInitializerOutput -ne [string]::Join([Environment]::NewLine, @('41','42','initialized'))) { throw "Module initializer CLI runtime regression failed.`n$($moduleInitializer.Output)" }
+  if ($moduleInitializer.ExitCode -ne 0 -or $moduleInitializerOutput -ne [string]::Join([Environment]::NewLine, @('41','42','initialized','41','-41'))) { throw "Module initializer CLI runtime regression failed.`n$($moduleInitializer.Output)" }
   $moduleInitializerParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=module-initializer-function-call') $compileTimeoutMilliseconds 'Module initializer CLI/MCP runtime parity'
   if ($moduleInitializerParity.ExitCode -ne 0 -or $moduleInitializerParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=module-initializer-function-call') { throw "Module initializer CLI/MCP runtime parity failed.`n$($moduleInitializerParity.Output)" }
   Write-Host 'MODULE_INITIALIZER_CLI_MCP_RUNTIME_OK'

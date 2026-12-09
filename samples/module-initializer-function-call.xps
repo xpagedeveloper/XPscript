@@ -2,6 +2,8 @@ Option Declare
 
 Dim initialValue As Long = GetInitialValue()
 Dim nextValue As Long = initialValue + 1
+Dim copiedValue As Long = initialValue
+Dim negativeValue As Long = -initialValue
 Dim label As String = GetLabel()
 
 Function GetInitialValue() As Long
@@ -16,4 +18,6 @@ Sub Main()
     Print initialValue
     Print nextValue
     Print label
+    Print copiedValue
+    Print negativeValue
 End Sub
