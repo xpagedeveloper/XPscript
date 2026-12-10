@@ -883,12 +883,12 @@ Only start this after the full AST front-end, binder, bound tree, diagnostics, e
 - [ ] Benchmark compile time before and after the AST production path is enabled.
   - [x] Define the benchmark contract: run on pinned GitHub-hosted Ubuntu/Windows runners with the repository’s .NET SDK, use the deterministic `tests/ast-compat` corpus plus representative `samples/` fixtures, separate cold processes/empty build outputs from warm repeated runs, and report median plus spread for at least five repetitions. This defines measurement only; it makes no performance claim.
   - [ ] Measure legacy versus AST phases with separate preprocessing, lexing/parsing, binding, emission and Roslyn/build timings.
-    - Blocked pending phase instrumentation or a supported diagnostic timing interface; end-to-end wall-clock timings cannot identify the requested phases reliably.
+    - AST phase instrumentation exists in `AstPhaseTiming` and `scripts/ast-phase-benchmark.ps1`. Equivalent legacy-phase instrumentation is unavailable because the legacy compiler is not in this branch; compare end-to-end legacy wall time separately and keep the phase-by-phase comparison open unless the published reference exposes those timings.
   - [ ] Record results and variance without making a performance claim until the benchmark contract is stable.
-    - Blocked by the missing phase instrumentation above; no benchmark result or performance claim is recorded until legacy/AST phase timings are available under the defined runner/corpus protocol.
+    - Local AST-only evidence is recorded in `docs/ast-migration-audit-results.md` (Windows 11 Pro build 26300, .NET SDK 10.0.404, 13th Gen Intel Core i7-1355U; 500-line fixture; five phase-timing runs). It is preliminary and does not satisfy the hosted-runner/corpus contract or compare against legacy. Do not make a performance claim from it.
 - [ ] Measure where compile time is spent across preprocessing, lexing, parsing, binding, C# generation and Roslyn.
 
-Benchmark tooling note (2026-11-23): `scripts/ast-phase-benchmark.ps1` now runs bounded clean AST compilations and reports median/min/max timings for preprocessing, lexing/parsing, binding, emission and Roslyn. It does not claim legacy-vs-AST parity until an equivalent legacy phase decomposition is available.
+Benchmark tooling note (2026-11-23): `scripts/ast-phase-benchmark.ps1` runs bounded clean AST compilations and reports median/min/max timings for preprocessing, lexing/parsing, binding, emission and Roslyn. The 2026-12-10 local Windows run records the first measured fixture in `docs/ast-migration-audit-results.md`; repeat on the defined hosted runners and corpus before closing this gate. No legacy-versus-AST phase claim is made.
 - [ ] Investigate caching the parsed AST per source file.
   - [ ] Define cache key/version inputs for source text, parser/compiler version, language mode and parse options.
   - [ ] Define invalidation and memory/ownership behavior for syntax trees, diagnostics and source spans.

@@ -47,3 +47,29 @@ AST_PHASE_TIMINGS={"preprocessing":27.8,"lexing_parsing":315.8,"binding":77.3,"e
 ```
 
 The legacy compiler entry point is intentionally disabled in this branch, so a legacy-versus-AST phase comparison requires running the published legacy-compatible compiler separately. The AST phase instrumentation is now available for that controlled comparison without changing normal output.
+
+## AST phase benchmark, 2026-12-10
+
+Ran the existing five-iteration phase benchmark against the generated
+500-line `tests/cli-compiler-benchmark/string-number-array-500.xps` fixture
+using `scripts/ast-phase-benchmark.ps1`. The fixture generator and two clean
+CLI runs came from `tests/cli-compiler-benchmark/run-cli-compiler-benchmark.ps1`.
+The host was Windows 11 Pro build 26300, .NET SDK 10.0.404, and a 13th Gen
+Intel Core i7-1355U; the repository revision was `d9ffaf6e`.
+
+| Phase | Median ms | Min ms | Max ms |
+| --- | ---: | ---: | ---: |
+| Preprocessing | 28.328 | 26.068 | 31.490 |
+| Lexing and parsing | 496.343 | 455.094 | 512.042 |
+| Binding | 181.293 | 177.965 | 204.758 |
+| Emission | 114.097 | 101.364 | 120.274 |
+| Roslyn build | 7,568.216 | 7,262.683 | 7,977.988 |
+| Total | 8,389.657 | 8,032.572 | 8,847.520 |
+
+The two `--runtime=false --single-file=false --rid win-x64 --security=off`
+CLI measurements were 8.214 s and 3.772 s. They use different compile options
+from the phase benchmark (`--runtime=true`) and are recorded separately.
+These are local AST-only observations, not a legacy comparison or a
+cross-runner performance claim. The measured Roslyn phase dominates this
+fixture; any optimization decision needs the same workload/options on the
+defined hosted runners and an equivalent published-compiler baseline.
