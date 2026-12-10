@@ -232,7 +232,7 @@ See [Date and time](date-time.md) for Date object extensions.
 | `Abs` | `Abs(number)` | number. | Absolute value. | [reference-runtime-batch3.xps](../samples/reference-runtime-batch3.xps) |
 | `Int` | `Int(number)` | number. | Floors value. | [reference-runtime-batch3.xps](../samples/reference-runtime-batch3.xps) |
 | `Fix` | `Fix(number)` | number. | Truncates toward zero. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
-| `Round` | `Round(number [, digits])` | number and optional decimal digits. | Rounds value. | [reference-runtime-batch3.xps](../samples/reference-runtime-batch3.xps) |
+| `Round` | `Round(number [, digits])` | number and optional decimal places. | Returns a Double rounded to the requested decimal places. Fractional `digits` are converted to an integer; negative values round to positions left of the decimal point. Exact midpoint ties round to the nearest even digit. | [reference-runtime-batch3.xps](../samples/reference-runtime-batch3.xps) ([LotusScript reference](https://help.hcl-software.com/dom_designer/9.0.1/appdev/LSAZ_ROUND_FUNCTION.html)) |
 | `Sqr` | `Sqr(number)` | non-negative number. | Returns the square root; a negative value raises a runtime error ([LotusScript reference](https://help.hcl-software.com/dom_designer/14.5.1/basic/LSAZ_SQR_FUNCTION.html)). | [sqr-negative-error.xps](../tests/ast-compile-probe/sqr-negative-error.xps) |
 | `Sgn` | `Sgn(number)` | number. | Returns sign. | [compatibility.xps](../samples/compatibility.xps) |
 | `Sin` | `Sin(radians)` | radians. | Sine. | [compatibility.xps](../samples/compatibility.xps) |

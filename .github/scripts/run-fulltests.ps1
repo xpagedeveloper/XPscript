@@ -238,12 +238,14 @@ if ($Suite -eq 'language') {
   Write-Host 'END CCur four-place rounding and CLI/MCP runtime regression'
   $referenceRuntimeBatch3 = Run-Xps './samples/reference-runtime-batch3.xps' 'reference-runtime-batch3'
   $expectedReferenceRuntimeBatch3 = @(
-    'ABS_FRACTION=True', 'INT_NEGATIVE=-4', 'ROUND_DEFAULT=3', 'ROUND_DIGITS=True', 'FORMAT_DEFAULT=12345', 'FORMAT_MASK=012345'
+    'ABS_FRACTION=True', 'INT_NEGATIVE=-4', 'ROUND_DEFAULT=3', 'ROUND_DIGITS=True', 'ROUND_TIES_TO_EVEN=True', 'ROUND_NEGATIVE_PLACES=True', 'ROUND_FRACTIONAL_PLACES=True', 'FORMAT_DEFAULT=12345', 'FORMAT_MASK=012345'
   ) -join [Environment]::NewLine
   if ($referenceRuntimeBatch3.Output.Trim() -cne $expectedReferenceRuntimeBatch3) {
     throw "Documented numeric and formatting runtime batch output mismatch for ./samples/reference-runtime-batch3.xps.`n$($referenceRuntimeBatch3.Output)"
   }
   Write-Host 'REFERENCE_RUNTIME_BATCH3_OK'
+  $referenceRuntimeBatch3Mcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=reference-runtime-batch3') $compileTimeoutMilliseconds 'Round CLI/MCP runtime parity'
+  if ($referenceRuntimeBatch3Mcp.ExitCode -ne 0 -or $referenceRuntimeBatch3Mcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=reference-runtime-batch3') { throw "Round CLI/MCP runtime parity failed (samples/reference-runtime-batch3.xps).`n$($referenceRuntimeBatch3Mcp.Output)" }
   $referenceRuntimeBatch4 = Run-Xps './samples/reference-runtime-batch4.xps' 'reference-runtime-batch4'
   $expectedReferenceRuntimeBatch4 = @(
     'BASE64_ENCODE_CHARSET=QQA=', 'BASE64_DECODE_CHARSET=A', 'TOBASE64_CHARSET=QQA=', 'FROMBASE64_CHARSET=A'

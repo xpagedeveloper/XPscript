@@ -3,6 +3,19 @@ $root = Resolve-Path (Join-Path $PSScriptRoot '../..')
 $compiler = Join-Path $root 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
 $outputBase = if ($env:XPSCRIPT_TEST_OUTPUT_ROOT) { [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT) } else { Join-Path $root 'out' }
 $output = Join-Path $outputBase ('destructor-' + [Guid]::NewGuid().ToString('N'))
+
+function Invoke-NormalArtifact([string]$path) {
+    if (Test-Path -LiteralPath $path -PathType Container) {
+        $assembly = Join-Path $path 'Generated.dll'
+    } elseif ([System.IO.Path]::GetExtension($path) -ieq '.dll') {
+        $assembly = $path
+    } else {
+        return & $path
+    }
+
+    dotnet $assembly
+}
+
 foreach ($fixture in @('class-destructor-derived', 'class-destructor-derived-parity', 'class-destructor-derived-signature', 'class-destructor', 'class-destructor-parity')) {
     $target = Join-Path $output $fixture
     dotnet $compiler ast-compile (Join-Path $PSScriptRoot "$fixture.xps") -o $target
@@ -25,7 +38,7 @@ foreach ($fixture in @('class-destructor-derived-parity', 'class-destructor-pari
     $normal = Join-Path $output ($fixture + $(if ($IsWindows) { '-normal.exe' } else { '-normal' }))
     dotnet $compiler compile (Join-Path $PSScriptRoot "$fixture.xps") -o $normal --single-file=false --runtime=false
     if ($LASTEXITCODE -ne 0) { throw "Normal destructor parity compilation failed: $fixture" }
-    $result = dotnet (Join-Path $normal 'Generated.dll')
+    $result = Invoke-NormalArtifact $normal
     $expected = if ($fixture -eq 'class-destructor-parity') { "DESTRUCTOR_CALLED`nDESTRUCTOR_PARITY_OK" } else { "LEAF`nMIDDLE`nROOT`nDERIVED_DESTRUCTOR_PARITY_OK" }
     if ($LASTEXITCODE -ne 0 -or ($result -join "`n") -ne $expected) { throw "Normal/AST destructor parity failed: $fixture" }
 }

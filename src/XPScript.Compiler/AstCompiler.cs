@@ -1729,7 +1729,17 @@ internal static class Program
     public static object Int(object value) => Math.Floor(Convert.ToDouble(value));
     public static object Fix(object value) => Math.Truncate(Convert.ToDouble(value));
     public static object Round(object value) => Math.Round(Convert.ToDouble(value));
-    public static object Round(object value, object digits) => Math.Round(Convert.ToDouble(value), Convert.ToInt32(digits));
+    public static object Round(object value, object digits)
+    {
+        var number = Convert.ToDouble(value);
+        var places = Convert.ToInt32(digits);
+        if (places >= 0)
+            return Math.Round(number, places, MidpointRounding.ToEven);
+        if (places < -308)
+            return Math.Round(number, MidpointRounding.ToEven);
+        var scale = Math.Pow(10d, -places);
+        return Math.Round(number / scale, MidpointRounding.ToEven) * scale;
+    }
     public static object Sqr(object value)
     {
         var number = Convert.ToDouble(value);
