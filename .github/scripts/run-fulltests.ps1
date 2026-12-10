@@ -157,7 +157,7 @@ if ($Suite -eq 'language') {
   Write-Host 'BEGIN additional documented built-in runtime batch'
   $referenceRuntimeBatch2 = Run-Xps './samples/reference-runtime-batch2.xps' 'reference-runtime-batch2'
   $expectedReferenceRuntimeBatch2 = @(
-    'CCUR=12', 'FIX=-3', 'LTRIM=[x ]', 'RTRIM=[ x]', 'STRREVERSE=cba', 'ASC=65', 'STRPOS= 42', 'STRNEG=-42', 'NOW_ISDATE=True'
+    'CCUR=12', 'FIX_POSITIVE=3', 'FIX_NEGATIVE=-3', 'FIX_INTEGER=4', 'LTRIM=[x ]', 'RTRIM=[ x]', 'STRREVERSE=cba', 'ASC=65', 'STRPOS= 42', 'STRNEG=-42', 'NOW_ISDATE=True'
   ) -join [Environment]::NewLine
   if ($referenceRuntimeBatch2.Output.Trim() -cne $expectedReferenceRuntimeBatch2) {
     throw "Documented built-in runtime batch output mismatch for ./samples/reference-runtime-batch2.xps.`n$($referenceRuntimeBatch2.Output)"

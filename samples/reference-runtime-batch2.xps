@@ -2,7 +2,9 @@ Option Declare
 
 Sub Main()
     Print "CCUR=" & CStr(CCur(12))
-    Print "FIX=" & CStr(Fix(-3.9))
+    Print "FIX_POSITIVE=" & CStr(Fix(3.9))
+    Print "FIX_NEGATIVE=" & CStr(Fix(-3.9))
+    Print "FIX_INTEGER=" & CStr(Fix(4))
     Print "LTRIM=[" & LTrim("  x ") & "]"
     Print "RTRIM=[" & RTrim(" x  ") & "]"
     Print "STRREVERSE=" & StrReverse("abc")

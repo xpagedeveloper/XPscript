@@ -6,7 +6,8 @@ The complete local Windows Language FullTest passed with
 `FULLTEST_SUITE_PASSED=language`. It included the 92-case AST compatibility
 corpus, all six bounded CLI shards, the Regex runtime checks, all five
 documented function batches (including optional Base64 charsets and
-Randomize/Rnd), the CCur four-place rounding, both Currency boundaries and
+Randomize/Rnd), Fix truncation for positive and negative fractions plus an
+integer, the CCur four-place rounding, both Currency boundaries and
 positive/negative Currency-range regressions,
 and the CLI/MCP runtime-feature selection probe. Regex rejection cases now also
 execute through MCP-generated artifacts for invalid syntax, over-limit length,
