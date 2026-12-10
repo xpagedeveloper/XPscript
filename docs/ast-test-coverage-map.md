@@ -17,17 +17,21 @@ runtime API behavior; the AST Definition of Done remains open.
 
 On 2026-12-10, the Currency coverage audit found that integral assignments and
 mixed Currency/integer arithmetic and comparisons were not lowered consistently
-after Currency moved to decimal storage. The new
-`currency-integral-interop.xps` fixture now passes Windows AST compilation and
-execution; it is also wired into Language FullTest. The full suite has not yet
-been rerun for this follow-up change.
+after Currency moved to decimal storage. The `currency-integral-interop.xps`
+fixture now passes Windows AST compilation and execution and is wired into
+Language FullTest.
 
-The 2026-12-10 `CompilerMcpProtocolProbe` rerun passed all 65 CLI/MCP
-validation cases and its executable runtime compatibility cases, including the
-Currency/integer regression. It then stopped at
-`initialized-module-date-next.xps:10` with XPS3001 because an initialized
-module Date value has no typed storage carrier for a ByRef call. This remains
-an open AST compatibility item and is separate from the Currency fix.
+The 2026-12-10 `CompilerMcpProtocolProbe` exposed XPS3001 at
+`initialized-module-date-next.xps:10`: generic call initializers were
+classified before the Date-specific typed-storage case. Supported module Date
+initializers now use typed `XpDate` storage, allowing constructor ByRef
+copy-back. The fixture verifies the updated global value through CLI and MCP;
+the complete local Language FullTest and full MCP protocol probe both pass.
+
+That full MCP run also exposed a stale List diagnostic expectation in the
+probe: CLI and MCP both return XPS2003 (`ArgumentTypeMismatch`) for
+`list-parameter-type-error.xps`. The probe now checks matching code and source
+span across both surfaces.
 
 ## Full Windows compatibility corpus — 2026-11-30
 

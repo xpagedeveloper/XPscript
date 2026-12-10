@@ -528,6 +528,7 @@ if (focusedFixture is not null)
     {
         "regex-runtime" => new[] { "REGEX_RUNTIME=OK", "REGEX_MAX_LENGTH=OK" },
         "ccur-currency-rounding" => new[] { "CCUR_POSITIVE_PRECISION=True", "CCUR_NEGATIVE_PRECISION=True", "CCUR_TIES_TO_EVEN=True", "CCUR_STRING=True", "CCUR_EMPTY=True", "CCUR_CONSTANT=True", "CCUR_CURRENCY_BOUNDARIES=True", "CCUR_TYPE=CURRENCY" },
+        "initialized-module-date-next" => new[] { "INITIALIZED_MODULE_DATE_BYREF_OK" },
         "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
         "resume-current-next-runtime" => new[] { "RESUME_NEXT_RUNTIME=OK" },
         "nested-resume-targets" => new[] { "outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after" },
@@ -1063,6 +1064,7 @@ Mark($"cli-mcp-compatibility-validation-ok-{compatibilitySources.Length}");
 var mcpRuntimeCompatibility = new[]
 {
     (FileName: "date-date-comparison.xps", SourcePath: "tests/ast-compat/date-date-comparison.xps", Expected: new[] { "DATE_LT_OK", "DATE_LTE_OK", "DATE_GT_OK", "DATE_GTE_OK", "DATE_NE_OK", "DATE_EQ_OK" }),
+    (FileName: "initialized-module-date-next.xps", SourcePath: "tests/ast-compile-probe/initialized-module-date-next.xps", Expected: new[] { "INITIALIZED_MODULE_DATE_BYREF_OK" }),
     (FileName: "dollar-function-aliases-next.xps", SourcePath: "tests/ast-compile-probe/dollar-function-aliases-next.xps", Expected: new[] { "Error$ Format$", DateTime.Now.Year.ToString() }),
     (FileName: "runtime-command-binding-next.xps", SourcePath: "tests/ast-compile-probe/runtime-command-binding-next.xps", Expected: new[] { "RUNTIME_COMMAND_BINDING_OK" }),
     (FileName: "currency-integral-interop.xps", SourcePath: "tests/ast-compile-probe/currency-integral-interop.xps", Expected: new[] { "CURRENCY_INTEGRAL_INTEROP_OK" }),
@@ -1903,12 +1905,38 @@ foreach (var listInvalid in new[] { "list-parameter-type-error", "list-initializ
     var invalidSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", listInvalid + ".xps"));
     var invalidValidation = await CallAsync(new {jsonrpc="2.0",id=listTypeRequestId++,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=invalidSource,filename=listInvalid + ".xps"}}});
     var invalidResult = invalidValidation.GetProperty("result");
+    var invalidPath = Path.Combine(repo, "tests", "ast-compile-probe", listInvalid + ".xps");
+    var cliStart = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardOutput = true, RedirectStandardError = true,
+        UseShellExecute = false, WorkingDirectory = repo
+    };
+    cliStart.Environment["XPSCRIPT_TEMP_ROOT"] = probeRoot;
+    foreach (var argument in new[] { compiler, "validate", invalidPath, "--result-format", "json" })
+        cliStart.ArgumentList.Add(argument);
+    using var cliValidation = Process.Start(cliStart) ?? throw new Exception("Could not start CLI List type diagnostic validation: " + listInvalid);
+    var cliOutputTask = cliValidation.StandardOutput.ReadToEndAsync();
+    var cliErrorTask = cliValidation.StandardError.ReadToEndAsync();
+    try { await cliValidation.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+    catch (TimeoutException)
+    {
+        cliValidation.Kill(entireProcessTree: true);
+        throw new Exception("CLI List type diagnostic validation exceeded 30 seconds: " + listInvalid);
+    }
+    await Task.WhenAll(cliOutputTask, cliErrorTask);
+    using var cliDocument = JsonDocument.Parse(await cliOutputTask);
+    var cliResult = cliDocument.RootElement;
     var invalidErrors = invalidResult.GetProperty("structuredContent").GetProperty("errors");
-    var expectedCode = listInvalid == "list-parameter-type-error" ? "XPS2004" : "XPS2001";
+    var expectedCode = listInvalid == "list-parameter-type-error" ? "XPS2003" : "XPS2001";
     var expectedLine = listInvalid == "list-parameter-type-error" ? 7 : 3;
     if (!invalidResult.GetProperty("isError").GetBoolean() || invalidErrors.GetArrayLength() != 1 ||
-        invalidErrors[0].GetProperty("diagnosticCode").GetString() != expectedCode || invalidErrors[0].GetProperty("line").GetInt32() != expectedLine)
-        throw new Exception("MCP lost List element type diagnostics: " + listInvalid);
+        invalidErrors[0].GetProperty("diagnosticCode").GetString() != expectedCode || invalidErrors[0].GetProperty("line").GetInt32() != expectedLine ||
+        cliValidation.ExitCode != 2 || cliResult.GetProperty("result").GetString() != "error" || cliResult.GetProperty("errors").GetArrayLength() != 1 ||
+        cliResult.GetProperty("errors")[0].GetProperty("diagnosticCode").GetString() != expectedCode ||
+        invalidErrors[0].GetProperty("diagnosticCode").GetString() != cliResult.GetProperty("errors")[0].GetProperty("diagnosticCode").GetString() ||
+        invalidErrors[0].GetProperty("line").GetInt32() != cliResult.GetProperty("errors")[0].GetProperty("line").GetInt32() ||
+        invalidErrors[0].GetProperty("position").GetInt32() != cliResult.GetProperty("errors")[0].GetProperty("position").GetInt32())
+        throw new Exception($"CLI/MCP List element type diagnostics differ: {listInvalid}; CLI={await cliOutputTask}; MCP={invalidResult}");
 }
 var aliasByRefSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", "forall-list-byref.xps"));
 var aliasByRefValidation = await CallAsync(new {jsonrpc="2.0",id=31,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=aliasByRefSource,filename="forall-list-byref.xps"}}});

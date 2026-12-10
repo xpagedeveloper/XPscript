@@ -64,9 +64,10 @@ internal static class AstModuleFieldSupport
                     (hasNotesTypedInitializer ? type == typeof(object) && semantic is { Shape: XpTypeShape.Scalar, IsVariant: false } :
                         isNumeric || isBoolean ? type == typeof(long) || type == typeof(double) || type == typeof(bool) :
                         isStringInitializer ? type == typeof(string) :
+                        dateInitializer ? type == typeof(object) && semantic is { Shape: XpTypeShape.Scalar, IsVariant: false } && semantic.Name.Equals("Date", StringComparison.OrdinalIgnoreCase) :
                         scalarExpressionInitializer ? type == typeof(long) || type == typeof(double) || type == typeof(bool) || type == typeof(string) :
                         supportedNewInitializer ? type == typeof(object) && semantic is { Shape: XpTypeShape.Scalar, IsVariant: false } && semantic.Name.Equals(newInitializer!.TypeName.Text, StringComparison.OrdinalIgnoreCase) :
-                        dateInitializer ? type == typeof(object) && semantic is { Shape: XpTypeShape.Scalar, IsVariant: false } && semantic.Name.Equals("Date", StringComparison.OrdinalIgnoreCase) : true);
+                        true);
                 return new Field(new VariableSymbol(field.Identifier.Text, type,
                     typed ? semantic ?? XpTypeSymbol.FromClr(type)
                         : notesSessionInitializer ? semantic ?? XpTypeSymbol.User("NotesSession")

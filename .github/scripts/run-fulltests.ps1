@@ -130,6 +130,16 @@ function Test-ArchiveReadOnlyBzip2 {
 }
 
 if ($Suite -eq 'language') {
+  Write-Host 'BEGIN AST debugger source map, breakpoints, stepping and value history'
+  $astDebuggerRestore = Invoke-Bounded 'dotnet' @('restore','./tests/DebuggerCoreProbe/DebuggerCoreProbe.csproj') 300000 'AST debugger probe NuGet restore'
+  if ($astDebuggerRestore.ExitCode -ne 0 -or $astDebuggerRestore.TimedOut) {
+    throw "AST debugger probe NuGet restore failed.`n$($astDebuggerRestore.Output)"
+  }
+  $astDebugger = Invoke-Bounded 'dotnet' @('run','--project','./tests/DebuggerCoreProbe/DebuggerCoreProbe.csproj','-c','Release','--no-restore') 300000 'AST debugger runtime regression'
+  if ($astDebugger.ExitCode -ne 0 -or $astDebugger.Output -notmatch 'DebuggerCoreProbe passed\.') {
+    throw "AST debugger runtime regression failed.`n$($astDebugger.Output)"
+  }
+  Write-Host 'END AST debugger source map, breakpoints, stepping and value history'
   Write-Host 'BEGIN documented reference runtime callable batch'
   $referenceRuntimeBatch = Run-Xps './samples/reference-runtime-batch1.xps' 'reference-runtime-batch1'
   $expectedReferenceRuntimeBatch = @(
@@ -161,6 +171,13 @@ if ($Suite -eq 'language') {
   if ($ccurRuntimeMcp.ExitCode -ne 0 -or $ccurRuntimeMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=ccur-currency-rounding') { throw "CCur CLI/MCP runtime parity failed.`n$($ccurRuntimeMcp.Output)" }
   $currencyIntegralRuntime = Run-Xps './tests/ast-compile-probe/currency-integral-interop.xps' 'currency-integral-interop'
   if ($currencyIntegralRuntime.ExitCode -ne 0 -or $currencyIntegralRuntime.Output.Trim() -cne 'CURRENCY_INTEGRAL_INTEROP_OK') { throw "Currency/integer interoperability CLI regression failed (tests/ast-compile-probe/currency-integral-interop.xps:4).`n$($currencyIntegralRuntime.Output)" }
+  Write-Host 'BEGIN initialized module Date ByRef runtime regression'
+  $moduleDateByRefRuntime = Run-Xps './tests/ast-compile-probe/initialized-module-date-next.xps' 'initialized-module-date-next'
+  if ($moduleDateByRefRuntime.ExitCode -ne 0 -or $moduleDateByRefRuntime.Output.Trim() -cne 'INITIALIZED_MODULE_DATE_BYREF_OK') { throw "Initialized module Date ByRef regression failed (tests/ast-compile-probe/initialized-module-date-next.xps:10).`n$($moduleDateByRefRuntime.Output)" }
+  $moduleDateByRefMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=initialized-module-date-next') $compileTimeoutMilliseconds 'Initialized module Date ByRef CLI/MCP runtime parity'
+  if ($moduleDateByRefMcp.ExitCode -ne 0 -or $moduleDateByRefMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=initialized-module-date-next') { throw "Initialized module Date ByRef CLI/MCP parity failed.`n$($moduleDateByRefMcp.Output)" }
+  Write-Host 'INITIALIZED_MODULE_DATE_BYREF_OK'
+  Write-Host 'END initialized module Date ByRef runtime regression'
   foreach ($overflowCase in @(@('ccur-overflow','positive'), @('ccur-negative-overflow','negative'))) {
     $fixture = [string]$overflowCase[0]
     $sign = [string]$overflowCase[1]
@@ -384,16 +401,6 @@ if (Should-Run 'language') {
   $sizeLiteralDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--size-literals-diagnostics-only', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST size-literal invalid diagnostics CLI/MCP parity'
   if ($sizeLiteralDiagnostics.ExitCode -ne 0 -or $sizeLiteralDiagnostics.TimedOut -or $sizeLiteralDiagnostics.Output -notmatch 'SIZE_LITERAL_DIAGNOSTICS_OK') { throw "AST size-literal invalid diagnostics CLI/MCP parity failed.`n$($sizeLiteralDiagnostics.Output)" }
   Write-Host 'END AST size-literal invalid diagnostics CLI/MCP'
-  Write-Host 'BEGIN AST debugger source map, breakpoints, stepping and value history'
-  $astDebuggerRestore = Invoke-Bounded 'dotnet' @('restore','./tests/DebuggerCoreProbe/DebuggerCoreProbe.csproj') 300000 'AST debugger probe NuGet restore'
-  if ($astDebuggerRestore.ExitCode -ne 0 -or $astDebuggerRestore.TimedOut) {
-    throw "AST debugger probe NuGet restore failed.`n$($astDebuggerRestore.Output)"
-  }
-  $astDebugger = Invoke-Bounded 'dotnet' @('run','--project','./tests/DebuggerCoreProbe/DebuggerCoreProbe.csproj','-c','Release','--no-restore') 300000 'AST debugger runtime regression'
-  if ($astDebugger.ExitCode -ne 0 -or $astDebugger.Output -notmatch 'DebuggerCoreProbe passed\.') {
-    throw "AST debugger runtime regression failed.`n$($astDebugger.Output)"
-  }
-  Write-Host 'END AST debugger source map, breakpoints, stepping and value history'
   Write-Host 'BEGIN AST DefType syntax diagnostics'
   $invalidDefType = Invoke-Bounded 'dotnet' @($compilerDll, 'ast-compile', './samples/core-invalid-deftype-range-error.xps', '-o', (Join-Path $fullTestOutputRoot 'core-invalid-deftype-range-error'), '--runtime=false', '--debug') $compileTimeoutMilliseconds 'AST invalid DefType range'
   if ($invalidDefType.TimedOut -or $invalidDefType.ExitCode -eq 0 -or

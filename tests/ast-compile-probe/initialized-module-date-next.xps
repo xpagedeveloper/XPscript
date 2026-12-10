@@ -8,5 +8,6 @@ End Class
 
 Sub Main()
     Dim item As New DateOwner(current)
-    Print CStr(current)
+    If CStr(current) <> CStr(DateNumber(2026, 1, 3)) Then Error 6, "initialized module Date ByRef copy-back failed"
+    Print "INITIALIZED_MODULE_DATE_BYREF_OK"
 End Sub
