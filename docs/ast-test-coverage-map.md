@@ -53,6 +53,12 @@ The probe exposed and fixed variadic `StreamCallback` binding/emission,
 inclusion when async HTTP and XPAi are used in one program. The full XPAi API
 and pre-migration parity audit remains partial.
 
+The sample also checks `SetPrompt`/`ClearPrompt`, `GetMessages` snapshots
+surviving `ClearMessages`, and `SetOption`/`RemoveOption`/`ClearOptions` plus
+`SetHeader`/`RemoveHeader`/`ClearHeaders`. The local mock server validates the
+final composed prompt/messages and confirms that removed or cleared request
+state is absent while the retained option and header are sent.
+
 `CompilerMcpProtocolProbe` also asserts that `xpscript_symbols` returns the
 variadic `XPAi.StreamCallback` signature with `isParamArray: true`, preserving
 it for tooling and type-ahead consumers.

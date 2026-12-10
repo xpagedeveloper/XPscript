@@ -34,6 +34,8 @@ Sub Main()
     Dim ai As XPAi
     Dim response As XPAiResponse
     Dim providerExtra As XPJsonObject
+    Dim messageSnapshot As XPJsonDocument
+    Dim currentMessages As XPJsonDocument
     Dim http As New XPHttpClient
     Dim httpRequest As Variant
     Dim retrievalTool As New XPAITool("retrieval")
@@ -152,9 +154,28 @@ Sub Main()
     Set ai = New XPAi(endpoint, "XPAI_SECRET_MARKER")
     ai.Model = "mock-model"
     ai.Timeout = 15
+    Call ai.SetPrompt("temporary system", "temporary user")
+    Call ai.ClearPrompt()
+    Print "PROMPT-CLEARED=" & CStr(ai.SystemPrompt = "" And ai.UserPrompt = "")
+    Call ai.SetPrompt("Answer briefly.", "Hello")
+    Call ai.AddMessage("assistant", "middle")
+    Set messageSnapshot = ai.GetMessages()
+    Print "MESSAGE-SNAPSHOT=" & CStr(messageSnapshot.Root.AsArray().Count)
+    Call ai.ClearMessages()
+    Set currentMessages = ai.GetMessages()
+    Print "MESSAGES-AFTER-CLEAR=" & CStr(currentMessages.Root.AsArray().Count)
+    Print "MESSAGE-SNAPSHOT-AFTER-CLEAR=" & CStr(messageSnapshot.Root.AsArray().Count)
+    Call ai.AddMessage("assistant", "middle")
+    Call ai.SetOption("discard_option", True)
+    Call ai.RemoveOption("discard_option")
+    Call ai.SetOption("discard_option", True)
+    Call ai.ClearOptions()
+    Call ai.SetOption("top_p", 0.9)
+    Call ai.SetHeader("X-Removed", "temporary")
+    Call ai.RemoveHeader("X-Removed")
+    Call ai.SetHeader("X-Removed", "temporary")
+    Call ai.ClearHeaders()
     Call ai.SetHeader("X-Provider", "xpscript-test")
-    Call ai.AddMessage("system", "Answer briefly.")
-    Call ai.AddMessage("user", "Hello")
     ai.Temperature = 0.2
     ai.MaxOutputTokens = 64
 

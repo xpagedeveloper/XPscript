@@ -123,6 +123,7 @@ try
         "PRESET-AZURE=https://xpscript-test.openai.azure.com/openai/v1/chat/completions",
         "PRESET-AZURE-PROVIDER=Azure",
         "OPENAI-COMPAT=OK", "OPENROUTER-COMPAT=OK", "AZURE-COMPAT=OK",
+        "PROMPT-CLEARED=True", "MESSAGE-SNAPSHOT=1", "MESSAGES-AFTER-CLEAR=0", "MESSAGE-SNAPSHOT-AFTER-CLEAR=1",
         "STATUS=200", "TEXT=hello from provider", "STREAM=hello world", "STREAM-CONTEXT=hello world", "STREAM-NO-CONTEXT=hello world",
         "CALLBACK=request-42:7:hello ", "CALLBACK=request-42:7:world",
         "TOOL-FUNCTIONS=1", "TOOL-HAS-FUNCTION=True",
@@ -210,6 +211,11 @@ async Task Handle(TcpClient connection, X509Certificate2? certificate)
                 payload = "data: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"hello \"}}]}\r\n\r\ndata: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"world\"}}]}\r\n\r\ndata: [DONE]\r\n\r\n";
             if (request[1] == "/ai" && body.Contains("\"error-model\"", StringComparison.Ordinal))
                 status = "400 Bad Request";
+            if (request[1] == "/ai" && body.Contains("\"mock-model\"", StringComparison.Ordinal) && !ValidMainAiRequest(body, headers))
+            {
+                status = "400 Bad Request";
+                payload = "{\"error\":{\"message\":\"XPAi state lifecycle request mismatch\"}}";
+            }
             if (request[1].StartsWith("/compat/", StringComparison.Ordinal) && !ValidCompatRequest(request[1], body, headers))
             {
                 status = "400 Bad Request";
@@ -268,6 +274,30 @@ bool ValidCompatRequest(string path, string requestBody, Dictionary<string, stri
         "/compat/azure" => model == "azure-compat-model" && headers.GetValueOrDefault("api-key") == "AZURE_COMPAT_KEY" && !headers.ContainsKey("Authorization"),
         _ => false
     };
+}
+bool ValidMainAiRequest(string requestBody, Dictionary<string, string> headers)
+{
+    using var document = JsonDocument.Parse(requestBody);
+    var root = document.RootElement;
+    if (!root.TryGetProperty("messages", out var messages) || messages.GetArrayLength() != 3)
+        return false;
+    var expectedMessages = new[]
+    {
+        ("system", "Answer briefly."),
+        ("assistant", "middle"),
+        ("user", "Hello")
+    };
+    for (var index = 0; index < expectedMessages.Length; index++)
+    {
+        var message = messages[index];
+        if (message.GetProperty("role").GetString() != expectedMessages[index].Item1 ||
+            message.GetProperty("content").GetString() != expectedMessages[index].Item2)
+            return false;
+    }
+    if (root.GetProperty("top_p").GetDouble() != 0.9 || root.TryGetProperty("discard_option", out _) ||
+        root.GetProperty("temperature").GetDouble() != 0.2 || root.GetProperty("max_tokens").GetInt32() != 64)
+        return false;
+    return headers.GetValueOrDefault("X-Provider") == "xpscript-test" && !headers.ContainsKey("X-Removed");
 }
 string ToolPayload(string requestBody)
 {
