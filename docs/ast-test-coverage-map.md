@@ -7,8 +7,8 @@ The complete local Windows Language FullTest passed with
 corpus, all six bounded CLI shards, the Regex runtime checks, all five
 documented function batches (including optional Base64 charsets and
 Randomize/Rnd), Fix truncation for positive and negative fractions plus an
-integer, LTrim/RTrim tab and newline handling, the CCur four-place rounding, both Currency boundaries and
-positive/negative Currency-range regressions,
+integer, LTrim/RTrim tab and newline handling, the CCur four-place rounding,
+both Currency boundaries and positive/negative Currency-range regressions,
 and the CLI/MCP runtime-feature selection probe. Regex rejection cases now also
 execute through MCP-generated artifacts for invalid syntax, over-limit length,
 control characters, and timeout. The CCur sample checks a typed
@@ -17,6 +17,11 @@ Currency constant and also passed through the MCP runtime probe. Regex checks in
 patterns, malformed-pattern errors, and the 250 ms timeout.
 This verifies the current regression suite, not every documented language or
 runtime API behavior; the AST Definition of Done remains open.
+
+After that full-suite run, `Str(0)` was added to the batch-2 fixture and
+permanent FullTest expectations. Its focused Windows AST compatibility run
+passed with `--debug`; the full Language FullTest has not yet been rerun with
+this final addition.
 
 A textual inventory of the callable signatures in the conversion, string,
 Regex, and math/date sections of `docs/language-reference.md` found 88

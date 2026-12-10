@@ -15,5 +15,6 @@ Sub Main()
     Print "ASC=" & CStr(Asc("A"))
     Print "STRPOS=" & Str(42)
     Print "STRNEG=" & Str(-42)
+    Print "STRZERO=[" & Str(0) & "]"
     Print "NOW_ISDATE=" & CStr(IsDate(Now()))
 End Sub
