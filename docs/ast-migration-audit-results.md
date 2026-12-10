@@ -81,15 +81,18 @@ Ran five clean, separate-process Windows builds for each compiler on the same
 using `compile <fixture> -o <fresh-output> --runtime=true`. The AST compiler at
 `8fa88674e8f799f96ee08a277228ac1732a1e9b5` was compared with the independent
 pre-migration compiler at
-`394720a6a7fd7ee3c9be1dba78d051682758306f`. The current `compile` route calls
-`AstCompileAsync` and `AstCompiler.CompileAsync`; the pinned baseline DLL was
-built from the pre-migration revision. Both commands received the same source,
-runtime flag and fresh output argument, but their output contracts differ:
-AST treats `-o` as an output directory and emitted `Generated.exe` (79.7 MB)
-plus `Generated.pdb` (80 KB), while legacy treated it as an executable path
-and emitted one 37.7 MB executable plus `Third-party-license.txt`. Therefore
-these timings are exploratory CLI observations, not a packaging-equivalent
-performance comparison.
+`394720a6a7fd7ee3c9be1dba78d051682758306f`. At the time of this probe,
+`compile` dispatched to `AstCompileAsync`; the current route now goes through
+`CompileAsync`/`CompilerDriver`, whose backend uses
+`AstCompiler.GenerateSourceAsync` and preserves the executable-path output
+contract. The pinned baseline DLL was built from the pre-migration revision.
+Both compilers received the same source, runtime flag and fresh output
+argument, but the pre-correction output contracts differed: AST treated `-o`
+as an output directory and emitted `Generated.exe` (79.7 MB) plus
+`Generated.pdb` (80 KB), while legacy treated it as an executable path and
+emitted one 37.7 MB executable plus `Third-party-license.txt`. These timings
+are retained only as diagnostic evidence for the corrected route; they are
+not a packaging-equivalent performance comparison.
 
 Host: Windows 11 Pro build 26300, .NET SDK 10.0.404, 13th Gen Intel Core
 i7-1355U. Timings are end-to-end CLI wall time in milliseconds:

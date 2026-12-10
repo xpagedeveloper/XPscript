@@ -27,7 +27,7 @@ public static class XPScriptCompilerCommandLine
             return await AstRunAsync(args[1..]).ConfigureAwait(false);
 
         if (args[0].Equals("compile", StringComparison.OrdinalIgnoreCase))
-            return await AstCompileAsync(args[1..]).ConfigureAwait(false);
+            return await CompileAsync(args[1..]).ConfigureAwait(false);
 
         if (args[0].Equals("ast-compile", StringComparison.OrdinalIgnoreCase))
             return await AstCompileAsync(args[1..]).ConfigureAwait(false);
