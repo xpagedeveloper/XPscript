@@ -1,0 +1,11 @@
+Option Declare
+
+Sub Main()
+    Dim documents As NotesDocumentCollection
+    Dim design As NotesDocumentCollection
+    Dim changed As NotesDocumentCollection
+    Dim combinedCount As Long
+
+    combinedCount = documents.Count + design.Count
+    If combinedCount > changed.Count Then Print "NOTES_COUNT_LONG_ARITHMETIC_OK"
+End Sub
