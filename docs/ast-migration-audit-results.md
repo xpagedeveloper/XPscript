@@ -73,3 +73,32 @@ These are local AST-only observations, not a legacy comparison or a
 cross-runner performance claim. The measured Roslyn phase dominates this
 fixture; any optimization decision needs the same workload/options on the
 defined hosted runners and an equivalent published-compiler baseline.
+
+## Local AST and legacy CLI timing probe, 2026-12-10
+
+Ran five clean, separate-process Windows builds for each compiler on the same
+500-line `tests/cli-compiler-benchmark/string-number-array-500.xps` fixture,
+using `compile <fixture> -o <fresh-output> --runtime=true`. The AST compiler at
+`8fa88674e8f799f96ee08a277228ac1732a1e9b5` was compared with the independent
+pre-migration compiler at
+`394720a6a7fd7ee3c9be1dba78d051682758306f`. The current `compile` route calls
+`AstCompileAsync` and `AstCompiler.CompileAsync`; the pinned baseline DLL was
+built from the pre-migration revision. Both commands received the same source,
+runtime flag and fresh output argument, but their output contracts differ:
+AST treats `-o` as an output directory and emitted `Generated.exe` (79.7 MB)
+plus `Generated.pdb` (80 KB), while legacy treated it as an executable path
+and emitted one 37.7 MB executable plus `Third-party-license.txt`. Therefore
+these timings are exploratory CLI observations, not a packaging-equivalent
+performance comparison.
+
+Host: Windows 11 Pro build 26300, .NET SDK 10.0.404, 13th Gen Intel Core
+i7-1355U. Timings are end-to-end CLI wall time in milliseconds:
+
+| Compiler | Runs (ms) | Median ms | Min ms | Max ms |
+| --- | --- | ---: | ---: | ---: |
+| AST (`8fa88674`) | 7,838.962; 8,297.365; 8,146.742; 8,602.267; 8,422.162 | 8,297.365 | 7,838.962 | 8,602.267 |
+| Legacy (`394720a6`) | 20,993.338; 19,592.938; 20,164.116; 18,717.799; 18,432.541 | 19,592.938 | 18,432.541 | 20,993.338 |
+
+This is a local, single-fixture observation. It is not a hosted-runner,
+representative-corpus, output-equivalent, or phase-by-phase result. It does
+not close the performance gate or establish a general performance claim.
