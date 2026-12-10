@@ -965,8 +965,11 @@ Target outcome: unchanged files should be able to reuse their AST and bound sema
 - [x] Treat syntax nodes and tokens as immutable after construction. `SyntaxToken`
   is an immutable record and current syntax node properties are get-only; however,
   `IReadOnlyList` does not enforce immutable backing collections. Deep collection
-  immutability is not claimed and must be enforced before any persistent syntax
-  cache or concurrent reuse is enabled.
+  immutability is not claimed. `ParsedSyntaxCache` is currently opt-in and uses
+  a concurrent dictionary to return shared trees; production compilation does
+  not use it. Add a mutation-safety regression and enforce immutable child
+  collections before enabling cached reuse in production; until then callers
+  must treat cached trees as immutable.
 - [x] Keep tokens as first-class lexer outputs represented by `SyntaxToken`,
   retained directly by syntax nodes where their spelling/span is needed. They
   need not derive from `SyntaxNode`; token identity, kind, value and source span
