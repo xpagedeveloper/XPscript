@@ -29,10 +29,10 @@ both CLI and MCP-generated artifacts in Language FullTest.
 This verifies the current regression suite, not every documented language or
 runtime API behavior; the AST Definition of Done remains open.
 
-After that full-suite run, `Str(0)` was added to the batch-2 fixture and
-permanent FullTest expectations. Its focused Windows AST compatibility run
-passed with `--debug`; the full Language FullTest has not yet been rerun with
-this final addition.
+The subsequent local Windows Language FullTest rerun included the `Str(0)`
+batch-2 assertion and passed. The assertion checks the documented leading
+space for nonnegative `Str` input; built-in overload, boundary, and complete
+CLI/MCP parity audits remain open.
 
 A textual inventory of the callable signatures in the conversion, string,
 Regex, and math/date sections of `docs/language-reference.md` found 88
