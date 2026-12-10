@@ -174,6 +174,12 @@ The AST compiler is the production path for normal CLI and MCP compilation. The 
 
 ## Remaining compatibility work
 
+- The documented LotusScript `Sqr` contract now has a focused negative-input
+  runtime-error fixture, permanent Windows Language FullTest CLI and MCP checks,
+  and matching language-reference/programming-skill documentation. HCL's
+  documented behavior is authoritative for this semantic correction; the
+  pinned pre-migration compiler's `NaN` result is not treated as the contract.
+
 - The AST compatibility runner has 92 fixtures: 67 are eligible for pre-migration comparison and 25 are deliberately AST-only because they cover language-contract corrections or supported extensions. The complete local Windows Language FullTest passes all 92 fixtures and six CLI shards, but that is not proof of complete language compatibility.
 - The Definition of Done remains open: compare every documented syntax and runtime behavior with the pre-migration compiler where its behavior is valid, and verify consistent CLI/MCP results. The area-level inventory is [ast-supported-syntax-compatibility-matrix.md](ast-supported-syntax-compatibility-matrix.md); each row remains partial until the documented surface has evidence.
 - Expand parity fixtures where MCP currently validates or compiles a source without executing it or comparing its behavior with the legacy compiler. In particular, continue the documented built-in and runtime-object audit across Spreadsheet, XPAI, Notes, and the remaining language function families.

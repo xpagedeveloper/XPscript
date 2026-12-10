@@ -1728,7 +1728,13 @@ internal static class Program
     public static object Fix(object value) => Math.Truncate(Convert.ToDouble(value));
     public static object Round(object value) => Math.Round(Convert.ToDouble(value));
     public static object Round(object value, object digits) => Math.Round(Convert.ToDouble(value), Convert.ToInt32(digits));
-    public static object Sqr(object value) => Math.Sqrt(Convert.ToDouble(value));
+    public static object Sqr(object value)
+    {
+        var number = Convert.ToDouble(value);
+        if (number < 0 || double.IsNaN(number))
+            throw new XPScriptRuntimeException(5, "Invalid procedure call or argument.");
+        return Math.Sqrt(number);
+    }
     public static object Sgn(object value) => Math.Sign(Convert.ToDouble(value));
     public static object Sin(object value) => Math.Sin(Convert.ToDouble(value));
     public static object Cos(object value) => Math.Cos(Convert.ToDouble(value));

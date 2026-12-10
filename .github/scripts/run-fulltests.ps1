@@ -175,6 +175,18 @@ if ($Suite -eq 'language') {
     if ($ascMcp.ExitCode -ne 0 -or $ascMcp.Output -notmatch "MCP_FOCUSED_RUNTIME_OK fixture=$fixture") { throw "Asc invalid-input CLI/MCP runtime parity failed (tests/ast-compile-probe/$fixture.xps).`n$($ascMcp.Output)" }
   }
   Write-Host 'REFERENCE_RUNTIME_BATCH2_OK'
+  Write-Host 'BEGIN Sqr negative input runtime contract'
+  Compile-Xps './tests/ast-compile-probe/sqr-negative-error.xps' 'sqr-negative-error'
+  $sqrNegative = Invoke-CompiledXps 'sqr-negative-error' @() 'Sqr negative input runtime error'
+  if ($sqrNegative.ExitCode -eq 0 -or $sqrNegative.Output -notmatch 'Invalid procedure call or argument') {
+    throw "Sqr(-1) did not raise the documented invalid-argument error (tests/ast-compile-probe/sqr-negative-error.xps:2).`n$($sqrNegative.Output)"
+  }
+  $sqrNegativeMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=sqr-negative-error') $compileTimeoutMilliseconds 'Sqr negative input CLI/MCP runtime parity'
+  if ($sqrNegativeMcp.ExitCode -ne 0 -or $sqrNegativeMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=sqr-negative-error') {
+    throw "Sqr negative input CLI/MCP runtime parity failed (tests/ast-compile-probe/sqr-negative-error.xps:2).`n$($sqrNegativeMcp.Output)"
+  }
+  Write-Host 'SQR_NEGATIVE_RUNTIME_ERROR_OK'
+  Write-Host 'END Sqr negative input runtime contract'
   Write-Host 'BEGIN documented date/time built-in CLI/MCP parity'
   $dateTimeFixtures = @(
     @{ Name = 'date-runtime-api'; Source = './tests/ast-compile-probe/date-runtime-api-next.xps'; Expected = @('DATE_RUNTIME_API_OK') },

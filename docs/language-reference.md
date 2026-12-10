@@ -233,7 +233,7 @@ See [Date and time](date-time.md) for Date object extensions.
 | `Int` | `Int(number)` | number. | Floors value. | [reference-runtime-batch3.xps](../samples/reference-runtime-batch3.xps) |
 | `Fix` | `Fix(number)` | number. | Truncates toward zero. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
 | `Round` | `Round(number [, digits])` | number and optional decimal digits. | Rounds value. | [reference-runtime-batch3.xps](../samples/reference-runtime-batch3.xps) |
-| `Sqr` | `Sqr(number)` | non-negative number. | Square root. | [compatibility.xps](../samples/compatibility.xps) |
+| `Sqr` | `Sqr(number)` | non-negative number. | Returns the square root; a negative value raises a runtime error ([LotusScript reference](https://help.hcl-software.com/dom_designer/14.5.1/basic/LSAZ_SQR_FUNCTION.html)). | [sqr-negative-error.xps](../tests/ast-compile-probe/sqr-negative-error.xps) |
 | `Sgn` | `Sgn(number)` | number. | Returns sign. | [compatibility.xps](../samples/compatibility.xps) |
 | `Sin` | `Sin(radians)` | radians. | Sine. | [compatibility.xps](../samples/compatibility.xps) |
 | `Cos` | `Cos(radians)` | radians. | Cosine. | [compatibility.xps](../samples/compatibility.xps) |
