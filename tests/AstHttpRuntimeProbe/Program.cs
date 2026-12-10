@@ -58,7 +58,7 @@ try
         await Run("dotnet", [compiler, "ast-compile", Path.Combine(repo, "samples/xpai.xps"), "-o", sessionOnlyOutput, "--debug"]);
         var sessionOnlySample = await Run("dotnet", [Path.Combine(sessionOnlyOutput, "Generated.dll")],
             new Dictionary<string, string> { ["XPSCRIPT_AI_ENDPOINT"] = arguments[0] + "/ai" });
-        foreach (var expected in new[] { "TOOL-CONTEXT-HELPERS=OK", "TOOL-FUNCTION-MUTATION=OK", "SESSION-RESET=OK", "XPAI=OK" })
+        foreach (var expected in new[] { "TOOL-CONTEXT-HELPERS=OK", "TOOL-FUNCTION-MUTATION=OK", "SESSION-RESET=OK", "TOOL-CALL=call-session-weather:session-tool-response-2", "SESSION-TOOL-CALL=OK", "XPAI=OK" })
             if (!sessionOnlySample.Contains(expected, StringComparison.Ordinal))
                 throw new Exception($"Focused XPAi sample omitted '{expected}'. Output:{Environment.NewLine}{sessionOnlySample}");
         Console.WriteLine("AST_XPAI_SAMPLE_SESSION_OK");
@@ -145,7 +145,8 @@ try
         "SESSION-FIRST=SESSION-FIRST", "SESSION-ID-1=session-response-1", "SESSION-HAS-1=True",
         "SESSION-CONTINUE=SESSION-CONTINUE", "SESSION-ID-2=session-response-2",
         "SESSION-AFTER-NEW=False", "SESSION-TOOLS=1", "SESSION-NEW=SESSION-FIRST",
-        "SESSION-ID-NEW=session-response-1", "SESSION-RESET=OK", "HTTP-ASYNC-DONE=True", "HTTP-ERROR-RESPONSE=400:False", "PROVIDER-ERROR=", "XPAI=OK"
+        "SESSION-ID-NEW=session-response-1", "SESSION-RESET=OK", "TOOL-CALL=call-session-weather:session-tool-response-2", "SESSION-TOOL-CALL=OK",
+        "HTTP-ASYNC-DONE=True", "HTTP-ERROR-RESPONSE=400:False", "PROVIDER-ERROR=", "XPAI=OK"
     })
         if (!xpaiSample.Contains(expected, StringComparison.Ordinal))
             throw new Exception($"XPAi documented API sample omitted '{expected}'. Output:{Environment.NewLine}{xpaiSample}");
@@ -351,6 +352,19 @@ string SessionPayload(string requestBody)
 {
     using var document = JsonDocument.Parse(requestBody);
     var root = document.RootElement;
+    if (root.GetProperty("model").GetString() == "session-tool-model")
+    {
+        var messages = root.GetProperty("messages").EnumerateArray();
+        if (messages.Any(message => message.TryGetProperty("role", out var role) && role.GetString() == "tool"))
+            return """{"id":"session-tool-response-3","model":"session-tool-model","choices":[{"message":{"role":"assistant","content":"SESSION-TOOL-DONE"}}]}""";
+        var previousSession = root.TryGetProperty("previous_response_id", out var toolPreviousValue) ? toolPreviousValue.GetString() : null;
+        return previousSession switch
+        {
+            null => """{"id":"session-tool-response-1","model":"session-tool-model","choices":[{"message":{"role":"assistant","content":"SESSION-TOOL-FIRST"}}]}""",
+            "session-tool-response-1" => """{"id":"session-tool-response-2","model":"session-tool-model","choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call-session-weather","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Oslo\",\"units\":\"metric\"}"}}]}}]}""",
+            _ => "{\"error\":{\"message\":\"session tool continuation mismatch\"}}"
+        };
+    }
     if (root.GetProperty("model").GetString() != "session-model")
         return "{\"error\":{\"message\":\"session request mismatch\"}}";
     var previous = root.TryGetProperty("previous_response_id", out var previousValue) ? previousValue.GetString() : null;

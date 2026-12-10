@@ -24,6 +24,7 @@ Function HandleGetWeather(call As Variant, tenant As String) As Variant
     Dim units As String
     city = CStr(call.Arguments.Get("city"))
     units = CStr(call.Arguments.Get("units"))
+    If call.ToolName = "session_weather" And (call.CallId <> "call-session-weather" Or call.SessionId <> "session-tool-response-2") Then Error 5, "Expected session tool callback to receive the active provider session ID"
     Print "TOOL-HANDLER=" & call.ToolName & ":" & call.FunctionName & ":" & city & ":" & units & ":" & tenant
     Print "TOOL-CALL=" & call.CallId & ":" & call.SessionId
     HandleGetWeather = "weather:" & city & ":" & units
@@ -42,6 +43,7 @@ Sub Main()
     Dim httpRequest As Variant
     Dim retrievalTool As New XPAITool("retrieval")
     Dim mcpTool As New XPAITool("mcp")
+    Dim sessionWeatherTool As XPAITool
     Dim toolNames As Variant
     Dim toolLookup As Variant
     Dim toolFunctionNames As Variant
@@ -177,6 +179,23 @@ Sub Main()
         If currentMessages.Root.AsArray().Count <> 1 Then Error 5, "Expected ResetSession to preserve the user message"
         If ai.ToolCount() <> 1 Or ai.SessionRequestProperty <> "previous_response_id" Then Error 5, "Expected ResetSession to preserve client configuration and tools"
         Print "SESSION-RESET=OK"
+        Call ai.Dispose()
+
+        Set sessionWeatherTool = New XPAITool("session_weather")
+        Call sessionWeatherTool.AddFunction("get_weather", "Returns a session weather result", "HandleGetWeather", "tenant-session")
+        Call sessionWeatherTool.AddParameter("get_weather", "city", "string", "City name", True)
+        Call sessionWeatherTool.AddParameter("get_weather", "units", "string", "metric or imperial", True)
+        Set ai = New XPAi(compatBase & "/session/chat")
+        ai.Model = "session-tool-model"
+        ai.SessionRequestProperty = "previous_response_id"
+        Call ai.AddTool(sessionWeatherTool)
+        Call ai.AddMessage("user", "Start a session with tools")
+        Set response = ai.Complete()
+        If ai.SessionId <> "session-tool-response-1" Then Error 5, "Expected first session tool response to establish a session ID"
+        Call ai.AddMessage("user", "Run the session weather tool")
+        Set response = ai.Complete()
+        If response.Text <> "SESSION-TOOL-DONE" Then Error 5, "Expected session tool continuation to complete"
+        Print "SESSION-TOOL-CALL=OK"
         Call ai.Dispose()
 
         ' CI compatibility fixture uses a trusted local mock server.

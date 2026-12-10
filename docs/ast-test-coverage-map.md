@@ -91,8 +91,9 @@ access/mutation, registry removal, JSON metadata, defensive request-context
 copies, context removal/clear, and `XPAIToolCall.CallId`/`SessionId` when no
 session exists. `ResetSession` now has a check that it clears the provider
 session ID while preserving the existing user message, registered tool, and
-session request property. A tool call with an available session ID and the
-full XPAi overload/member inventory remain open.
+session request property. The session tool flow also verifies that a callback
+receives the session ID returned with its tool-call response. The full XPAi
+overload/member inventory remains open.
 
 `CompilerMcpProtocolProbe` also asserts that `xpscript_symbols` returns the
 variadic `XPAi.StreamCallback` signature with `isParamArray: true`, preserving
