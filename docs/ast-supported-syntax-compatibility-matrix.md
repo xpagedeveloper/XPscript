@@ -154,9 +154,11 @@ overloads, boundary behavior, CLI/MCP consistency and other runtime API members
 still need function-by-function evidence; the AST Definition of Done remains
 open.
 
-The batch-2 fixture now asserts `Fix` for positive and negative fractional
-values and an integer, making its truncation-toward-zero behavior explicit in
-the Language FullTest and AST compatibility corpus.
+The batch-2 fixture asserts `Fix` for positive and negative fractional values
+and an integer, making its truncation-toward-zero behavior explicit. It also
+checks that `LTrim`/`RTrim` remove tabs and newlines at the documented edge and
+return an empty string for all-whitespace input. These cases are part of the
+Language FullTest and AST compatibility corpus.
 
 A focused optional-random audit added `samples/reference-runtime-batch5.xps`
 for `Randomize` with and without a seed, plus `Rnd()` and the zero, negative,

@@ -7,6 +7,10 @@ Sub Main()
     Print "FIX_INTEGER=" & CStr(Fix(4))
     Print "LTRIM=[" & LTrim("  x ") & "]"
     Print "RTRIM=[" & RTrim(" x  ") & "]"
+    Print "LTRIM_TAB_NEWLINE=" & CStr(LTrim(Chr(9) & Chr(10) & "x" & Chr(9)) = "x" & Chr(9))
+    Print "RTRIM_TAB_NEWLINE=" & CStr(RTrim(Chr(9) & "x" & Chr(9) & Chr(10)) = Chr(9) & "x")
+    Print "LTRIM_ALL_WHITESPACE=" & CStr(LTrim(Chr(9) & Chr(10) & "  ") = "")
+    Print "RTRIM_ALL_WHITESPACE=" & CStr(RTrim("  " & Chr(9) & Chr(10)) = "")
     Print "STRREVERSE=" & StrReverse("abc")
     Print "ASC=" & CStr(Asc("A"))
     Print "STRPOS=" & Str(42)
