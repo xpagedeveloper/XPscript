@@ -676,6 +676,7 @@ if (Should-Run 'runtime') {
   if ($sheetAst.ExitCode -ne 0 -or $sheetAst.Output -notmatch 'AST_SPREADSHEET_RUNTIME_OK') { throw 'Native spreadsheet runtime parity failed.' }
   $httpAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstHttpRuntimeProbe','-c','Release') 180000 'native HTTP accessor reference/multipart/disposal/security coverage and HTTP/TLS AST/normal parity'
   if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_STREAM_OK') { throw 'XPAI streaming regression failed.' }
+  if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_CANCEL_OK') { throw 'XPAI active-stream cancellation regression failed.' }
   if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_PROVIDER_TOOL_OK') { throw 'XPAI provider/tool regression failed.' }
   if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_NOTES_HTTP_REQUEST_OK') { throw 'NotesHTTPRequest regression failed.' }
   if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_HTTP_ACCESSORS_OK' -or $httpAst.Output -notmatch 'AST_HTTP_TLS_RUNTIME_OK') { throw 'Native HTTP accessor/TLS runtime regression failed.' }

@@ -137,6 +137,12 @@ try
         if (!xpaiSample.Contains(expected, StringComparison.Ordinal))
             throw new Exception($"XPAi documented API sample omitted '{expected}'. Output:{Environment.NewLine}{xpaiSample}");
     Console.WriteLine("AST_XPAI_DOCUMENTED_API_SAMPLE_OK");
+    var aiCancelOutput = Path.Combine(output, "ai-cancel");
+    await Run("dotnet", [compiler, "ast-compile", Path.Combine(repo, "tests/ast-compile-probe/xpai-cancel-next.xps"), "-o", aiCancelOutput]);
+    if ((await Run("dotnet", [Path.Combine(aiCancelOutput, "Generated.dll")],
+        new Dictionary<string, string> { ["XPSCRIPT_AI_CANCEL_TEST_AI"] = arguments[0] + "/ai-cancel" })).Trim() != "XPAI_CANCEL_OK")
+        throw new Exception("XPAi active-stream cancellation regression failed.");
+    Console.WriteLine("AST_XPAI_CANCEL_OK");
     var notesHttpOutput = Path.Combine(output, "notes-http-request");
     await Run("dotnet", [compiler, "ast-compile", Path.Combine(repo, "tests/ast-compile-probe/notes-http-request-next.xps"), "-o", notesHttpOutput]);
     if ((await Run("dotnet", [Path.Combine(notesHttpOutput, "Generated.dll")] )).Trim() != "NOTES_HTTP_REQUEST_OK")
@@ -201,6 +207,17 @@ async Task Handle(TcpClient connection, X509Certificate2? certificate)
                 if (int.Parse(length) > 8 * 1024 * 1024) throw new Exception("Oversized request reached test server.");
                 var buffer = new byte[int.Parse(length)];
                 await stream.ReadExactlyAsync(buffer, cancellation.Token); body = Encoding.UTF8.GetString(buffer);
+            }
+            if (request[1] == "/ai-cancel")
+            {
+                var streamHeaders = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n");
+                var firstChunk = Encoding.UTF8.GetBytes("data: {\"model\":\"cancel-model\",\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\r\n\r\n");
+                var nextChunk = Encoding.UTF8.GetBytes("data: {\"model\":\"cancel-model\",\"choices\":[{\"delta\":{\"content\":\"second\"}}]}\r\n\r\n");
+                await stream.WriteAsync(streamHeaders, cancellation.Token);
+                await stream.WriteAsync(firstChunk, cancellation.Token);
+                await Task.Delay(250, cancellation.Token);
+                await stream.WriteAsync(nextChunk, cancellation.Token);
+                return;
             }
             if (request[1] == "/slow") await Task.Delay(600, cancellation.Token);
             var status = request[1] == "/fail" ? "418 Teapot" : request[1] == "/redirect" ? "302 Found" : "200 OK";

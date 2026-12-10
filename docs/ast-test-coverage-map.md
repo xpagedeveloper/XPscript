@@ -72,6 +72,13 @@ state is absent while the retained option and header are sent.
 variadic `XPAi.StreamCallback` signature with `isParamArray: true`, preserving
 it for tooling and type-ahead consumers.
 
+`tests/ast-compile-probe/xpai-cancel-next.xps` now verifies that calling
+`Cancel()` from the first stream callback aborts the active request, reports
+the cancellation error, and does not deliver a later chunk. `AstHttpRuntimeProbe`
+serves the stream in two timed chunks and runs this fixture as part of the
+local Windows XP Runtime FullTest. This covers active stream cancellation;
+the broader XPAi inventory and parity gaps remain open.
+
 ## Full Windows compatibility corpus — 2026-11-30
 
 The full `tests/ast-compat/run-ast-compat.ps1` run compiled and executed 79
