@@ -10,7 +10,10 @@ public sealed record CompilerSymbolDefinition(
     string? ReturnType,
     IReadOnlyList<string> AllowedTargets,
     string DocumentationId,
-    bool Deprecated = false);
+    bool Deprecated = false)
+{
+    public bool IsParamArray { get; init; }
+}
 
 public static class CompilerSymbolCatalog
 {
@@ -248,7 +251,7 @@ public static class CompilerSymbolCatalog
             Define("XPAi.Cancel", "method", "XPAi.Cancel()", [], null, "api.XPAi.Cancel"),
             Define("XPAi.Complete", "method", "XPAi.Complete() As XPAiResponse", [], "XPAiResponse", "api.XPAi.Complete"),
             Define("XPAi.Stream", "method", "XPAi.Stream(callback As String) As XPAiResponse", [new("callback", "String")], "XPAiResponse", "api.XPAi.Stream"),
-            Define("XPAi.StreamCallback", "method", "XPAi.StreamCallback(callback As String) As XPAiResponse", [new("callback", "String")], "XPAiResponse", "api.XPAi.StreamCallback"),
+            Define("XPAi.StreamCallback", "method", "XPAi.StreamCallback(callback As String, context As Variant...) As XPAiResponse", [new("callback", "String"), new("context", "Variant")], "XPAiResponse", "api.XPAi.StreamCallback") with { IsParamArray = true },
             Define("XPAi.NewRequest", "method", "XPAi.NewRequest()", [], null, "api.XPAi.NewRequest"),
             Define("XPAi.Dispose", "method", "XPAi.Dispose()", [], null, "api.XPAi.Dispose"),
             Define("XPAi.AddTool", "method", "XPAi.AddTool(tool As XPAITool)", [new("tool", "XPAITool")], null, "api.XPAi.AddTool"),

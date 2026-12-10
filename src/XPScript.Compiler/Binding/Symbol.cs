@@ -135,6 +135,7 @@ public sealed record FunctionSymbol(
     public IReadOnlyList<string>? NativeParameterTypes { get; init; }
     public IReadOnlyList<string>? NativeParameterModifiers { get; init; }
     public bool IsNativeStatic { get; init; }
+    public bool IsParamArray { get; init; }
     public string? NativeTargetName { get; set; }
     public string? EmittedMemberName { get; init; }
     public bool NativeReceiverArgument { get; init; }

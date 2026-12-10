@@ -6,6 +6,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.Json;
 
 var repo = Path.GetFullPath(args.Length == 0 ? "." : args[0]);
 var output = Path.Combine(repo, "out", "http-ast-probe", Guid.NewGuid().ToString("N"));
@@ -18,7 +19,6 @@ using var tls = new TcpListener(IPAddress.Loopback, 0);
 using var oldTls = new TcpListener(IPAddress.Loopback, 0);
 plain.Start(); tls.Start(); oldTls.Start();
 var handlers = new System.Collections.Concurrent.ConcurrentBag<Task>();
-var aiRequests = 0;
 var tasks = new[] { Serve(plain, null), Serve(tls, valid), Serve(oldTls, expired) };
 var arguments = new[] { $"http://127.0.0.1:{Port(plain)}", $"https://localhost:{Port(tls)}/get",
     $"https://127.0.0.1:{Port(tls)}/get", $"https://localhost:{Port(oldTls)}/get" };
@@ -111,6 +111,31 @@ try
         throw new Exception("XPAi tool-timeout regression failed.");
     Console.WriteLine("AST_XPAI_TOOL_TIMEOUT_OK");
     Console.WriteLine("AST_XPAI_PROVIDER_TOOL_OK");
+    var xpaiSampleOutput = Path.Combine(output, "xpai-sample");
+    await Run("dotnet", [compiler, "ast-compile", Path.Combine(repo, "samples/xpai.xps"), "-o", xpaiSampleOutput]);
+    var xpaiSample = await Run("dotnet", [Path.Combine(xpaiSampleOutput, "Generated.dll")],
+        new Dictionary<string, string> { ["XPSCRIPT_AI_ENDPOINT"] = arguments[0] + "/ai" });
+    foreach (var expected in new[]
+    {
+        "PRESET-OPENAI=https://api.openai.com/v1/chat/completions",
+        "PRESET-CLAUDE=https://api.anthropic.com/v1/chat/completions",
+        "PRESET-OPENROUTER=https://openrouter.ai/api/v1/chat/completions",
+        "PRESET-AZURE=https://xpscript-test.openai.azure.com/openai/v1/chat/completions",
+        "PRESET-AZURE-PROVIDER=Azure",
+        "OPENAI-COMPAT=OK", "OPENROUTER-COMPAT=OK", "AZURE-COMPAT=OK",
+        "STATUS=200", "TEXT=hello from provider", "STREAM=hello world", "STREAM-CONTEXT=hello world", "STREAM-NO-CONTEXT=hello world",
+        "CALLBACK=request-42:7:hello ", "CALLBACK=request-42:7:world",
+        "TOOL-FUNCTIONS=1", "TOOL-HAS-FUNCTION=True",
+        "TOOL-HANDLER=weather:get_weather:Stockholm:metric:tenant-42",
+        "TOOL-FINAL=Stockholm weather fetched",
+        "SESSION-FIRST=SESSION-FIRST", "SESSION-ID-1=session-response-1", "SESSION-HAS-1=True",
+        "SESSION-CONTINUE=SESSION-CONTINUE", "SESSION-ID-2=session-response-2",
+        "SESSION-AFTER-NEW=False", "SESSION-TOOLS=1", "SESSION-NEW=SESSION-FIRST",
+        "SESSION-ID-NEW=session-response-1", "HTTP-ASYNC-DONE=True", "PROVIDER-ERROR=", "XPAI=OK"
+    })
+        if (!xpaiSample.Contains(expected, StringComparison.Ordinal))
+            throw new Exception($"XPAi documented API sample omitted '{expected}'. Output:{Environment.NewLine}{xpaiSample}");
+    Console.WriteLine("AST_XPAI_DOCUMENTED_API_SAMPLE_OK");
     var notesHttpOutput = Path.Combine(output, "notes-http-request");
     await Run("dotnet", [compiler, "ast-compile", Path.Combine(repo, "tests/ast-compile-probe/notes-http-request-next.xps"), "-o", notesHttpOutput]);
     if ((await Run("dotnet", [Path.Combine(notesHttpOutput, "Generated.dll")] )).Trim() != "NOTES_HTTP_REQUEST_OK")
@@ -178,9 +203,19 @@ async Task Handle(TcpClient connection, X509Certificate2? certificate)
             }
             if (request[1] == "/slow") await Task.Delay(600, cancellation.Token);
             var status = request[1] == "/fail" ? "418 Teapot" : request[1] == "/redirect" ? "302 Found" : "200 OK";
-            var payload = request[1] == "/notes" ? "notes-http-ok" : request[1] == "/notes-json" ? "{\"name\":\"Fredrik\"}" : request[1] == "/ai-timeout" ? "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call-timeout\",\"type\":\"function\",\"function\":{\"name\":\"slow_call\",\"arguments\":\"{}\"}}]}}]}" : request[1] == "/ai-stream" ? "data: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"hello \"}}]}\r\n\r\ndata: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"world\"}}]}\r\n\r\ndata: [DONE]\r\n\r\n" : request[1] == "/ai" ? AiPayload(body) : request[1] == "/json" ? body : request[1] == "/redirect" ? "redirect-not-followed" :
+            var payload = request[1] == "/notes" ? "notes-http-ok" : request[1] == "/notes-json" ? "{\"name\":\"Fredrik\"}" : request[1] == "/ai-timeout" ? "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call-timeout\",\"type\":\"function\",\"function\":{\"name\":\"slow_call\",\"arguments\":\"{}\"}}]}}]}" : request[1] == "/ai-stream" ? "data: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"hello \"}}]}\r\n\r\ndata: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"world\"}}]}\r\n\r\ndata: [DONE]\r\n\r\n" : request[1] == "/ai" ? AiPayload(body) : request[1] == "/compat/openai" ? CompatResponse("openai-compat-model", "OPENAI-COMPAT=OK") : request[1] == "/compat/openrouter" ? CompatResponse("openrouter-compat-model", "OPENROUTER-COMPAT=OK") : request[1] == "/compat/azure" ? CompatResponse("azure-compat-model", "AZURE-COMPAT=OK") : request[1] == "/tool/chat" ? ToolPayload(body) : request[1] == "/session/chat" ? SessionPayload(body) : request[1] == "/json" ? body : request[1] == "/redirect" ? "redirect-not-followed" :
                 request[0] + "|" + headers.GetValueOrDefault("X-XPScript-Test", "") + (body.Length > 0 ? "|" + body : "");
-            var contentType = request[1] == "/ai-stream" ? "text/event-stream" : request[1] is "/json" or "/ai" or "/notes-json" ? "application/json" : "text/plain; charset=utf-8";
+            var sampleStream = request[1] == "/ai" && body.Contains("\"stream\":true", StringComparison.Ordinal);
+            if (sampleStream)
+                payload = "data: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"hello \"}}]}\r\n\r\ndata: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"world\"}}]}\r\n\r\ndata: [DONE]\r\n\r\n";
+            if (request[1] == "/ai" && body.Contains("\"error-model\"", StringComparison.Ordinal))
+                status = "400 Bad Request";
+            if (request[1].StartsWith("/compat/", StringComparison.Ordinal) && !ValidCompatRequest(request[1], body, headers))
+            {
+                status = "400 Bad Request";
+                payload = "{\"error\":{\"message\":\"provider compatibility request mismatch\"}}";
+            }
+            var contentType = request[1] == "/ai-stream" || sampleStream ? "text/event-stream" : request[1] is "/json" or "/ai" or "/notes-json" or "/compat/openai" or "/compat/openrouter" or "/compat/azure" or "/tool/chat" or "/session/chat" ? "application/json" : "text/plain; charset=utf-8";
             if (request[1] == "/multipart")
             {
                 contentType = "multipart/mixed; boundary=xps-accessor-boundary";
@@ -198,19 +233,77 @@ async Task Handle(TcpClient connection, X509Certificate2? certificate)
 
 string AiPayload(string requestBody)
 {
-    var requestNumber = Interlocked.Increment(ref aiRequests);
-    if (requestNumber == 2 && requestBody.Contains("get_weather", StringComparison.Ordinal))
-        return "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call-1\",\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Linkoping\\\"}\"}}]}}]}";
-    return requestNumber == 1
-        ? "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"content\":\"hello from provider\"}}],\"usage\":{\"total_tokens\":3}}"
-        : "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"content\":\"tool complete\"}}],\"usage\":{\"total_tokens\":3}}";
+    if (requestBody.Contains("\"error-model\"", StringComparison.Ordinal))
+        return "{\"error\":{\"message\":\"provider error fixture\"}}";
+    if (requestBody.Contains("\"mock-model\"", StringComparison.Ordinal))
+        return "{\"model\":\"mock-model\",\"choices\":[{\"message\":{\"content\":\"hello from provider\"}}],\"usage\":{\"total_tokens\":3},\"provider_extra\":{\"preserved\":\"sample-value\"}}";
+    if (requestBody.Contains("get_weather", StringComparison.Ordinal))
+    {
+        using var document = JsonDocument.Parse(requestBody);
+        var hasToolMessage = document.RootElement.GetProperty("messages").EnumerateArray()
+            .Any(message => message.TryGetProperty("role", out var role) && role.GetString() == "tool");
+        if (!hasToolMessage)
+            return "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call-1\",\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Linkoping\\\"}\"}}]}}]}";
+        return "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"content\":\"tool complete\"}}],\"usage\":{\"total_tokens\":3}}";
+    }
+    return "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"content\":\"hello from provider\"}}],\"usage\":{\"total_tokens\":3}}";
 }
-async Task<string> Run(string file, string[] commandArguments)
+string CompatResponse(string model, string text) => JsonSerializer.Serialize(new
+{
+    model,
+    choices = new[] { new { message = new { role = "assistant", content = text } } },
+    usage = new { prompt_tokens = 1, completion_tokens = 1, total_tokens = 2 }
+});
+bool ValidCompatRequest(string path, string requestBody, Dictionary<string, string> headers)
+{
+    using var document = JsonDocument.Parse(requestBody);
+    var root = document.RootElement;
+    if (!root.TryGetProperty("messages", out var messages) || messages.GetArrayLength() != 1)
+        return false;
+    var model = root.GetProperty("model").GetString();
+    return path switch
+    {
+        "/compat/openai" => model == "openai-compat-model" && headers.GetValueOrDefault("Authorization") == "Bearer OPENAI_COMPAT_KEY",
+        "/compat/openrouter" => model == "openrouter-compat-model" && headers.GetValueOrDefault("Authorization") == "Bearer OPENROUTER_COMPAT_KEY" && headers.GetValueOrDefault("HTTP-Referer") == "https://xpscript.test/compat" && headers.GetValueOrDefault("X-OpenRouter-Title") == "XPScript CI",
+        "/compat/azure" => model == "azure-compat-model" && headers.GetValueOrDefault("api-key") == "AZURE_COMPAT_KEY" && !headers.ContainsKey("Authorization"),
+        _ => false
+    };
+}
+string ToolPayload(string requestBody)
+{
+    using var document = JsonDocument.Parse(requestBody);
+    var root = document.RootElement;
+    if (root.GetProperty("model").GetString() != "tool-model" || !requestBody.Contains("get_weather", StringComparison.Ordinal))
+        return "{\"error\":{\"message\":\"tool request mismatch\"}}";
+    var messages = root.GetProperty("messages").EnumerateArray();
+    if (messages.Any(message => message.TryGetProperty("role", out var role) && role.GetString() == "tool"))
+        return CompatResponse("tool-model", "Stockholm weather fetched");
+    return "{\"model\":\"tool-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call-weather-1\",\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Stockholm\\\",\\\"units\\\":\\\"metric\\\"}\"}}]}}]}";
+}
+string SessionPayload(string requestBody)
+{
+    using var document = JsonDocument.Parse(requestBody);
+    var root = document.RootElement;
+    if (root.GetProperty("model").GetString() != "session-model")
+        return "{\"error\":{\"message\":\"session request mismatch\"}}";
+    var previous = root.TryGetProperty("previous_response_id", out var previousValue) ? previousValue.GetString() : null;
+    return previous switch
+    {
+        null => "{\"id\":\"session-response-1\",\"model\":\"session-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"SESSION-FIRST\"}}]}",
+        "session-response-1" => "{\"id\":\"session-response-2\",\"model\":\"session-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"SESSION-CONTINUE\"}}]}",
+        _ => "{\"error\":{\"message\":\"session continuation mismatch\"}}"
+    };
+}
+async Task<string> Run(string file, string[] commandArguments, IReadOnlyDictionary<string, string>? environment = null)
 {
     var start = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = repo };
     foreach (var (name, value) in new[] { ("XPSCRIPT_HTTP_TEST_HTTP", arguments[0]), ("XPSCRIPT_HTTP_TEST_TLS", arguments[1]), ("XPSCRIPT_AI_STREAM_TEST_AI", arguments[0] + "/ai-stream"),
         ("XPSCRIPT_HTTP_TEST_MISMATCH", arguments[2]), ("XPSCRIPT_HTTP_TEST_EXPIRED", arguments[3]),
         ("XPSCRIPT_AI_TEST_AI", arguments[0] + "/ai"), ("XPSCRIPT_AI_TIMEOUT_TEST_AI", arguments[0] + "/ai-timeout"), ("XPSCRIPT_NOTES_HTTP_TEST_URL", arguments[0] + "/notes"), ("XPSCRIPT_NOTES_JSON_TEST_URL", arguments[0] + "/notes-json"), ("XPSCRIPT_NOTES_REDIRECT_TEST_URL", arguments[0] + "/redirect") }) start.Environment[name] = value;
+    start.Environment["XPSCRIPT_AI_COMPAT_BASE"] = arguments[0];
+    if (environment is not null)
+        foreach (var (name, value) in environment)
+            start.Environment[name] = value;
     foreach (var value in commandArguments) start.ArgumentList.Add(value);
     using var process = Process.Start(start)!;
     var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();

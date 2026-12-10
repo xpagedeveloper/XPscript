@@ -833,6 +833,14 @@ if (!webStructured.GetProperty("errors").EnumerateArray().Any(error =>
     error.GetProperty("description").GetString()?.Contains("MissingAstMcpName", StringComparison.Ordinal) == true))
     throw new Exception("AST MCP did not preserve the unknown-name source diagnostic: " + webStructured);
 
+var streamCallbackSymbols = await CallAsync(new { jsonrpc="2.0", id=5, method="tools/call", @params=new { name="xpscript_symbols", arguments=new { search="XPAi.StreamCallback" } } });
+var streamCallbackDefinition = streamCallbackSymbols.GetProperty("result").GetProperty("structuredContent")
+    .EnumerateArray().Single(definition => definition.GetProperty("name").GetString() == "XPAi.StreamCallback");
+if (streamCallbackDefinition.GetProperty("signature").GetString() != "XPAi.StreamCallback(callback As String, context As Variant...) As XPAiResponse" ||
+    !streamCallbackDefinition.GetProperty("isParamArray").GetBoolean())
+    throw new Exception("MCP symbol discovery omitted the variadic XPAi.StreamCallback contract: " + streamCallbackDefinition);
+Mark("xpai-streamcallback-symbol-response");
+
 var concurrentRequests = Enumerable.Range(10, 8)
     .Select(id => new { jsonrpc="2.0", id, method="tools/call", @params=new { name="xpscript_symbols", arguments=new { search="XP" } } })
     .ToArray();

@@ -359,7 +359,10 @@ public sealed class BoundExpressionEmitter
         }
         var arguments = call.Arguments.Select((argument, index) =>
         {
-            var byRef = call.Function.ByRefParameters?[index] == true;
+            var parameterIndex = call.Function.IsParamArray
+                ? Math.Min(index, call.Function.ParameterTypes.Count - 1)
+                : index;
+            var byRef = call.Function.ByRefParameters?[parameterIndex] == true;
             if (byRef && argument is BoundMemberAccessExpression { IsFieldStorage: true, Receiver.SemanticType.IsReferenceCell: true })
                 return "ref " + Emit(argument);
             if (byRef && argument is BoundIndexExpression { Expression.SemanticType.IsArray: true })
@@ -368,10 +371,10 @@ public sealed class BoundExpressionEmitter
                 throw new NotSupportedException("ByRef conversion requires temporary and copy-back lowering.");
             if (!byRef && call.Target is BoundMemberAccessExpression { Receiver.SemanticType.IsVariant: true })
                 return $"((dynamic)({Emit(argument)}))";
-            if (!byRef && call.Function.SemanticParameterTypes is null && call.Function.ParameterTypes[index].IsArray)
-                return $"({BoundMethodEmitter.CSharpType(call.Function.ParameterTypes[index])})({Emit(argument)})";
+            if (!byRef && call.Function.SemanticParameterTypes is null && call.Function.ParameterTypes[parameterIndex].IsArray)
+                return $"({BoundMethodEmitter.CSharpType(call.Function.ParameterTypes[parameterIndex])})({Emit(argument)})";
             if (!byRef && call.Function.SemanticParameterTypes is { } parameterTypes &&
-                RuntimeObjectType(parameterTypes[index].Name) is { } nativeType &&
+                RuntimeObjectType(parameterTypes[parameterIndex].Name) is { } nativeType &&
                 argument is not BoundLiteralExpression &&
                 argument is not BoundConversionExpression { Expression: BoundLiteralExpression })
                 return $"({nativeType})({Emit(argument)})";

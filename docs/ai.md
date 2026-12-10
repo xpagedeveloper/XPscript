@@ -241,7 +241,7 @@ Provider response bodies, API keys and authorization headers are never copied in
 
 ## Streaming
 
-Streaming uses OpenAI-compatible server-sent events. The callback must be a module procedure that accepts one `ByVal String` parameter.
+Streaming uses OpenAI-compatible server-sent events. A `Stream` callback must be a module procedure that accepts one `ByVal String` chunk parameter. `StreamCallback` passes the chunk first, followed by zero or more context values in the order supplied by the caller; declare one matching callback parameter for each value.
 
 ```xpscript
 Dim collected As String
@@ -270,6 +270,15 @@ The overloads are:
 Set response = ai.Stream("OnChunk")
 Set response = ai.Stream(messages, "OnChunk")
 Set response = ai.Stream(messages, "OnChunk", "request-model")
+Set response = ai.StreamCallback("OnChunkWithContext", "request-42", 7)
+```
+
+For the last call, `OnChunkWithContext` starts with the chunk parameter and then receives `request-42` and `7`:
+
+```xpscript
+Sub OnChunkWithContext(ByVal chunk As String, ByVal requestId As String, ByVal sequence As Integer)
+    Print requestId & ":" & CStr(sequence) & ":" & chunk
+End Sub
 ```
 
 The parser handles `[DONE]`, rejects malformed JSON and enforces limits for lines, events and total payload size.

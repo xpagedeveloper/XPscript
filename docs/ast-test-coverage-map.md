@@ -44,6 +44,19 @@ fixture through CLI and MCP. MCP-generated runtime execution of spreadsheet
 file I/O is not covered because the MCP compile source directory is temporary.
 The broader Spreadsheet compatibility row remains partial.
 
+The 2026-12-10 XPAi runtime audit now compiles and executes the documented
+`samples/xpai.xps` path through `AstHttpRuntimeProbe`. It exercises provider
+presets, OpenAI-compatible headers, tool callbacks, session continuation,
+streaming callback context, asynchronous HTTP, and provider error handling.
+The probe exposed and fixed variadic `StreamCallback` binding/emission,
+`MaxOutputTokens` assignment conversion, and duplicate AI tool runtime
+inclusion when async HTTP and XPAi are used in one program. The full XPAi API
+and pre-migration parity audit remains partial.
+
+`CompilerMcpProtocolProbe` also asserts that `xpscript_symbols` returns the
+variadic `XPAi.StreamCallback` signature with `isParamArray: true`, preserving
+it for tooling and type-ahead consumers.
+
 ## Full Windows compatibility corpus — 2026-11-30
 
 The full `tests/ast-compat/run-ast-compat.ps1` run compiled and executed 79

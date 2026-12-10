@@ -176,6 +176,10 @@ Sub Main()
     Set response = ai.StreamCallback("OnAiChunkWithContext", "request-42", 7)
     Print "STREAM-CONTEXT=" & streamedText
 
+    streamedText = ""
+    Set response = ai.StreamCallback("OnAiChunk")
+    Print "STREAM-NO-CONTEXT=" & streamedText
+
     Call http.Dispose()
 
     On Error GoTo ProviderError

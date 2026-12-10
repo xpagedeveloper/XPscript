@@ -80,19 +80,30 @@ public sealed class SymbolTable
             if (definition.Kind.Equals("property", StringComparison.OrdinalIgnoreCase))
             {
                 var propertyType = definition.ReturnType ?? "Variant";
-                Declare(new PropertySymbol(definition.Name, ResolveRuntimeType(propertyType), ResolveSemanticType(propertyType)));
+                Declare(new PropertySymbol(definition.Name, ResolveRuntimeType(propertyType), ResolveSemanticType(propertyType))
+                {
+                    AssignmentType = definition.Name.Equals("XPAi.MaxOutputTokens", StringComparison.OrdinalIgnoreCase)
+                        ? typeof(int)
+                        : null
+                });
                 continue;
             }
             if (!definition.Kind.Equals("method", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             var parameterTypes = definition.Parameters.Select(parameter => ResolveRuntimeType(parameter.Type)).ToArray();
-            var semanticParameterTypes = definition.Parameters.Select(parameter => ResolveSemanticType(parameter.Type)).ToArray();
+            var semanticParameterTypes = definition.Parameters.Select((parameter, index) =>
+                definition.IsParamArray && index == definition.Parameters.Count - 1
+                    ? XpTypeSymbol.Variant
+                    : ResolveSemanticType(parameter.Type)).ToArray();
             var returnType = ResolveRuntimeType(definition.ReturnType);
             var semanticReturnType = definition.ReturnType is null ? null : ResolveSemanticType(definition.ReturnType);
             if (definition.Name.Equals("Request.Files", StringComparison.OrdinalIgnoreCase))
                 semanticReturnType = XpTypeSymbol.EnumerableOf(XpTypeSymbol.Variant);
-            Declare(new FunctionSymbol(definition.Name, returnType, parameterTypes, semanticReturnType, semanticParameterTypes));
+            Declare(new FunctionSymbol(definition.Name, returnType, parameterTypes, semanticReturnType, semanticParameterTypes)
+            {
+                IsParamArray = definition.IsParamArray
+            });
             // The shared catalog records Optional parameters textually, while
             // this legacy symbol shape stores only CLR parameter arrays. Keep
             // the AST binder in sync by registering the shortened JSON
@@ -196,7 +207,6 @@ public sealed class SymbolTable
         var stringType = XpTypeSymbol.FromClr(typeof(string));
         Declare(new FunctionSymbol("XPAi.Complete", typeof(object), [typeof(object), typeof(string)], response, [messages, stringType]));
         Declare(new FunctionSymbol("XPAi.Stream", typeof(object), [typeof(object), typeof(string), typeof(string)], response, [messages, stringType, stringType]));
-        Declare(new FunctionSymbol("XPAi.StreamCallback", typeof(object), [typeof(string), typeof(object)], response, [stringType, XpTypeSymbol.Variant]));
     }
 
     private static Type ResolveRuntimeType(string? name) => name?.Trim().ToUpperInvariant() switch

@@ -289,7 +289,7 @@ See [XPAi client](ai.md) and [tools/session memory](ai-tools-sessions.md).
 | `ClearHeaders` | `ai.ClearHeaders()` | none | Clears caller-defined headers. | [xpai.xps](../samples/xpai.xps) |
 | `Complete` | `ai.Complete([messages [, model]])` | optional messages and one-request model. | Sends non-streaming request and can execute registered tools. | [ai-tool-demo.xps](../demo/ai/ai-tool-demo.xps) |
 | `Stream` | `ai.Stream([messages,] callback [, model])` | callback; optional messages/model. | Streams SSE text chunks to callback. | [xpai.xps](../samples/xpai.xps) |
-| `StreamCallback` | `ai.StreamCallback(callback, context...)` | callback name plus fixed context values. | Streams chunks with callback context arguments. | [xpai.xps](../samples/xpai.xps) |
+| `StreamCallback` | `ai.StreamCallback(callback, context...)` | callback name plus zero or more context values. | Streams chunks to a module callback whose first parameter is the chunk, followed by the supplied context values. | [xpai.xps](../samples/xpai.xps) |
 | `Cancel` | `ai.Cancel()` | none | Cancels active request/stream. | [xpai.xps](../samples/xpai.xps) |
 | `Dispose` | `ai.Dispose()` | none | Cancels active work and releases resources. | [xpai.xps](../samples/xpai.xps) |
 | `AutoExecuteTools` | `ai.AutoExecuteTools = value` | Boolean. | Enables/disables automatic non-streaming tool execution. | [ai-tool-demo.xps](../demo/ai/ai-tool-demo.xps) |

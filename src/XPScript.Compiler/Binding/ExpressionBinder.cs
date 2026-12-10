@@ -775,7 +775,9 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
              !(element.Expression.SemanticType.IsList || element.Expression.SemanticType.IsVariant)))
             return Error(syntax, CompilerDiagnosticCodes.InvalidSyntax, "IsElement requires one keyed List access, for example IsElement(values(tag)).");
         var candidates = functions
-            .Where(function => function.ParameterTypes.Count == arguments.Length)
+            .Where(function => function.IsParamArray
+                ? arguments.Length >= function.ParameterTypes.Count - 1
+                : function.ParameterTypes.Count == arguments.Length)
             .Where(function => ParametersMatch(function, arguments))
             .Where(function => ParameterModesMatch(function, arguments, syntax))
             .ToArray();
@@ -880,8 +882,10 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         var better = false;
         for (var i = 0; i < arguments.Count; i++)
         {
-            var leftType = left.SemanticParameterTypes?[i] ?? XpTypeSymbol.FromClr(left.ParameterTypes[i]);
-            var rightType = right.SemanticParameterTypes?[i] ?? XpTypeSymbol.FromClr(right.ParameterTypes[i]);
+            var leftIndex = ParameterIndex(left, i);
+            var rightIndex = ParameterIndex(right, i);
+            var leftType = left.SemanticParameterTypes?[leftIndex] ?? XpTypeSymbol.FromClr(left.ParameterTypes[leftIndex]);
+            var rightType = right.SemanticParameterTypes?[rightIndex] ?? XpTypeSymbol.FromClr(right.ParameterTypes[rightIndex]);
             var leftConversion = _symbols.ClassifyConversion(arguments[i].SemanticType, leftType);
             var rightConversion = _symbols.ClassifyConversion(arguments[i].SemanticType, rightType);
             if (leftConversion.IsIdentity != rightConversion.IsIdentity)
@@ -907,9 +911,10 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         var converted = new BoundExpression[arguments.Count];
         for (var i = 0; i < arguments.Count; i++)
         {
+            var parameterIndex = ParameterIndex(function, i);
             var targetType = function.SemanticParameterTypes is not null
-                ? function.SemanticParameterTypes[i]
-                : XpTypeSymbol.FromClr(function.ParameterTypes[i]);
+                ? function.SemanticParameterTypes[parameterIndex]
+                : XpTypeSymbol.FromClr(function.ParameterTypes[parameterIndex]);
             var conversion = _symbols.ClassifyConversion(arguments[i].SemanticType, targetType);
             converted[i] = conversion.IsIdentity
                 ? arguments[i]
@@ -926,11 +931,14 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         _ => type.Name
     };
 
+    private static int ParameterIndex(FunctionSymbol function, int argumentIndex) =>
+        function.IsParamArray ? Math.Min(argumentIndex, function.ParameterTypes.Count - 1) : argumentIndex;
+
     private bool ParameterModesMatch(FunctionSymbol function, IReadOnlyList<BoundExpression> arguments, ExpressionSyntax syntax)
     {
         if (function.ByRefParameters is null)
             return true;
-        if (function.ByRefParameters.Count != arguments.Count)
+        if (function.IsParamArray || function.ByRefParameters.Count != arguments.Count)
             return false;
 
         for (var i = 0; i < arguments.Count; i++)
@@ -998,16 +1006,19 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
 
     private bool ParametersMatch(FunctionSymbol function, IReadOnlyList<BoundExpression> arguments)
     {
-        if (function.ParameterTypes.Count != arguments.Count)
+        if (function.IsParamArray
+            ? arguments.Count < function.ParameterTypes.Count - 1
+            : function.ParameterTypes.Count != arguments.Count)
             return false;
 
         for (var i = 0; i < arguments.Count; i++)
         {
+            var parameterIndex = ParameterIndex(function, i);
             var targetType = function.SemanticParameterTypes is not null
-                ? function.SemanticParameterTypes[i]
-                : XpTypeSymbol.FromClr(function.ParameterTypes[i]);
+                ? function.SemanticParameterTypes[parameterIndex]
+                : XpTypeSymbol.FromClr(function.ParameterTypes[parameterIndex]);
             var conversion = _symbols.ClassifyConversion(arguments[i].SemanticType, targetType);
-            var isByRef = function.ByRefParameters is not null && function.ByRefParameters[i];
+            var isByRef = function.ByRefParameters is not null && function.ByRefParameters[parameterIndex];
             if (targetType.IsVariant)
                 continue;
             if (!conversion.IsImplicit || isByRef && !conversion.IsIdentity && !arguments[i].SemanticType.IsVariant)
