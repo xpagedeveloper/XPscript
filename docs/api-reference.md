@@ -273,6 +273,7 @@ See [XPAi client](ai.md) and [tools/session memory](ai-tools-sessions.md).
 |---|---|---|---|---|
 | `XPAi` | `New XPAi(endpoint [, apiKey])` | absolute endpoint; optional API key. | Creates a custom OpenAI-compatible client. | [ai-tool-demo.xps](../demo/ai/ai-tool-demo.xps) |
 | `XPAi preset` | `New XPAi(preset, apiKey [, providerConfiguration])` | provider preset, key, optional provider config. | Creates OpenAI, Claude, OpenRouter or Azure client. | [xpai.xps](../samples/xpai.xps) |
+| `Endpoint` | `ai.Endpoint` | none | Returns the resolved request URL, including `EndpointPath` when set. | [xpai-structured-output.xps](../samples/xpai-structured-output.xps) |
 | `EndpointPath` | `ai.EndpointPath = path` | origin-relative request `path`. | Replaces path without changing configured origin. | [xpai.xps](../samples/xpai.xps) |
 | `Model` | `ai.Model = model` | provider model identifier. | Sets default model. | [ai-tool-demo.xps](../demo/ai/ai-tool-demo.xps) |
 | `Temperature` | `ai.Temperature = value` | number from 0 through 2. | Sets sampling temperature. | [xpai.xps](../samples/xpai.xps) |

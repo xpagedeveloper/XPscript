@@ -74,6 +74,9 @@ callback still receives both chunks while `response.Text` remains empty.
 The provider error case now inspects a 400 `XPAiResponse` with
 `ThrowOnHttpError = False`, then verifies the default throwing behavior after
 restoring the property to `True`.
+The structured-output sample also asserts that `Endpoint` reports the resolved
+URL after setting `EndpointPath`; this catches drift between the endpoint
+property and the URL used for requests.
 
 `CompilerMcpProtocolProbe` also asserts that `xpscript_symbols` returns the
 variadic `XPAi.StreamCallback` signature with `isParamArray: true`, preserving

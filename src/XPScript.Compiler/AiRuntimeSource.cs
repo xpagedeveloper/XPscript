@@ -62,7 +62,7 @@ internal sealed class XPScriptAi : IDisposable
         };
     }
 
-    public string Endpoint => _endpoint.ToString();
+    public string Endpoint => ResolveEndpoint().ToString();
     public string CertificateValidation { get => _tls.Mode; set => _tls.Mode = value; }
     public string Provider => _provider;
 
