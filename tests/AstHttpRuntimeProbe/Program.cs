@@ -132,7 +132,7 @@ try
         "SESSION-FIRST=SESSION-FIRST", "SESSION-ID-1=session-response-1", "SESSION-HAS-1=True",
         "SESSION-CONTINUE=SESSION-CONTINUE", "SESSION-ID-2=session-response-2",
         "SESSION-AFTER-NEW=False", "SESSION-TOOLS=1", "SESSION-NEW=SESSION-FIRST",
-        "SESSION-ID-NEW=session-response-1", "HTTP-ASYNC-DONE=True", "PROVIDER-ERROR=", "XPAI=OK"
+        "SESSION-ID-NEW=session-response-1", "HTTP-ASYNC-DONE=True", "HTTP-ERROR-RESPONSE=400:False", "PROVIDER-ERROR=", "XPAI=OK"
     })
         if (!xpaiSample.Contains(expected, StringComparison.Ordinal))
             throw new Exception($"XPAi documented API sample omitted '{expected}'. Output:{Environment.NewLine}{xpaiSample}");

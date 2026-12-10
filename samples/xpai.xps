@@ -221,8 +221,14 @@ Sub Main()
 
     Call http.Dispose()
 
-    On Error GoTo ProviderError
     ai.Model = "error-model"
+    ai.ThrowOnHttpError = False
+    Set response = ai.Complete()
+    If response.StatusCode <> 400 Or response.IsSuccess Then Error 5, "Expected non-success response inspection when ThrowOnHttpError is false"
+    Print "HTTP-ERROR-RESPONSE=" & CStr(response.StatusCode) & ":" & CStr(response.IsSuccess)
+
+    ai.ThrowOnHttpError = True
+    On Error GoTo ProviderError
     Set response = ai.Complete()
     Print "PROVIDER-ERROR=FAILED"
     Exit Sub

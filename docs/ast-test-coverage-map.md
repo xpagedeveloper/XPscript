@@ -71,6 +71,9 @@ The provider response checks `Content` as a `Text` alias, rejects non-JSON
 assistant text through `HasJsonResult`, and parses valid JSON using `ResultJson`.
 Streaming coverage also sets `CollectStreamedResponse` false and verifies the
 callback still receives both chunks while `response.Text` remains empty.
+The provider error case now inspects a 400 `XPAiResponse` with
+`ThrowOnHttpError = False`, then verifies the default throwing behavior after
+restoring the property to `True`.
 
 `CompilerMcpProtocolProbe` also asserts that `xpscript_symbols` returns the
 variadic `XPAi.StreamCallback` signature with `isParamArray: true`, preserving
