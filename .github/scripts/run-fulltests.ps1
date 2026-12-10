@@ -175,6 +175,30 @@ if ($Suite -eq 'language') {
     if ($ascMcp.ExitCode -ne 0 -or $ascMcp.Output -notmatch "MCP_FOCUSED_RUNTIME_OK fixture=$fixture") { throw "Asc invalid-input CLI/MCP runtime parity failed (tests/ast-compile-probe/$fixture.xps).`n$($ascMcp.Output)" }
   }
   Write-Host 'REFERENCE_RUNTIME_BATCH2_OK'
+  Write-Host 'BEGIN documented date/time built-in CLI/MCP parity'
+  $dateTimeFixtures = @(
+    @{ Name = 'date-runtime-api'; Source = './tests/ast-compile-probe/date-runtime-api-next.xps'; Expected = @('DATE_RUNTIME_API_OK') },
+    @{ Name = 'date-builtins-next'; Source = './tests/ast-compile-probe/date-builtins-next.xps'; Expected = @('DATE_BUILTINS_OK') },
+    @{ Name = 'date-parts-next'; Source = './tests/ast-compile-probe/date-parts-next.xps'; Expected = @('DATE_PARTS_OK') },
+    @{ Name = 'date-values'; Source = './tests/ast-compile-probe/date-values-next.xps'; Expected = @('DATE_VALUES_OK') },
+    @{ Name = 'time-parts-next'; Source = './tests/ast-compile-probe/time-parts-next.xps'; Expected = @('TIME_PARTS_OK') }
+  )
+  foreach ($dateTimeFixture in $dateTimeFixtures) {
+    $fixture = [string]$dateTimeFixture.Name
+    $source = [string]$dateTimeFixture.Source
+    $expectedOutput = @($dateTimeFixture.Expected) -join [Environment]::NewLine
+    Compile-Xps $source $fixture
+    $dateTimeCli = Invoke-CompiledXps $fixture @() "date/time built-in CLI runtime $fixture"
+    if ($dateTimeCli.ExitCode -ne 0 -or $dateTimeCli.Output.Trim() -cne $expectedOutput) {
+      throw "Date/time built-in CLI runtime mismatch ($source).`n$($dateTimeCli.Output)"
+    }
+    $dateTimeMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', "--fixture-only=$fixture") $compileTimeoutMilliseconds "date/time built-in CLI/MCP parity $fixture"
+    if ($dateTimeMcp.ExitCode -ne 0 -or $dateTimeMcp.Output -notmatch "MCP_FOCUSED_RUNTIME_OK fixture=$fixture") {
+      throw "Date/time built-in CLI/MCP parity failed ($source).`n$($dateTimeMcp.Output)"
+    }
+  }
+  Write-Host 'DATE_TIME_BUILTINS_CLI_MCP_OK'
+  Write-Host 'END documented date/time built-in CLI/MCP parity'
   Write-Host 'BEGIN CCur four-place rounding and CLI/MCP runtime regression'
   $ccurRuntime = Run-Xps './samples/ccur-currency-rounding.xps' 'ccur-currency-rounding'
   $expectedCCurRuntime = @('CCUR_POSITIVE_PRECISION=True', 'CCUR_NEGATIVE_PRECISION=True', 'CCUR_TIES_TO_EVEN=True', 'CCUR_STRING=True', 'CCUR_EMPTY=True', 'CCUR_CONSTANT=True', 'CCUR_CURRENCY_BOUNDARIES=True', 'CCUR_TYPE=CURRENCY') -join [Environment]::NewLine

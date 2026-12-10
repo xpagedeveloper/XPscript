@@ -584,6 +584,7 @@ if (focusedFixture is not null)
         "native-json-regression" => new[] { "DOCUMENT={\"name\":\"Alice\",\"active\":true}", "OBJCOUNT=2", "OBJNAME=Fredrik", "OBJHAS=True", "OBJCOUNT2=1", "ARRAYCOUNT=2", "ARRAYVALUE=TWO", "ARRAYCOUNT2=1", "ARRAYFIRST=TWO", "ELEMENTTYPE=Number", "ELEMENTVALUE=123", "STRINGIFY={\"name\":\"Fredrik\"}", "ENCODE=[\"TWO\"]", "CLASSJSON={\"name\":\"USER-ANNA\",\"id\":7}", "ALIASJSON={\"api-key\":\"secret\",\"end\":\"done\"}", "ALIASREAD=incoming|finished", "ALIASROUNDTRIP={\"api-key\":\"incoming\",\"end\":\"finished\"}", "DECODE={\"ok\":true}", "EMPTYJSON=null", "NULLJSON=null", "NOTHINGJSON=null" },
         "date-runtime-api" => new[] { "DATE_RUNTIME_API_OK" },
         "date-values" => new[] { "DATE_VALUES_OK" },
+        "time-parts-next" => new[] { "TIME_PARTS_OK" },
         "date-date-comparison" => new[] { "DATE_LT_OK", "DATE_LTE_OK", "DATE_GT_OK", "DATE_GTE_OK", "DATE_NE_OK", "DATE_EQ_OK" },
         "date-builtins-next" => new[] { "DATE_BUILTINS_OK" },
         "date-parts-next" => new[] { "DATE_PARTS_OK" },

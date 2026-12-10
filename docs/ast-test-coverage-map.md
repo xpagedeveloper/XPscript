@@ -17,6 +17,10 @@ Currency constant and also passed through the MCP runtime probe. Regex checks in
 patterns, malformed-pattern errors, and the 250 ms timeout.
 The latest run also covers `Asc` errors for empty-string and `NULL` inputs in
 both CLI and MCP-generated runtime artifacts.
+The date/time built-in audit now exercises DateNumber normalization,
+DateAdd/DateDiff day and month intervals, Year/Month/Day, DatePart, Weekday,
+MonthName, DateValue/TimeValue, TimeNumber, and Hour/Minute/Second through
+both CLI and MCP-generated artifacts in Language FullTest.
 This verifies the current regression suite, not every documented language or
 runtime API behavior; the AST Definition of Done remains open.
 

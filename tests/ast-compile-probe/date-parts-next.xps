@@ -2,6 +2,9 @@ Sub Main()
     Dim value As Variant
     Dim shortMonth As String
     value = DateNumber(2026, 1, 2)
+    If Year(value) <> 2026 Then Error 6310, "Year drifted"
+    If Month(value) <> 1 Then Error 6315, "Month drifted"
+    If Day(value) <> 2 Then Error 6316, "Day drifted"
     If DatePart("m", value) <> 1 Then Error 6311, "DatePart month drifted"
     If DatePart("d", value) <> 2 Then Error 6312, "DatePart day drifted"
     If Weekday(value) <> 6 Then Error 6313, "Weekday drifted"
