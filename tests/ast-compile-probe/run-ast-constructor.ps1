@@ -8,7 +8,15 @@ $outputRoot = if ($env:XPSCRIPT_TEST_OUTPUT_ROOT) { $env:XPSCRIPT_TEST_OUTPUT_RO
 $output = Join-Path $outputRoot ('constructor-' + [Guid]::NewGuid().ToString('N'))
 
 function Invoke-NormalArtifact([string]$path) {
-    dotnet (Join-Path $path 'Generated.dll')
+    if (Test-Path -LiteralPath $path -PathType Container) {
+        $assembly = Join-Path $path 'Generated.dll'
+    } elseif ([IO.Path]::GetExtension($path) -ieq '.dll') {
+        $assembly = $path
+    } else {
+        return & $path
+    }
+
+    dotnet $assembly
 }
 
 $imageParameterTarget = Join-Path $output 'constructor-xpimage-parameter-next'
