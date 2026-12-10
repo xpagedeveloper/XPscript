@@ -201,7 +201,7 @@ $tests = @(
     @{ Name = "ccur-currency-rounding"; File = "../../samples/ccur-currency-rounding.xps"; LegacyCompatible = $false; LegacyNote = "HCL documents CCur as rounding to four decimal places; the pre-migration compiler preserves additional decimal places"; Expected = @("CCUR_POSITIVE_PRECISION=True", "CCUR_NEGATIVE_PRECISION=True", "CCUR_TIES_TO_EVEN=True", "CCUR_STRING=True", "CCUR_EMPTY=True", "CCUR_CONSTANT=True", "CCUR_CURRENCY_BOUNDARIES=True", "CCUR_TYPE=CURRENCY") },
     @{ Name = "reference-runtime-batch3"; File = "../../samples/reference-runtime-batch3.xps"; Expected = @("ABS_FRACTION=True", "INT_NEGATIVE=-4", "ROUND_DEFAULT=3", "ROUND_DIGITS=True", "FORMAT_DEFAULT=12345", "FORMAT_MASK=012345") },
     @{ Name = "reference-runtime-batch4"; File = "../../samples/reference-runtime-batch4.xps"; Expected = @("BASE64_ENCODE_CHARSET=QQA=", "BASE64_DECODE_CHARSET=A", "TOBASE64_CHARSET=QQA=", "FROMBASE64_CHARSET=A") },
-    @{ Name = "reference-runtime-batch5"; File = "../../samples/reference-runtime-batch5.xps"; Expected = @("TIMER_RANGE=True", "TIMER_TYPE=SINGLE", "RANDOMIZE_NO_SEED=True", "RND_ZERO_REPEAT=True", "RND_NEGATIVE_REPEAT=True", "RND_POSITIVE_RANGE=True", "RND_SEEDED_SEQUENCE=True", "RND_SEEDED_NEXT=True", "RND_NUMERIC_PROMOTION=True", "RND_TYPE=SINGLE", "RANDOMIZE_EXPLICIT_TIMER_REPLAY=True") },
+    @{ Name = "reference-runtime-batch5"; File = "../../samples/reference-runtime-batch5.xps"; LegacyExpected = @("TIMER_RANGE=True", "TIMER_TYPE=DOUBLE", "RANDOMIZE_NO_SEED=True", "RND_ZERO_REPEAT=True", "RND_NEGATIVE_REPEAT=True", "RND_POSITIVE_RANGE=True", "RND_SEEDED_SEQUENCE=False", "RND_SEEDED_NEXT=False", "RND_NUMERIC_PROMOTION=True", "RND_TYPE=SINGLE", "RANDOMIZE_EXPLICIT_TIMER_REPLAY=False"); LegacyNote = "pinned pre-migration compiler reports Timer as Double and platform-dependent seeded Rnd sequences differ; AST remains checked against LotusScript-documented types and deterministic state within its own runtime"; Expected = @("TIMER_RANGE=True", "TIMER_TYPE=SINGLE", "RANDOMIZE_NO_SEED=True", "RND_ZERO_REPEAT=True", "RND_NEGATIVE_REPEAT=True", "RND_POSITIVE_RANGE=True", "RND_SEEDED_SEQUENCE=True", "RND_SEEDED_NEXT=True", "RND_NUMERIC_PROMOTION=True", "RND_TYPE=SINGLE", "RANDOMIZE_EXPLICIT_TIMER_REPLAY=True") },
     @{ Name = "strcompare-runtime"; File = "../ast-compile-probe/strcompare-runtime-next.xps"; LegacyCompatible = $false; LegacyNote = "pinned pre-migration compiler does not provide the documented StrCompare built-in"; Expected = @("STRCOMPARE_EQUAL=0", "STRCOMPARE_ORDER=-1") },
     @{ Name = "multiline-string-literals"; File = "../../samples/multiline-string-literals.xps"; Expected = @("PIPE=first line<LF>second `"quoted`" line<LF>third | pipe", "BRACE=alpha<LF>beta `"quoted`" line<LF>gamma } brace", "SINGLE-PIPE=single `"pipe`" value", "SINGLE-BRACE=single `"brace`" value", "MULTILINE-STRING=OK") },
     @{ Name = "operators-arrays"; File = "../../samples/operators-arrays.xps"; Expected = @("LIKE-DIGITS=OK", "LIKE-QUESTION=OK", "LIKE-RANGE=OK", "LIKE-NEGATE=OK", 'BRACE=Hello "Fredrik"', "BAR=Hello | Fredrik", "LINE-CONTINUE", "POW=64", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4", "TYPEDARRAY=1:4:One|Two|Three|Four", "REDIM=One|Two|Three|Four|Five", "APPEND=1:6:One|Two|Three|Four|Five|Six", "GETINDEX=5", "GETINDEX-MISS-NULL=OK", "EXPLODE=A|a|B|b|B", "UNIQUE=A|B", "SLICE=a|B|b", "SPLICE-REMOVED=a|B", "SPLICE-ARRAY=A|X|Y|b|B") },
@@ -329,8 +329,9 @@ foreach ($test in $tests) {
         $publishedActual = @($publishedLines |
             ForEach-Object { "$_".TrimEnd() } |
             Where-Object { $_ -and $_ -notmatch '^XPScript version ' })
-        if (($publishedActual -join "`n") -cne ($expected -join "`n")) {
-            throw "Reference compiler output mismatch for $($test.Name). Expected [$($expected -join ', ')] but got [$($publishedActual -join ', ')]"
+        $legacyExpected = if ($test.LegacyExpected) { @($test.LegacyExpected) } else { $expected }
+        if (($publishedActual -join "`n") -cne ($legacyExpected -join "`n")) {
+            throw "Reference compiler output mismatch for $($test.Name). Expected [$($legacyExpected -join ', ')] but got [$($publishedActual -join ', ')]"
         }
         Write-Host "LEGACY_COMPAT=OK fixture=$($test.Name)"
         $referenceMatchedCount++
@@ -381,8 +382,17 @@ foreach ($test in $tests) {
     if (($actual -join "\n") -cne ($expected -join "\n")) {
         throw "Output mismatch: fixture=$($test.Name) source=$source. Expected [$($expected -join ', ')] but got [$($actual -join ', ')]"
     }
-    if ($publishedActual -and ($actual -join "`n") -cne ($publishedActual -join "`n")) {
-        throw "Published/AST runtime mismatch: fixture=$($test.Name) source=$source. Published [$($publishedActual -join ', ')] but AST [$($actual -join ', ')]"
+    if ($publishedActual) {
+        $legacyComparableActual = @($actual | Where-Object { $_ -notmatch '^(TIMER_TYPE|RND_SEEDED_SEQUENCE|RND_SEEDED_NEXT|RANDOMIZE_EXPLICIT_TIMER_REPLAY)=' })
+        $legacyComparablePublished = @($publishedActual | Where-Object { $_ -notmatch '^(TIMER_TYPE|RND_SEEDED_SEQUENCE|RND_SEEDED_NEXT|RANDOMIZE_EXPLICIT_TIMER_REPLAY)=' })
+        if ($test.LegacyExpected) {
+            $legacyComparableActual = @($legacyComparableActual | Where-Object { $_ -notmatch '^TIMER_TYPE=' })
+            $legacyComparablePublished = @($legacyComparablePublished | Where-Object { $_ -notmatch '^TIMER_TYPE=' })
+        }
+        if (($legacyComparableActual -join "`n") -cne ($legacyComparablePublished -join "`n")) {
+            throw "Published/AST runtime mismatch: fixture=$($test.Name) source=$source. Published [$($legacyComparablePublished -join ', ')] but AST [$($legacyComparableActual -join ', ')]"
+        }
+        if ($test.LegacyExpected) { Write-Host "DOCUMENTED_LEGACY_DIFFERENCE=OK fixture=$($test.Name) excluded=TIMER_TYPE,RND_SEQUENCE" }
     }
     Write-Host "END AST_COMPATIBILITY_FIXTURE fixture=$($test.Name) source=$source"
 }

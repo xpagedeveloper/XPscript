@@ -188,6 +188,14 @@ six AST CLI shards). Sequence equality across platforms remains unverified;
 LotusScript documents the sequence as platform-dependent. This audit item is
 implemented, while the broader function-by-function DoD remains open.
 
+The independent pre-migration compiler audit on 2026-12-10 confirmed that its
+`Timer` result is `Double` and that its seeded Rnd sequence and explicit Timer
+replay differ from the AST runtime. The compatibility harness records those
+baseline outputs separately and compares stable range, repeat-last, type, and
+numeric-promotion behavior between the implementations. AST output remains
+checked against the LotusScript-documented `Timer` and `Rnd` types and its own
+seeded-state assertions.
+
 HCL specifies that `Timer` returns `Single` seconds since midnight rounded to
 the nearest hundredth, and that argumentless `Randomize` uses Timer as its
 seed. The AST runtime previously used the default entropy-seeded .NET Random
