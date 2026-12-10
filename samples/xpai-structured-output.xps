@@ -12,6 +12,7 @@ Sub Main()
     Dim ai As XPAi
     Dim contract As PrivacyAnswer
     Dim schema As XPJsonSchema
+    Dim schemaSnapshot As XPJsonDocument
 
     Set ai = New XPAi("https://api.example.com/v1/chat/completions", "test-key")
     ai.EndpointPath = "/tenant-a/v1/chat/completions"
@@ -25,6 +26,13 @@ Sub Main()
     ai.JsonSchemaStrict = True
     Call ai.SetResultClass(contract)
     If Not ai.HasJsonSchema Then Error 5, "Expected SetResultClass to configure a JSON schema"
+    If ai.JsonSchemaName <> "privacy_answer" Or Not ai.JsonSchemaStrict Then Error 5, "Expected structured schema name and strict mode to be readable"
+
+    Set schemaSnapshot = ai.ResponseJsonSchema
+    If CStr(schemaSnapshot.Root.AsObject().Get("type")) <> "object" Then Error 5, "Expected ResponseJsonSchema to return the configured schema"
+    Call schemaSnapshot.Root.AsObject().Set("type", "string")
+    Set schemaSnapshot = ai.ResponseJsonSchema
+    If CStr(schemaSnapshot.Root.AsObject().Get("type")) <> "object" Then Error 5, "Expected ResponseJsonSchema to return a defensive clone"
 
     ' Direct XPJsonSchema/XPAi interop must work at runtime without a network call.
     Set schema = New XPJsonSchema
@@ -36,6 +44,9 @@ Sub Main()
 
     Call ai.ClearJsonSchema()
     If ai.HasJsonSchema Then Error 5, "Expected ClearJsonSchema to remove the structured output schema"
+    Set ai.ResponseJsonSchema = schema
+    If Not ai.HasJsonSchema Then Error 5, "Expected ResponseJsonSchema setter to configure a schema"
+    Call ai.ClearJsonSchema()
 
     Call ai.ClearPrompt()
     Call ai.Dispose()

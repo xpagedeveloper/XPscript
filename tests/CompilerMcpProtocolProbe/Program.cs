@@ -840,6 +840,28 @@ Mark("tools-list-response");
 var names=list.GetProperty("result").GetProperty("tools").EnumerateArray().Select(x=>x.GetProperty("name").GetString()).ToHashSet();
 foreach(var name in new[]{"xpscript_ast_validate","xpscript_virtual_compile","xpscript_compile","xpscript_symbols","xpscript_describe","xpscript_explain"}) if(!names.Contains(name)) throw new Exception("Missing MCP appTool: "+name);
 if (names.Contains("xpscript_validate")) throw new Exception("The retired non-AST validation tool is still exposed.");
+
+var streamCallbackSymbols = await CallAsync(new { jsonrpc="2.0", id=5, method="tools/call", @params=new { name="xpscript_symbols", arguments=new { search="XPAi.StreamCallback" } } });
+var streamCallbackDefinition = streamCallbackSymbols.GetProperty("result").GetProperty("structuredContent")
+    .EnumerateArray().Single(definition => definition.GetProperty("name").GetString() == "XPAi.StreamCallback");
+if (streamCallbackDefinition.GetProperty("signature").GetString() != "XPAi.StreamCallback(callback As String, context As Variant...) As XPAiResponse" ||
+    !streamCallbackDefinition.GetProperty("isParamArray").GetBoolean())
+    throw new Exception("MCP symbol discovery omitted the variadic XPAi.StreamCallback contract: " + streamCallbackDefinition);
+Mark("xpai-streamcallback-symbol-response");
+
+var responseJsonSchemaSymbols = await CallAsync(new { jsonrpc="2.0", id=6, method="tools/call", @params=new { name="xpscript_symbols", arguments=new { search="XPAi.ResponseJsonSchema" } } });
+var responseJsonSchemaDefinition = responseJsonSchemaSymbols.GetProperty("result").GetProperty("structuredContent")
+    .EnumerateArray().Single(definition => definition.GetProperty("name").GetString() == "XPAi.ResponseJsonSchema");
+if (responseJsonSchemaDefinition.GetProperty("signature").GetString() != "XPAi.ResponseJsonSchema As Variant" ||
+    responseJsonSchemaDefinition.GetProperty("kind").GetString() != "property")
+    throw new Exception("MCP symbol discovery omitted the XPAi.ResponseJsonSchema property contract: " + responseJsonSchemaDefinition);
+Mark("xpai-responsejsonschema-symbol-response");
+if (args.Contains("--xpai-symbols-only", StringComparer.Ordinal))
+{
+    Console.WriteLine("MCP_XPAI_SYMBOLS_OK");
+    return;
+}
+
 var webValidation=await CallAsync(new {jsonrpc="2.0",id=4,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source="Sub Main()\n    MissingAstMcpName = 1\nEnd Sub",filename="ast-validation.xps"}}});
 var webResult=webValidation.GetProperty("result");
 if (!webResult.GetProperty("isError").GetBoolean()) throw new Exception("Web source validated as a console application must be an MCP tool error.");
@@ -851,14 +873,6 @@ if (!webStructured.GetProperty("errors").EnumerateArray().Any(error =>
     error.GetProperty("diagnosticCode").GetString() == "XPS2008" &&
     error.GetProperty("description").GetString()?.Contains("MissingAstMcpName", StringComparison.Ordinal) == true))
     throw new Exception("AST MCP did not preserve the unknown-name source diagnostic: " + webStructured);
-
-var streamCallbackSymbols = await CallAsync(new { jsonrpc="2.0", id=5, method="tools/call", @params=new { name="xpscript_symbols", arguments=new { search="XPAi.StreamCallback" } } });
-var streamCallbackDefinition = streamCallbackSymbols.GetProperty("result").GetProperty("structuredContent")
-    .EnumerateArray().Single(definition => definition.GetProperty("name").GetString() == "XPAi.StreamCallback");
-if (streamCallbackDefinition.GetProperty("signature").GetString() != "XPAi.StreamCallback(callback As String, context As Variant...) As XPAiResponse" ||
-    !streamCallbackDefinition.GetProperty("isParamArray").GetBoolean())
-    throw new Exception("MCP symbol discovery omitted the variadic XPAi.StreamCallback contract: " + streamCallbackDefinition);
-Mark("xpai-streamcallback-symbol-response");
 
 var concurrentRequests = Enumerable.Range(10, 8)
     .Select(id => new { jsonrpc="2.0", id, method="tools/call", @params=new { name="xpscript_symbols", arguments=new { search="XP" } } })

@@ -278,6 +278,7 @@ See [XPAi client](ai.md) and [tools/session memory](ai-tools-sessions.md).
 | `Model` | `ai.Model = model` | provider model identifier. | Sets default model. | [ai-tool-demo.xps](../demo/ai/ai-tool-demo.xps) |
 | `Temperature` | `ai.Temperature = value` | number from 0 through 2. | Sets sampling temperature. | [xpai.xps](../samples/xpai.xps) |
 | `MaxOutputTokens` | `ai.MaxOutputTokens = count` | token count. | Sets output token limit. | [xpai.xps](../samples/xpai.xps) |
+| `ResponseJsonSchema` | `ai.ResponseJsonSchema` | none | Gets a cloned configured schema or sets a raw schema. | [xpai-structured-output.xps](../samples/xpai-structured-output.xps) |
 | `Timeout` | `ai.Timeout = seconds` | seconds from 0.1 through 3600. | Sets total request timeout. | [xpai.xps](../samples/xpai.xps) |
 | `AddMessage` | `ai.AddMessage(role, content)` | role and message content. | Adds system/user/assistant message. | [ai-tool-demo.xps](../demo/ai/ai-tool-demo.xps) |
 | `GetMessages` | `ai.GetMessages()` | none | Returns cloned message array document. | [xpai.xps](../samples/xpai.xps) |

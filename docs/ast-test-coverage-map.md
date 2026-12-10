@@ -77,6 +77,10 @@ restoring the property to `True`.
 The structured-output sample also asserts that `Endpoint` reports the resolved
 URL after setting `EndpointPath`; this catches drift between the endpoint
 property and the URL used for requests.
+`ResponseJsonSchema` is now covered through its clone getter and setter, along
+with the structured-schema name/strict flags. The compiler symbol catalog and
+MCP probe expose the property as `XPAi.ResponseJsonSchema As Variant` for
+type-ahead consumers.
 
 `CompilerMcpProtocolProbe` also asserts that `xpscript_symbols` returns the
 variadic `XPAi.StreamCallback` signature with `isParamArray: true`, preserving

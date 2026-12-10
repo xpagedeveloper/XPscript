@@ -234,6 +234,7 @@ public static class CompilerSymbolCatalog
             Define("XPAi.JsonSchemaName", "property", "XPAi.JsonSchemaName As String", [], "String", "api.XPAi.JsonSchemaName"),
             Define("XPAi.JsonSchemaStrict", "property", "XPAi.JsonSchemaStrict As Boolean", [], "Boolean", "api.XPAi.JsonSchemaStrict"),
             Define("XPAi.HasJsonSchema", "property", "XPAi.HasJsonSchema As Boolean", [], "Boolean", "api.XPAi.HasJsonSchema"),
+            Define("XPAi.ResponseJsonSchema", "property", "XPAi.ResponseJsonSchema As Variant", [], "Variant", "api.XPAi.ResponseJsonSchema"),
             Define("XPAi.AddMessage", "method", "XPAi.AddMessage(role As String, content As String)", [new("role", "String"), new("content", "String")], null, "api.XPAi.AddMessage"),
             Define("XPAi.ClearMessages", "method", "XPAi.ClearMessages()", [], null, "api.XPAi.ClearMessages"),
             Define("XPAi.GetMessages", "method", "XPAi.GetMessages() As XPJsonDocument", [], "XPJsonDocument", "api.XPAi.GetMessages"),
