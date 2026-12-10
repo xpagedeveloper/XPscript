@@ -165,10 +165,18 @@ Sub Main()
         Call ai.NewRequest()
         Print "SESSION-AFTER-NEW=" & CStr(ai.HasSession)
         Print "SESSION-TOOLS=" & CStr(ai.ToolCount())
+        Set currentMessages = ai.GetMessages()
+        If currentMessages.Root.AsArray().Count <> 0 Then Error 5, "Expected NewRequest to clear conversation messages"
         Call ai.AddMessage("user", "Start fresh")
         Set response = ai.Complete()
         Print "SESSION-NEW=" & response.Text
         Print "SESSION-ID-NEW=" & ai.SessionId
+        Call ai.ResetSession()
+        If ai.HasSession Then Error 5, "Expected ResetSession to clear the stored provider identifier"
+        Set currentMessages = ai.GetMessages()
+        If currentMessages.Root.AsArray().Count <> 1 Then Error 5, "Expected ResetSession to preserve the user message"
+        If ai.ToolCount() <> 1 Or ai.SessionRequestProperty <> "previous_response_id" Then Error 5, "Expected ResetSession to preserve client configuration and tools"
+        Print "SESSION-RESET=OK"
         Call ai.Dispose()
 
         ' CI compatibility fixture uses a trusted local mock server.

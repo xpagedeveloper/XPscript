@@ -52,6 +52,18 @@ try
         Console.WriteLine("AST_XPAI_PROVIDER_TOOL_OK");
         return;
     }
+    if (args.Contains("--xpai-sample-only"))
+    {
+        var sessionOnlyOutput = Path.Combine(output, "xpai-sample-only");
+        await Run("dotnet", [compiler, "ast-compile", Path.Combine(repo, "samples/xpai.xps"), "-o", sessionOnlyOutput, "--debug"]);
+        var sessionOnlySample = await Run("dotnet", [Path.Combine(sessionOnlyOutput, "Generated.dll")],
+            new Dictionary<string, string> { ["XPSCRIPT_AI_ENDPOINT"] = arguments[0] + "/ai" });
+        foreach (var expected in new[] { "TOOL-CONTEXT-HELPERS=OK", "TOOL-FUNCTION-MUTATION=OK", "SESSION-RESET=OK", "XPAI=OK" })
+            if (!sessionOnlySample.Contains(expected, StringComparison.Ordinal))
+                throw new Exception($"Focused XPAi sample omitted '{expected}'. Output:{Environment.NewLine}{sessionOnlySample}");
+        Console.WriteLine("AST_XPAI_SAMPLE_SESSION_OK");
+        return;
+    }
     if (args.Contains("--notes-only"))
     {
         var notesOutput = Path.Combine(output, "notes-http-request");
@@ -133,7 +145,7 @@ try
         "SESSION-FIRST=SESSION-FIRST", "SESSION-ID-1=session-response-1", "SESSION-HAS-1=True",
         "SESSION-CONTINUE=SESSION-CONTINUE", "SESSION-ID-2=session-response-2",
         "SESSION-AFTER-NEW=False", "SESSION-TOOLS=1", "SESSION-NEW=SESSION-FIRST",
-        "SESSION-ID-NEW=session-response-1", "HTTP-ASYNC-DONE=True", "HTTP-ERROR-RESPONSE=400:False", "PROVIDER-ERROR=", "XPAI=OK"
+        "SESSION-ID-NEW=session-response-1", "SESSION-RESET=OK", "HTTP-ASYNC-DONE=True", "HTTP-ERROR-RESPONSE=400:False", "PROVIDER-ERROR=", "XPAI=OK"
     })
         if (!xpaiSample.Contains(expected, StringComparison.Ordinal))
             throw new Exception($"XPAi documented API sample omitted '{expected}'. Output:{Environment.NewLine}{xpaiSample}");
