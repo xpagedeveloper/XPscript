@@ -85,6 +85,12 @@ The structured-output sample exercises the one-, two-, and three-argument
 forms of both `SetResultClass` and `SetJsonSchema`, including the behavior that
 omitted name/strict arguments preserve the current settings. The catalog and
 MCP probe expose both methods' optional arguments for type-ahead consumers.
+The general XPAi sample also checks the documented `XPAITool` and
+`XPAIToolFunction` helpers: function lookup and ordered names, parameter
+access/mutation, registry removal, JSON metadata, defensive request-context
+copies, context removal/clear, and `XPAIToolCall.CallId`/`SessionId` when no
+session exists. `ResetSession`, a tool call with an available session ID, and
+the full XPAi overload/member inventory remain open.
 
 `CompilerMcpProtocolProbe` also asserts that `xpscript_symbols` returns the
 variadic `XPAi.StreamCallback` signature with `isParamArray: true`, preserving

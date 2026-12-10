@@ -25,6 +25,7 @@ Function HandleGetWeather(call As Variant, tenant As String) As Variant
     city = CStr(call.Arguments.Get("city"))
     units = CStr(call.Arguments.Get("units"))
     Print "TOOL-HANDLER=" & call.ToolName & ":" & call.FunctionName & ":" & city & ":" & units & ":" & tenant
+    Print "TOOL-CALL=" & call.CallId & ":" & call.SessionId
     HandleGetWeather = "weather:" & city & ":" & units
 End Function
 
@@ -43,9 +44,28 @@ Sub Main()
     Dim mcpTool As New XPAITool("mcp")
     Dim toolNames As Variant
     Dim toolLookup As Variant
+    Dim toolFunctionNames As Variant
+    Dim weatherFunction As XPAIToolFunction
+    Dim temporaryFunction As XPAIToolFunction
+    Dim toolMetadata As XPJsonObject
+    Dim toolContext As XPJsonObject
 
     Call retrievalTool.SetRequestProperty("tenant", "tenant-a")
     retrievalTool.Timeout = 12
+    Set toolContext = retrievalTool.GetRequestContext()
+    Call toolContext.Set("tenant", "caller-change")
+    If CStr(retrievalTool.GetRequestContext().Get("tenant")) <> "tenant-a" Then Error 5, "Expected GetRequestContext to return a defensive copy"
+    Call retrievalTool.RemoveRequestProperty("tenant")
+    Set toolContext = retrievalTool.GetRequestContext()
+    If toolContext.Contains("tenant") Then Error 5, "Expected RemoveRequestProperty to remove the context value"
+    Call retrievalTool.SetRequestProperty("tenant", "tenant-a")
+    Call retrievalTool.ClearRequestProperties()
+    Set toolContext = retrievalTool.GetRequestContext()
+    If toolContext.Contains("tenant") Then Error 5, "Expected ClearRequestProperties to clear the context"
+    Call retrievalTool.SetRequestProperty("tenant", "tenant-a")
+    Set toolMetadata = retrievalTool.ToJsonObject()
+    If CStr(toolMetadata.Get("name")) <> "retrieval" Or InStr(retrievalTool.ToJson(), "retrieval") = 0 Then Error 5, "Expected tool JSON helpers to expose tool metadata"
+    Print "TOOL-CONTEXT-HELPERS=OK"
 
     Set ai = New XPAi("openai", "test-key")
     Call ai.AddTool(retrievalTool)
@@ -105,6 +125,11 @@ Sub Main()
         Call weatherTool.AddFunction("get_weather", "Returns weather for a city", "HandleGetWeather", "tenant-42")
         Call weatherTool.AddParameter("get_weather", "city", "string", "City name", True)
         Call weatherTool.AddParameter("get_weather", "units", "string", "metric or imperial", True)
+        Set weatherFunction = weatherTool.GetFunction("get_weather")
+        Set toolFunctionNames = weatherTool.GetFunctionNames()
+        If weatherFunction.ToolName <> "weather" Or weatherFunction.Name <> "get_weather" Or weatherFunction.Description <> "Returns weather for a city" Or weatherFunction.CallbackName <> "HandleGetWeather" Then Error 5, "Expected GetFunction to return the registered function metadata"
+        If CStr(toolFunctionNames.Get(0)) <> "get_weather" Or weatherFunction.ParameterCount() <> 2 Or Not weatherFunction.HasParameter("city") Then Error 5, "Expected function names and parameter accessors to reflect the registration"
+        Print "TOOL-FUNCTION-ACCESSORS=OK"
         Set ai = New XPAi(compatBase & "/tool/chat")
         ai.Model = "tool-model"
         ai.MaxToolIterations = 4
@@ -114,6 +139,14 @@ Sub Main()
         Call ai.AddMessage("user", "What is the weather in Stockholm?")
         Set response = ai.Complete()
         Print "TOOL-FINAL=" & response.Text
+        If Not weatherFunction.RemoveParameter("units") Or weatherFunction.HasParameter("units") Then Error 5, "Expected RemoveParameter to remove the selected function parameter"
+        Call weatherFunction.AddParameter("units", "string", "metric or imperial", True)
+        If weatherFunction.ParameterCount() <> 2 Or Not weatherFunction.HasParameter("units") Then Error 5, "Expected AddParameter on a function object to restore its parameter"
+        Call weatherTool.AddFunction("temporary", "Temporary metadata function", "HandleGetWeather", "tenant-temp")
+        Set temporaryFunction = weatherTool.GetFunction("temporary")
+        If temporaryFunction.ToolName <> "weather" Or temporaryFunction.CallbackName <> "HandleGetWeather" Then Error 5, "Expected temporary function lookup to return its owning tool and callback"
+        If Not weatherTool.RemoveFunction("temporary") Or weatherTool.RemoveFunction("temporary") Then Error 5, "Expected RemoveFunction to report and remove a function exactly once"
+        Print "TOOL-FUNCTION-MUTATION=OK"
         Call ai.Dispose()
 
         Set ai = New XPAi(compatBase & "/session/chat")
