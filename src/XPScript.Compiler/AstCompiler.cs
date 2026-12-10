@@ -1559,7 +1559,9 @@ internal static class Program
         ? XPScriptRuntime.DateDiff(CStr(values[0]), ToDateTime(values[1]), ToDateTime(values[2]))
         : 0L;
     public static object DatePart(object? interval, object? value) => XPScriptRuntime.DatePart(CStr(interval), ToDateTime(value));
-    public static object Weekday(object? value, object? firstDay = null) => XPScriptRuntime.Weekday(ToDateTime(value), firstDay is null ? 1 : Convert.ToInt32(firstDay));
+    public static object Weekday(object? value, object? firstDay = null) => value is DBNull
+        ? DBNull.Value
+        : XPScriptRuntime.Weekday(ToDateTime(value), firstDay is null ? 1 : Convert.ToInt32(firstDay));
     public static object MonthName(object? month, object? abbreviate = null) => XPScriptRuntime.MonthName(Convert.ToInt32(month), abbreviate is not null && Convert.ToBoolean(abbreviate));
     public static object WeekdayName(object? weekday, object? abbreviate = null) => XPScriptRuntime.WeekdayName(Convert.ToInt32(weekday), abbreviate is not null && Convert.ToBoolean(abbreviate));
     public static object Day(object value) => ToDateTime(value).Day;

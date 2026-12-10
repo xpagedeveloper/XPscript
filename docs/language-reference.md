@@ -249,6 +249,7 @@ See [Date and time](date-time.md) for Date object extensions.
 | `TimeNumber` | `TimeNumber(hour, minute, second)` | hour, minute, second. | Creates time value. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `DateAdd` | `DateAdd(interval, number, date)` | interval, signed amount, source Date. | Adds date interval. | [compatibility.xps](../samples/compatibility.xps) |
 | `DateDiff` | `DateDiff(interval, date1, date2)` | interval and two dates. | Returns date difference. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
+| `Weekday` | `Weekday(date [, firstDay])` | Date and optional first day (1=Sunday through 7=Saturday). | Returns 1–7 relative to `firstDay` (default 1); `Weekday(Null)` returns `Null`. | [date-parts-next.xps](../tests/ast-compile-probe/date-parts-next.xps) ([LotusScript reference](https://help.hcl-software.com/dom_designer/14.5.0/basic/LSAZ_WEEKDAY_FUNCTION.html)) |
 | `Year` | `Year(date)` | Date. | Returns year. | [date-object-enhancements.xps](../samples/date-object-enhancements.xps) |
 | `Month` | `Month(date)` | Date. | Returns month. | [date-object-enhancements.xps](../samples/date-object-enhancements.xps) |
 | `Day` | `Day(date)` | Date. | Returns day. | [date-object-enhancements.xps](../samples/date-object-enhancements.xps) |

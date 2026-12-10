@@ -106,7 +106,14 @@ foreach (var name in new[] { "application-with", "application-native", "applicat
     var normalDirectory = Path.Combine(output, name, "normal"); Directory.CreateDirectory(normalDirectory);
     var normalProgram = Path.Combine(normalDirectory, OperatingSystem.IsWindows() ? "program.exe" : "program");
     await Run("dotnet", [compiler, "compile", source, "-o", normalProgram, "--single-file=false", "--runtime=false"]);
-    var normal = await Execute("dotnet", [Path.Combine(normalProgram, "Generated.dll"), .. arguments]);
+    var normalAssembly = Directory.Exists(normalProgram)
+        ? Path.Combine(normalProgram, "Generated.dll")
+        : Path.ChangeExtension(normalProgram, ".dll");
+    var normalCommand = File.Exists(normalAssembly) ? "dotnet" : normalProgram;
+    var normalArguments = new List<string>();
+    if (File.Exists(normalAssembly)) normalArguments.Add(normalAssembly);
+    normalArguments.AddRange(arguments);
+    var normal = await Execute(normalCommand, normalArguments.ToArray());
     if (normal.Exit != expectedExit || normal.Text.Trim() != result.Text.Trim()) throw new Exception("Normal/AST Application parity failed: " + name + normal.Text);
 }
 Console.WriteLine("AST_APPLICATION_RUNTIME_OK");
