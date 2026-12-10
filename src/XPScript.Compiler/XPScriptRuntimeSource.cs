@@ -17,7 +17,7 @@ internal static class XPScriptRuntime
     private static readonly DateTime OaEpoch = new(1899, 12, 30);
     private static Random Random = new();
     private static readonly object RandomLock = new();
-    private static double LastRandomValue;
+    private static float LastRandomValue;
     private static string[] Args = [];
     private static IEnumerator<string>? DirEnumerator;
 
@@ -167,26 +167,26 @@ internal static class XPScriptRuntime
     public static double Exp(double value) => Math.Exp(value);
     public static double Log(double value) => Math.Log(value);
     public static double Fraction(double value) => value - Math.Truncate(value);
-    public static double Rnd()
+    public static float Rnd()
     {
-        lock (RandomLock) return LastRandomValue = Random.NextDouble();
+        lock (RandomLock) return LastRandomValue = (float)Random.NextDouble();
     }
-    public static double Rnd(double number)
+    public static float Rnd(double number)
     {
         lock (RandomLock)
         {
             if (number == 0) return LastRandomValue;
             if (number < 0) Random = new Random(unchecked((int)Math.Truncate(number)));
-            return LastRandomValue = Random.NextDouble();
+            return LastRandomValue = (float)Random.NextDouble();
         }
     }
     public static void Randomize()
     {
-        lock (RandomLock) { Random = new Random(); LastRandomValue = 0; }
+        lock (RandomLock) { Random = new Random(); LastRandomValue = 0f; }
     }
     public static void Randomize(object? seed)
     {
-        lock (RandomLock) { Random = new Random(CInt(seed)); LastRandomValue = 0; }
+        lock (RandomLock) { Random = new Random(CInt(seed)); LastRandomValue = 0f; }
     }
 
     public static double Val(object? value)

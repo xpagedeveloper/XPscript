@@ -15,6 +15,8 @@ control characters, and timeout. The CCur sample checks a typed
 Currency constant and also passed through the MCP runtime probe. Regex checks include CLI/MCP acceptance at the
 4096-character boundary, CLI rejection of over-limit and control-character
 patterns, malformed-pattern errors, and the 250 ms timeout.
+The Rnd follow-up verifies Single typing, seeded sequence replay, `Rnd(0)` and
+negative-seed behavior, numeric promotion, and CLI/MCP execution.
 The latest run also covers `Asc` errors for empty-string and `NULL` inputs in
 both CLI and MCP-generated runtime artifacts.
 The date/time built-in audit now exercises DateNumber normalization,

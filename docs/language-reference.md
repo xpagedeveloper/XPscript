@@ -238,8 +238,8 @@ See [Date and time](date-time.md) for Date object extensions.
 | `Sin` | `Sin(radians)` | radians. | Sine. | [compatibility.xps](../samples/compatibility.xps) |
 | `Cos` | `Cos(radians)` | radians. | Cosine. | [compatibility.xps](../samples/compatibility.xps) |
 | `Tan` | `Tan(radians)` | radians. | Tangent. | [compatibility.xps](../samples/compatibility.xps) |
-| `Rnd` | `Rnd([number])` | optional number. | Returns pseudo-random value. | [reference-runtime-batch5.xps](../samples/reference-runtime-batch5.xps) |
-| `Randomize` | `Randomize [seed]` | optional seed. | Seeds random generator. | [reference-runtime-batch5.xps](../samples/reference-runtime-batch5.xps) |
+| `Rnd` | `Rnd([number])` | optional number. | Returns a pseudo-random `Single` greater than 0 and less than 1. Zero repeats the most recent value; a negative argument reseeds the generator and returns the first value for that seed. | [reference-runtime-batch5.xps](../samples/reference-runtime-batch5.xps) ([LotusScript reference](https://help.hcl-software.com/dom_designer/14.5.1/basic/LSAZ_RND_FUNCTION.html)) |
+| `Randomize` | `Randomize [seed]` | optional seed. | Seeds the random generator; the same explicit seed produces the same sequence on the same platform. Without a seed, it uses the timer. | [reference-runtime-batch5.xps](../samples/reference-runtime-batch5.xps) ([LotusScript reference](https://help.hcl-software.com/dom_designer/14.5.1/basic/LSAZ_RANDOMIZE_STATEMENT.html)) |
 | `Hex` | `Hex(number)` | integer value. | Formats value as hexadecimal text. | [compatibility.xps](../samples/compatibility.xps) |
 | `Bin` | `Bin(number)` | integer value. | Formats value as binary text. | [compatibility.xps](../samples/compatibility.xps) |
 | `Date` | `Date()` | none | Current local date. | [date-object-enhancements.xps](../samples/date-object-enhancements.xps) |

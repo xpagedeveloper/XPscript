@@ -253,9 +253,13 @@ if ($Suite -eq 'language') {
   }
   Write-Host 'REFERENCE_RUNTIME_BATCH4_OK'
   $referenceRuntimeBatch5 = Run-Xps './samples/reference-runtime-batch5.xps' 'reference-runtime-batch5'
-  $expectedReferenceRuntimeBatch5 = @('RANDOMIZE_NO_SEED=True', 'RND_ZERO_REPEAT=True', 'RND_NEGATIVE_REPEAT=True', 'RND_POSITIVE_RANGE=True') -join [Environment]::NewLine
+  $expectedReferenceRuntimeBatch5 = @('RANDOMIZE_NO_SEED=True', 'RND_ZERO_REPEAT=True', 'RND_NEGATIVE_REPEAT=True', 'RND_POSITIVE_RANGE=True', 'RND_SEEDED_SEQUENCE=True', 'RND_SEEDED_NEXT=True', 'RND_NUMERIC_PROMOTION=True', 'RND_TYPE=SINGLE') -join [Environment]::NewLine
   if ($referenceRuntimeBatch5.Output.Trim() -cne $expectedReferenceRuntimeBatch5) {
     throw "Documented Rnd seed runtime batch output mismatch for ./samples/reference-runtime-batch5.xps.`n$($referenceRuntimeBatch5.Output)"
+  }
+  $referenceRuntimeBatch5Mcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=reference-runtime-batch5') $compileTimeoutMilliseconds 'Rnd CLI/MCP runtime parity'
+  if ($referenceRuntimeBatch5Mcp.ExitCode -ne 0 -or $referenceRuntimeBatch5Mcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=reference-runtime-batch5') {
+    throw "Documented Rnd seed CLI/MCP runtime parity failed (samples/reference-runtime-batch5.xps).`n$($referenceRuntimeBatch5Mcp.Output)"
   }
   Write-Host 'REFERENCE_RUNTIME_BATCH5_OK'
   $strCompare = Run-Xps './tests/ast-compile-probe/strcompare-runtime-next.xps' 'strcompare-runtime-next'

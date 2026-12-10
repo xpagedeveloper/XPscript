@@ -772,8 +772,8 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("Split", typeof(object), [typeof(object), typeof(object), typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Implode", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Implode", typeof(string), [typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
-        symbols.Declare(new FunctionSymbol("Rnd", typeof(object), [], XpTypeSymbol.Variant));
-        symbols.Declare(new FunctionSymbol("Rnd", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("Rnd", typeof(float), [], XpTypeSymbol.FromClr(typeof(float))));
+        symbols.Declare(new FunctionSymbol("Rnd", typeof(float), [typeof(object)], XpTypeSymbol.FromClr(typeof(float)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Randomize", typeof(void), []));
         symbols.Declare(new FunctionSymbol("Randomize", typeof(void), [typeof(object)], null, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("ShellId", typeof(long), [typeof(object)], XpTypeSymbol.FromClr(typeof(long)), [XpTypeSymbol.Variant]));
@@ -1601,7 +1601,7 @@ internal static class Program
         }
     }
     public static bool RegexValidate(object? value, object? pattern) => CompileRegex(pattern).IsMatch(CStr(value));
-    public static object Rnd(object? value = null) => value is null
+    public static float Rnd(object? value = null) => value is null
         ? XPScriptRuntime.Rnd()
         : XPScriptRuntime.Rnd(Convert.ToDouble(value));
     public static void Randomize() => XPScriptRuntime.Randomize();

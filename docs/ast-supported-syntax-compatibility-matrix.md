@@ -177,6 +177,17 @@ for negative arguments. Release build and the focused compatibility fixture
 pass; the complete local Windows Language FullTest also passed with all 91
 compatibility fixtures and six AST CLI shards.
 
+The LotusScript reference specifies `Rnd` returns Single. The AST runtime and
+function catalog now return `float`, and the binder supports widening that
+result into Double assignments and mixed floating-point arithmetic/comparison.
+The fixture checks the runtime type, repeatable first and second values after
+`Randomize 123`, numeric promotion, and existing zero/negative behaviors
+through CLI and MCP. The complete local Windows Language FullTest passed on
+2026-12-10 (`FULLTEST_SUITE_PASSED=language`, 92 compatibility fixtures and
+six AST CLI shards). Sequence equality across platforms remains unverified;
+LotusScript documents the sequence as platform-dependent. This audit item is
+implemented, while the broader function-by-function DoD remains open.
+
 A follow-up textual sweep finds at least one call-shaped occurrence for all 113
 function names listed in the language-reference tables across checked-in
 samples, demos, and AST probes. This is only an inventory signal: it does not

@@ -1167,8 +1167,10 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
             (left.Type == typeof(long) || left.Type == typeof(int)) && (right.Type == typeof(long) || right.Type == typeof(int)))
             return new BoundBinaryExpression(left, op, right, typeof(long));
         if (op is SyntaxKind.PlusToken or SyntaxKind.MinusToken or SyntaxKind.StarToken or SyntaxKind.SlashToken or SyntaxKind.ModKeyword &&
-            left.Type == right.Type && left.Type == typeof(double))
-            return new BoundBinaryExpression(left, op, right, left.Type);
+            (left.Type == typeof(float) || left.Type == typeof(double) || left.Type == typeof(long) || left.Type == typeof(int) || left.Type == typeof(byte)) &&
+            (right.Type == typeof(float) || right.Type == typeof(double) || right.Type == typeof(long) || right.Type == typeof(int) || right.Type == typeof(byte)) &&
+            (left.Type == typeof(float) || left.Type == typeof(double) || right.Type == typeof(float) || right.Type == typeof(double)))
+            return new BoundBinaryExpression(left, op, right, typeof(double));
         if (op is SyntaxKind.PlusToken or SyntaxKind.MinusToken or SyntaxKind.StarToken or SyntaxKind.SlashToken or SyntaxKind.ModKeyword &&
             (left.Type == typeof(decimal) || right.Type == typeof(decimal)) &&
             (left.Type == typeof(decimal) || left.Type == typeof(byte) || left.Type == typeof(int) || left.Type == typeof(long)) &&
@@ -1176,8 +1178,8 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
             return new BoundBinaryExpression(left, op, right, typeof(decimal));
         if (op == SyntaxKind.BackslashToken && left.Type == right.Type && (left.Type == typeof(long) || left.Type == typeof(double)))
             return new BoundBinaryExpression(left, op, right, typeof(long));
-        if (op == SyntaxKind.CaretToken && (left.Type == typeof(long) || left.Type == typeof(double)) &&
-            (right.Type == typeof(long) || right.Type == typeof(double)))
+        if (op == SyntaxKind.CaretToken && (left.Type == typeof(long) || left.Type == typeof(float) || left.Type == typeof(double)) &&
+            (right.Type == typeof(long) || right.Type == typeof(float) || right.Type == typeof(double)))
             return new BoundBinaryExpression(left, op, right, typeof(double));
         if (op == SyntaxKind.AmpersandToken && (left.Type == typeof(string) || right.Type == typeof(string)))
             return new BoundBinaryExpression(left, op, right, typeof(string));
@@ -1186,13 +1188,15 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         if (op == SyntaxKind.PlusToken && (left.Type == typeof(string) || right.Type == typeof(string)))
             return new BoundBinaryExpression(left, op, right, typeof(string));
         if (op is SyntaxKind.EqualsToken or SyntaxKind.LessGreaterToken or SyntaxKind.LessToken or SyntaxKind.LessOrEqualsToken or SyntaxKind.GreaterToken or SyntaxKind.GreaterOrEqualsToken &&
-            (left.Type == typeof(byte) || left.Type == typeof(int) || left.Type == typeof(long) || left.Type == typeof(double) || left.Type == typeof(decimal)) &&
-            (right.Type == typeof(byte) || right.Type == typeof(int) || right.Type == typeof(long) || right.Type == typeof(double) || right.Type == typeof(decimal)) &&
+            (left.Type == typeof(byte) || left.Type == typeof(int) || left.Type == typeof(long) || left.Type == typeof(float) || left.Type == typeof(double) || left.Type == typeof(decimal)) &&
+            (right.Type == typeof(byte) || right.Type == typeof(int) || right.Type == typeof(long) || right.Type == typeof(float) || right.Type == typeof(double) || right.Type == typeof(decimal)) &&
             !(left.Type == typeof(decimal) && right.Type == typeof(double)) &&
-            !(left.Type == typeof(double) && right.Type == typeof(decimal)))
+            !(left.Type == typeof(double) && right.Type == typeof(decimal)) &&
+            !(left.Type == typeof(decimal) && right.Type == typeof(float)) &&
+            !(left.Type == typeof(float) && right.Type == typeof(decimal)))
             return new BoundBinaryExpression(left, op, right, typeof(bool));
         if (op is SyntaxKind.LessToken or SyntaxKind.LessOrEqualsToken or SyntaxKind.GreaterToken or SyntaxKind.GreaterOrEqualsToken &&
-            left.Type == right.Type && (left.Type == typeof(long) || left.Type == typeof(double)))
+            left.Type == right.Type && (left.Type == typeof(long) || left.Type == typeof(float) || left.Type == typeof(double)))
             return new BoundBinaryExpression(left, op, right, typeof(bool));
         if (op is SyntaxKind.EqualsToken or SyntaxKind.LessGreaterToken or SyntaxKind.LessToken or SyntaxKind.LessOrEqualsToken or SyntaxKind.GreaterToken or SyntaxKind.GreaterOrEqualsToken &&
             left.SemanticType.Name.Equals("Date", StringComparison.OrdinalIgnoreCase) &&
