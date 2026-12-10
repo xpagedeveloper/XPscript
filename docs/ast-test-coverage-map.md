@@ -15,6 +15,8 @@ control characters, and timeout. The CCur sample checks a typed
 Currency constant and also passed through the MCP runtime probe. Regex checks include CLI/MCP acceptance at the
 4096-character boundary, CLI rejection of over-limit and control-character
 patterns, malformed-pattern errors, and the 250 ms timeout.
+The latest run also covers `Asc` errors for empty-string and `NULL` inputs in
+both CLI and MCP-generated runtime artifacts.
 This verifies the current regression suite, not every documented language or
 runtime API behavior; the AST Definition of Done remains open.
 

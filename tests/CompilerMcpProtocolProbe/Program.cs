@@ -537,7 +537,7 @@ if (focusedFixture is not null)
     var expected = focusedFixture switch
     {
         "regex-runtime" => new[] { "REGEX_RUNTIME=OK", "REGEX_MAX_LENGTH=OK" },
-        "regex-invalid-pattern" or "regex-pattern-too-long" or "regex-control-character" or "regex-timeout" => Array.Empty<string>(),
+        "regex-invalid-pattern" or "regex-pattern-too-long" or "regex-control-character" or "regex-timeout" or "asc-empty-error" or "asc-null-error" => Array.Empty<string>(),
         "ccur-currency-rounding" => new[] { "CCUR_POSITIVE_PRECISION=True", "CCUR_NEGATIVE_PRECISION=True", "CCUR_TIES_TO_EVEN=True", "CCUR_STRING=True", "CCUR_EMPTY=True", "CCUR_CONSTANT=True", "CCUR_CURRENCY_BOUNDARIES=True", "CCUR_TYPE=CURRENCY" },
         "initialized-module-date-next" => new[] { "INITIALIZED_MODULE_DATE_BYREF_OK" },
         "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
@@ -645,6 +645,8 @@ if (focusedFixture is not null)
         "regex-pattern-too-long" => "at most 4096 characters",
         "regex-control-character" => "contains a control character",
         "regex-timeout" => "timed out",
+        "asc-empty-error" => "exactly one character long",
+        "asc-null-error" => "DBNull",
         _ => null
     };
     await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected, execute, expectedRuntimeFailure);

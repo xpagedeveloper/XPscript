@@ -3,7 +3,7 @@ id: "string-asc"
 title: "Asc"
 type: function
 category: string
-shortDescription: "Returns first character code."
+shortDescription: "Returns the first character code; NULL or empty input raises a runtime error."
 syntax: "Asc(text)"
 parameters:
   - name: "text"

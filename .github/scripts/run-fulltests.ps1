@@ -162,6 +162,18 @@ if ($Suite -eq 'language') {
   if ($referenceRuntimeBatch2.Output.Trim() -cne $expectedReferenceRuntimeBatch2) {
     throw "Documented built-in runtime batch output mismatch for ./samples/reference-runtime-batch2.xps.`n$($referenceRuntimeBatch2.Output)"
   }
+  foreach ($ascFailure in @(@('asc-empty-error', 'empty string'), @('asc-null-error', 'NULL'))) {
+    $fixture = [string]$ascFailure[0]
+    $label = [string]$ascFailure[1]
+    Compile-Xps "./tests/ast-compile-probe/$fixture.xps" $fixture
+    $ascRuntime = Invoke-CompiledXps $fixture @() "Asc $label input runtime error"
+    if ($ascRuntime.ExitCode -eq 0) { throw "Asc accepted the invalid $label input (tests/ast-compile-probe/$fixture.xps:5).`n$($ascRuntime.Output)" }
+  }
+  Write-Host 'ASC_INVALID_INPUT_ERRORS_OK'
+  foreach ($fixture in @('asc-empty-error', 'asc-null-error')) {
+    $ascMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', "--fixture-only=$fixture") $compileTimeoutMilliseconds "MCP Asc runtime error $fixture"
+    if ($ascMcp.ExitCode -ne 0 -or $ascMcp.Output -notmatch "MCP_FOCUSED_RUNTIME_OK fixture=$fixture") { throw "Asc invalid-input CLI/MCP runtime parity failed (tests/ast-compile-probe/$fixture.xps).`n$($ascMcp.Output)" }
+  }
   Write-Host 'REFERENCE_RUNTIME_BATCH2_OK'
   Write-Host 'BEGIN CCur four-place rounding and CLI/MCP runtime regression'
   $ccurRuntime = Run-Xps './samples/ccur-currency-rounding.xps' 'ccur-currency-rounding'

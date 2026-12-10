@@ -194,7 +194,7 @@ See [multiline-string-literals.xps](../samples/multiline-string-literals.xps).
 | `Space` | `Space(count)` | number of spaces. | Creates repeated spaces. | [compatibility.xps](../samples/compatibility.xps) |
 | `String` | `String(count, character)` | repeat count and character/value. | Creates repeated-character string. | [compatibility.xps](../samples/compatibility.xps) |
 | `Chr` | `Chr(code)` | character code. | Converts code to character. | [compatibility.xps](../samples/compatibility.xps) |
-| `Asc` | `Asc(text)` | text. | Returns first character code. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
+| `Asc` | `Asc(text)` | text. | Returns the first character code; raises a runtime error for `NULL` or an empty string ([LotusScript reference](https://help.hcl-software.com/dom_designer/14.5.1/basic/LSAZ_ASC_FUNCTION.html)). | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
 | `Val` | `Val(text)` | numeric text. | Parses leading numeric content. | [compatibility.xps](../samples/compatibility.xps) |
 | `Str` | `Str(number)` | number. | Formats number as text, prefixing nonnegative values with a space. | [reference-runtime-batch2.xps](../samples/reference-runtime-batch2.xps) |
 | `StrCompare` | `StrCompare(left, right [, compare])` | two strings and optional comparison mode. | Compares strings using XPScript compatibility semantics. | [strcompare-runtime-next.xps](../tests/ast-compile-probe/strcompare-runtime-next.xps) |

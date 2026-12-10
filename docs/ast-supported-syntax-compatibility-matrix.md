@@ -161,6 +161,11 @@ return an empty string for all-whitespace input. `Str(0)` is checked for its
 leading space alongside the positive and negative integer forms. These cases
 are part of the Language FullTest and AST compatibility corpus.
 
+`Asc` has focused runtime-error fixtures for both empty-string and `NULL`
+arguments, matching the documented LotusScript contract. The local Windows
+Language FullTest checks both CLI failures and runs them through MCP-generated
+artifacts for runtime parity.
+
 A focused optional-random audit added `samples/reference-runtime-batch5.xps`
 for `Randomize` with and without a seed, plus `Rnd()` and the zero, negative,
 and positive argument behaviors. The pinned pre-migration compiler and AST
