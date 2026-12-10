@@ -124,7 +124,7 @@ try
         "PRESET-AZURE-PROVIDER=Azure",
         "OPENAI-COMPAT=OK", "OPENROUTER-COMPAT=OK", "AZURE-COMPAT=OK",
         "PROMPT-CLEARED=True", "MESSAGE-SNAPSHOT=1", "MESSAGES-AFTER-CLEAR=0", "MESSAGE-SNAPSHOT-AFTER-CLEAR=1",
-        "STATUS=200", "TEXT=hello from provider", "STREAM=hello world", "STREAM-CONTEXT=hello world", "STREAM-NO-CONTEXT=hello world",
+        "STATUS=200", "TEXT=hello from provider", "RESULTJSON=Ada", "STREAM=hello world", "STREAM-NOCOLLECT=OK", "STREAM-CONTEXT=hello world", "STREAM-NO-CONTEXT=hello world",
         "CALLBACK=request-42:7:hello ", "CALLBACK=request-42:7:world",
         "TOOL-FUNCTIONS=1", "TOOL-HAS-FUNCTION=True",
         "TOOL-HANDLER=weather:get_weather:Stockholm:metric:tenant-42",
@@ -260,6 +260,13 @@ string AiPayload(string requestBody)
         return "{\"error\":{\"message\":\"provider error fixture\"}}";
     if (requestBody.Contains("\"mock-model\"", StringComparison.Ordinal))
         return "{\"model\":\"mock-model\",\"choices\":[{\"message\":{\"content\":\"hello from provider\"}}],\"usage\":{\"total_tokens\":3},\"provider_extra\":{\"preserved\":\"sample-value\"}}";
+    if (requestBody.Contains("\"json-model\"", StringComparison.Ordinal))
+        return JsonSerializer.Serialize(new
+        {
+            model = "json-model",
+            choices = new[] { new { message = new { content = "{\"name\":\"Ada\"}" } } },
+            usage = new { total_tokens = 2 }
+        });
     if (requestBody.Contains("get_weather", StringComparison.Ordinal))
     {
         using var document = JsonDocument.Parse(requestBody);

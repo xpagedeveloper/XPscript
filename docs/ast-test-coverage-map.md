@@ -67,6 +67,10 @@ surviving `ClearMessages`, and `SetOption`/`RemoveOption`/`ClearOptions` plus
 `SetHeader`/`RemoveHeader`/`ClearHeaders`. The local mock server validates the
 final composed prompt/messages and confirms that removed or cleared request
 state is absent while the retained option and header are sent.
+The provider response checks `Content` as a `Text` alias, rejects non-JSON
+assistant text through `HasJsonResult`, and parses valid JSON using `ResultJson`.
+Streaming coverage also sets `CollectStreamedResponse` false and verifies the
+callback still receives both chunks while `response.Text` remains empty.
 
 `CompilerMcpProtocolProbe` also asserts that `xpscript_symbols` returns the
 variadic `XPAi.StreamCallback` signature with `isParamArray: true`, preserving

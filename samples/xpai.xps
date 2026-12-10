@@ -36,6 +36,7 @@ Sub Main()
     Dim providerExtra As XPJsonObject
     Dim messageSnapshot As XPJsonDocument
     Dim currentMessages As XPJsonDocument
+    Dim parsedResult As XPJsonDocument
     Dim http As New XPHttpClient
     Dim httpRequest As Variant
     Dim retrievalTool As New XPAITool("retrieval")
@@ -187,11 +188,28 @@ Sub Main()
     Print "TOKENS=" & CStr(response.Usage.Root.AsObject().Get("total_tokens"))
     Set providerExtra = response.RawJson.Root.AsObject().Get("provider_extra")
     Print "RAWEXTRA=" & CStr(providerExtra.Get("preserved"))
+    If response.Content <> response.Text Then Error 5, "Expected XPAiResponse.Content to alias Text"
+    If response.HasJsonResult Then Error 5, "Expected plain assistant text not to be classified as JSON"
+
+    ai.Model = "json-model"
+    Set response = ai.Complete()
+    If Not response.HasJsonResult Then Error 5, "Expected JSON assistant text to be recognized"
+    Set parsedResult = response.ResultJson
+    If CStr(parsedResult.Root.AsObject().Get("name")) <> "Ada" Then Error 5, "Expected ResultJson to parse the assistant JSON"
+    Print "RESULTJSON=" & CStr(parsedResult.Root.AsObject().Get("name"))
+    ai.Model = "mock-model"
 
     streamedText = ""
     Set response = ai.Stream("OnAiChunk")
     Print "STREAM=" & streamedText
     Print "COLLECTED=" & response.Text
+
+    ai.CollectStreamedResponse = False
+    streamedText = ""
+    Set response = ai.Stream("OnAiChunk")
+    If streamedText <> "hello world" Or response.Text <> "" Then Error 5, "Expected callbacks without collected streamed response text"
+    Print "STREAM-NOCOLLECT=OK"
+    ai.CollectStreamedResponse = True
 
     streamedText = ""
     Set response = ai.StreamCallback("OnAiChunkWithContext", "request-42", 7)
