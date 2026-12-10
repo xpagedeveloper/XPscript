@@ -297,7 +297,9 @@ foreach ($test in $tests) {
                 $referenceSource = Join-Path $referenceSourceDirectory $referenceSourceArgument
                 Copy-Item -LiteralPath $source -Destination $referenceSource -Force
             }
-            $referenceCompile = Invoke-BoundedReferenceCompiler $publishedCompiler @('compile', $referenceSourceArgument, '-o', $referenceOutput) $referenceSourceDirectory 120000
+            $referenceCompileArguments = @('compile', $referenceSourceArgument, '-o', $referenceOutput)
+            if ($IsMacOS) { $referenceCompileArguments += @('--rid', 'osx-x64') }
+            $referenceCompile = Invoke-BoundedReferenceCompiler $publishedCompiler $referenceCompileArguments $referenceSourceDirectory 120000
             if ($referenceCompile.ExitCode -ne 0) {
                 throw "Reference compiler failed to compile $($test.Name), exit code $($referenceCompile.ExitCode)`n$($referenceCompile.Output)"
             }
