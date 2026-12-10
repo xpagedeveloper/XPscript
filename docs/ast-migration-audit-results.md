@@ -74,34 +74,32 @@ cross-runner performance claim. The measured Roslyn phase dominates this
 fixture; any optimization decision needs the same workload/options on the
 defined hosted runners and an equivalent published-compiler baseline.
 
-## Local AST and legacy CLI timing probe, 2026-12-10
+## Matched AST and legacy CLI benchmark, 2026-12-10
 
-Ran five clean, separate-process Windows builds for each compiler on the same
-500-line `tests/cli-compiler-benchmark/string-number-array-500.xps` fixture,
-using `compile <fixture> -o <fresh-output> --runtime=true`. The AST compiler at
-`8fa88674e8f799f96ee08a277228ac1732a1e9b5` was compared with the independent
-pre-migration compiler at
-`394720a6a7fd7ee3c9be1dba78d051682758306f`. At the time of this probe,
-`compile` dispatched to `AstCompileAsync`; the current route now goes through
-`CompileAsync`/`CompilerDriver`, whose backend uses
-`AstCompiler.GenerateSourceAsync` and preserves the executable-path output
-contract. The pinned baseline DLL was built from the pre-migration revision.
-Both compilers received the same source, runtime flag and fresh output
-argument, but the pre-correction output contracts differed: AST treated `-o`
-as an output directory and emitted `Generated.exe` (79.7 MB) plus
-`Generated.pdb` (80 KB), while legacy treated it as an executable path and
-emitted one 37.7 MB executable plus `Third-party-license.txt`. These timings
-are retained only as diagnostic evidence for the corrected route; they are
-not a packaging-equivalent performance comparison.
+An initial run exposed that `compile` dispatched to `AstCompileAsync` and
+interpreted `-o` as an output directory, unlike the pinned pre-migration
+compiler's executable-path contract. The normal `compile` command now routes
+through `CompileAsync`/`CompilerDriver`, whose backend uses
+`AstCompiler.GenerateSourceAsync`. `tests/cli-compatibility/run-cli-compatibility.ps1`
+asserts that `compile -o <path>` writes a file at that exact path.
+
+After the correction, ran five separate-process builds per compiler on the
+same 500-line `tests/cli-compiler-benchmark/string-number-array-500.xps`
+fixture using `compile <fixture> -o <fresh-output> --runtime=true`. AST source
+revision: `7fb179b2`; independent pre-migration compiler revision:
+`394720a6a7fd7ee3c9be1dba78d051682758306f`. Both produce one self-contained
+executable at the requested path plus `Third-party-license.txt`; artifact
+sizes differ (AST 40.6 MB, legacy 37.7 MB).
 
 Host: Windows 11 Pro build 26300, .NET SDK 10.0.404, 13th Gen Intel Core
-i7-1355U. Timings are end-to-end CLI wall time in milliseconds:
+i7-1355U. Timings are end-to-end CLI wall time in milliseconds. Each run used
+a fresh process and output; the first run was retained rather than discarded:
 
 | Compiler | Runs (ms) | Median ms | Min ms | Max ms |
 | --- | --- | ---: | ---: | ---: |
-| AST (`8fa88674`) | 7,838.962; 8,297.365; 8,146.742; 8,602.267; 8,422.162 | 8,297.365 | 7,838.962 | 8,602.267 |
+| AST (`7fb179b2`) | 12,144.861; 9,075.396; 8,821.913; 8,599.551; 8,516.302 | 8,821.913 | 8,516.302 | 12,144.861 |
 | Legacy (`394720a6`) | 20,993.338; 19,592.938; 20,164.116; 18,717.799; 18,432.541 | 19,592.938 | 18,432.541 | 20,993.338 |
 
-This is a local, single-fixture observation. It is not a hosted-runner,
-representative-corpus, output-equivalent, or phase-by-phase result. It does
-not close the performance gate or establish a general performance claim.
+This is local evidence from one fixture and one Windows host. It does not
+cover the representative corpus, hosted runners, or phase-by-phase timings,
+so the overall performance gate remains open.

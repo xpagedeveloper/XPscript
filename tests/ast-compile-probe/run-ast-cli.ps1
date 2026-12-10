@@ -77,11 +77,19 @@ function Invoke-ExpectedRuntimeFailure([string] $assemblyPath) {
     return @{ TimedOut = $false; ExitCode = $process.ExitCode; Output = $stdoutTask.GetAwaiter().GetResult() + $stderrTask.GetAwaiter().GetResult() }
 }
 function Invoke-BoundedCompiledAssembly([string] $path, [int] $timeoutMilliseconds = 120000) {
+    $assemblyPath = if (Test-Path -LiteralPath $path -PathType Container) {
+        Join-Path $path 'Generated.dll'
+    } else {
+        [System.IO.Path]::ChangeExtension($path, '.dll')
+    }
+    if (-not (Test-Path -LiteralPath $assemblyPath -PathType Leaf)) {
+        throw "Compiled assembly not found: $assemblyPath"
+    }
     $info = [System.Diagnostics.ProcessStartInfo]::new('dotnet')
-    $info.ArgumentList.Add((Join-Path $path 'Generated.dll'))
+    $info.ArgumentList.Add($assemblyPath)
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
-    $info.WorkingDirectory = Split-Path -Parent $path
+    $info.WorkingDirectory = if (Test-Path -LiteralPath $path -PathType Container) { $path } else { Split-Path -Parent $path }
     $info.RedirectStandardInput = $true
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
