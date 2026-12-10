@@ -1,0 +1,7 @@
+Option Declare
+
+Sub Main()
+    Dim value As Long
+    value = Asc("")
+    Print "ASC_EMPTY_RETURNED=" & CStr(value)
+End Sub
