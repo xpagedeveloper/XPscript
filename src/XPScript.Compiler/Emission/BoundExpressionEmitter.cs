@@ -889,7 +889,9 @@ public sealed class BoundExpressionEmitter
         {
             ConversionKind.Identity or ConversionKind.EmptyToVariant or ConversionKind.NullToVariant or ConversionKind.NothingToVariant or ConversionKind.NothingToObject => value,
             ConversionKind.ReferenceUpcast => $"(({BoundMethodEmitter.CSharpType(expression.SemanticType)})({value}))",
-            ConversionKind.NumericWidening => $"((double)({value}))",
+            ConversionKind.NumericWidening => expression.Type == typeof(decimal)
+                ? $"((decimal)({value}))"
+                : $"((double)({value}))",
             ConversionKind.NumericNarrowing => $"{ConversionMethod(expression.Type)}({value})",
             ConversionKind.ToVariant => $"((object)({value}))",
             ConversionKind.ToObject when expression.Type != typeof(object) => value,

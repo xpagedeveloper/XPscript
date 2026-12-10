@@ -15,6 +15,20 @@ patterns, malformed-pattern errors, and the 250 ms timeout.
 This verifies the current regression suite, not every documented language or
 runtime API behavior; the AST Definition of Done remains open.
 
+On 2026-12-10, the Currency coverage audit found that integral assignments and
+mixed Currency/integer arithmetic and comparisons were not lowered consistently
+after Currency moved to decimal storage. The new
+`currency-integral-interop.xps` fixture now passes Windows AST compilation and
+execution; it is also wired into Language FullTest. The full suite has not yet
+been rerun for this follow-up change.
+
+The 2026-12-10 `CompilerMcpProtocolProbe` rerun passed all 65 CLI/MCP
+validation cases and its executable runtime compatibility cases, including the
+Currency/integer regression. It then stopped at
+`initialized-module-date-next.xps:10` with XPS3001 because an initialized
+module Date value has no typed storage carrier for a ByRef call. This remains
+an open AST compatibility item and is separate from the Currency fix.
+
 ## Full Windows compatibility corpus — 2026-11-30
 
 The full `tests/ast-compat/run-ast-compat.ps1` run compiled and executed 79

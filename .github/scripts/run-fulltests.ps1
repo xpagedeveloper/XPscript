@@ -159,6 +159,8 @@ if ($Suite -eq 'language') {
   if ($ccurRuntime.ExitCode -ne 0 -or $ccurRuntime.Output.Trim() -cne $expectedCCurRuntime) { throw "CCur currency rounding CLI regression failed (samples/ccur-currency-rounding.xps:4).`n$($ccurRuntime.Output)" }
   $ccurRuntimeMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=ccur-currency-rounding') $compileTimeoutMilliseconds 'CCur CLI/MCP runtime parity'
   if ($ccurRuntimeMcp.ExitCode -ne 0 -or $ccurRuntimeMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=ccur-currency-rounding') { throw "CCur CLI/MCP runtime parity failed.`n$($ccurRuntimeMcp.Output)" }
+  $currencyIntegralRuntime = Run-Xps './tests/ast-compile-probe/currency-integral-interop.xps' 'currency-integral-interop'
+  if ($currencyIntegralRuntime.ExitCode -ne 0 -or $currencyIntegralRuntime.Output.Trim() -cne 'CURRENCY_INTEGRAL_INTEROP_OK') { throw "Currency/integer interoperability CLI regression failed (tests/ast-compile-probe/currency-integral-interop.xps:4).`n$($currencyIntegralRuntime.Output)" }
   foreach ($overflowCase in @(@('ccur-overflow','positive'), @('ccur-negative-overflow','negative'))) {
     $fixture = [string]$overflowCase[0]
     $sign = [string]$overflowCase[1]
@@ -542,6 +544,10 @@ if (Should-Run 'notes') {
   Write-Host 'NOTES_COLLECTION_COUNT_LONG_ARITHMETIC_OK'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/notes-document-send-surface.xps','-o',(Join-Path $fullTestOutputRoot 'ast-notes-send'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'NotesDocument.Send diagnostics'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   if ($r.Output -notmatch 'warning: NotesDocument\.Send attachForm=True is not supported') { throw 'Expected NotesDocument.Send attachForm compiler warning was not emitted.' }
+  Write-Host 'BEGIN NotesDocument.Send MCP warning parity'
+  $notesSendWarningMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--notes-send-warning-only') $compileTimeoutMilliseconds 'NotesDocument.Send CLI/MCP warning parity'
+  if ($notesSendWarningMcp.ExitCode -ne 0 -or $notesSendWarningMcp.Output -notmatch 'MCP_NOTES_SEND_WARNING_OK') { throw "NotesDocument.Send MCP warning parity failed.`n$($notesSendWarningMcp.Output)" }
+  Write-Host 'END NotesDocument.Send MCP warning parity'
   # A core-only Notes program must compile without activating MIME dependencies
   # or initializing an installed Notes client. This also covers server companions.
   $notesCoreAstPath = Join-Path $fullTestOutputRoot 'notes-session-core-ast'

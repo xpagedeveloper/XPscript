@@ -65,6 +65,9 @@ public readonly record struct Conversion(ConversionKind Kind)
 
         if (source.RuntimeType == typeof(long) && target.RuntimeType == typeof(double))
             return new Conversion(ConversionKind.NumericWidening);
+        if (target.RuntimeType == typeof(decimal) && source.RuntimeType is { } integralType &&
+            (integralType == typeof(byte) || integralType == typeof(int) || integralType == typeof(long)))
+            return new Conversion(ConversionKind.NumericWidening);
         if (target.RuntimeType == typeof(byte) && source.RuntimeType is { } numericType &&
             (numericType == typeof(long) || numericType == typeof(double)))
             return new Conversion(ConversionKind.NumericNarrowing);

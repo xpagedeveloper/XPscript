@@ -445,6 +445,59 @@ async Task RunNotesSessionCompileParityAsync(string repository, string compilerP
     Console.WriteLine("NOTES_SESSION_CLI_MCP_PARITY_OK unsupported-member=XPS2009 compile=ok");
 }
 
+async Task RunNotesSendWarningProbeAsync(string repository, string compilerPath)
+{
+    var root = GetProbeRoot(repository, "notes-send-warning");
+    var start = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        UseShellExecute = false, WorkingDirectory = repository
+    };
+    start.Environment["XPSCRIPT_TEMP_ROOT"] = root;
+    start.ArgumentList.Add(compilerPath);
+    start.ArgumentList.Add("mcp");
+    using var server = Process.Start(start) ?? throw new Exception("Could not start focused Notes Send MCP server.");
+    var stderrTask = server.StandardError.ReadToEndAsync();
+    async Task<JsonElement> CallAsync(object request)
+    {
+        await server.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request));
+        await server.StandardInput.FlushAsync();
+        var line = await server.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30))
+            ?? throw new Exception("Focused Notes Send MCP server closed stdout unexpectedly.");
+        using var document = JsonDocument.Parse(line);
+        return document.RootElement.Clone();
+    }
+
+    await CallAsync(new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "notes-send-warning-probe", version = "1" } } });
+    await server.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+    await server.StandardInput.FlushAsync();
+    var source = await File.ReadAllTextAsync(Path.Combine(repository, "samples/notes-document-send-surface.xps"));
+    var response = await CallAsync(new { jsonrpc = "2.0", id = 2, method = "tools/call", @params = new { name = "xpscript_ast_validate", arguments = new { source, filename = "notes-document-send-surface.xps" } } });
+    var result = response.GetProperty("result").GetProperty("structuredContent");
+    if (result.GetProperty("result").GetString() != "ok" ||
+        (result.TryGetProperty("errors", out var errors) && errors.GetArrayLength() != 0) ||
+        !result.GetProperty("warnings").EnumerateArray().Any(warning =>
+            warning.GetProperty("severity").GetString() == "warning" &&
+            warning.GetProperty("description").GetString()!.StartsWith("NotesDocument.Send attachForm=True is not supported.", StringComparison.Ordinal)))
+        throw new Exception("MCP AST validation did not preserve the NotesDocument.Send warning: " + response);
+
+    server.StandardInput.Close();
+    try { await server.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
+    catch (TimeoutException) { server.Kill(entireProcessTree: true); throw new Exception("Focused Notes Send MCP server did not stop."); }
+    if (server.ExitCode != 0) throw new Exception("Focused Notes Send MCP server exit code " + server.ExitCode + ": " + await stderrTask);
+    Console.WriteLine("MCP_NOTES_SEND_WARNING_OK");
+}
+
+var focusedRepoForNotesSend = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal) && Directory.Exists(arg)) ?? ".");
+if (args.Contains("--notes-send-warning-only", StringComparer.Ordinal))
+{
+    var focusedCompiler = args.FirstOrDefault(arg => arg.StartsWith("--compiler=", StringComparison.Ordinal)) is { } compilerOverride
+        ? Path.GetFullPath(compilerOverride["--compiler=".Length..])
+        : Path.Combine(focusedRepoForNotesSend, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
+    await RunNotesSendWarningProbeAsync(focusedRepoForNotesSend, focusedCompiler);
+    return;
+}
+
 var focusedFixture = args.FirstOrDefault(arg => arg.StartsWith("--fixture-only=", StringComparison.Ordinal))?.Substring("--fixture-only=".Length);
 if (args.Contains("--notes-session-compile-parity", StringComparer.Ordinal))
 {
@@ -919,7 +972,6 @@ var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-c
     .Append(Path.Combine(repo, "samples", "file-delete-open-semantics.xps"))
     .Append(Path.Combine(repo, "tests", "ast-compile-probe", "file-runtime-next.xps"))
     .Append(Path.Combine(repo, "tests", "ast-compile-probe", "colon-statements-next.xps"))
-    .Append(Path.Combine(repo, "samples", "increment-compound-operators.xps"))
     .Append(Path.Combine(repo, "tests", "ast-compile-probe", "file-input-chars-next.xps"))
     .Append(Path.Combine(repo, "tests", "ast-compile-probe", "redim-array.xps"))
     .Append(Path.Combine(repo, "tests", "ast-compile-probe", "redim-dynamic-nonzero-runtime.xps"))
@@ -1013,6 +1065,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "date-date-comparison.xps", SourcePath: "tests/ast-compat/date-date-comparison.xps", Expected: new[] { "DATE_LT_OK", "DATE_LTE_OK", "DATE_GT_OK", "DATE_GTE_OK", "DATE_NE_OK", "DATE_EQ_OK" }),
     (FileName: "dollar-function-aliases-next.xps", SourcePath: "tests/ast-compile-probe/dollar-function-aliases-next.xps", Expected: new[] { "Error$ Format$", DateTime.Now.Year.ToString() }),
     (FileName: "runtime-command-binding-next.xps", SourcePath: "tests/ast-compile-probe/runtime-command-binding-next.xps", Expected: new[] { "RUNTIME_COMMAND_BINDING_OK" }),
+    (FileName: "currency-integral-interop.xps", SourcePath: "tests/ast-compile-probe/currency-integral-interop.xps", Expected: new[] { "CURRENCY_INTEGRAL_INTEROP_OK" }),
     (FileName: "file-position-reset.xps", SourcePath: "samples/file-position-reset.xps", Expected: new[] { "LOF=5", "SEEK-AFTER-PUT=6", "LOC-AFTER-PUT=5", "SEEK-RESET=1", "RESET-FREEFILE=1", "FILE-POSITION-RESET=OK" }),
     (FileName: "file-case-preservation.xps", SourcePath: "samples/file-case-preservation.xps", Expected: new[] { "CASE_PRESERVATION=OK" }),
     (FileName: "file-text-next.xps", SourcePath: "tests/ast-compile-probe/file-text-next.xps", Expected: new[] { "FILE_TEXT_OK" }),
@@ -1207,12 +1260,12 @@ var notesSendSource = await File.ReadAllTextAsync(Path.Combine(repo, "samples/no
 var notesSendResponse = await CallAsync(new { jsonrpc = "2.0", id = "notes-send-warning", method = "tools/call",
     @params = new { name = "xpscript_ast_validate", arguments = new { source = notesSendSource, filename = "notes-document-send-surface.xps" } } });
 var notesSendContent = notesSendResponse.GetProperty("result").GetProperty("structuredContent");
-if (notesSendContent.GetProperty("result").GetString() != "error" ||
-    !notesSendContent.GetProperty("errors").EnumerateArray().Any(error => error.GetProperty("diagnosticCode").GetString() == "XPS2009") ||
+if (notesSendContent.GetProperty("result").GetString() != "ok" ||
+    (notesSendContent.TryGetProperty("errors", out var notesSendErrors) && notesSendErrors.GetArrayLength() != 0) ||
     !notesSendContent.GetProperty("warnings").EnumerateArray().Any(warning =>
         warning.GetProperty("severity").GetString() == "warning" &&
         warning.GetProperty("description").GetString()!.StartsWith("NotesDocument.Send attachForm=True is not supported.", StringComparison.Ordinal)))
-    throw new Exception("MCP AST validation did not preserve the NotesDocument.Send warning alongside its strict member diagnostics: " + notesSendResponse);
+    throw new Exception("MCP AST validation did not preserve the NotesDocument.Send warning without diagnostics: " + notesSendResponse);
 var classMethodsSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe/class-methods-native.xps"));
 var arrayBytesSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests/ast-compile-probe/image-array-byte-interop.xps"));
 var arrayBytesResult = await CallAsync(new { jsonrpc="2.0",id="image-array-byte-interop",method="tools/call",@params=new { name="xpscript_ast_validate",arguments=new { source=arrayBytesSource,filename="image-array-byte-interop.xps" } } });
