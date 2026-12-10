@@ -8,12 +8,21 @@ corpus, all six bounded CLI shards, the Regex runtime checks, all five
 documented function batches (including optional Base64 charsets and
 Randomize/Rnd), the CCur four-place rounding, both Currency boundaries and
 positive/negative Currency-range regressions,
-and the CLI/MCP runtime-feature selection probe. The CCur sample checks a typed
+and the CLI/MCP runtime-feature selection probe. Regex rejection cases now also
+execute through MCP-generated artifacts for invalid syntax, over-limit length,
+control characters, and timeout. The CCur sample checks a typed
 Currency constant and also passed through the MCP runtime probe. Regex checks include CLI/MCP acceptance at the
 4096-character boundary, CLI rejection of over-limit and control-character
 patterns, malformed-pattern errors, and the 250 ms timeout.
 This verifies the current regression suite, not every documented language or
 runtime API behavior; the AST Definition of Done remains open.
+
+A textual inventory of the callable signatures in the conversion, string,
+Regex, and math/date sections of `docs/language-reference.md` found 88
+function-shaped entries, each with at least one `.xps` call in `samples/`,
+`tests/`, or `demo/`. This confirms sample invocation coverage only; it does not
+prove runtime assertions, FullTest wiring, overload/edge coverage, or legacy
+parity for every entry.
 
 On 2026-12-10, the Currency coverage audit found that integral assignments and
 mixed Currency/integer arithmetic and comparisons were not lowered consistently
