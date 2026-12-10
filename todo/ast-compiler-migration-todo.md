@@ -1043,9 +1043,12 @@ The first AST proof of concept is complete when:
     compare success, generated/runtime behavior, diagnostic codes, source paths,
     lines, and columns. Keep these comparisons in `CompilerMcpProtocolProbe`
     and the Language FullTest.
-  - [ ] Audit differences in command-line arguments, target selection, and
+  - [x] Audit differences in command-line arguments, target selection, and
     runtime execution separately from parser/binder parity; document any
-    interface-specific behavior that is intentional.
+    interface-specific behavior that is intentional in
+    `docs/ast-cli-mcp-interface-parity.md`. CLI help and MCP tool schemas were
+    inspected directly. Matching-source success/runtime/diagnostic parity is
+    tracked separately below.
 - [x] Remove legacy parser/transpiler implementation from the product tree.
   `AdvancedXPScriptTranspiler`, `XPScriptTranspiler`, the rejection guard and
   expression oracle are deleted. Legacy CLI aliases are removed and their
