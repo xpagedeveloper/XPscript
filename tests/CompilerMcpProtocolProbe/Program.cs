@@ -856,6 +856,25 @@ if (responseJsonSchemaDefinition.GetProperty("signature").GetString() != "XPAi.R
     responseJsonSchemaDefinition.GetProperty("kind").GetString() != "property")
     throw new Exception("MCP symbol discovery omitted the XPAi.ResponseJsonSchema property contract: " + responseJsonSchemaDefinition);
 Mark("xpai-responsejsonschema-symbol-response");
+var structuredOutputSymbols = await CallAsync(new { jsonrpc="2.0", id=7, method="tools/call", @params=new { name="xpscript_symbols", arguments=new { search="XPAi.SetResultClass" } } });
+var setResultClassDefinition = structuredOutputSymbols.GetProperty("result").GetProperty("structuredContent")
+    .EnumerateArray().Single(definition => definition.GetProperty("name").GetString() == "XPAi.SetResultClass");
+if (setResultClassDefinition.GetProperty("signature").GetString() != "XPAi.SetResultClass(contract As Object, Optional name As String = Nothing, Optional strict As Boolean = Nothing)")
+    throw new Exception("MCP symbol discovery omitted the optional XPAi.SetResultClass overload contract: " + setResultClassDefinition);
+if (!setResultClassDefinition.GetProperty("parameters").EnumerateArray()
+        .Select(parameter => parameter.GetProperty("name").GetString())
+        .SequenceEqual(["contract", "name", "strict"]))
+    throw new Exception("MCP symbol discovery omitted XPAi.SetResultClass parameter metadata: " + setResultClassDefinition);
+var setJsonSchemaSymbols = await CallAsync(new { jsonrpc="2.0", id=8, method="tools/call", @params=new { name="xpscript_symbols", arguments=new { search="XPAi.SetJsonSchema" } } });
+var setJsonSchemaDefinition = setJsonSchemaSymbols.GetProperty("result").GetProperty("structuredContent")
+    .EnumerateArray().Single(definition => definition.GetProperty("name").GetString() == "XPAi.SetJsonSchema");
+if (setJsonSchemaDefinition.GetProperty("signature").GetString() != "XPAi.SetJsonSchema(schema As Object, Optional name As String = Nothing, Optional strict As Boolean = Nothing)")
+    throw new Exception("MCP symbol discovery omitted the optional XPAi.SetJsonSchema overload contract: " + setJsonSchemaDefinition);
+if (!setJsonSchemaDefinition.GetProperty("parameters").EnumerateArray()
+        .Select(parameter => parameter.GetProperty("name").GetString())
+        .SequenceEqual(["schema", "name", "strict"]))
+    throw new Exception("MCP symbol discovery omitted XPAi.SetJsonSchema parameter metadata: " + setJsonSchemaDefinition);
+Mark("xpai-structured-overload-symbols");
 if (args.Contains("--xpai-symbols-only", StringComparer.Ordinal))
 {
     Console.WriteLine("MCP_XPAI_SYMBOLS_OK");

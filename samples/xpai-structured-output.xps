@@ -34,6 +34,11 @@ Sub Main()
     Set schemaSnapshot = ai.ResponseJsonSchema
     If CStr(schemaSnapshot.Root.AsObject().Get("type")) <> "object" Then Error 5, "Expected ResponseJsonSchema to return a defensive clone"
 
+    Call ai.SetResultClass(contract, "privacy_answer_named")
+    If ai.JsonSchemaName <> "privacy_answer_named" Or Not ai.JsonSchemaStrict Then Error 5, "Expected two-argument SetResultClass to update the name and keep strict mode"
+    Call ai.SetResultClass(contract, "privacy_answer_non_strict", False)
+    If ai.JsonSchemaName <> "privacy_answer_non_strict" Or ai.JsonSchemaStrict Then Error 5, "Expected three-argument SetResultClass to update name and strict mode"
+
     ' Direct XPJsonSchema/XPAi interop must work at runtime without a network call.
     Set schema = New XPJsonSchema
     schema.Type = "object"
@@ -41,6 +46,11 @@ Sub Main()
     schema.AdditionalProperties = False
     Call ai.SetJsonSchema(schema)
     If Not ai.HasJsonSchema Then Error 5, "Expected XPJsonSchema to configure XPAi structured output"
+    If ai.JsonSchemaName <> "privacy_answer_non_strict" Or ai.JsonSchemaStrict Then Error 5, "Expected one-argument SetJsonSchema to preserve schema settings"
+    Call ai.SetJsonSchema(schema, "raw_schema_named")
+    If ai.JsonSchemaName <> "raw_schema_named" Or ai.JsonSchemaStrict Then Error 5, "Expected two-argument SetJsonSchema to update the name and keep strict mode"
+    Call ai.SetJsonSchema(schema, "raw_schema_strict", True)
+    If ai.JsonSchemaName <> "raw_schema_strict" Or Not ai.JsonSchemaStrict Then Error 5, "Expected three-argument SetJsonSchema to update name and strict mode"
 
     Call ai.ClearJsonSchema()
     If ai.HasJsonSchema Then Error 5, "Expected ClearJsonSchema to remove the structured output schema"

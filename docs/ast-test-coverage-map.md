@@ -81,6 +81,10 @@ property and the URL used for requests.
 with the structured-schema name/strict flags. The compiler symbol catalog and
 MCP probe expose the property as `XPAi.ResponseJsonSchema As Variant` for
 type-ahead consumers.
+The structured-output sample exercises the one-, two-, and three-argument
+forms of both `SetResultClass` and `SetJsonSchema`, including the behavior that
+omitted name/strict arguments preserve the current settings. The catalog and
+MCP probe expose both methods' optional arguments for type-ahead consumers.
 
 `CompilerMcpProtocolProbe` also asserts that `xpscript_symbols` returns the
 variadic `XPAi.StreamCallback` signature with `isParamArray: true`, preserving

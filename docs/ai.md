@@ -186,7 +186,7 @@ Call ai.SetJsonSchema(schema, "result_name")
 Call ai.SetJsonSchema(schema, "result_name", True)
 ```
 
-`ResponseJsonSchema` gets a cloned configured schema or sets a raw schema. `HasJsonSchema` reports whether one is configured. `ClearJsonSchema()` removes it. `JsonSchemaName` defaults to `response`, and `JsonSchemaStrict` defaults to `True`.
+`ResponseJsonSchema` gets a cloned configured schema or sets a raw schema. `HasJsonSchema` reports whether one is configured. `ClearJsonSchema()` removes it. `JsonSchemaName` defaults to `response`, and `JsonSchemaStrict` defaults to `True`. The optional name and strict arguments update those properties; omitting either argument preserves its current property value.
 
 The generated request uses OpenAI-compatible `response_format.type = "json_schema"`. Provider support depends on the configured endpoint implementing that request shape.
 

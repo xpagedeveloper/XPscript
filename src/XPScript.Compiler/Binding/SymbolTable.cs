@@ -115,6 +115,15 @@ public sealed class SymbolTable
                 Declare(new FunctionSymbol(definition.Name, returnType,
                     parameterTypes[..1], semanticReturnType, semanticParameterTypes[..1]));
             }
+            if (definition.Name.Equals("XPAi.SetResultClass", StringComparison.OrdinalIgnoreCase) ||
+                definition.Name.Equals("XPAi.SetJsonSchema", StringComparison.OrdinalIgnoreCase))
+            {
+                for (var parameterCount = 1; parameterCount < parameterTypes.Length; parameterCount++)
+                {
+                    Declare(new FunctionSymbol(definition.Name, returnType,
+                        parameterTypes[..parameterCount], semanticReturnType, semanticParameterTypes[..parameterCount]));
+                }
+            }
             if (definition.Name.Equals("Request.Files", StringComparison.OrdinalIgnoreCase))
                 Declare(new FunctionSymbol(definition.Name, returnType, [], semanticReturnType, []));
         }
