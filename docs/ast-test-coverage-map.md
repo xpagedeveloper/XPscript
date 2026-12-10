@@ -29,6 +29,10 @@ both CLI and MCP-generated artifacts in Language FullTest.
 This verifies the current regression suite, not every documented language or
 runtime API behavior; the AST Definition of Done remains open.
 
+The local Windows Notes FullTest passed on 2026-12-10, including Notes
+collection Count/Long arithmetic and the strict Notes runtime surface audit.
+It remains a local Windows-only suite.
+
 The subsequent local Windows Language FullTest rerun included the `Str(0)`
 batch-2 assertion and passed. The assertion checks the documented leading
 space for nonnegative `Str` input; built-in overload, boundary, and complete
