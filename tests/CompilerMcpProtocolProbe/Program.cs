@@ -281,6 +281,23 @@ async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath
 
 async Task RunFocusedDeftypeProbeAsync(string repository, string compilerPath)
 {
+    static ProcessStartInfo CreateArtifactStartInfo(string artifactPath, string workingDirectory)
+    {
+        if (Directory.Exists(artifactPath))
+            artifactPath = Path.Combine(artifactPath, "Generated.dll");
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = artifactPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? "dotnet" : artifactPath,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            WorkingDirectory = workingDirectory
+        };
+        if (artifactPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            startInfo.ArgumentList.Add(artifactPath);
+        return startInfo;
+    }
+
     var sourcePath = Path.Combine(repository, "tests", "ast-compile-probe", "deftype-native-defaults.xps");
     var source = await File.ReadAllTextAsync(sourcePath);
     var cli = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = repository };
@@ -292,8 +309,7 @@ async Task RunFocusedDeftypeProbeAsync(string repository, string compilerPath)
     if (cliProcess.ExitCode != 0) throw new Exception($"DefType CLI compilation failed: {cliOutput}{Environment.NewLine}{cliError}");
     using var cliJson = JsonDocument.Parse(cliOutput);
     var cliArtifact = cliJson.RootElement.GetProperty("output").GetString()!;
-    var cliRun = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = repository };
-    cliRun.ArgumentList.Add(cliArtifact);
+    var cliRun = CreateArtifactStartInfo(cliArtifact, repository);
     using var cliApp = Process.Start(cliRun) ?? throw new Exception("Could not start DefType CLI application.");
     var cliStdout = await cliApp.StandardOutput.ReadToEndAsync();
     var cliStderr = await cliApp.StandardError.ReadToEndAsync();
@@ -323,8 +339,7 @@ async Task RunFocusedDeftypeProbeAsync(string repository, string compilerPath)
     var content = response.GetProperty("result").GetProperty("structuredContent");
     if (content.GetProperty("result").GetString() != "ok") throw new Exception("DefType MCP compilation failed: " + response);
     var mcpArtifact = content.GetProperty("output").GetString()!;
-    var mcpRun = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = repository };
-    mcpRun.ArgumentList.Add(mcpArtifact);
+    var mcpRun = CreateArtifactStartInfo(mcpArtifact, repository);
     using var mcpApp = Process.Start(mcpRun) ?? throw new Exception("Could not start DefType MCP application.");
     var mcpStdout = await mcpApp.StandardOutput.ReadToEndAsync();
     var mcpStderr = await mcpApp.StandardError.ReadToEndAsync();
