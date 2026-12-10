@@ -33,6 +33,17 @@ probe: CLI and MCP both return XPS2003 (`ArgumentTypeMismatch`) for
 `list-parameter-type-error.xps`. The probe now checks matching code and source
 span across both surfaces.
 
+On 2026-12-10, the XPSpreadsheet runtime fixture was expanded against the
+documented member list. It now checks workbook/worksheet metadata and paths,
+cell coordinates, range dimensions, formatting reads, AutoFit, worksheet/cell/
+range clearing, AutoFilter clearing, and Open/Save/SaveAs/Close behavior. The
+fixture runs through `AstSpreadsheetRuntimeProbe` in XP Runtime FullTest; the
+complete local Windows XP Runtime FullTest passed with the expanded fixture.
+The full local Windows `CompilerMcpProtocolProbe` also passed and validated the
+fixture through CLI and MCP. MCP-generated runtime execution of spreadsheet
+file I/O is not covered because the MCP compile source directory is temporary.
+The broader Spreadsheet compatibility row remains partial.
+
 ## Full Windows compatibility corpus — 2026-11-30
 
 The full `tests/ast-compat/run-ast-compat.ps1` run compiled and executed 79
