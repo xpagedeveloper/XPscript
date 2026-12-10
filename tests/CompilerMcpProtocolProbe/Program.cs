@@ -537,7 +537,7 @@ if (focusedFixture is not null)
     var expected = focusedFixture switch
     {
         "regex-runtime" => new[] { "REGEX_RUNTIME=OK", "REGEX_MAX_LENGTH=OK" },
-        "reference-runtime-batch5" => new[] { "RANDOMIZE_NO_SEED=True", "RND_ZERO_REPEAT=True", "RND_NEGATIVE_REPEAT=True", "RND_POSITIVE_RANGE=True", "RND_SEEDED_SEQUENCE=True", "RND_SEEDED_NEXT=True", "RND_NUMERIC_PROMOTION=True", "RND_TYPE=SINGLE" },
+        "reference-runtime-batch5" => new[] { "TIMER_RANGE=True", "TIMER_TYPE=SINGLE", "RANDOMIZE_NO_SEED=True", "RND_ZERO_REPEAT=True", "RND_NEGATIVE_REPEAT=True", "RND_POSITIVE_RANGE=True", "RND_SEEDED_SEQUENCE=True", "RND_SEEDED_NEXT=True", "RND_NUMERIC_PROMOTION=True", "RND_TYPE=SINGLE", "RANDOMIZE_EXPLICIT_TIMER_REPLAY=True" },
         "regex-invalid-pattern" or "regex-pattern-too-long" or "regex-control-character" or "regex-timeout" or "asc-empty-error" or "asc-null-error" or "sqr-negative-error" => Array.Empty<string>(),
         "ccur-currency-rounding" => new[] { "CCUR_POSITIVE_PRECISION=True", "CCUR_NEGATIVE_PRECISION=True", "CCUR_TIES_TO_EVEN=True", "CCUR_STRING=True", "CCUR_EMPTY=True", "CCUR_CONSTANT=True", "CCUR_CURRENCY_BOUNDARIES=True", "CCUR_TYPE=CURRENCY" },
         "initialized-module-date-next" => new[] { "INITIALIZED_MODULE_DATE_BYREF_OK" },

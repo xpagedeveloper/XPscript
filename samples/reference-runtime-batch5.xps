@@ -8,8 +8,13 @@ Sub Main()
     Dim positiveRnd As Double
     Dim firstSeedValue As Double
     Dim secondSeedValue As Double
+    Dim timerSeed As Double
+    Dim timerSeedValue As Double
 
+    timerSeed = Timer()
     Randomize
+    Print "TIMER_RANGE=" & CStr((timerSeed >= 0) And (timerSeed < 86400))
+    Print "TIMER_TYPE=" & TypeName(Timer())
     unseededRnd = Rnd()
     Print "RANDOMIZE_NO_SEED=" & CStr((unseededRnd >= 0) And (unseededRnd < 1))
 
@@ -32,4 +37,10 @@ Sub Main()
     Print "RND_SEEDED_NEXT=" & CStr(secondSeedValue = Rnd())
     Print "RND_NUMERIC_PROMOTION=" & CStr(Rnd() + 1 > 1)
     Print "RND_TYPE=" & TypeName(Rnd())
+
+    timerSeed = Timer()
+    Randomize timerSeed
+    timerSeedValue = Rnd()
+    Randomize timerSeed
+    Print "RANDOMIZE_EXPLICIT_TIMER_REPLAY=" & CStr(timerSeedValue = Rnd())
 End Sub

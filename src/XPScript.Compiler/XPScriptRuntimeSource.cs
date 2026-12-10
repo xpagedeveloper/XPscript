@@ -182,7 +182,11 @@ internal static class XPScriptRuntime
     }
     public static void Randomize()
     {
-        lock (RandomLock) { Random = new Random(); LastRandomValue = 0f; }
+        lock (RandomLock)
+        {
+            Random = new Random(unchecked((int)(Timer() * 100f)));
+            LastRandomValue = 0f;
+        }
     }
     public static void Randomize(object? seed)
     {
@@ -570,7 +574,7 @@ internal static class XPScriptRuntime
         return DirEnumerator.Current;
     }
 
-    public static double Timer() => DateTime.Now.TimeOfDay.TotalSeconds;
+    public static float Timer() => (float)Math.Round(DateTime.Now.TimeOfDay.TotalSeconds, 2, MidpointRounding.AwayFromZero);
     public static void Beep() => Console.Beep();
 
     public static string InputBox(object? prompt)

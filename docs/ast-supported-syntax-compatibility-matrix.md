@@ -188,6 +188,18 @@ six AST CLI shards). Sequence equality across platforms remains unverified;
 LotusScript documents the sequence as platform-dependent. This audit item is
 implemented, while the broader function-by-function DoD remains open.
 
+HCL specifies that `Timer` returns `Single` seconds since midnight rounded to
+the nearest hundredth, and that argumentless `Randomize` uses Timer as its
+seed. The AST runtime previously used the default entropy-seeded .NET Random
+constructor and did not expose Timer in the function catalog. `Timer` is now
+cataloged as a Single-returning built-in, returns rounded hundredths, and
+argumentless `Randomize` seeds from its hundredths count. The batch5 fixture
+asserts its runtime type/range, argumentless Randomize execution, and replay
+when Timer is passed explicitly. Focused CLI and MCP probes and the complete
+local Windows Language FullTest pass (`FULLTEST_SUITE_PASSED=language`, 92
+compatibility fixtures, six AST CLI shards). Exact pseudo-random values remain
+platform-dependent per HCL.
+
 A follow-up textual sweep finds at least one call-shaped occurrence for all 113
 function names listed in the language-reference tables across checked-in
 samples, demos, and AST probes. This is only an inventory signal: it does not

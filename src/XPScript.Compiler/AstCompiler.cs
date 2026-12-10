@@ -776,6 +776,8 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("Rnd", typeof(float), [typeof(object)], XpTypeSymbol.FromClr(typeof(float)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Randomize", typeof(void), []));
         symbols.Declare(new FunctionSymbol("Randomize", typeof(void), [typeof(object)], null, [XpTypeSymbol.Variant]));
+        symbols.Declare(new FunctionSymbol("Timer", typeof(float), [], XpTypeSymbol.FromClr(typeof(float)), [])
+        { NativeTargetName = "XPScriptRuntime.Timer" });
         symbols.Declare(new FunctionSymbol("ShellId", typeof(long), [typeof(object)], XpTypeSymbol.FromClr(typeof(long)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("ShellId", typeof(long), [typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(long)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("ShellExecute", typeof(object), [typeof(object), typeof(object), typeof(object)], XpTypeSymbol.User("XPShellResult"), [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
