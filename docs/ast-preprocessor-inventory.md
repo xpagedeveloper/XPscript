@@ -220,6 +220,29 @@ through the focused CLI/MCP probe. Remaining Notes declaration, lifecycle and
 value rewrites in `NotesRuntimePreprocessor` are still active and remain part
 of the migration audit.
 
+### Active Notes source rewrite ownership and exit criteria
+
+The following inventory makes the remaining `NotesRuntimePreprocessor`
+responsibilities explicit. A rewrite is migrated only when the AST/binder owns
+its behavior, representative CLI and MCP fixtures preserve output and source
+diagnostics, and host-dependent behavior is covered by the local Windows Notes
+FullTest where applicable.
+
+| Active behavior | Current owner | Existing evidence | Migration still required |
+| --- | --- | --- | --- |
+| Notes declaration storage, `As New`, and initializer expansion | `NotesRuntimePreprocessor.Transform` | `NotesFullRuntimeSurfaceAudit`; `notes-session-identity.xps`; `notes-session-constructor-forms.xps` | Move all typed/Variant storage decisions and constructor argument handling into declaration binding/lowering; cover every supported local and module initializer shape and diagnostic. |
+| Variant-backed `Set` replacement and object lifecycle | `TryGetNotesSetAssignment`, `TryGetStandaloneRecycleTarget` | `NotesFullRuntimeSurfaceAudit`; `notes-session-identity.xps`; local Windows Notes FullTest | Make assignment lowering own single evaluation, replacement recycling, `Nothing`, and `Recycle` semantics; include aliasing and constructor/factory results in runtime coverage. |
+| `NotesItem.Values`, `NotesDocument.GetItemValue`, and indexed item reads | `TryRewriteNotesItemValueReads` and `RewriteNotesItemValueExpression` | Typed paths in `notes-session-identity.xps`; runtime/value samples in Notes FullTest | Move dynamic and typed value access to bound call/property/index nodes; cover nested calls, indexes, assignment right sides, and Variant receivers through CLI/MCP and Notes runtime. |
+| Variant-backed `NotesSession.ConvertMIME` assignment | `TryGetConvertMimeAssignment` | `NotesFullRuntimeSurfaceAudit`; typed direct-binding cases in `notes-session-identity.xps` | Bind the property/API for every supported receiver type and remove the Variant-only source rewrite after runtime parity is covered. |
+| Nothing-returning Notes member normalization | `TryRewriteNothingReturningMembers` | `notes-session-identity.xps`; typed missing-document Windows Notes run; surface audit | Make result nullability and assignment conversion explicit in bound expressions; cover typed and Variant results, comparisons, nesting, and CLI/MCP diagnostic/source-map parity. |
+
+These are separate migration slices: passing a typed Notes compile fixture does
+not establish the Variant fallback or host runtime behavior. The broad Notes
+FullTest is local Windows-only by project policy; dependency-free parsing and
+CLI/MCP parity remain covered by the Language FullTest across its configured
+platforms. The transform is not removable until every row has migrated and its
+evidence has moved to the appropriate permanent suite.
+
 The active `AstCompiler` Notes runtime gate reads parsed identifier tokens, so Notes names found only in comments or strings do not inject the runtime. The `notes-runtime-text-only-next.xps` generated-source fixture checks runtime omission and literal preservation; the focused MCP probe also checks unchanged CLI/MCP runtime output. The unused `NotesRuntimeFeatures.Detect(string)` source scanner and its call/comment-scanning helpers were removed after confirming there were no production or test callers. `NotesRuntimePreprocessor` now preserves uninitialized procedure-local declarations for twelve generated Notes runtime classes, including `NotesDateTime`, `NotesAgent` and `NotesStream`, keeping their declared types instead of lowering them to `Variant`; `AstNotesRuntimeSurfaceSupport` imports overload-expanded signatures from those generated runtime classes into the AST symbol table, preserving C# `ref`/`out` modifiers. `NotesFullRuntimeSurfaceAudit` verifies the core runtime class members and typed NotesStream storage/member binding. The client-free `notes-session-core-next.xps` fixture passes CLI/MCP execution, and `notes-session-identity.xps` exercises the typed surfaces and lifecycle syntax through CLI/MCP compile parity, including NotesDateTime `IsValidDate`/`SetNow`, NotesAgent `Name`/`Trigger`, typed `Values`/`GetItemValue` reads and Nothing-returning member normalization. The Windows Notes FullTest passed on 2026-12-05 with these extensions. A broader typed expansion caused native `int`/AST `long` mismatches in the DXL FullTest, so those additional Notes types remain on the Variant path until native numeric conversions are handled. Actual Notes API runtime remains host-dependent. Other initialized module fields, constructor forms beyond the covered session cases, Variant-backed Notes value reads, and Variant-backed `ConvertMIME` assignments remain active audit work.
 
 Application UI and executable metadata are now selected from parsed assignment nodes. The AST compiler emits build markers from literal right-hand-side values, including assignments in top-level statements. The compilation snapshot reuses the parsed unit to stage `Application.Icon` dependencies; it no longer runs `ApplicationObjectPreprocessor` or rewrites XPscript source for metadata. `ApplicationUiMetadataProbe` covers icon metadata, missing/empty icons, and Windows executable output; its focused Windows wrapper run passed. `AstApplicationRuntimeProbe` verifies icon dependency inclusion and ignores comment/string-only mentions; its focused Windows run passed. Both probes are wired into XP Runtime FullTest, which passed on Windows on 2026-12-05 with both Application checkpoints green. The Language FullTest also passed on Windows, including CLI/MCP runtime-feature selection. The wider pre-parse pass audit remains open.
