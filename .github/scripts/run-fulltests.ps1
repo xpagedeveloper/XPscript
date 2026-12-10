@@ -242,6 +242,15 @@ if ($Suite -eq 'language') {
   Compile-Xps './tests/ast-compile-probe/regex-timeout.xps' 'regex-timeout'
   $regexTimeout = Invoke-CompiledXps 'regex-timeout' @() 'Regex 250 ms timeout runtime error'
   if ($regexTimeout.ExitCode -eq 0 -or $regexTimeout.Output -notmatch '(?i)timed out|timeout') { throw "Regex matching did not enforce the documented timeout (tests/ast-compile-probe/regex-timeout.xps:12).`n$($regexTimeout.Output)" }
+  foreach ($regexFailure in @(
+      @{ Name = 'regex-invalid-pattern'; Label = 'invalid pattern' },
+      @{ Name = 'regex-pattern-too-long'; Label = 'pattern length limit' },
+      @{ Name = 'regex-control-character'; Label = 'control character' },
+      @{ Name = 'regex-timeout'; Label = 'matching timeout' }
+    )) {
+    $regexFailureMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', "--fixture-only=$($regexFailure.Name)") $compileTimeoutMilliseconds "MCP Regex $($regexFailure.Label) runtime error"
+    if ($regexFailureMcp.ExitCode -ne 0 -or $regexFailureMcp.Output -notmatch "MCP_FOCUSED_RUNTIME_OK fixture=$($regexFailure.Name)") { throw "MCP Regex $($regexFailure.Label) runtime error mismatch (tests/ast-compile-probe/$($regexFailure.Name).xps).`n$($regexFailureMcp.Output)" }
+  }
   Write-Host 'REGEX_CLI_MCP_RUNTIME_OK'
   Write-Host 'REGEX_INVALID_PATTERN_ERROR_OK'
   Write-Host 'REGEX_PATTERN_LENGTH_LIMIT_OK'

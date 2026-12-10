@@ -15,7 +15,7 @@ string GetProbeRoot(string repository, string key)
     return root;
 }
 
-async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, string fixtureName, string[] expected, bool execute = true)
+async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, string fixtureName, string[] expected, bool execute = true, string? expectedRuntimeFailure = null)
 {
     var root = GetProbeRoot(repository, "runtime");
     var serverStart = new ProcessStartInfo("dotnet")
@@ -156,8 +156,18 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
             try { await app.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
             catch (TimeoutException) { app.Kill(entireProcessTree:true); throw new Exception("MCP-generated Resume fixture exceeded 30 seconds."); }
             await Task.WhenAll(stdoutTask, appStderrTask);
-            var actual = (await stdoutTask).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (app.ExitCode != 0 || !actual.SequenceEqual(expected)) throw new Exception($"MCP runtime Resume mismatch. Exit={app.ExitCode}; output={string.Join(" | ", actual)}; stderr={await appStderrTask}");
+            var stdout = await stdoutTask;
+            var stderr = await appStderrTask;
+            if (expectedRuntimeFailure is not null)
+            {
+                if (app.ExitCode == 0 || !(stdout + stderr).Contains(expectedRuntimeFailure, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception($"MCP runtime failure mismatch for {fixtureName}. Exit={app.ExitCode}; output={stdout}; stderr={stderr}");
+            }
+            else
+            {
+                var actual = stdout.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (app.ExitCode != 0 || !actual.SequenceEqual(expected)) throw new Exception($"MCP runtime Resume mismatch. Exit={app.ExitCode}; output={string.Join(" | ", actual)}; stderr={stderr}");
+            }
         }
     }
     server.StandardInput.Close();
@@ -527,6 +537,7 @@ if (focusedFixture is not null)
     var expected = focusedFixture switch
     {
         "regex-runtime" => new[] { "REGEX_RUNTIME=OK", "REGEX_MAX_LENGTH=OK" },
+        "regex-invalid-pattern" or "regex-pattern-too-long" or "regex-control-character" or "regex-timeout" => Array.Empty<string>(),
         "ccur-currency-rounding" => new[] { "CCUR_POSITIVE_PRECISION=True", "CCUR_NEGATIVE_PRECISION=True", "CCUR_TIES_TO_EVEN=True", "CCUR_STRING=True", "CCUR_EMPTY=True", "CCUR_CONSTANT=True", "CCUR_CURRENCY_BOUNDARIES=True", "CCUR_TYPE=CURRENCY" },
         "initialized-module-date-next" => new[] { "INITIALIZED_MODULE_DATE_BYREF_OK" },
         "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
@@ -628,7 +639,15 @@ if (focusedFixture is not null)
         !focusedFixture.Equals("ui-dialog-functions", StringComparison.OrdinalIgnoreCase) &&
         !focusedFixture.Equals("notes-session-identity", StringComparison.OrdinalIgnoreCase) &&
         !focusedFixture.Equals("notes-agent-runtime-test", StringComparison.OrdinalIgnoreCase);
-    await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected, execute);
+    var expectedRuntimeFailure = focusedFixture switch
+    {
+        "regex-invalid-pattern" => "Regex pattern is invalid",
+        "regex-pattern-too-long" => "at most 4096 characters",
+        "regex-control-character" => "contains a control character",
+        "regex-timeout" => "timed out",
+        _ => null
+    };
+    await RunFocusedRuntimeProbeAsync(focusedRepo, focusedCompiler, focusedFixture, expected, execute, expectedRuntimeFailure);
     return;
 }
 var focusedDiagnosticFixture = args.FirstOrDefault(arg => arg.StartsWith("--diagnostic-fixture-only=", StringComparison.Ordinal))?.Substring("--diagnostic-fixture-only=".Length);
