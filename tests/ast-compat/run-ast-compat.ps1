@@ -385,10 +385,6 @@ foreach ($test in $tests) {
     if ($publishedActual) {
         $legacyComparableActual = @($actual | Where-Object { $_ -notmatch '^(TIMER_TYPE|RND_SEEDED_SEQUENCE|RND_SEEDED_NEXT|RANDOMIZE_EXPLICIT_TIMER_REPLAY)=' })
         $legacyComparablePublished = @($publishedActual | Where-Object { $_ -notmatch '^(TIMER_TYPE|RND_SEEDED_SEQUENCE|RND_SEEDED_NEXT|RANDOMIZE_EXPLICIT_TIMER_REPLAY)=' })
-        if ($test.LegacyExpected) {
-            $legacyComparableActual = @($legacyComparableActual | Where-Object { $_ -notmatch '^TIMER_TYPE=' })
-            $legacyComparablePublished = @($legacyComparablePublished | Where-Object { $_ -notmatch '^TIMER_TYPE=' })
-        }
         if (($legacyComparableActual -join "`n") -cne ($legacyComparablePublished -join "`n")) {
             throw "Published/AST runtime mismatch: fixture=$($test.Name) source=$source. Published [$($legacyComparablePublished -join ', ')] but AST [$($legacyComparableActual -join ', ')]"
         }
