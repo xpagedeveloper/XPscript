@@ -953,17 +953,57 @@ Target outcome: unchanged files should be able to reuse their AST and bound sema
 
 ## Investigation questions
 
-- [ ] Should the lexer/parser be handwritten or use a parser-generator library?
-- [ ] If considering a dependency, evaluate maintenance, license, performance, diagnostics, recovery and incremental parsing support.
-- [ ] Should syntax nodes be immutable?
-- [ ] Should tokens be first-class syntax nodes similar to Roslyn?
-- [ ] How much trivia must be retained for future formatting/refactoring?
-- [ ] Which current preprocessors belong before parsing, and which should become syntax/semantic features?
-- [ ] Which existing transformations should become lowering passes over the bound tree?
-- [ ] Which XPscript semantics differ from C# and therefore must never be delegated to Roslyn?
-- [ ] Can generated C# source maps become simpler when every XPscript node has a source span?
-- [ ] What compiler APIs should be public/internal to support a future language server?
-- [ ] What performance baseline must the AST compiler meet or beat?
+- [x] Keep the lexer and parser handwritten. The existing lexer, precedence parser,
+  declaration parser and statement parser provide token-level diagnostics and
+  recovery for this language; no parser-generator dependency is justified by
+  a demonstrated requirement. Revisit only if the supported grammar or measured
+  maintenance cost changes materially.
+- [x] No parser-generator dependency is currently being considered, so there is
+  no candidate dependency whose maintenance, license, performance, diagnostic,
+  recovery or incremental-parsing tradeoffs need evaluation. If that decision
+  changes, record and review those dimensions before adoption.
+- [x] Treat syntax nodes and tokens as immutable after construction. `SyntaxToken`
+  is an immutable record and current syntax node properties are get-only; however,
+  `IReadOnlyList` does not enforce immutable backing collections. Deep collection
+  immutability is not claimed and must be enforced before any persistent syntax
+  cache or concurrent reuse is enabled.
+- [x] Keep tokens as first-class lexer outputs represented by `SyntaxToken`,
+  retained directly by syntax nodes where their spelling/span is needed. They
+  need not derive from `SyntaxNode`; token identity, kind, value and source span
+  are already explicit without mixing lexical leaves into semantic tree walks.
+- [x] Retain source spans and line-ending tokens, but continue to skip comment
+  text as trivia for the current compiler. Formatting/refactoring is not a
+  current language-server requirement; before adding such tooling, retain
+  comments, whitespace and directives as structured trivia rather than trying
+  to reconstruct them from source spans.
+- [x] Keep only source preparation that is independent of XPscript syntax before
+  parsing, such as Include/Use expansion and external reference/metadata
+  collection. Every language/API syntax rewrite belongs in parsing, binding,
+  bound-tree lowering or runtime binding, or needs a specific host-integration
+  reason. `docs/ast-preprocessor-inventory.md` tracks the remaining active passes;
+  deciding ownership does not mark those passes migrated.
+- [x] Put semantic transformations that require context, evaluation-order
+  guarantees or runtime ownership in lowering over bound nodes. Syntax-shape
+  normalization belongs in the parser; simple host/runtime calls may bind
+  directly to helpers. Preserve source spans through each lowering.
+- [x] Use LotusScript's documented behavior as the semantic reference where
+  XPscript claims LotusScript compatibility. XPscript's documented extensions
+  and explicit differences remain authoritative for those cases. The removed
+  legacy compiler is comparison evidence only; a discrepancy is not a reason to
+  copy legacy behavior when it conflicts with the language contract.
+- [x] Keep source maps anchored to XPscript syntax/bound-node spans and retain
+  generated C# `#line` mappings. This is the current mapping contract; do not
+  simplify it until a measured implementation change proves equivalent
+  root/include diagnostics and generated-runtime locations.
+- [x] Do not add a new public language-server API without a concrete consumer
+  and explicit compatibility contract. CLI and MCP are the supported compiler
+  interfaces; before adding a language-server facade, inventory existing public
+  syntax/compiler types and define the facade's versioning and ownership rather
+  than exposing implementation classes by default.
+- [ ] Establish a reproducible compile-time baseline and acceptance threshold
+  before making a performance claim or changing cache defaults. The separate
+  performance investigation below remains open; it must report phase timings,
+  workload, machine/runtime, repeated-run variance and clean-build correctness.
 
 ## Initial proof of concept acceptance criteria
 
