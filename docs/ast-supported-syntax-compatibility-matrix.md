@@ -104,12 +104,14 @@ complete. Keep fixture and workflow links current as the inventory grows.
 
 ## Partial-row closure backlog
 
-The main matrix currently has 14 rows explicitly marked `Partial`. A row is
-closed only when its documented forms and overloads are mapped to parser/binder/
-emitter/runtime ownership, executable fixtures are wired into the appropriate
-FullTest, required CLI/MCP evidence is recorded, and any published-0.9.3
-difference or host limitation is explicit. The list below indexes those rows;
-it does not replace the implementation/evidence columns above.
+The main matrix currently has 14 rows explicitly marked `Partial`. These are
+grouped language-level areas, not a complete list of reference headings. A row
+is closed only when its documented forms and overloads are mapped to parser/
+binder/emitter/runtime ownership, executable fixtures are wired into the
+appropriate FullTest, required CLI/MCP evidence is recorded, and any published-
+0.9.3 difference or host limitation is explicit. The list below indexes the
+current partial rows and points to their closure evidence; it does not replace
+the implementation/evidence columns above.
 
 | Partial row | Required closure evidence |
 | --- | --- |
@@ -127,6 +129,34 @@ it does not replace the implementation/evidence columns above.
 | Notes object construction and runtime APIs | On local Windows Notes FullTest, finish Variant-backed declaration/initializer, `Set` ownership/recycling, dynamic item-read and Nothing-normalization paths; add source-map, comments/string, evaluation-order and CLI/MCP evidence, then separately run configured Notes/Domino integration. |
 | Compiler commands, target selection and runtime options | Compare supported CLI commands/options and matching-source MCP operations; assert target/runtime selection, diagnostics and generated-artifact behavior, including unsupported-option diagnostics. |
 | Web REST parameter binding annotations | Complete endpoint/request compatibility across documented annotations and validation/error cases; verify CLI/MCP compile/runtime parity plus host request binding on each supported host target. |
+
+## Runtime API family inventory
+
+The [runtime API reference](api-reference.md) has these top-level areas. The
+main matrix groups several under “Runtime statements and host APIs”; that group
+is not sufficient to sign off each family. For every applicable family below,
+create or link a family-specific evidence row that inventories documented
+members, overloads, errors, lifecycle/ownership rules, fixture assertions,
+FullTest ownership, CLI/MCP execution level, legacy comparison where
+meaningful, and host/platform limits. Do not mark an API area complete because
+its headings or samples have merely been listed here.
+
+| API reference area | Current evidence destination | Required next audit |
+| --- | --- | --- |
+| Process execution | `docs/ast-test-coverage-map.md`; `tests/ast-compile-probe` | Inventory shell/process APIs, argument quoting, exit/error results and platform-specific behavior; map permanent Platform FullTest assertions. |
+| Application runtime | `docs/ast-test-coverage-map.md`; `samples/application-runtime.xps` | Inventory arguments, environment, state, host guards and services; separate deterministic assertions from host-specific results. |
+| Native HTTP client and response | `docs/ast-test-coverage-map.md`; `tests/AstHttpRuntimeProbe` | Inventory methods, request/response members, async/cancellation, headers/body/errors and security limits; identify MCP runtime coverage per supported call. |
+| Native JSON | `docs/ast-test-coverage-map.md`; JSON samples and AST probes | Inventory parser/document/array/object/schema APIs, overloads, mutation, errors and serialization semantics; map MCP-generated artifact cases. |
+| Notes/Domino | `docs/ast-test-coverage-map.md`; `tests/NotesFullRuntimeSurfaceAudit` | Keep separate from GitHub suites; audit typed and Variant paths locally on Windows, then run configured Notes/Domino integration for supported behavior. |
+| SQLite, SQL Server, Supabase HTTP database, Domino REST database | Database-specific references, samples and database FullTest probes | Inventory each database family's connection, query/parameter, result, error, lifecycle and security behavior; classify external service requirements and CLI/MCP evidence independently. |
+| XPAi and XPAITool | `docs/ast-test-coverage-map.md`; `tests/AstHttpRuntimeProbe`; XP Runtime FullTest | Finish member/overload/provider/error/context/cancellation inventory and MCP runtime execution for supported deterministic cases. |
+| Notifications, UIForm and UIListView | UI-specific references, demos and Platform FullTest probes | Inventory lifecycle, fields, callbacks, validation, modal/modeless and platform-host behavior; run supported host targets instead of counting compile-only samples. |
+| REST routes and binding; Response; Session; Web Application state; RequestScope; structured web logging | `docs/ast-test-coverage-map.md`; Web/Platform FullTests and web-host probes | Inventory route binding, response/status/cookie behavior, session/request/application state and logging; assert HTTP behavior through supported Kestrel/CGI/FastCGI/IIS/browser hosts. |
+| XPImage | `docs/ast-test-coverage-map.md`; XPImage FullTest | Inventory documented image operations, formats, failure behavior and per-target constraints; retain runtime evidence separately from target compilation. |
+
+This family list is derived from the current top-level headings in
+`docs/api-reference.md`. If reference sections are added, split, or renamed,
+update this inventory and the cross-links in the same change.
 
 The current row count is a snapshot, not a closed inventory. When adding or
 splitting matrix rows, update this backlog in the same change; remove an entry
