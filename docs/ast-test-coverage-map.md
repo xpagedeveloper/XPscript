@@ -69,10 +69,16 @@ cell coordinates, range dimensions, formatting reads, AutoFit, worksheet/cell/
 range clearing, AutoFilter clearing, and Open/Save/SaveAs/Close behavior. The
 fixture runs through `AstSpreadsheetRuntimeProbe` in XP Runtime FullTest; the
 complete local Windows XP Runtime FullTest passed with the expanded fixture.
-The full local Windows `CompilerMcpProtocolProbe` also passed and validated the
+The full local Windows `CompilerMcpProtocolProbe` also passed and validates the
 fixture through CLI and MCP. MCP-generated runtime execution of spreadsheet
 file I/O is not covered because the MCP compile source directory is temporary.
-The broader Spreadsheet compatibility row remains partial.
+The memory-only `spreadsheet-reference.xps` fixture now executes as an
+MCP-generated artifact in the permanent `CompilerMcpProtocolProbe`, asserting
+workbook/worksheet reference mutation, ByVal sharing, ByRef replacement,
+static reference retention, and typed cell references. The full local Windows
+probe passed with this runtime case. The broader Spreadsheet compatibility row
+remains partial; file I/O and the complete documented member/overload inventory
+still need MCP runtime or independent baseline evidence.
 
 The 2026-12-10 XPAi runtime audit now compiles and executes the documented
 `samples/xpai.xps` path through `AstHttpRuntimeProbe`. It exercises provider
