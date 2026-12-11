@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Runtime.InteropServices;
 
@@ -18,6 +20,15 @@ string GetProbeRoot(string repository, string key)
 async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, string fixtureName, string[] expected, bool execute = true, string? expectedRuntimeFailure = null)
 {
     var root = GetProbeRoot(repository, "runtime");
+    using var xpaiListener = fixtureName == "xpai-overloads-next" ? new TcpListener(IPAddress.Loopback, 0) : null;
+    CancellationTokenSource? xpaiCancellation = null;
+    Task? xpaiServerTask = null;
+    if (xpaiListener is not null)
+    {
+        xpaiListener.Start();
+        xpaiCancellation = new CancellationTokenSource();
+        xpaiServerTask = ServeXPAiOverloadMockAsync(xpaiListener, xpaiCancellation.Token);
+    }
     var serverStart = new ProcessStartInfo("dotnet")
     {
         RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -93,13 +104,22 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     var fixturePath = Path.Combine(repository, fixtureRelativePath);
     if (!File.Exists(fixturePath)) fixturePath = Path.Combine(repository, "samples", fixtureFileName + ".xps");
     var source = await File.ReadAllTextAsync(fixturePath);
+    var validationPath = fixturePath;
+    if (fixtureName == "xpai-overloads-next")
+    {
+        var endpoint = $"http://127.0.0.1:{((IPEndPoint)xpaiListener!.LocalEndpoint).Port}";
+        source = source.Replace("Environ(\"XPSCRIPT_AI_OVERLOAD_TEST_AI\")", $"\"{endpoint}/ai-overloads\"", StringComparison.Ordinal)
+            .Replace("Environ(\"XPSCRIPT_AI_STREAM_OVERLOAD_TEST_AI\")", $"\"{endpoint}/ai-stream-overloads\"", StringComparison.Ordinal);
+        validationPath = Path.Combine(root, "xpai-overloads-next-mcp.xps");
+        await File.WriteAllTextAsync(validationPath, source);
+    }
     var cliValidationStart = new ProcessStartInfo("dotnet")
     {
         RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         UseShellExecute = false, WorkingDirectory = repository
     };
     cliValidationStart.Environment["XPSCRIPT_TEMP_ROOT"] = root;
-    foreach (var argument in new[] { compilerPath, "validate", fixturePath, "--result-format", "json" })
+    foreach (var argument in new[] { compilerPath, "validate", validationPath, "--result-format", "json" })
         cliValidationStart.ArgumentList.Add(argument);
     using (var cliValidation = Process.Start(cliValidationStart) ?? throw new Exception("Could not start focused CLI validation."))
     {
@@ -145,6 +165,12 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
             };
             var runtime = new ProcessStartInfo("dotnet") { RedirectStandardOutput=true, RedirectStandardError=true, UseShellExecute=false, WorkingDirectory=runtimeWorkingDirectory };
             runtime.Environment["XPSCRIPT_TEMP_ROOT"] = root;
+            if (xpaiListener is not null)
+            {
+                var endpoint = $"http://127.0.0.1:{((IPEndPoint)xpaiListener.LocalEndpoint).Port}";
+                runtime.Environment["XPSCRIPT_AI_OVERLOAD_TEST_AI"] = endpoint + "/ai-overloads";
+                runtime.Environment["XPSCRIPT_AI_STREAM_OVERLOAD_TEST_AI"] = endpoint + "/ai-stream-overloads";
+            }
             if (fixtureName == "spreadsheet-mcp-file-io")
             {
                 var spreadsheetDirectory = Path.Combine(root, "spreadsheet-files");
@@ -180,7 +206,60 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     server.StandardInput.Close();
     if (!server.WaitForExit(5000)) { server.Kill(true); throw new Exception("Focused MCP server did not stop after stdin closed."); }
     if (server.ExitCode != 0) throw new Exception("Focused MCP server exit code " + server.ExitCode + ": " + await stderrTask);
+    if (xpaiCancellation is not null)
+    {
+        xpaiCancellation.Cancel();
+        try { if (xpaiServerTask is not null) await xpaiServerTask.WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (OperationCanceledException) { }
+        catch (TimeoutException) { throw new Exception("XPAi overload mock server did not stop within 5 seconds."); }
+    }
     Console.WriteLine((execute ? "MCP_FOCUSED_RUNTIME_OK fixture=" : "MCP_FOCUSED_COMPILE_OK fixture=") + fixtureName);
+}
+
+static async Task ServeXPAiOverloadMockAsync(TcpListener listener, CancellationToken cancellationToken)
+{
+    while (!cancellationToken.IsCancellationRequested)
+    {
+        TcpClient client;
+        try { client = await listener.AcceptTcpClientAsync(cancellationToken); }
+        catch (OperationCanceledException) { break; }
+        using (client)
+        {
+            var stream = client.GetStream();
+            var header = new List<byte>();
+            var one = new byte[1];
+            while (header.Count < 8192)
+            {
+                await stream.ReadExactlyAsync(one, cancellationToken);
+                header.Add(one[0]);
+                if (header.Count >= 4 && header.TakeLast(4).SequenceEqual(new byte[] { 13, 10, 13, 10 })) break;
+            }
+            var lines = System.Text.Encoding.ASCII.GetString(header.ToArray()).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+            var requestLine = lines[0].Split(' ');
+            var requestHeaders = lines.Skip(1).Select(line => line.Split(':', 2)).ToDictionary(parts => parts[0], parts => parts[1].Trim(), StringComparer.OrdinalIgnoreCase);
+            if (!requestHeaders.TryGetValue("Content-Length", out var lengthText)) throw new Exception("XPAi overload request omitted Content-Length.");
+            var requestBody = new byte[int.Parse(lengthText, System.Globalization.CultureInfo.InvariantCulture)];
+            await stream.ReadExactlyAsync(requestBody, cancellationToken);
+            var request = System.Text.Encoding.UTF8.GetString(requestBody);
+            string payload;
+            string contentType;
+            if (requestLine[1] == "/ai-overloads" && request.Contains("supplied message", StringComparison.Ordinal) && request.Contains("\"stream\":false", StringComparison.Ordinal))
+            {
+                payload = "{\"model\":\"complete-overload-model\",\"choices\":[{\"message\":{\"content\":\"complete overload\"}}]}";
+                contentType = "application/json";
+            }
+            else if (requestLine[1] == "/ai-stream-overloads" && request.Contains("supplied message", StringComparison.Ordinal) && request.Contains("\"stream\":true", StringComparison.Ordinal))
+            {
+                payload = "data: {\"model\":\"stream-overload-model\",\"choices\":[{\"delta\":{\"content\":\"hello \"}}]}\r\n\r\ndata: {\"model\":\"stream-overload-model\",\"choices\":[{\"delta\":{\"content\":\"world\"}}]}\r\n\r\ndata: [DONE]\r\n\r\n";
+                contentType = "text/event-stream";
+            }
+            else throw new Exception($"Unexpected XPAi overload request at {requestLine[1]}: {request}");
+            var responseBody = System.Text.Encoding.UTF8.GetBytes(payload);
+            var responseHeader = System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {contentType}\r\nContent-Length: {responseBody.Length}\r\nConnection: close\r\n\r\n");
+            await stream.WriteAsync(responseHeader, cancellationToken);
+            await stream.WriteAsync(responseBody, cancellationToken);
+        }
+    }
 }
 
 async Task RunFocusedDiagnosticProbeAsync(string repository, string compilerPath, string fixtureName, string expectedCode, int expectedLine, int expectedColumn,
@@ -620,6 +699,7 @@ if (focusedFixture is not null)
         "native-unicode-declaration" => new[] { "NATIVE-UNICODE-COMPILE-OK" },
         "class-method-archive-next" => new[] { "AST_ARCHIVE_CLASS_METHOD_OK" },
         "spreadsheet-mcp-file-io" => new[] { "SPREADSHEET_MCP_FILE_IO_OK" },
+        "xpai-overloads-next" => new[] { "XPAI_OVERLOADS_OK" },
         "redim-dynamic-nonzero-runtime" => new[] { "REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK" },
         "colon-statements-next" => new[] { "1", "COLON:IN_STRING", "6", "15", "23", "24" },
         "multiline-string-literals" => new[] { "PIPE=first line<LF>second \"quoted\" line<LF>third | pipe", "BRACE=alpha<LF>beta \"quoted\" line<LF>gamma } brace", "SINGLE-PIPE=single \"pipe\" value", "SINGLE-BRACE=single \"brace\" value", "MULTILINE-STRING=OK" },

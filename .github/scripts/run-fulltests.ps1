@@ -773,6 +773,10 @@ if (Should-Run 'runtime') {
   $xpaiOverloads = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstHttpRuntimeProbe/AstHttpRuntimeProbe.csproj','-c','Release','--','.', '--xpai-overloads-only') $compileTimeoutMilliseconds 'XPAi request/callback overload runtime'
   if ($xpaiOverloads.ExitCode -ne 0 -or $xpaiOverloads.Output -notmatch 'AST_XPAI_OVERLOADS_OK') { throw "XPAi overload runtime failed.`n$($xpaiOverloads.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=xpai-overloads-complete'
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-overloads-mcp-start'
+  $xpaiOverloadsMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xpai-overloads-next') $compileTimeoutMilliseconds 'XPAi MCP request/callback overload runtime'
+  if ($xpaiOverloadsMcp.ExitCode -ne 0 -or $xpaiOverloadsMcp.TimedOut -or $xpaiOverloadsMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xpai-overloads-next') { throw "XPAi MCP overload runtime failed (tests/ast-compile-probe/xpai-overloads-next.xps).`n$($xpaiOverloadsMcp.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-overloads-mcp-complete'
   $jsonSchemaMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xpjsonschema-runtime') $compileTimeoutMilliseconds 'AST JSON Schema CLI/MCP runtime parity'
   if ($jsonSchemaMcp.ExitCode -ne 0 -or $jsonSchemaMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xpjsonschema-runtime') { throw "AST JSON Schema CLI/MCP runtime regression failed: $($jsonSchemaMcp.Output)" }
   $jsonSchemaBoolean = Run-Xps ./samples/xpjsonschema-boolean-runtime.xps xpjsonschema-boolean-runtime

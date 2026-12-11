@@ -147,6 +147,12 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
             var close = syntax.CloseParenToken ?? new SyntaxToken(SyntaxKind.CloseParenToken, ")", null, syntax.TypeName.Span);
             return Bind(new CallExpressionSyntax(factory, open, syntax.Arguments, syntax.CommaTokens, close));
         }
+        if (typeName.Equals("XPAi", StringComparison.OrdinalIgnoreCase))
+        {
+            if (syntax.Arguments.Count is < 1 or > 3)
+                return Error(syntax, CompilerDiagnosticCodes.NoMatchingOverload, "No matching constructor for 'XPAi'.");
+            return new BoundNewExpression(typeof(object), syntax.Arguments.Select(Bind).ToArray(), XpTypeSymbol.User("XPAi"));
+        }
         if (AstApplicationSupport.OwnsSymbol(typeName))
             return Error(syntax.TypeName, CompilerDiagnosticCodes.InvalidNativeConstructor, "Application is runtime state and cannot be created with New.");
         if (typeName.Equals("NetworkTools", StringComparison.OrdinalIgnoreCase))
