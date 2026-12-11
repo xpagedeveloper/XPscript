@@ -289,7 +289,7 @@ if (!typedNotesRichTextParagraphStyleSource.Contains("XPScriptNotesRichTextParag
     throw new InvalidOperationException("NotesRichTextParagraphStyle locals must bind typed creation, numeric properties, tab methods and lifecycle without dynamic fallback.");
 Console.WriteLine("Typed NotesRichTextParagraphStyle factory, numeric properties, tabs and lifecycle binding: OK");
 
-const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nstream.Position = 0\nCall stream.ReadText()\nEnd Sub";
+const string typedNotesStream = "Sub Main()\nDim stream As NotesStream\nstream.Position = 0\nCall stream.ReadText()\nSet stream = Nothing\nCall stream.Recycle()\nEnd Sub";
 var typedNotesStreamPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-stream.xps");
 await File.WriteAllTextAsync(typedNotesStreamPath, typedNotesStream);
 var typedNotesStreamSource = await AstCompiler.GenerateSourceAsync(
@@ -298,9 +298,12 @@ var typedNotesStreamSource = await AstCompiler.GenerateSourceAsync(
     "linux-x64");
 if (!typedNotesStreamSource.Contains("XPScriptNotesStream stream", StringComparison.Ordinal) ||
     !typedNotesStreamSource.Contains("stream.Position = Convert.ToInt32(0L)", StringComparison.Ordinal) ||
-    !typedNotesStreamSource.Contains("stream.ReadText()", StringComparison.Ordinal))
-    throw new InvalidOperationException("NotesStream locals must use typed storage, bind ReadText, and convert Long values for Int32 properties.");
-Console.WriteLine("Typed NotesStream storage, Int32 property assignment and ReadText binding: OK");
+    !typedNotesStreamSource.Contains("stream.ReadText()", StringComparison.Ordinal) ||
+    !typedNotesStreamSource.Contains("RecycleForReplacement(stream", StringComparison.Ordinal) ||
+    !typedNotesStreamSource.Contains("IsNothing(", StringComparison.Ordinal) ||
+    !typedNotesStreamSource.Contains("RecycleValue(stream)", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesStream locals must bind typed storage, Int32 properties, ReadText, Set-to-Nothing replacement and Recycle lifecycle semantics.");
+Console.WriteLine("Typed NotesStream storage, Int32 property assignment, ReadText and lifecycle binding: OK");
 
 var richTextRuntimeClass = astNotesRuntimeClasses.Cast<object>()
     .Single(runtimeClass =>
