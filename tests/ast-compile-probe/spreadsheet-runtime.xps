@@ -36,6 +36,7 @@ Sub Main()
         .ColumnWidth = 18.5
         .RowHeight = 24.5
     End With
+    If area.ColumnWidth <> 18.5 Or area.RowHeight <> 24.5 Then Error 9976, "Range sizing setters were not immediately readable"
     If Not area.Bold Or Not area.Italic Or area.FontColor <> "#0000FF" Or area.FontName <> "Arial" Then Error 9974, "Range font formatting lost"
     If area.NumberFormat <> "0.00" Or area.HorizontalAlignment <> "center" Or area.VerticalAlignment <> "top" Or Not area.WrapText Then Error 9975, "Range display formatting lost"
     If area.BorderTop <> "medium" Or area.BorderBottom <> "thin" Or area.BorderLeft <> "dashed" Or area.BorderRight <> "double" Or area.BorderColor <> "#000000" Then Error 9976, "Range border formatting lost"
