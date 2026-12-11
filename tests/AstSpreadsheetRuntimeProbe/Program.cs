@@ -41,7 +41,7 @@ foreach (var name in new[] { "spreadsheet-runtime", "spreadsheet-reference", "sp
         var normalDirectory = Path.GetDirectoryName(normalSource)!;
         var normalProgram = Path.Combine(normalDirectory, OperatingSystem.IsWindows() ? "program.exe" : "program");
         await Run("dotnet", [compiler, "compile", normalSource, "-o", normalProgram, "--single-file=false", "--runtime=false"], output);
-        if ((await Run("dotnet", [Path.Combine(normalProgram, "Generated.dll")], normalDirectory)).Trim() != expected)
+        if ((await RunNormalArtifact(normalProgram, normalDirectory)).Trim() != expected)
             throw new Exception("Static FromWorksheet normal/AST parity failed.");
     }
 }
@@ -54,7 +54,7 @@ foreach (var name in new[] { "xpspreadsheet-basic", "xpspreadsheet-worksheets", 
         var directory = Path.GetDirectoryName(source)!;
         var program = Path.Combine(directory, mode == "ast" ? "program" : OperatingSystem.IsWindows() ? "program.exe" : "program");
         await Run("dotnet", [compiler, mode == "ast" ? "ast-compile" : "compile", source, "-o", program, ..(mode == "normal" ? new[] { "--single-file=false", "--runtime=false" } : [])], output);
-        var result = await Run("dotnet", [Path.Combine(program, "Generated.dll")], directory);
+        var result = mode == "normal" ? await RunNormalArtifact(program, directory) : await Run("dotnet", [Path.Combine(program, "Generated.dll")], directory);
         if (!result.Contains("=OK")) throw new Exception("Spreadsheet demo did not complete: " + name);
         if (expected is not null && expected.Replace("\r\n", "\n") != result.Replace("\r\n", "\n")) throw new Exception("Normal/AST spreadsheet demo output differs: " + name);
         expected = result;
@@ -133,6 +133,12 @@ string Copy(string name, string source, string mode)
 {
     var directory = Path.Combine(output, name, mode); Directory.CreateDirectory(directory);
     var copy = Path.Combine(directory, name + ".xps"); File.Copy(source, copy); return copy;
+}
+async Task<string> RunNormalArtifact(string program, string directory)
+{
+    var assembly = Directory.Exists(program) ? Path.Combine(program, "Generated.dll") : Path.ChangeExtension(program, ".dll");
+    var command = File.Exists(assembly) ? "dotnet" : program;
+    return await Run(command, File.Exists(assembly) ? [assembly] : [], directory);
 }
 async Task<string> Run(string file, string[] commandArguments, string directory)
 {

@@ -96,7 +96,7 @@ try
     if (result.Trim() != "HTTP_AST_OK") throw new Exception("HTTP/TLS fixture output mismatch: " + result);
     var normal = Path.Combine(output, OperatingSystem.IsWindows() ? "normal.exe" : "normal");
     await Run("dotnet", [compiler, "compile", source, "-o", normal, "--single-file=false", "--runtime=false"]);
-    if ((await Run("dotnet", [Path.Combine(normal, "Generated.dll"), .. arguments])).Trim() != result.Trim()) throw new Exception("Normal/AST HTTP/TLS execution differs.");
+    if ((await RunNormalArtifact(normal, arguments)).Trim() != result.Trim()) throw new Exception("Normal/AST HTTP/TLS execution differs.");
     var unused = Path.Combine(output, "unused");
     await Run("dotnet", [compiler, "ast-compile", Path.Combine(repo, "tests/ast-compile-probe/http-unused.xps"), "-o", unused]);
     var unusedAssembly = System.Reflection.Assembly.LoadFile(Path.Combine(unused, "Generated.dll"));
@@ -374,6 +374,13 @@ string SessionPayload(string requestBody)
         "session-response-1" => "{\"id\":\"session-response-2\",\"model\":\"session-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"SESSION-CONTINUE\"}}]}",
         _ => "{\"error\":{\"message\":\"session continuation mismatch\"}}"
     };
+}
+async Task<string> RunNormalArtifact(string program, string[] programArguments)
+{
+    var assembly = Directory.Exists(program) ? Path.Combine(program, "Generated.dll") : Path.ChangeExtension(program, ".dll");
+    var command = File.Exists(assembly) ? "dotnet" : program;
+    var commandArguments = File.Exists(assembly) ? new[] { assembly }.Concat(programArguments).ToArray() : programArguments;
+    return await Run(command, commandArguments);
 }
 async Task<string> Run(string file, string[] commandArguments, IReadOnlyDictionary<string, string>? environment = null)
 {
