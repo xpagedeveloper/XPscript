@@ -184,7 +184,7 @@ $tests = @(
     @{ Name = "json-runtime"; File = "../ast-compile-probe/json-runtime.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration source cannot enumerate XPJsonArray with ForAll and exits with 'ForAll requires a list, array, or enumerable value.'; AST supports the documented enumerable runtime behavior"; Expected = @('{"name":"\u00C5sa","values":[7],"active":true}', "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range.") },
     @{ Name = "date-runtime-api"; File = "../ast-compile-probe/date-runtime-api-next.xps"; Expected = @("DATE_RUNTIME_API_OK") },
     @{ Name = "date-builtins"; File = "../ast-compile-probe/date-builtins-next.xps"; Expected = @("DATE_BUILTINS_OK") },
-    @{ Name = "date-parts"; File = "../ast-compile-probe/date-parts-next.xps"; Expected = @("DATE_PARTS_OK") },
+    @{ Name = "date-parts"; File = "../ast-compile-probe/date-parts-next.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration compiler rejects MonthName(month, abbreviate); AST supports the documented optional abbreviation argument"; Expected = @("DATE_PARTS_OK") },
     @{ Name = "date-values"; File = "../ast-compile-probe/date-values-next.xps"; Expected = @("DATE_VALUES_OK") },
     @{ Name = "application-runtime-args"; File = "../../samples/application-runtime-args-copy.xps"; RuntimeArguments = @("alpha", "beta"); Expected = @("LOW=0", "HIGH=1", "TYPE0=STRING", "FIRST0-BEFORE=alpha", "SECOND0-BEFORE=alpha", "TYPE0-AFTER=STRING", "FIRST0-AFTER=123", "SECOND0-AFTER=alpha", "RUNTIME0-AFTER=alpha") },
     @{ Name = "native-scalar-abi"; File = "../../samples/native-scalar-abi.xps"; Expected = @("NATIVE_SCALAR_ABI=OK") },

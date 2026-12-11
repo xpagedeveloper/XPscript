@@ -10,13 +10,13 @@ behavior.
 The deterministic AST compatibility runner currently defines 92 named
 cases, including general language cases, focused historical parity fixtures,
 samples and harness-generated Include input. Every case runs through the AST
-CLI; 67 are eligible for comparison against main's pre-migration compiler at
-`394720a6`, while 25 are explicitly excluded by `LegacyCompatible = $false`.
+CLI; 65 are eligible for comparison against main's pre-migration compiler at
+`394720a6`, while 27 are explicitly excluded by `LegacyCompatible = $false`.
 Selected cases also have AST-MCP runtime assertions. Eligibility is not proof
 that every reference comparison has already been run on every target.
 The previous source baseline `d56b84b9` routed its CLI through AST and was not
 an independent reference. Earlier parity claims from that source-based run are
-not counted until revalidated. The 25 explicitly excluded fixtures include
+not counted until revalidated. The 27 explicitly excluded fixtures include
 AST corrections, language-contract corrections and syntax/runtime extensions;
 record the reason per fixture and do not treat an exclusion as completed
 legacy parity. The

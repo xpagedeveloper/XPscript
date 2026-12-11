@@ -15,7 +15,7 @@ Sub Main()
     Dim schemaSnapshot As XPJsonDocument
 
     Set ai = New XPAi("https://api.example.com/v1/chat/completions", "test-key")
-    ai.EndpointPath = "/tenant-a/v1/chat/completions"
+    ai.EndpointPath = "tenant-a/v1/chat/completions"
     If ai.Endpoint <> "https://api.example.com/tenant-a/v1/chat/completions" Then Error 5, "Expected Endpoint to return the resolved EndpointPath URL"
     ai.Model = "example-model"
     ai.SystemPrompt = "Return a concise structured answer."
