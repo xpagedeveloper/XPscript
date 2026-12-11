@@ -732,6 +732,10 @@ if (Should-Run 'runtime') {
   if ($spreadsheetFixturesRestore.ExitCode -ne 0) { exit $spreadsheetFixturesRestore.ExitCode }
   $sheetAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstSpreadsheetRuntimeProbe','-c','Release') 300000 'native spreadsheet AST/normal, XLSX safety and CSV parity'
   if ($sheetAst.ExitCode -ne 0 -or $sheetAst.Output -notmatch 'AST_SPREADSHEET_RUNTIME_OK') { throw 'Native spreadsheet runtime parity failed.' }
+  Write-Host 'FULLTEST_CHECKPOINT=mcp-spreadsheet-file-io-start'
+  $spreadsheetMcpFileIo = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=spreadsheet-mcp-file-io') $compileTimeoutMilliseconds 'MCP-generated Spreadsheet file roundtrip'
+  if ($spreadsheetMcpFileIo.ExitCode -ne 0 -or $spreadsheetMcpFileIo.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=spreadsheet-mcp-file-io') { throw "MCP-generated Spreadsheet file roundtrip failed (tests/ast-compile-probe/spreadsheet-mcp-file-io.xps).`n$($spreadsheetMcpFileIo.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=mcp-spreadsheet-file-io-complete'
   $httpAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstHttpRuntimeProbe','-c','Release') 180000 'native HTTP accessor reference/multipart/disposal/security coverage and HTTP/TLS AST/normal parity'
   if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_STREAM_OK') { throw 'XPAI streaming regression failed.' }
   if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_CANCEL_OK') { throw 'XPAI active-stream cancellation regression failed.' }

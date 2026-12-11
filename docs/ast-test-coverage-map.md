@@ -80,6 +80,15 @@ probe passed with this runtime case. The broader Spreadsheet compatibility row
 remains partial; file I/O and the complete documented member/overload inventory
 still need MCP runtime or independent baseline evidence.
 
+Added `spreadsheet-mcp-file-io.xps` to close the MCP file-I/O evidence gap. It
+creates and saves a workbook, reopens it through the MCP-generated artifact,
+checks a cell value, closes both workbooks, and removes the file. The focused
+MCP runtime probe passed on Windows using a harness-created temporary directory;
+the fixture is now part of XP Runtime FullTest with named start/completion
+checkpoints and a bounded process timeout. This verifies MCP file-I/O execution,
+not the still-open legacy behavior comparison or exhaustive member/overload
+inventory.
+
 The 2026-12-10 XPAi runtime audit now compiles and executes the documented
 `samples/xpai.xps` path through `AstHttpRuntimeProbe`. It exercises provider
 presets, OpenAI-compatible headers, tool callbacks, session continuation,

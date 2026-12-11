@@ -140,10 +140,17 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
                 "inline-kill-next" => root,
                 "file-delete-open-semantics" => root,
                 "file-runtime-next" => root,
+                "spreadsheet-mcp-file-io" => Path.GetDirectoryName(artifact)!,
                 _ => repository
             };
             var runtime = new ProcessStartInfo("dotnet") { RedirectStandardOutput=true, RedirectStandardError=true, UseShellExecute=false, WorkingDirectory=runtimeWorkingDirectory };
             runtime.Environment["XPSCRIPT_TEMP_ROOT"] = root;
+            if (fixtureName == "spreadsheet-mcp-file-io")
+            {
+                var spreadsheetDirectory = Path.Combine(root, "spreadsheet-files");
+                Directory.CreateDirectory(spreadsheetDirectory);
+                runtime.Environment["XPSCRIPT_MCP_SPREADSHEET_DIR"] = spreadsheetDirectory;
+            }
             runtime.ArgumentList.Add(artifact);
             if (fixtureName == "application-runtime-args")
             {
@@ -612,6 +619,7 @@ if (focusedFixture is not null)
         "shellexecute-shell-meta-next" => new[] { "SHELLEXECUTE-SHELL-META=OK" },
         "native-unicode-declaration" => new[] { "NATIVE-UNICODE-COMPILE-OK" },
         "class-method-archive-next" => new[] { "AST_ARCHIVE_CLASS_METHOD_OK" },
+        "spreadsheet-mcp-file-io" => new[] { "SPREADSHEET_MCP_FILE_IO_OK" },
         "redim-dynamic-nonzero-runtime" => new[] { "REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK" },
         "colon-statements-next" => new[] { "1", "COLON:IN_STRING", "6", "15", "23", "24" },
         "multiline-string-literals" => new[] { "PIPE=first line<LF>second \"quoted\" line<LF>third | pipe", "BRACE=alpha<LF>beta \"quoted\" line<LF>gamma } brace", "SINGLE-PIPE=single \"pipe\" value", "SINGLE-BRACE=single \"brace\" value", "MULTILINE-STRING=OK" },
@@ -1169,6 +1177,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "native-unicode-declaration.xps", SourcePath: "samples/native-unicode-declaration.xps", Expected: new[] { "NATIVE-UNICODE-COMPILE-OK" }),
     (FileName: "class-method-archive-next.xps", SourcePath: "tests/ast-compile-probe/class-method-archive-next.xps", Expected: new[] { "AST_ARCHIVE_CLASS_METHOD_OK" }),
     (FileName: "spreadsheet-reference.xps", SourcePath: "tests/ast-compile-probe/spreadsheet-reference.xps", Expected: new[] { "SPREADSHEET_REFERENCE_OK" }),
+    (FileName: "spreadsheet-mcp-file-io.xps", SourcePath: "tests/ast-compile-probe/spreadsheet-mcp-file-io.xps", Expected: new[] { "SPREADSHEET_MCP_FILE_IO_OK" }),
     (FileName: "list-byref-copyback-error.xps", SourcePath: "tests/ast-compile-probe/list-byref-copyback-error.xps", Expected: new[] { "LIST_BYREF_COPYBACK_ERROR=OK" }),
     (FileName: "redim-dynamic-nonzero-runtime.xps", SourcePath: "tests/ast-compile-probe/redim-dynamic-nonzero-runtime.xps", Expected: new[] { "REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK" }),
     (FileName: "multidimensional-redim-option-base.xps", SourcePath: "tests/ast-compile-probe/multidimensional-redim-option-base.xps", Expected: new[] { "7", "1", "1", "2", "3" }),
@@ -1251,6 +1260,7 @@ foreach (var fixture in mcpRuntimeCompatibility)
             "inline-kill-next.xps" => outputDirectory,
             "file-delete-open-semantics.xps" => outputDirectory,
             "file-runtime-next.xps" => outputDirectory,
+            "spreadsheet-mcp-file-io.xps" => outputDirectory,
             _ => repo
         }
     };
