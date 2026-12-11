@@ -58,13 +58,6 @@ internal static class XPScriptNotes
         throw new XPScriptRuntimeException(5, "NotesSession requires a NotesProgram entry when constructed from notes.ini: " + notesIni);
     }
 
-    public static void SetConvertMIME(object? sessionValue, object? value)
-    {
-        if (sessionValue is not XPScriptNotesSession session)
-            throw new XPScriptRuntimeException(13, "ConvertMIME requires a NotesSession.");
-        session.ConvertMIME = XPScriptRuntime.CBool(value);
-    }
-
     public static bool IsNothing(object? value) => value is ILSObjectReference reference ? reference.IsNothing : value is null;
     public static bool IsNotNothing(object? value) => !IsNothing(value);
 

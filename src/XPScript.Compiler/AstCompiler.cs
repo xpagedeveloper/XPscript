@@ -562,7 +562,6 @@ public static class AstCompiler
             DeclareNativeStatic(symbols, "XPScriptNotes.CreateSession", [typeof(object)], "XPScriptNotes.CreateSession", XpTypeSymbol.User("NotesSession"));
             DeclareNativeStatic(symbols, "XPScriptNotes.CreateSession", [typeof(object), typeof(object)], "XPScriptNotes.CreateSession", XpTypeSymbol.User("NotesSession"));
             DeclareNativeStatic(symbols, "XPScriptNotes.CreateSession", [typeof(object), typeof(object), typeof(object)], "XPScriptNotes.CreateSession", XpTypeSymbol.User("NotesSession"));
-            DeclareNativeStatic(symbols, "XPScriptNotes.SetConvertMIME", [typeof(object), typeof(object)], "XPScriptNotes.SetConvertMIME");
             DeclareNativeStatic(symbols, "XPScriptNotes.IsNothing", [typeof(object)], "XPScriptNotes.IsNothing");
             DeclareNativeStatic(symbols, "XPScriptNotes.IsNotNothing", [typeof(object)], "XPScriptNotes.IsNotNothing");
             DeclareNativeStatic(symbols, "XPScriptNotes.RecycleValue", [typeof(object)], "XPScriptNotes.RecycleValue");

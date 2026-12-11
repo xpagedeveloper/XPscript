@@ -291,12 +291,9 @@ public sealed class CompilerDriver
                 var generatedDiagnostics = ParseGeneratedCompilerDiagnostics(stdout + Environment.NewLine + stderr, sourcePath, tempRoot);
                 if (CompilerDiagnosticMode.Debug)
                 {
-                    var numberedSource = string.Join(Environment.NewLine,
-                        generatedSource.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')
-                            .Select((line, index) => $"{index + 1,5}: {line}"));
-                    Console.Error.WriteLine("--- XPScript generated C# (debug compile failure) ---");
-                    Console.Error.WriteLine(numberedSource);
-                    Console.Error.WriteLine("--- end generated C# ---");
+                    Console.Error.WriteLine($"Generated project build exited with code {process.ExitCode}.");
+                    if (generatedDiagnostics.Count == 0)
+                        Console.Error.WriteLine(FormatBuildFailureExcerpt(diagnosticText));
                 }
                 throw new CompilerException("Generated code failed to compile." + Environment.NewLine + diagnosticText, generatedDiagnostics);
             }
@@ -940,6 +937,19 @@ public sealed class CompilerDriver
         if (value.Length <= MaximumBuildDiagnosticChars) return value;
         return value[..MaximumBuildDiagnosticChars] + Environment.NewLine +
                "[compiler output truncated after " + MaximumBuildDiagnosticChars + " characters]";
+    }
+
+    internal static string FormatBuildFailureExcerpt(string value)
+    {
+        const int maxLines = 40;
+        const int maxCharacters = 12 * 1024;
+        var lines = value.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        var excerpt = string.Join(Environment.NewLine, lines.TakeLast(maxLines));
+        if (excerpt.Length > maxCharacters)
+            excerpt = excerpt[^maxCharacters..];
+        return string.IsNullOrWhiteSpace(excerpt)
+            ? "The generated project build failed without reporting compiler output."
+            : "Generated project build output (last lines):" + Environment.NewLine + excerpt;
     }
 
     private sealed class PublishProgressState

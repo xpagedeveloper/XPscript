@@ -2578,14 +2578,14 @@ Run this phase only after all preceding implementation work, permanent FullTest 
     validation and compile parity, and the Windows Notes FullTest passed on
     2026-12-05. Actual Notes API execution remains host-dependent.
     Other Notes types, initialized declarations beyond the covered session
-    forms, other initialized module fields, Variant-backed `ConvertMIME` and Notes
-    value-read fallback remain separate audit work. Uninitialized typed
+    forms, other initialized module fields, and Notes value-read fallback
+    remain separate audit work. Uninitialized typed
     module fields now stay parsed and compile with direct member binding;
     declaration-form `As New NotesSession` fields are parsed and emitted as
     AST module initializers. The Notes identity fixture verifies module
     `NotesSession.ConvertMIME`, `NotesDocument.GetFirstItem` and initialized
     session `ConvertMIME` through CLI/MCP compile parity. The focused
-    surface audit and Windows Notes FullTest passed on 2026-12-05.
+    surface audit and Windows Notes FullTest passed on 2026-12-11.
 - [ ] Keep the overall compatibility audit open. The syntax/runtime matrix is
   still partial across language forms and runtime families; the REST-attribute
   and Archive/Notes constructor slices close only their recorded cases.
@@ -2966,7 +2966,7 @@ Run this phase only after all preceding implementation work, permanent FullTest 
   `Select`, `With`, helper-mediated assignments and divergent constructor
   outcomes, plus
   multiline top-level scanning, Notes lifecycle/member
-  transforms (standalone `Recycle()` and `NotesSession.ConvertMIME` assignments are syntax-node based; typed locals bind the property directly while Variant-backed receivers retain the setter rewrite, including RHS composition with Notes value reads; the preprocessor early-use gate checks parsed identifiers against the
+  transforms (standalone `Recycle()` and `NotesSession.ConvertMIME` assignments are syntax-node based; typed locals bind the property directly and the unreachable setter rewrite has been removed; the preprocessor early-use gate checks parsed identifiers against the
   Notes type catalog; uninitialized typed Notes module fields and declaration-
   form `As New NotesSession` fields now remain syntax for AST field storage and
   member binding; other initialized fields retain their compatibility path.

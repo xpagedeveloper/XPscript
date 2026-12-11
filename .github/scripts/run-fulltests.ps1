@@ -433,6 +433,10 @@ if ($Suite -eq 'notes' -and -not $IsWindows -and $env:GITHUB_ACTIONS -ne 'true')
 
 if (Should-Run 'language') {
   Write-Host '=== LANGUAGE FULLTEST ==='
+  Write-Host 'BEGIN AST generated-build failure diagnostics'
+  $generatedBuildDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--generated-build-failure-diagnostics-only') $compileTimeoutMilliseconds 'AST generated-build failure diagnostics'
+  if ($generatedBuildDiagnostics.ExitCode -ne 0 -or $generatedBuildDiagnostics.TimedOut -or $generatedBuildDiagnostics.Output -notmatch 'AST_GENERATED_BUILD_FAILURE_DIAGNOSTICS_OK') { throw "AST generated-build failure diagnostics failed.`n$($generatedBuildDiagnostics.Output)" }
+  Write-Host 'END AST generated-build failure diagnostics'
   Write-Host 'BEGIN AST reserved-identifier syntax ownership'
   $reservedSyntax = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--reserved-identifier-syntax-only') $compileTimeoutMilliseconds 'AST reserved-identifier syntax ownership'
   if ($reservedSyntax.ExitCode -ne 0 -or $reservedSyntax.Output -notmatch 'AST_RESERVED_IDENTIFIER_SYNTAX_OK') { throw "AST reserved-identifier syntax ownership failed.`n$($reservedSyntax.Output)" }

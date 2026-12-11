@@ -333,6 +333,22 @@ if (typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.XPScriptTransp
     throw new Exception("Legacy transpiler or migrated Type preprocessor remains in the compiler assembly.");
 Console.WriteLine("AST_LEGACY_REMOVAL_GUARDS_OK");
 if (args.Contains("--legacy-guards-only")) return;
+if (args.Contains("--generated-build-failure-diagnostics-only"))
+{
+    var lines = Enumerable.Range(0, 100).Select(index => $"build log line {index:D3}").ToArray();
+    var excerpt = CompilerDriver.FormatBuildFailureExcerpt(string.Join(Environment.NewLine, lines));
+    if (!excerpt.StartsWith("Generated project build output (last lines):", StringComparison.Ordinal) ||
+        excerpt.Contains("build log line 000", StringComparison.Ordinal) ||
+        !excerpt.Contains("build log line 099", StringComparison.Ordinal) ||
+        excerpt.Split([ '\r', '\n' ], StringSplitOptions.RemoveEmptyEntries).Length > 41)
+        throw new InvalidOperationException("Generated build failure diagnostics must retain a bounded tail of build output.");
+
+    var largeExcerpt = CompilerDriver.FormatBuildFailureExcerpt(new string('x', 20 * 1024));
+    if (largeExcerpt.Length > 12 * 1024 + 128)
+        throw new InvalidOperationException("Generated build failure diagnostic excerpt exceeded its character bound.");
+    Console.WriteLine("AST_GENERATED_BUILD_FAILURE_DIAGNOSTICS_OK");
+    return;
+}
 if (args.Contains("--notes-runtime-text-only"))
 {
     await VerifyNotesRuntimeTextOnlyAsync();

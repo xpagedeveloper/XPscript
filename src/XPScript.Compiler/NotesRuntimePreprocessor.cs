@@ -210,11 +210,6 @@ internal sealed class NotesRuntimePreprocessor
                 string.Equals(raw.Trim(), normalizedSource.Substring(statement.Span.Start, statement.Span.Length), StringComparison.OrdinalIgnoreCase));
             lineStatement ??= new StatementParser(raw, lineStart).ParseStatement();
 
-            var isConvertMimeAssignment = TryGetConvertMimeAssignment(lineStatement, normalizedSource, out var convertMimeTarget, out _) &&
-                notesVariables.Contains(convertMimeTarget) &&
-                notesVariableTypes.TryGetValue(convertMimeTarget, out var convertMimeType) &&
-                convertMimeType.Equals("NotesSession", StringComparison.OrdinalIgnoreCase);
-
             var rewritten = line;
             var notesValuesRewritten = TryRewriteNotesItemValueReads(
                     lineStatement, line, normalizedSource, lineStart, raw.Length - raw.TrimStart().Length,
@@ -285,20 +280,6 @@ internal sealed class NotesRuntimePreprocessor
                 continue;
             }
 
-            if (isConvertMimeAssignment)
-            {
-                if (typedNotesVariables.Contains(convertMimeTarget))
-                {
-                    AddLine(indent + rewritten);
-                    continue;
-                }
-                var rewrittenAssignment = new StatementParser(rewritten).ParseStatement();
-                if (TryGetConvertMimeAssignment(rewrittenAssignment, rewritten, out var rewrittenTarget, out var rewrittenValue))
-                {
-                    AddLine(indent + $"Call XPScriptNotes.SetConvertMIME({rewrittenTarget}, {rewrittenValue})");
-                    continue;
-                }
-            }
             AddLine(indent + rewritten);
         }
         return string.Join(Environment.NewLine, output);
@@ -334,25 +315,6 @@ internal sealed class NotesRuntimePreprocessor
 
         targetName = receiver.IdentifierToken.Text;
         return true;
-    }
-
-    private static bool TryGetConvertMimeAssignment(StatementSyntax? statement, string source, out string targetName, out string value)
-    {
-        targetName = string.Empty;
-        value = string.Empty;
-        if (statement is not AssignmentStatementSyntax { CompoundOperatorToken: null } assignment ||
-            assignment.Target is not MemberAccessExpressionSyntax
-            {
-                Expression: NameExpressionSyntax receiver,
-                NameToken.Text: var memberName
-            } || !memberName.Equals("ConvertMIME", StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        targetName = receiver.IdentifierToken.Text;
-        value = assignment.Expression.Span.Length == 0
-            ? string.Empty
-            : source.Substring(assignment.Expression.Span.Start, assignment.Expression.Span.Length);
-        return value.Length > 0;
     }
 
     private static bool TryGetNotesSetAssignment(StatementSyntax? statement, out string targetName)

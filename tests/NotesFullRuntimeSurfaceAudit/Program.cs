@@ -479,16 +479,29 @@ const string convertMimeAssignment = "Sub Main()\nDim session As NotesSession\ns
 var convertMimeAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [convertMimeAssignment])!;
 if (!convertMimeAfterPreprocessing.Contains("session.ConvertMIME = False", StringComparison.Ordinal) ||
-    convertMimeAfterPreprocessing.Contains("XPScriptNotes.SetConvertMIME", StringComparison.Ordinal))
-    throw new InvalidOperationException("Typed NotesSession ConvertMIME assignment must remain syntax for AST binding.");
-Console.WriteLine("Typed NotesSession ConvertMIME assignment remains AST syntax: OK");
+    convertMimeAfterPreprocessing.Contains("SetConvertMIME", StringComparison.Ordinal) ||
+    convertMimeAfterPreprocessing.Contains("Dim session As Variant", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("NotesSession ConvertMIME assignment must remain typed AST syntax for binding.");
+var convertMimeAssignmentPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-convertmime-ast.xps");
+await File.WriteAllTextAsync(convertMimeAssignmentPath, convertMimeAssignment);
+var convertMimeAssignmentSource = await AstCompiler.GenerateSourceAsync(
+    convertMimeAssignmentPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-convertmime-ast-source"),
+    "linux-x64",
+    allowDynamicMembers: false);
+if (!convertMimeAssignmentSource.Contains("XPScriptNotesSession session =", StringComparison.Ordinal) ||
+    !convertMimeAssignmentSource.Contains("session.ConvertMIME = (bool)(false)", StringComparison.Ordinal) ||
+    convertMimeAssignmentSource.Contains("SetConvertMIME", StringComparison.Ordinal))
+    throw new InvalidOperationException("NotesSession ConvertMIME must bind and emit as a typed AST property assignment. Relevant generated lines: " +
+        string.Join(" | ", convertMimeAssignmentSource.Split('\n').Where(line => line.Contains("session", StringComparison.OrdinalIgnoreCase) || line.Contains("ConvertMIME", StringComparison.Ordinal))));
+Console.WriteLine("NotesSession ConvertMIME binds through typed AST syntax: OK");
 
 const string convertMimeMixedAssignment = "Dim session As NotesSession\nDim item As NotesItem\nSub Main()\nsession.ConvertMIME = False\nEnd Sub";
 var convertMimeMixedAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [convertMimeMixedAssignment])!;
 if (!convertMimeMixedAfterPreprocessing.Contains("session.ConvertMIME = False", StringComparison.Ordinal) ||
-    convertMimeMixedAfterPreprocessing.Contains("XPScriptNotes.SetConvertMIME", StringComparison.Ordinal))
-    throw new InvalidOperationException("Typed Notes module fields must bind ConvertMIME assignments directly.");
+    convertMimeMixedAfterPreprocessing.Contains("SetConvertMIME", StringComparison.Ordinal))
+    throw new InvalidOperationException("Typed Notes module fields must preserve ConvertMIME assignments as AST syntax.");
 Console.WriteLine("Typed Notes module ConvertMIME binding: OK");
 
 const string tabbedModuleNotesSession = "Dim\tmoduleSession As NotesSession\nSub Main()\nmoduleSession.ConvertMIME = False\nEnd Sub";
@@ -496,7 +509,7 @@ var tabbedModuleNotesSessionAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [tabbedModuleNotesSession])!;
 if (!tabbedModuleNotesSessionAfterPreprocessing.Contains("Dim\tmoduleSession As NotesSession", StringComparison.Ordinal) ||
     !tabbedModuleNotesSessionAfterPreprocessing.Contains("moduleSession.ConvertMIME = False", StringComparison.Ordinal) ||
-    tabbedModuleNotesSessionAfterPreprocessing.Contains("XPScriptNotes.SetConvertMIME", StringComparison.Ordinal))
+    tabbedModuleNotesSessionAfterPreprocessing.Contains("SetConvertMIME", StringComparison.Ordinal))
     throw new InvalidOperationException("Uninitialized typed Notes module fields and member assignments must remain AST syntax.");
 Console.WriteLine("Typed Notes module-field syntax preservation: OK");
 
