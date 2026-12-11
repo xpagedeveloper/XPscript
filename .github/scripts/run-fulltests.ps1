@@ -423,6 +423,48 @@ if ($Suite -eq 'language') {
   }
 }
 
+if (Should-Run 'runtime' -and -not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF)) {
+  $baselineRef = $env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF
+  if ($baselineRef -notmatch '^[0-9a-fA-F]{40}$') { throw "Invalid AST compatibility baseline commit: $baselineRef" }
+  $baselineTempRoot = if (-not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { $env:RUNNER_TEMP }
+    elseif (-not [string]::IsNullOrWhiteSpace($env:TEMP)) { $env:TEMP }
+    elseif (-not [string]::IsNullOrWhiteSpace($env:TMPDIR)) { $env:TMPDIR }
+    else { Join-Path $fullTestTempRoot 'ast-compat-baseline-temp' }
+  New-Item -ItemType Directory -Force -Path $baselineTempRoot | Out-Null
+  $baselineWorktree = Join-Path $baselineTempRoot "xpscript-ast-spreadsheet-reference-$($baselineRef.Substring(0,12))"
+  if (Test-Path -LiteralPath $baselineWorktree) { throw "AST Spreadsheet reference path already exists: $baselineWorktree" }
+  try {
+    $existingBaseline = $env:XPSCRIPT_LEGACY_COMPILER_PATH
+    if ([string]::IsNullOrWhiteSpace($existingBaseline)) {
+      $fetch = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'fetch','--no-tags','--depth=1','origin',$baselineRef) 120000 'fetch pinned Spreadsheet reference source'
+      if ($fetch.ExitCode -ne 0) { throw "Could not fetch pinned Spreadsheet reference source.`n$($fetch.Output)" }
+      $add = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','add','--detach',$baselineWorktree,$baselineRef) 120000 'create pinned Spreadsheet reference worktree'
+      if ($add.ExitCode -ne 0) { throw "Could not create pinned Spreadsheet reference worktree.`n$($add.Output)" }
+      $baselineProject = Join-Path $baselineWorktree 'src/XPScript.Compiler/XPScript.Compiler.csproj'
+      $build = Invoke-Bounded 'dotnet' @('build',$baselineProject,'-c','Release','--verbosity','quiet') 600000 'build pinned Spreadsheet reference compiler'
+      if ($build.ExitCode -ne 0) { throw "Could not build pinned Spreadsheet reference compiler.`n$($build.Output)" }
+      $baselineCompiler = Join-Path $baselineWorktree 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
+    } else {
+      $baselineCompiler = $existingBaseline
+    }
+    if (-not (Test-Path -LiteralPath $baselineCompiler)) { throw "Pinned Spreadsheet reference compiler was not produced: $baselineCompiler" }
+    $env:XPSCRIPT_SPREADSHEET_REFERENCE_COMPILER = $baselineCompiler
+    Write-Host "AST_SPREADSHEET_REFERENCE_BASELINE=$baselineRef"
+    $spreadsheetFixturesRestore = Invoke-Bounded 'dotnet' @('restore','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj') $compileTimeoutMilliseconds 'Spreadsheet security fixture restore'
+    if ($spreadsheetFixturesRestore.ExitCode -ne 0) { throw "Spreadsheet security fixture restore failed.`n$($spreadsheetFixturesRestore.Output)" }
+    $spreadsheetArgs = @('run','--project','./tests/AstSpreadsheetRuntimeProbe','-c','Release')
+    $sheetAst = Invoke-Bounded 'dotnet' $spreadsheetArgs 300000 'native spreadsheet AST/pinned-reference/normal, XLSX safety and CSV parity'
+    if ($sheetAst.ExitCode -ne 0 -or $sheetAst.Output -notmatch 'AST_SPREADSHEET_RUNTIME_OK' -or $sheetAst.Output -notmatch 'AST_SPREADSHEET_PINNED_REFERENCE_PARITY_OK') { throw "Pinned Spreadsheet compatibility comparison failed.`n$($sheetAst.Output)" }
+    Write-Host 'AST_SPREADSHEET_PINNED_REFERENCE_PARITY=OK'
+  } finally {
+    Remove-Item Env:XPSCRIPT_SPREADSHEET_REFERENCE_COMPILER -ErrorAction SilentlyContinue
+    if ((-not $existingBaseline) -and (Test-Path -LiteralPath $baselineWorktree)) {
+      $remove = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','remove','--force',$baselineWorktree) 120000 'remove pinned Spreadsheet reference worktree'
+      if ($remove.ExitCode -ne 0) { Write-Warning "Could not remove pinned Spreadsheet reference worktree: $($remove.Output)" }
+    }
+  }
+}
+
 Write-Host "FULLTEST_SUITE=$Suite"
 if (($env:GITHUB_ACTIONS -eq 'true' -or -not $IsWindows) -and ($Suite -eq 'all' -or $Suite -eq 'notes')) {
   Write-Host 'NOTES_FULLTEST_SKIPPED=LOCAL_WINDOWS_ONLY'

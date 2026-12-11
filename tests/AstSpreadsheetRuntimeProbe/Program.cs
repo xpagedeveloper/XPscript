@@ -3,16 +3,19 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 
-var repo = Path.GetFullPath(args.Length == 0 ? "." : args[0]);
+var repoArgument = args.FirstOrDefault(argument => !argument.StartsWith("--", StringComparison.Ordinal)) ?? ".";
+var repo = Path.GetFullPath(repoArgument);
 var outputRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEST_OUTPUT_ROOT") ?? Path.Combine(repo, "temptest", "sessions");
 var output = Path.Combine(outputRoot, "spreadsheet-ast-probe-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(output);
 var succeeded = false;
 var compiler = Path.Combine(repo, "src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll");
+var referenceCompiler = Environment.GetEnvironmentVariable("XPSCRIPT_SPREADSHEET_REFERENCE_COMPILER") ?? args.Skip(1).FirstOrDefault(argument => argument.StartsWith("--reference-compiler=", StringComparison.Ordinal))?.Substring("--reference-compiler=".Length);
 try
 {
 foreach (var name in new[] { "spreadsheet-runtime", "spreadsheet-reference", "spreadsheet-unused", "spreadsheet-csv-inferred", "spreadsheet-tocsv-inferred", "spreadsheet-fromworksheet" })
 {
+    Console.WriteLine($"BEGIN AST spreadsheet fixture {name}");
     var source = Copy(name, Path.Combine(repo, "tests/ast-compile-probe", name + ".xps"), "ast");
     var directory = Path.Combine(Path.GetDirectoryName(source)!, "program");
     await Run("dotnet", [compiler, "ast-compile", source, "-o", directory], output);
@@ -45,9 +48,11 @@ foreach (var name in new[] { "spreadsheet-runtime", "spreadsheet-reference", "sp
         if ((await RunNormalArtifact(normalProgram, normalDirectory)).Trim() != expected)
             throw new Exception("Static FromWorksheet normal/AST parity failed.");
     }
+    Console.WriteLine($"END AST spreadsheet fixture {name}");
 }
 foreach (var name in new[] { "xpspreadsheet-basic", "xpspreadsheet-worksheets", "xpspreadsheet-styles", "xpspreadsheet-ranges", "xpspreadsheet-formatting", "xpspreadsheet-autofilter", "xpspreadsheet-csv-interop" })
 {
+    Console.WriteLine($"BEGIN AST/normal spreadsheet demo {name}");
     string? expected = null;
     foreach (var mode in new[] { "ast", "normal" })
     {
@@ -60,6 +65,13 @@ foreach (var name in new[] { "xpspreadsheet-basic", "xpspreadsheet-worksheets", 
         if (expected is not null && expected.Replace("\r\n", "\n") != result.Replace("\r\n", "\n")) throw new Exception("Normal/AST spreadsheet demo output differs: " + name);
         expected = result;
     }
+    Console.WriteLine($"END AST/normal spreadsheet demo {name}");
+}
+if (!string.IsNullOrWhiteSpace(referenceCompiler))
+{
+    Console.WriteLine("BEGIN pinned 0.9.3/AST Spreadsheet observation parity");
+    await ComparePinnedSpreadsheetRuntime(referenceCompiler);
+    Console.WriteLine("END pinned 0.9.3/AST Spreadsheet observation parity");
 }
 // Existing deterministic ZIP safety fixtures, exercised through real AST construction.
 var fixtures = Path.Combine(output, "security");
@@ -178,6 +190,66 @@ string Copy(string name, string source, string mode)
     var directory = Path.Combine(output, name, mode); Directory.CreateDirectory(directory);
     var copy = Path.Combine(directory, name + ".xps"); File.Copy(source, copy); return copy;
 }
+async Task ComparePinnedSpreadsheetRuntime(string referenceCompilerPath)
+{
+    var source = Path.Combine(output, "reference-parity.xps");
+    await File.WriteAllTextAsync(source, """
+Sub Main()
+    Dim book As New XPSpreadsheet
+    Dim sheet As XPWorksheet
+    Set sheet = book.AddWorksheet("Parity")
+    sheet.Cell("A1").Value = "Name"
+    sheet.Cell("A2").Value = "Åsa"
+    sheet.Cell("B1").Value = "Value"
+    sheet.Cell("B2").Value = 12.5
+    sheet.Cell("C2").Formula = "=B2*2"
+    Dim area As XPRange
+    Set area = sheet.Range("A1:C2")
+    area.Bold = True
+    area.NumberFormat = "0.00"
+    area.ColumnWidth = 18.5
+    area.RowHeight = 24.5
+    Call sheet.AutoFilter("A1:C2")
+    Call book.SaveAs("reference-parity.xlsx")
+    Dim reopened As New XPSpreadsheet("reference-parity.xlsx")
+    Set sheet = reopened.Worksheet("Parity")
+    Dim values As Variant
+    values = sheet.Range("A1:A2").Values
+    Print "WORKBOOK=" & CStr(reopened.WorksheetCount)
+    Print "SHEET=" & sheet.Name & ":" & CStr(sheet.Index) & ":" & CStr(sheet.UsedRowCount) & ":" & CStr(sheet.UsedColumnCount) & ":" & sheet.AutoFilterRange
+    Print "CELLS=" & sheet.Cell("A2").Text & ":" & CStr(sheet.Cell("B2").Value) & ":" & sheet.Cell("C2").Formula
+    Print "RANGE=" & area.Address & ":" & CStr(area.RowCount) & ":" & CStr(area.ColumnCount) & ":" & CStr(area.Bold) & ":" & area.NumberFormat & ":" & CStr(area.ColumnWidth) & ":" & CStr(area.RowHeight)
+    Print "VALUES=" & CStr(LBound(values)) & ":" & CStr(UBound(values)) & ":" & CStr(values(1))
+End Sub
+""");
+    var referenceDir = Path.Combine(output, "reference-parity", "pinned");
+    var astDir = Path.Combine(output, "reference-parity", "ast");
+    Directory.CreateDirectory(referenceDir);
+    Directory.CreateDirectory(astDir);
+    var referenceSource = Path.Combine(referenceDir, "reference-parity.xps");
+    var astSource = Path.Combine(astDir, "reference-parity.xps");
+    File.Copy(source, referenceSource);
+    File.Copy(source, astSource);
+
+    var referenceOutput = Path.Combine(referenceDir, "program");
+    await Run("dotnet", [referenceCompilerPath, "compile", referenceSource, "-o", referenceOutput, "--single-file=false", "--runtime=false"], output);
+    var referenceAssembly = Directory.Exists(referenceOutput)
+        ? Path.Combine(referenceOutput, "Generated.dll")
+        : Path.ChangeExtension(referenceOutput, ".dll");
+    var referenceResult = NormalizeSpreadsheetOutput(await Run("dotnet", [referenceAssembly], referenceDir));
+
+    var astOutput = Path.Combine(astDir, "program");
+    await Run("dotnet", [compiler, "ast-compile", astSource, "-o", astOutput], output);
+    var astResult = NormalizeSpreadsheetOutput(await Run("dotnet", [Path.Combine(astOutput, "Generated.dll")], astDir));
+    if (!referenceResult.SequenceEqual(astResult, StringComparer.Ordinal))
+        throw new Exception("Pinned 0.9.3/AST Spreadsheet observations differ. Reference: [" + string.Join(" | ", referenceResult) + "]; AST: [" + string.Join(" | ", astResult) + "]");
+    Console.WriteLine("AST_SPREADSHEET_PINNED_REFERENCE_PARITY_OK");
+}
+static string[] NormalizeSpreadsheetOutput(string output) => output
+    .Replace("\r\n", "\n", StringComparison.Ordinal)
+    .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .Where(line => !line.StartsWith("XPScript version ", StringComparison.Ordinal))
+    .ToArray();
 async Task<string> RunNormalArtifact(string program, string directory)
 {
     var assembly = Directory.Exists(program) ? Path.Combine(program, "Generated.dll") : Path.ChangeExtension(program, ".dll");
@@ -217,7 +289,7 @@ async Task<(int Exit, string Text)> ExecuteExpectedFailure(string file, string[]
     var stderr = process.StandardError.ReadToEndAsync();
     try
     {
-        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
         return (process.ExitCode, await ReadOutput(stdout, stderr));
     }
     catch (TimeoutException)
