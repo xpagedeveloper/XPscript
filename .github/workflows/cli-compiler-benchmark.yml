@@ -8,9 +8,13 @@ permissions:
 
 jobs:
   benchmark:
-    name: Same 500-line source benchmark
-    runs-on: windows-latest
+    name: AST phase benchmark (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
@@ -24,6 +28,9 @@ jobs:
       - name: Compile identical source with legacy and AST compilers
         shell: pwsh
         run: pwsh -NoProfile -File ./tests/cli-compiler-benchmark/run-cli-compiler-benchmark.ps1
+      - name: Measure AST phase timings across representative corpus
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/ast-phase-benchmark.ps1 -Iterations 5
       - name: Verify incremental AST cache and include invalidation
         shell: pwsh
         run: |
