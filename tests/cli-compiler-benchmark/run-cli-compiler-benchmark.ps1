@@ -55,7 +55,7 @@ function Invoke-Compiler([string]$name, [string]$compilerPath, [string]$command,
     $output = Join-Path $resultRoot "$name/run-$iteration"
     if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    $text = & dotnet $compilerPath $command $source --output $output --runtime=false --single-file=false --rid win-x64 --security=off 2>&1 | Out-String
+    $text = & dotnet $compilerPath $command $source --output $output --runtime=false --single-file=false --security=off 2>&1 | Out-String
     $timer.Stop()
     if ($LASTEXITCODE -ne 0) { throw "$name benchmark iteration $iteration failed.`n$text" }
     $outputItem = Get-Item -LiteralPath $output -ErrorAction SilentlyContinue
