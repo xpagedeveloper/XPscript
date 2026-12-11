@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
+using System.Xml.Linq;
 
 var repo = Path.GetFullPath(args.Length == 0 ? "." : args[0]);
 var outputRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEST_OUTPUT_ROOT") ?? Path.Combine(repo, "temptest", "sessions");
@@ -118,6 +119,49 @@ await Run("dotnet", [compiler, "ast-compile", externalSource, "-o", Path.Combine
 if ((await Run("dotnet", [Path.Combine(output, "external/Generated.dll")], output)).Trim() != "EXTERNAL_WORKBOOK_GUARD_OK") throw new Exception("External workbook guard failed.");
 var after = await File.ReadAllBytesAsync(external);
 if (!before.SequenceEqual(after)) throw new Exception("External workbook bytes changed.");
+// A workbook marked by a newer runtime must also remain read-only.
+var newer = Path.Combine(output, "newer-version.xlsx");
+File.Copy(original, newer);
+using (var archive = ZipFile.Open(newer, ZipArchiveMode.Update))
+{
+    var entry = archive.GetEntry("docProps/custom.xml") ?? throw new Exception("Generated workbook marker is missing.");
+    XDocument document;
+    using (var stream = entry.Open()) document = XDocument.Load(stream);
+    var version = document.Descendants().FirstOrDefault(element => element.Name.LocalName == "property"
+        && (string?)element.Attribute("name") == "XPScriptWorkbookVersion")
+        ?? throw new Exception("Generated workbook version property is missing.");
+    version.Elements().Single().Value = "3";
+    entry.Delete();
+    var updatedEntry = archive.CreateEntry("docProps/custom.xml");
+    using var updatedStream = updatedEntry.Open();
+    document.Save(updatedStream);
+}
+var newerBefore = await File.ReadAllBytesAsync(newer);
+var newerSource = Path.Combine(output, "newer-version.xps");
+await File.WriteAllTextAsync(newerSource, """
+Sub Main()
+    Dim book As New XPSpreadsheet("newer-version.xlsx")
+    If book.CanUpdate Or Not book.CreatedByXPScript Or book.XPScriptFormatVersion <> 3 Then Error 9995, "Newer workbook marker was not preserved read-only"
+    Dim code As Long
+    Dim bytes As Variant
+    On Error Resume Next
+    bytes = book.ToBytes()
+    code = Err
+    On Error GoTo 0
+    If code = 0 Then Error 9996, "Newer-version workbook serialized"
+    On Error Resume Next
+    Call book.Save()
+    code = Err
+    On Error GoTo 0
+    If code = 0 Then Error 9997, "Newer-version workbook overwritten"
+    Print "NEWER_WORKBOOK_GUARD_OK"
+End Sub
+""");
+await Run("dotnet", [compiler, "ast-compile", newerSource, "-o", Path.Combine(output, "newer-version")], output);
+if ((await Run("dotnet", [Path.Combine(output, "newer-version/Generated.dll")], output)).Trim() != "NEWER_WORKBOOK_GUARD_OK")
+    throw new Exception("Newer-version workbook guard failed.");
+var newerAfter = await File.ReadAllBytesAsync(newer);
+if (!newerBefore.SequenceEqual(newerAfter)) throw new Exception("Newer-version workbook bytes changed.");
 Console.WriteLine("AST_SPREADSHEET_RUNTIME_OK");
 succeeded = true;
 }
