@@ -1169,6 +1169,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "native-unicode-declaration.xps", SourcePath: "samples/native-unicode-declaration.xps", Expected: new[] { "NATIVE-UNICODE-COMPILE-OK" }),
     (FileName: "class-method-archive-next.xps", SourcePath: "tests/ast-compile-probe/class-method-archive-next.xps", Expected: new[] { "AST_ARCHIVE_CLASS_METHOD_OK" }),
     (FileName: "spreadsheet-reference.xps", SourcePath: "tests/ast-compile-probe/spreadsheet-reference.xps", Expected: new[] { "SPREADSHEET_REFERENCE_OK" }),
+    (FileName: "list-byref-copyback-error.xps", SourcePath: "tests/ast-compile-probe/list-byref-copyback-error.xps", Expected: new[] { "LIST_BYREF_COPYBACK_ERROR=OK" }),
     (FileName: "redim-dynamic-nonzero-runtime.xps", SourcePath: "tests/ast-compile-probe/redim-dynamic-nonzero-runtime.xps", Expected: new[] { "REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK" }),
     (FileName: "multidimensional-redim-option-base.xps", SourcePath: "tests/ast-compile-probe/multidimensional-redim-option-base.xps", Expected: new[] { "7", "1", "1", "2", "3" }),
     (FileName: "type-array-redim-option-base.xps", SourcePath: "tests/ast-compile-probe/type-array-redim-option-base.xps", Expected: new[] { "1", "3" }),
