@@ -48,11 +48,13 @@ if ($FixtureName) {
         Write-Host "AST_BYREF_FIXTURE_OK=$fixture"
         return
     }
-    if ($FixtureName -notin @('list-byref-shared-alias-runtime', 'list-byref-multiple', 'array-parameter-runtime-next', 'byref-property-next', 'byref-indexed-property-next', 'increment-compound-operators', 'class-method-archive-next')) {
+    if ($FixtureName -notin @('list-byref-copyback', 'list-byref-shared-alias-runtime', 'list-byref-multiple', 'array-parameter-runtime-next', 'byref-property-next', 'byref-indexed-property-next', 'increment-compound-operators', 'class-method-archive-next')) {
         throw "Unknown focused ByRef fixture: $FixtureName"
     }
     Write-Host 'AST_CLI_CHECKPOINT=focused-byref-start'
-    if ($FixtureName -eq 'list-byref-shared-alias-runtime') {
+    if ($FixtureName -eq 'list-byref-copyback') {
+        Invoke-Fixture $FixtureName "TAG_EVALUATED_ONCE`n11`nhello!"
+    } elseif ($FixtureName -eq 'list-byref-shared-alias-runtime') {
         Invoke-Fixture $FixtureName "31`n62`n31"
     } elseif ($FixtureName -eq 'list-byref-multiple') {
         Invoke-Fixture $FixtureName "11`n22"
@@ -72,6 +74,9 @@ if ($FixtureName) {
 }
 
 Write-Host 'AST_CLI_CHECKPOINT=byref-cross-platform-start'
+Invoke-Fixture 'list-byref-copyback' "TAG_EVALUATED_ONCE`n11`nhello!"
+Invoke-Fixture 'list-byref-multiple' "11`n22"
+Invoke-Fixture 'list-byref-shared-alias-runtime' "31`n62`n31"
 Invoke-Fixture 'class-method-sqlite-next' "True`nAST_SQLITE_CLASS_METHOD_BYREF_OK"
 Invoke-Fixture 'byref-property-next' 'AST_BYREF_PROPERTY_COPYBACK_OK' -Debug
 foreach ($name in @('byref-readonly-property-error')) {
