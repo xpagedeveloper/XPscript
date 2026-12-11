@@ -167,14 +167,14 @@ foreach ($fixture in @('class-constructor-list', 'constructor-reference-list', '
 }
 $failureFixture = 'class-constructor-derived-failure-next'
 $failureNormal = Join-Path $output ($failureFixture + $(if ($IsWindows) { '-normal.exe' } else { '-normal' }))
-dotnet $compiler compile (Join-Path $PSScriptRoot "$failureFixture.xps") -o $failureNormal --single-file=false --runtime=false
-if ($LASTEXITCODE -ne 0) { throw 'Normal constructor-failure parity compilation failed.' }
+$failureNormalCompile = dotnet $compiler compile (Join-Path $PSScriptRoot "$failureFixture.xps") -o $failureNormal --single-file=false --runtime=false --debug 2>&1
+if ($LASTEXITCODE -ne 0) { throw ("Normal constructor-failure parity compilation failed:`n" + ($failureNormalCompile -join "`n")) }
 $failureNormalResult = Invoke-NormalArtifact $failureNormal
 if ($LASTEXITCODE -ne 0 -or ($failureNormalResult -join "`n") -ne 'CLASS_DERIVED_CONSTRUCTOR_FAILURE_OK') { throw 'Normal/AST constructor-failure parity failed.' }
 Write-Host 'AST_CONSTRUCTOR_FAILURE_COMPILE_OK'
 $normalList = Join-Path $output $(if ($IsWindows) { 'normal-list.exe' } else { 'normal-list' })
-dotnet $compiler compile (Join-Path $PSScriptRoot 'constructor-reference-list.xps') -o $normalList --single-file=false --runtime=false
-if ($LASTEXITCODE -ne 0) { throw 'Normal List constructor compilation failed.' }
+$normalListCompile = dotnet $compiler compile (Join-Path $PSScriptRoot 'constructor-reference-list.xps') -o $normalList --single-file=false --runtime=false --debug 2>&1
+if ($LASTEXITCODE -ne 0) { throw ("Normal List constructor compilation failed:`n" + ($normalListCompile -join "`n")) }
 $result = Invoke-NormalArtifact $normalList
 if ($LASTEXITCODE -ne 0 -or ($result -join "`n") -ne 'CONSTRUCTOR_LIST_OK') { throw 'Normal/AST ByVal List constructor parity failed.' }
 $normalVariant = Join-Path $output $(if ($IsWindows) { 'normal-variant.exe' } else { 'normal-variant' })
