@@ -135,6 +135,20 @@ were made to the reference source. Hosted Windows/Ubuntu workflow results and
 the three-source AST phase corpus remain pending because GitHub does not
 register this branch-only manual workflow until it reaches the default branch.
 
+A second Windows 11 / .NET SDK 10.0.404 run of the committed harness on
+`46fce2cc` removed the explicit Windows RID so hosted Linux runs can execute
+the same fixture on their native target. All ten generated artifacts again
+passed `CLI_BENCHMARK_OK`. Results, in milliseconds:
+
+| Compiler | Runs (ms) | Median ms | Min ms | Max ms |
+| --- | --- | ---: | ---: | ---: |
+| AST (`46fce2cc`) | 12,057.151; 4,166.898; 3,948.530; 4,137.859; 3,759.124 | 4,137.859 | 3,759.124 | 12,057.151 |
+| Legacy (`394720a6`) | 11,288.346; 8,068.874; 8,297.494; 8,175.041; 8,202.701 | 8,202.701 | 8,068.874 | 11,288.346 |
+
+The latest run preserves the same substantial first-run variance and does not
+support a generalized performance comparison. Hosted Windows/Ubuntu results
+remain pending.
+
 ## Local AST phase corpus, 2026-12-11
 
 Ran `scripts/ast-phase-benchmark.ps1 -Iterations 5` on the same Windows 11
