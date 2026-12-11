@@ -1,0 +1,11 @@
+Public fromTimeNumber As Date = TimeNumber(12, 34, 56)
+Public fromDateValue As Date = DateValue("2026-10-31")
+Public fromTimeValue As Date = TimeValue("12:34:56")
+Public today As Date = Date()
+
+Sub Main()
+    Print CStr(fromTimeNumber)
+    Print CStr(fromDateValue)
+    Print CStr(fromTimeValue)
+    Print CStr(Year(today))
+End Sub
