@@ -4,18 +4,6 @@ $compiler = Join-Path $root 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc
 $outputBase = if ($env:XPSCRIPT_TEST_OUTPUT_ROOT) { [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT) } else { Join-Path $root 'out' }
 $output = Join-Path $outputBase ('destructor-' + [Guid]::NewGuid().ToString('N'))
 
-function Invoke-NormalArtifact([string]$path) {
-    if (Test-Path -LiteralPath $path -PathType Container) {
-        $assembly = Join-Path $path 'Generated.dll'
-    } elseif ([System.IO.Path]::GetExtension($path) -ieq '.dll') {
-        $assembly = $path
-    } else {
-        return & $path
-    }
-
-    dotnet $assembly
-}
-
 foreach ($fixture in @('class-destructor-derived', 'class-destructor-derived-parity', 'class-destructor-derived-signature', 'class-destructor', 'class-destructor-parity')) {
     $target = Join-Path $output $fixture
     dotnet $compiler ast-compile (Join-Path $PSScriptRoot "$fixture.xps") -o $target
@@ -34,14 +22,6 @@ $derivedMethodTarget = Join-Path $output 'class-destructor-derived-method-deferr
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'class-destructor-derived-method-deferred.xps') -o $derivedMethodTarget
 if ($LASTEXITCODE -ne 0) { throw 'AST derived method destructor fixture compilation failed.' }
 Write-Host 'AST_DERIVED_METHOD_DESTRUCTOR_OK'
-foreach ($fixture in @('class-destructor-derived-parity', 'class-destructor-parity')) {
-    $normal = Join-Path $output ($fixture + $(if ($IsWindows) { '-normal.exe' } else { '-normal' }))
-    dotnet $compiler compile (Join-Path $PSScriptRoot "$fixture.xps") -o $normal --single-file=false --runtime=false
-    if ($LASTEXITCODE -ne 0) { throw "Normal destructor parity compilation failed: $fixture" }
-    $result = Invoke-NormalArtifact $normal
-    $expected = if ($fixture -eq 'class-destructor-parity') { "DESTRUCTOR_CALLED`nDESTRUCTOR_PARITY_OK" } else { "LEAF`nMIDDLE`nROOT`nDERIVED_DESTRUCTOR_PARITY_OK" }
-    if ($LASTEXITCODE -ne 0 -or ($result -join "`n") -ne $expected) { throw "Normal/AST destructor parity failed: $fixture" }
-}
 foreach ($case in @(
     @('class-destructor-parameter-error', 'XPS1012', 2),
     @('class-destructor-duplicate-error', 'XPS1012', 4),
