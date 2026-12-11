@@ -1265,6 +1265,12 @@ foreach (var fixture in mcpRuntimeCompatibility)
         }
     };
     runtimePsi.Environment["XPSCRIPT_TEMP_ROOT"] = probeRoot;
+    if (fixture.FileName == "spreadsheet-mcp-file-io.xps")
+    {
+        var spreadsheetDirectory = Path.Combine(probeRoot, "spreadsheet-files");
+        Directory.CreateDirectory(spreadsheetDirectory);
+        runtimePsi.Environment["XPSCRIPT_MCP_SPREADSHEET_DIR"] = spreadsheetDirectory;
+    }
     runtimePsi.ArgumentList.Add(artifact.GetString()!);
     if (fixture.FileName == "application-runtime-args-copy.xps")
     {
