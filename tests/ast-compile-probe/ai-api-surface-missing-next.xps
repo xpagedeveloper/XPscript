@@ -4,6 +4,21 @@ Sub Main()
     Dim ai As New XPAi("https://example.invalid", "type-test-key")
     ai.EndpointPath = "v1/chat/completions"
     ai.AutoExecuteTools = False
+    ai.MaxToolIterations = 1
+    If ai.MaxToolIterations <> 1 Then Error 5, "MaxToolIterations lower boundary was not retained"
+    ai.MaxToolIterations = 32
+    If ai.MaxToolIterations <> 32 Then Error 5, "MaxToolIterations upper boundary was not retained"
+    Dim code As Long
+    On Error Resume Next
+    ai.MaxToolIterations = 0
+    code = Err
+    On Error GoTo 0
+    If code = 0 Or ai.MaxToolIterations <> 32 Then Error 5, "MaxToolIterations accepted a value below its supported range"
+    On Error Resume Next
+    ai.MaxToolIterations = 33
+    code = Err
+    On Error GoTo 0
+    If code = 0 Or ai.MaxToolIterations <> 32 Then Error 5, "MaxToolIterations accepted a value above its supported range"
     Call ai.AddMessage("user", "hello")
     Dim messages As XPJsonDocument
     Set messages = ai.GetMessages()
@@ -13,9 +28,31 @@ Sub Main()
     Call ai.ClearOptions()
 
     Dim tool As New XPAITool("surface")
+    tool.Description = "surface description"
+    tool.Timeout = 0.1
+    If tool.Description <> "surface description" Or tool.Timeout <> 0.1 Then Error 5, "XPAITool metadata properties lost"
+    On Error Resume Next
+    tool.Timeout = 0
+    code = Err
+    On Error GoTo 0
+    If code = 0 Or tool.Timeout <> 0.1 Then Error 5, "XPAITool accepted a timeout below its supported range"
+    Call tool.AddFunction("lookup", "parameter mutation", "OnSurfaceCallback", "ctx")
+    Call tool.AddParameter("lookup", "value", "string", "value", True)
+    Dim fn As XPAIToolFunction
+    Set fn = tool.GetFunction("lookup")
+    If Not fn.HasParameter("value") Or fn.ParameterCount() <> 1 Then Error 5, "XPAIToolFunction parameter metadata missing"
+    Call fn.RemoveParameter("value")
+    If fn.HasParameter("value") Or fn.ParameterCount() <> 0 Then Error 5, "XPAIToolFunction parameter removal failed"
+    Call ai.AddTool(tool)
+    If ai.ToolCount() <> 1 Then Error 5, "XPAi tool registration failed"
+    Call ai.ClearTools()
+    If ai.ToolCount() <> 0 Then Error 5, "XPAi.ClearTools failed"
     Dim names As XPJsonArray
     Set names = tool.GetFunctionNames()
     Dim metadata As XPJsonObject
     Set metadata = tool.ToJsonObject()
     Print "AST_AI_API_SURFACE_OK"
+End Sub
+
+Sub OnSurfaceCallback(ByVal toolCall As XPAIToolCall, ByVal context As Variant)
 End Sub

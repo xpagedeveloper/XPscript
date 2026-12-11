@@ -45,6 +45,15 @@ try
         Console.WriteLine("AST_XPAI_OVERLOADS_OK");
         return;
     }
+    if (args.Contains("--xpai-api-surface-only"))
+    {
+        var apiSurfaceOutput = Path.Combine(output, "xpai-api-surface");
+        await Run("dotnet", [compiler, "ast-compile", Path.Combine(repo, "tests/ast-compile-probe/ai-api-surface-missing-next.xps"), "-o", apiSurfaceOutput, "--debug"]);
+        if ((await Run("dotnet", [Path.Combine(apiSurfaceOutput, "Generated.dll")])).Trim() != "AST_AI_API_SURFACE_OK")
+            throw new Exception("XPAi API boundary and tool-function regression failed.");
+        Console.WriteLine("AST_XPAI_API_SURFACE_OK");
+        return;
+    }
     if (args.Contains("--ai-only"))
     {
         var isolatedAiOutput = Path.Combine(output, "ai");

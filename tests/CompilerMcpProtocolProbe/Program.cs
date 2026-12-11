@@ -20,7 +20,7 @@ string GetProbeRoot(string repository, string key)
 async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, string fixtureName, string[] expected, bool execute = true, string? expectedRuntimeFailure = null)
 {
     var root = GetProbeRoot(repository, "runtime");
-    using var xpaiListener = fixtureName == "xpai-overloads-next" ? new TcpListener(IPAddress.Loopback, 0) : null;
+    using var xpaiListener = fixtureName is "xpai-overloads-next" or "ai-api-surface-missing-next" ? new TcpListener(IPAddress.Loopback, 0) : null;
     CancellationTokenSource? xpaiCancellation = null;
     Task? xpaiServerTask = null;
     if (xpaiListener is not null)
@@ -105,12 +105,13 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     if (!File.Exists(fixturePath)) fixturePath = Path.Combine(repository, "samples", fixtureFileName + ".xps");
     var source = await File.ReadAllTextAsync(fixturePath);
     var validationPath = fixturePath;
-    if (fixtureName == "xpai-overloads-next")
+    if (fixtureName is "xpai-overloads-next" or "ai-api-surface-missing-next")
     {
         var endpoint = $"http://127.0.0.1:{((IPEndPoint)xpaiListener!.LocalEndpoint).Port}";
-        source = source.Replace("Environ(\"XPSCRIPT_AI_OVERLOAD_TEST_AI\")", $"\"{endpoint}/ai-overloads\"", StringComparison.Ordinal)
-            .Replace("Environ(\"XPSCRIPT_AI_STREAM_OVERLOAD_TEST_AI\")", $"\"{endpoint}/ai-stream-overloads\"", StringComparison.Ordinal);
-        validationPath = Path.Combine(root, "xpai-overloads-next-mcp.xps");
+        if (fixtureName == "xpai-overloads-next")
+            source = source.Replace("Environ(\"XPSCRIPT_AI_OVERLOAD_TEST_AI\")", $"\"{endpoint}/ai-overloads\"", StringComparison.Ordinal)
+                .Replace("Environ(\"XPSCRIPT_AI_STREAM_OVERLOAD_TEST_AI\")", $"\"{endpoint}/ai-stream-overloads\"", StringComparison.Ordinal);
+        validationPath = Path.Combine(root, fixtureName + "-mcp.xps");
         await File.WriteAllTextAsync(validationPath, source);
     }
     var cliValidationStart = new ProcessStartInfo("dotnet")
@@ -168,8 +169,11 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
             if (xpaiListener is not null)
             {
                 var endpoint = $"http://127.0.0.1:{((IPEndPoint)xpaiListener.LocalEndpoint).Port}";
-                runtime.Environment["XPSCRIPT_AI_OVERLOAD_TEST_AI"] = endpoint + "/ai-overloads";
-                runtime.Environment["XPSCRIPT_AI_STREAM_OVERLOAD_TEST_AI"] = endpoint + "/ai-stream-overloads";
+                if (fixtureName == "xpai-overloads-next")
+                {
+                    runtime.Environment["XPSCRIPT_AI_OVERLOAD_TEST_AI"] = endpoint + "/ai-overloads";
+                    runtime.Environment["XPSCRIPT_AI_STREAM_OVERLOAD_TEST_AI"] = endpoint + "/ai-stream-overloads";
+                }
             }
             if (fixtureName == "spreadsheet-mcp-file-io")
             {
