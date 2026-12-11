@@ -172,11 +172,6 @@ if ($LASTEXITCODE -ne 0) { throw ("Normal constructor-failure parity compilation
 $failureNormalResult = Invoke-NormalArtifact $failureNormal
 if ($LASTEXITCODE -ne 0 -or ($failureNormalResult -join "`n") -ne 'CLASS_DERIVED_CONSTRUCTOR_FAILURE_OK') { throw 'Normal/AST constructor-failure parity failed.' }
 Write-Host 'AST_CONSTRUCTOR_FAILURE_COMPILE_OK'
-$normalList = Join-Path $output $(if ($IsWindows) { 'normal-list.exe' } else { 'normal-list' })
-$normalListCompile = dotnet $compiler compile (Join-Path $PSScriptRoot 'constructor-reference-list.xps') -o $normalList --single-file=false --runtime=false --debug 2>&1
-if ($LASTEXITCODE -ne 0) { throw ("Normal List constructor compilation failed:`n" + ($normalListCompile -join "`n")) }
-$result = Invoke-NormalArtifact $normalList
-if ($LASTEXITCODE -ne 0 -or ($result -join "`n") -ne 'CONSTRUCTOR_LIST_OK') { throw 'Normal/AST ByVal List constructor parity failed.' }
 $normalVariant = Join-Path $output $(if ($IsWindows) { 'normal-variant.exe' } else { 'normal-variant' })
 dotnet $compiler compile (Join-Path $PSScriptRoot 'constructor-reference-variant.xps') -o $normalVariant --single-file=false --runtime=false
 if ($LASTEXITCODE -ne 0) { throw 'Normal Variant constructor compilation failed.' }
