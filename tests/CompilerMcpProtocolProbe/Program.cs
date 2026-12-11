@@ -700,6 +700,7 @@ if (focusedFixture is not null)
         "class-method-archive-next" => new[] { "AST_ARCHIVE_CLASS_METHOD_OK" },
         "spreadsheet-mcp-file-io" => new[] { "SPREADSHEET_MCP_FILE_IO_OK" },
         "xpai-overloads-next" => new[] { "XPAI_OVERLOADS_OK" },
+        "ai-api-surface-missing-next" => new[] { "AST_AI_API_SURFACE_OK" },
         "redim-dynamic-nonzero-runtime" => new[] { "REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK" },
         "colon-statements-next" => new[] { "1", "COLON:IN_STRING", "6", "15", "23", "24" },
         "multiline-string-literals" => new[] { "PIPE=first line<LF>second \"quoted\" line<LF>third | pipe", "BRACE=alpha<LF>beta \"quoted\" line<LF>gamma } brace", "SINGLE-PIPE=single \"pipe\" value", "SINGLE-BRACE=single \"brace\" value", "MULTILINE-STRING=OK" },

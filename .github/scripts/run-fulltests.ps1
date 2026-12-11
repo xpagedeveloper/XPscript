@@ -777,6 +777,10 @@ if (Should-Run 'runtime') {
   $xpaiOverloadsMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xpai-overloads-next') $compileTimeoutMilliseconds 'XPAi MCP request/callback overload runtime'
   if ($xpaiOverloadsMcp.ExitCode -ne 0 -or $xpaiOverloadsMcp.TimedOut -or $xpaiOverloadsMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xpai-overloads-next') { throw "XPAi MCP overload runtime failed (tests/ast-compile-probe/xpai-overloads-next.xps).`n$($xpaiOverloadsMcp.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=xpai-overloads-mcp-complete'
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-api-surface-mcp-start'
+  $xpaiApiSurfaceMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=ai-api-surface-missing-next') $compileTimeoutMilliseconds 'XPAi API surface and XPAITool MCP runtime'
+  if ($xpaiApiSurfaceMcp.ExitCode -ne 0 -or $xpaiApiSurfaceMcp.TimedOut -or $xpaiApiSurfaceMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=ai-api-surface-missing-next') { throw "XPAi API surface MCP runtime failed (tests/ast-compile-probe/ai-api-surface-missing-next.xps).`n$($xpaiApiSurfaceMcp.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-api-surface-mcp-complete'
   $jsonSchemaMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xpjsonschema-runtime') $compileTimeoutMilliseconds 'AST JSON Schema CLI/MCP runtime parity'
   if ($jsonSchemaMcp.ExitCode -ne 0 -or $jsonSchemaMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xpjsonschema-runtime') { throw "AST JSON Schema CLI/MCP runtime regression failed: $($jsonSchemaMcp.Output)" }
   $jsonSchemaBoolean = Run-Xps ./samples/xpjsonschema-boolean-runtime.xps xpjsonschema-boolean-runtime
