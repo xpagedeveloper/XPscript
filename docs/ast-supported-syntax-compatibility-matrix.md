@@ -102,6 +102,36 @@ Expand this matrix from every syntax section in the language reference and
 every documented runtime family before marking the corresponding DoD items
 complete. Keep fixture and workflow links current as the inventory grows.
 
+## Partial-row closure backlog
+
+The main matrix currently has 14 rows explicitly marked `Partial`. A row is
+closed only when its documented forms and overloads are mapped to parser/binder/
+emitter/runtime ownership, executable fixtures are wired into the appropriate
+FullTest, required CLI/MCP evidence is recorded, and any published-0.9.3
+difference or host limitation is explicit. The list below indexes those rows;
+it does not replace the implementation/evidence columns above.
+
+| Partial row | Required closure evidence |
+| --- | --- |
+| Identifier scopes and reserved names | Complete Language FullTest on Linux/macOS for current syntax fixtures; confirm every documented declaration scope and reserved-name exception is mapped. |
+| Numeric literals | Run expanded current-revision Language FullTest on Linux/macOS; map documented literal boundaries/suffix forms and compare each eligible case against pinned 0.9.3. |
+| `DefType` default typing and ranges | Complete current Linux/macOS Language FullTest; audit all nine defaults, ranges/overrides, array/Static/function/native contexts, and unsupported module/class contexts against documentation/reference. |
+| Source structure, comments, continuation, `Include` | Map each documented comment, continuation, separator and include form to parser nodes; cover nested/include error source maps across CLI/MCP and record independent legacy differences. |
+| Declarations, scopes, procedures, parameters and return behavior | Enumerate declarations, parameter modes/defaults, procedure result/exit rules and scope interactions; close each missing fixture and CLI/MCP/legacy comparison. |
+| Regex built-ins | Cover every documented signature, limit, timeout, malformed-pattern and replacement/result edge through CLI and MCP-generated runtime and permanent Language FullTest. |
+| Expressions, operators, precedence, conversion, strings and built-ins | Map every documented operator, precedence, conversion and built-in overload/boundary; retain intentional AST differences and add assertion-based FullTest evidence for unmapped cases. |
+| Branching, loops, labels and error flow | Audit nested/combined `GoTo`, `GoSub`/`Return`, `Resume`, numbered/un-numbered handlers, loop exits and labels; require runtime plus diagnostic/source-map cases through CLI/MCP. |
+| Arrays, Lists and iteration | Complete rank/bounds/Option Base/ReDim, mutation, aliasing, ByRef copy-back/error flow, List operations and iteration semantics; map every case to Language FullTest and record incompatible legacy behavior. |
+| Classes, inheritance, constructors, destructors and properties | Enumerate overload selection/errors, inheritance visibility/dispatch, constructor/destructor order, indexed/default properties and field/property/method collisions; close CLI/MCP runtime and diagnostics cases. |
+| Runtime statements and host APIs | Build per-runtime-family member/overload/error inventory across console, files/process, dates, XML/JSON, databases, images and UI; assert supported behavior in the right FullTest and classify host-dependent execution. |
+| Notes object construction and runtime APIs | On local Windows Notes FullTest, finish Variant-backed declaration/initializer, `Set` ownership/recycling, dynamic item-read and Nothing-normalization paths; add source-map, comments/string, evaluation-order and CLI/MCP evidence, then separately run configured Notes/Domino integration. |
+| Compiler commands, target selection and runtime options | Compare supported CLI commands/options and matching-source MCP operations; assert target/runtime selection, diagnostics and generated-artifact behavior, including unsupported-option diagnostics. |
+| Web REST parameter binding annotations | Complete endpoint/request compatibility across documented annotations and validation/error cases; verify CLI/MCP compile/runtime parity plus host request binding on each supported host target. |
+
+The current row count is a snapshot, not a closed inventory. When adding or
+splitting matrix rows, update this backlog in the same change; remove an entry
+only after its evidence is recorded in the corresponding matrix row.
+
 ## Additional focused compatibility entry
 
 | Area | AST path | Regression | Evidence | Status |
