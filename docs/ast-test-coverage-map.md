@@ -131,6 +131,18 @@ session request property. The session tool flow also verifies that a callback
 receives the session ID returned with its tool-call response. The full XPAi
 overload/member inventory remains open.
 
+On 2026-12-11, upgraded `tests/ast-compile-probe/xpai-overloads-next.xps`
+from compile-only to runtime coverage for `Complete(messages, model)`,
+`Stream(messages, callback, model)`, and `StreamCallback(callback, context)`.
+The focused probe exercises supplied messages and both callback forms against
+deterministic local mock endpoints. It is included in XP Runtime FullTest with
+named start/completion checkpoints and a process timeout. The focused probe
+passed, and the complete local Windows XP Runtime FullTest passed with
+`FULLTEST_SUITE_PASSED=runtime`, including `AST_XPAI_OVERLOADS_OK`. This closes
+runtime execution for these overload call forms; exhaustive overload values,
+provider edge behavior, MCP-generated artifact execution, and independent
+pre-migration parity remain open.
+
 `CompilerMcpProtocolProbe` also asserts that `xpscript_symbols` returns the
 variadic `XPAi.StreamCallback` signature with `isParamArray: true`, preserving
 it for tooling and type-ahead consumers.

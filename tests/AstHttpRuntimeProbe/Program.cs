@@ -35,6 +35,16 @@ try
         Console.WriteLine("AST_XPAI_STREAM_OK");
         return;
     }
+    if (args.Contains("--xpai-overloads-only"))
+    {
+        var overloadOutput = Path.Combine(output, "xpai-overloads-only");
+        await Run("dotnet", [compiler, "ast-compile", Path.Combine(repo, "tests/ast-compile-probe/xpai-overloads-next.xps"), "-o", overloadOutput, "--debug"]);
+        if ((await Run("dotnet", [Path.Combine(overloadOutput, "Generated.dll")],
+            new Dictionary<string, string> { ["XPSCRIPT_AI_OVERLOAD_TEST_AI"] = arguments[0] + "/ai-overloads", ["XPSCRIPT_AI_STREAM_OVERLOAD_TEST_AI"] = arguments[0] + "/ai-stream-overloads" })).Trim() != "XPAI_OVERLOADS_OK")
+            throw new Exception("XPAi request/callback overload runtime regression failed.");
+        Console.WriteLine("AST_XPAI_OVERLOADS_OK");
+        return;
+    }
     if (args.Contains("--ai-only"))
     {
         var isolatedAiOutput = Path.Combine(output, "ai");
@@ -112,6 +122,11 @@ try
     if ((await Run("dotnet", [Path.Combine(aiOutput, "Generated.dll")])).Trim() != "XPAI_REQUEST_SUCCESS_OK")
         throw new Exception("XPAi request success regression failed.");
     Console.WriteLine("AST_XPAI_REQUEST_SUCCESS_OK");
+    var aiOverloadsOutput = Path.Combine(output, "ai-overloads");
+    await Run("dotnet", [compiler, "ast-compile", Path.Combine(repo, "tests/ast-compile-probe/xpai-overloads-next.xps"), "-o", aiOverloadsOutput, "--debug"]);
+    if ((await Run("dotnet", [Path.Combine(aiOverloadsOutput, "Generated.dll")])).Trim() != "XPAI_OVERLOADS_OK")
+        throw new Exception("XPAi request and callback overload runtime regression failed.");
+    Console.WriteLine("AST_XPAI_OVERLOADS_OK");
     var aiToolOutput = Path.Combine(output, "ai-tool-loop");
     await Run("dotnet", [compiler, "ast-compile", Path.Combine(repo, "tests/ast-compile-probe/xpai-tool-loop-next.xps"), "-o", aiToolOutput]);
     if ((await Run("dotnet", [Path.Combine(aiToolOutput, "Generated.dll")])).Trim() != "XPAI_TOOL_LOOP_OK")
@@ -235,12 +250,25 @@ async Task Handle(TcpClient connection, X509Certificate2? certificate)
             }
             if (request[1] == "/slow") await Task.Delay(600, cancellation.Token);
             var status = request[1] == "/fail" ? "418 Teapot" : request[1] == "/redirect" ? "302 Found" : "200 OK";
-            var payload = request[1] == "/notes" ? "notes-http-ok" : request[1] == "/notes-json" ? "{\"name\":\"Fredrik\"}" : request[1] == "/ai-timeout" ? "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call-timeout\",\"type\":\"function\",\"function\":{\"name\":\"slow_call\",\"arguments\":\"{}\"}}]}}]}" : request[1] == "/ai-stream" ? "data: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"hello \"}}]}\r\n\r\ndata: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"world\"}}]}\r\n\r\ndata: [DONE]\r\n\r\n" : request[1] == "/ai" ? AiPayload(body) : request[1] == "/compat/openai" ? CompatResponse("openai-compat-model", "OPENAI-COMPAT=OK") : request[1] == "/compat/openrouter" ? CompatResponse("openrouter-compat-model", "OPENROUTER-COMPAT=OK") : request[1] == "/compat/azure" ? CompatResponse("azure-compat-model", "AZURE-COMPAT=OK") : request[1] == "/tool/chat" ? ToolPayload(body) : request[1] == "/session/chat" ? SessionPayload(body) : request[1] == "/json" ? body : request[1] == "/redirect" ? "redirect-not-followed" :
+            var payload = request[1] == "/notes" ? "notes-http-ok" : request[1] == "/notes-json" ? "{\"name\":\"Fredrik\"}" : request[1] == "/ai-timeout" ? "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"call-timeout\",\"type\":\"function\",\"function\":{\"name\":\"slow_call\",\"arguments\":\"{}\"}}]}}]}" : request[1] == "/ai-stream" ? "data: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"hello \"}}]}\r\n\r\ndata: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"world\"}}]}\r\n\r\ndata: [DONE]\r\n\r\n" : request[1] == "/ai-overloads" ? "{\"model\":\"complete-overload-model\",\"choices\":[{\"message\":{\"content\":\"complete overload\"}}]}" : request[1] == "/ai-stream-overloads" ? "data: {\"model\":\"stream-overload-model\",\"choices\":[{\"delta\":{\"content\":\"hello \"}}]}\r\n\r\ndata: {\"model\":\"stream-overload-model\",\"choices\":[{\"delta\":{\"content\":\"world\"}}]}\r\n\r\ndata: [DONE]\r\n\r\n" : request[1] == "/ai" ? AiPayload(body) : request[1] == "/compat/openai" ? CompatResponse("openai-compat-model", "OPENAI-COMPAT=OK") : request[1] == "/compat/openrouter" ? CompatResponse("openrouter-compat-model", "OPENROUTER-COMPAT=OK") : request[1] == "/compat/azure" ? CompatResponse("azure-compat-model", "AZURE-COMPAT=OK") : request[1] == "/tool/chat" ? ToolPayload(body) : request[1] == "/session/chat" ? SessionPayload(body) : request[1] == "/json" ? body : request[1] == "/redirect" ? "redirect-not-followed" :
                 request[0] + "|" + headers.GetValueOrDefault("X-XPScript-Test", "") + (body.Length > 0 ? "|" + body : "");
             var sampleStream = request[1] == "/ai" && body.Contains("\"stream\":true", StringComparison.Ordinal);
             if (sampleStream)
                 payload = "data: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"hello \"}}]}\r\n\r\ndata: {\"model\":\"test-model\",\"choices\":[{\"delta\":{\"content\":\"world\"}}]}\r\n\r\ndata: [DONE]\r\n\r\n";
-            if (request[1] == "/ai" && body.Contains("\"error-model\"", StringComparison.Ordinal))
+            var overloadStream = request[1] == "/ai-stream-overloads";
+            if (overloadStream)
+                payload = "data: {\"model\":\"stream-overload-model\",\"choices\":[{\"delta\":{\"content\":\"hello \"}}]}\r\n\r\ndata: {\"model\":\"stream-overload-model\",\"choices\":[{\"delta\":{\"content\":\"world\"}}]}\r\n\r\ndata: [DONE]\r\n\r\n";
+            if (request[1] == "/ai-overloads" && body.Contains("\"stream\":false", StringComparison.Ordinal) && !ValidAiOverloadRequest(body, stream: false))
+            {
+                status = "400 Bad Request";
+                payload = "{\"error\":{\"message\":\"XPAi Complete overload request mismatch\"}}";
+            }
+            if (request[1] == "/ai-overloads" && body.Contains("\"stream\":true", StringComparison.Ordinal) && !ValidAiOverloadRequest(body, stream: true))
+            {
+                status = "400 Bad Request";
+                payload = "{\"error\":{\"message\":\"XPAi stream overload request mismatch\"}}";
+            }
+            if (request[1] is "/ai" or "/ai-overloads" && body.Contains("\"error-model\"", StringComparison.Ordinal))
                 status = "400 Bad Request";
             if (request[1] == "/ai" && body.Contains("\"mock-model\"", StringComparison.Ordinal) && !ValidMainAiRequest(body, headers))
             {
@@ -252,7 +280,7 @@ async Task Handle(TcpClient connection, X509Certificate2? certificate)
                 status = "400 Bad Request";
                 payload = "{\"error\":{\"message\":\"provider compatibility request mismatch\"}}";
             }
-            var contentType = request[1] == "/ai-stream" || sampleStream ? "text/event-stream" : request[1] is "/json" or "/ai" or "/notes-json" or "/compat/openai" or "/compat/openrouter" or "/compat/azure" or "/tool/chat" or "/session/chat" ? "application/json" : "text/plain; charset=utf-8";
+            var contentType = request[1] == "/ai-stream" || sampleStream || overloadStream ? "text/event-stream" : request[1] is "/json" or "/ai" or "/ai-overloads" or "/notes-json" or "/compat/openai" or "/compat/openrouter" or "/compat/azure" or "/tool/chat" or "/session/chat" ? "application/json" : "text/plain; charset=utf-8";
             if (request[1] == "/multipart")
             {
                 contentType = "multipart/mixed; boundary=xps-accessor-boundary";
@@ -291,6 +319,19 @@ string AiPayload(string requestBody)
         return "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"content\":\"tool complete\"}}],\"usage\":{\"total_tokens\":3}}";
     }
     return "{\"model\":\"test-model\",\"choices\":[{\"message\":{\"content\":\"hello from provider\"}}],\"usage\":{\"total_tokens\":3}}";
+}
+bool ValidAiOverloadRequest(string requestBody, bool stream)
+{
+    using var document = JsonDocument.Parse(requestBody);
+    var root = document.RootElement;
+    if (root.GetProperty("stream").GetBoolean() != stream)
+        return false;
+    var model = root.GetProperty("model").GetString();
+    if ((!stream && model != "model") || (stream && model is not ("model" or "test-model")))
+        return false;
+    var messages = root.GetProperty("messages").EnumerateArray().ToArray();
+    return messages.Length == 1 && messages[0].GetProperty("role").GetString() == "user" &&
+        messages[0].GetProperty("content").GetString() == (model == "model" ? "supplied message" : "stream prompt");
 }
 string CompatResponse(string model, string text) => JsonSerializer.Serialize(new
 {
@@ -387,7 +428,7 @@ async Task<string> Run(string file, string[] commandArguments, IReadOnlyDictiona
     var start = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = repo };
     foreach (var (name, value) in new[] { ("XPSCRIPT_HTTP_TEST_HTTP", arguments[0]), ("XPSCRIPT_HTTP_TEST_TLS", arguments[1]), ("XPSCRIPT_AI_STREAM_TEST_AI", arguments[0] + "/ai-stream"),
         ("XPSCRIPT_HTTP_TEST_MISMATCH", arguments[2]), ("XPSCRIPT_HTTP_TEST_EXPIRED", arguments[3]),
-        ("XPSCRIPT_AI_TEST_AI", arguments[0] + "/ai"), ("XPSCRIPT_AI_TIMEOUT_TEST_AI", arguments[0] + "/ai-timeout"), ("XPSCRIPT_NOTES_HTTP_TEST_URL", arguments[0] + "/notes"), ("XPSCRIPT_NOTES_JSON_TEST_URL", arguments[0] + "/notes-json"), ("XPSCRIPT_NOTES_REDIRECT_TEST_URL", arguments[0] + "/redirect") }) start.Environment[name] = value;
+        ("XPSCRIPT_AI_TEST_AI", arguments[0] + "/ai"), ("XPSCRIPT_AI_OVERLOAD_TEST_AI", arguments[0] + "/ai-overloads"), ("XPSCRIPT_AI_STREAM_OVERLOAD_TEST_AI", arguments[0] + "/ai-stream-overloads"), ("XPSCRIPT_AI_TIMEOUT_TEST_AI", arguments[0] + "/ai-timeout"), ("XPSCRIPT_NOTES_HTTP_TEST_URL", arguments[0] + "/notes"), ("XPSCRIPT_NOTES_JSON_TEST_URL", arguments[0] + "/notes-json"), ("XPSCRIPT_NOTES_REDIRECT_TEST_URL", arguments[0] + "/redirect") }) start.Environment[name] = value;
     start.Environment["XPSCRIPT_AI_COMPAT_BASE"] = arguments[0];
     if (environment is not null)
         foreach (var (name, value) in environment)
