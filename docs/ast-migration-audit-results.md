@@ -103,3 +103,68 @@ a fresh process and output; the first run was retained rather than discarded:
 This is local evidence from one fixture and one Windows host. It does not
 cover the representative corpus, hosted runners, or phase-by-phase timings,
 so the overall performance gate remains open.
+
+## Reproducible benchmark harness repair, 2026-12-11
+
+The manual benchmark harness had regressed to one AST run and a second AST
+run; it no longer built or measured the pinned legacy compiler. The harness
+now requires an explicit compiler DLL path for the independent source baseline
+`394720a6a7fd7ee3c9be1dba78d051682758306f`, runs five fresh-output CLI builds
+per compiler with identical options, executes each generated artifact outside
+the compile timer, and reports all values plus median and min/max range. The
+workflow builds the reference in a temporary worktree and removes that
+worktree after the run. AST phase measurements remain separate and do not
+imply legacy phase timings.
+
+A local Windows validation ran on branch commit `efe357ba` with .NET SDK
+10.0.404 using the 500-line fixture and `--runtime=false --single-file=false
+--rid win-x64 --security=off`. Every generated artifact printed
+`CLI_BENCHMARK_OK`. Times are end-to-end CLI compile milliseconds; the first
+run is intentionally retained:
+
+| Compiler | Runs (ms) | Median ms | Min ms | Max ms |
+| --- | --- | ---: | ---: | ---: |
+| AST (`efe357ba`) | 7,556.576; 3,639.506; 3,627.714; 4,013.382; 3,692.158 | 3,692.158 | 3,627.714 | 7,556.576 |
+| Legacy (`394720a6`) | 29,696.834; 7,841.980; 7,540.514; 7,631.872; 7,606.148 | 7,631.872 | 7,540.514 | 29,696.834 |
+
+The first-run spread is substantial, so these medians are reported with the
+full range and are not used to make a general speedup claim. The pinned
+historical compiler restore reported NuGet advisories for its old
+`System.Security.Cryptography.Pkcs` 10.0.0 dependency; no dependency changes
+were made to the reference source. Hosted Windows/Ubuntu workflow results and
+the three-source AST phase corpus remain pending because GitHub does not
+register this branch-only manual workflow until it reaches the default branch.
+
+## Local AST phase corpus, 2026-12-11
+
+Ran `scripts/ast-phase-benchmark.ps1 -Iterations 5` on the same Windows 11
+host and .NET SDK 10.0.404. Values are median and min/max milliseconds across
+five fresh output directories. Locale-specific separators from the console
+were normalized to decimal points here. This measures the AST pipeline only;
+the legacy compiler does not expose equivalent phase timings.
+
+| Source | Phase | Median ms | Min ms | Max ms |
+| --- | --- | ---: | ---: | ---: |
+| `hello.xps` | Preprocessing | 27.439 | 23.945 | 30.267 |
+| `hello.xps` | Lexing and parsing | 419.885 | 366.896 | 433.390 |
+| `hello.xps` | Binding | 99.854 | 90.695 | 108.520 |
+| `hello.xps` | Emission | 44.977 | 40.213 | 45.530 |
+| `hello.xps` | Roslyn build | 7,171.979 | 7,004.152 | 7,614.927 |
+| `hello.xps` | Total | 7,697.555 | 7,570.119 | 8,213.423 |
+| `reference-runtime-batch5.xps` | Preprocessing | 27.504 | 26.176 | 31.886 |
+| `reference-runtime-batch5.xps` | Lexing and parsing | 429.614 | 408.516 | 489.992 |
+| `reference-runtime-batch5.xps` | Binding | 91.379 | 86.561 | 105.716 |
+| `reference-runtime-batch5.xps` | Emission | 48.185 | 45.314 | 54.593 |
+| `reference-runtime-batch5.xps` | Roslyn build | 7,865.121 | 7,427.282 | 7,902.009 |
+| `reference-runtime-batch5.xps` | Total | 8,460.510 | 8,006.322 | 8,582.678 |
+| `string-number-array-500.xps` | Preprocessing | 32.966 | 28.855 | 33.582 |
+| `string-number-array-500.xps` | Lexing and parsing | 542.636 | 531.794 | 647.778 |
+| `string-number-array-500.xps` | Binding | 207.333 | 188.522 | 213.533 |
+| `string-number-array-500.xps` | Emission | 130.163 | 125.332 | 137.692 |
+| `string-number-array-500.xps` | Roslyn build | 8,205.312 | 8,038.611 | 8,562.935 |
+| `string-number-array-500.xps` | Total | 9,117.322 | 8,946.371 | 9,485.884 |
+
+The recorded `persistent_cache` phase was 0.000 ms for all samples. Roslyn
+build dominates these fixtures. This host-local observation does not close
+the hosted cross-runner benchmark requirement or establish a general
+performance claim.

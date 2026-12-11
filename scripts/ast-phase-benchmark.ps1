@@ -32,6 +32,26 @@ foreach ($source in ($Sources -split ';' | Where-Object { -not [string]::IsNullO
 }
 
 Remove-Item Env:XPSCRIPT_AST_PHASE_TIMINGS -ErrorAction SilentlyContinue
+$phaseRows = foreach ($result in $results) {
+    foreach ($row in $result.Rows) {
+        $cacheMilliseconds = if ($null -eq $row.persistent_cache) { 0.0 } else { [double]$row.persistent_cache }
+        [pscustomobject]@{
+            Source = $result.Source
+            preprocessing = ([double]$row.preprocessing).ToString('F3', [Globalization.CultureInfo]::InvariantCulture)
+            persistent_cache = $cacheMilliseconds.ToString('F3', [Globalization.CultureInfo]::InvariantCulture)
+            lexing_parsing = ([double]$row.lexing_parsing).ToString('F3', [Globalization.CultureInfo]::InvariantCulture)
+            binding = ([double]$row.binding).ToString('F3', [Globalization.CultureInfo]::InvariantCulture)
+            emission = ([double]$row.emission).ToString('F3', [Globalization.CultureInfo]::InvariantCulture)
+            roslyn_build = ([double]$row.roslyn_build).ToString('F3', [Globalization.CultureInfo]::InvariantCulture)
+            total_ms = ([double]$row.total_ms).ToString('F3', [Globalization.CultureInfo]::InvariantCulture)
+        }
+    }
+}
+$csvPath = Join-Path $OutputRoot 'ast-phase-benchmark.csv'
+$csvParent = Split-Path -Parent $csvPath
+$null = New-Item -ItemType Directory -Force -Path $csvParent
+$phaseRows | Export-Csv -Encoding utf8 -LiteralPath $csvPath
+$invariant = [Globalization.CultureInfo]::InvariantCulture
 $properties = @('preprocessing','persistent_cache','lexing_parsing','binding','emission','roslyn_build','total_ms')
 foreach ($result in $results) {
     Write-Output ("AST_PHASE_BENCHMARK iterations={0} source={1}" -f $Iterations, (Split-Path $result.Source -Leaf))
@@ -39,6 +59,6 @@ foreach ($result in $results) {
         $values = @($result.Rows | ForEach-Object { [double]($_.$property) } | Sort-Object)
         if ($values.Count -eq 0) { continue }
         $median = $values[[int][Math]::Floor(($values.Count - 1) / 2)]
-        Write-Output ("AST_PHASE_BENCHMARK phase={0} median_ms={1:N3} min_ms={2:N3} max_ms={3:N3}" -f $property, $median, $values[0], $values[-1])
+        Write-Output ("AST_PHASE_BENCHMARK phase={0} median_ms={1} min_ms={2} max_ms={3}" -f $property, $median.ToString('F3', $invariant), $values[0].ToString('F3', $invariant), $values[-1].ToString('F3', $invariant))
     }
 }
