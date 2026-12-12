@@ -348,6 +348,10 @@ if ($Suite -eq 'language') {
   $unsupportedParameterDiagnostic = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=core-unsupported-parameter-error') $compileTimeoutMilliseconds 'Unsupported parameter CLI/MCP diagnostic parity'
   if ($unsupportedParameterDiagnostic.ExitCode -ne 0 -or $unsupportedParameterDiagnostic.TimedOut -or $unsupportedParameterDiagnostic.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=core-unsupported-parameter-error') { throw "Unsupported parameter CLI/MCP diagnostic parity failed (tests/ast-compile-probe/core-unsupported-parameter-error.xps).`n$($unsupportedParameterDiagnostic.Output)" }
   Write-Host 'END CORE_UNSUPPORTED_PARAMETER_CLI_MCP_DIAGNOSTIC'
+  Write-Host 'BEGIN EMPTY_STATEMENT_CLI_MCP_DIAGNOSTIC'
+  $emptyStatementDiagnostic = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=colon-empty-statement-error') $compileTimeoutMilliseconds 'Empty statement CLI/MCP diagnostic parity'
+  if ($emptyStatementDiagnostic.ExitCode -ne 0 -or $emptyStatementDiagnostic.TimedOut -or $emptyStatementDiagnostic.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=colon-empty-statement-error') { throw "Empty statement CLI/MCP diagnostic parity failed (tests/ast-compile-probe/colon-empty-statement-error.xps).`n$($emptyStatementDiagnostic.Output)" }
+  Write-Host 'END EMPTY_STATEMENT_CLI_MCP_DIAGNOSTIC'
   Write-Host 'END scalar module initializer type diagnostic'
   Write-Host 'BEGIN AST Exit Do nearest-loop runtime regression'
   $exitDo = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--exit-do-runtime-only') $compileTimeoutMilliseconds 'AST Exit Do nested-loop and error-flow regression'
