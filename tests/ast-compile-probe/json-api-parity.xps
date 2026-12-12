@@ -8,6 +8,10 @@ Sub Main()
     Dim scalarDocument As XPJsonDocument
     Dim scalarObject As XPJsonObject
     Dim scalarArray As XPJsonArray
+    Dim arrayDocument As XPJsonDocument
+    Dim objectArray As XPJsonArray
+    Dim objectDocument As XPJsonDocument
+    Dim arrayObject As XPJsonObject
 
     Call values.Add(1)
     Call values.Add(2)
@@ -36,4 +40,12 @@ Sub Main()
     Print scalarObject Is Nothing
     Set scalarArray = scalarDocument.Root.AsArray()
     Print scalarArray Is Nothing
+
+    Set arrayDocument = XPJsonDocument.Parse("[]")
+    Set arrayObject = arrayDocument.Root.AsObject()
+    Print arrayObject Is Nothing
+
+    Set objectDocument = XPJsonDocument.Parse("{}")
+    Set objectArray = objectDocument.Root.AsArray()
+    Print objectArray Is Nothing
 End Sub
