@@ -596,7 +596,13 @@ if (!typedNotesValuesAfterPreprocessing.Contains("Print item.Values(1)", StringC
     typedNotesValuesAfterPreprocessing.Contains("XPScriptNotesValueApi.Get", StringComparison.Ordinal))
     throw new InvalidOperationException("Typed Notes value reads must remain syntax for AST binding.");
 Console.WriteLine("Typed Notes value reads remain AST syntax: OK");
-
+const string variantNotesValues = "Sub Main()\nDim item As Variant\nDim document As Variant\nSet item = Nothing\nSet document = Nothing\nPrint item.Values(item.Values(1))\nPrint document.GetItemValue(\"Subject\")(1)\nEnd Sub";
+var variantNotesValuesAfterPreprocessing = (string)transformNotes.Invoke(
+    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [variantNotesValues])!;
+if (!variantNotesValuesAfterPreprocessing.Contains("Print item.Values(item.Values(1))", StringComparison.Ordinal) ||
+    variantNotesValuesAfterPreprocessing.Contains("XPScriptNotesValueApi.Get", StringComparison.Ordinal))
+    throw new InvalidOperationException("Declared Variant Notes receivers currently bypass type-selected source rewriting; their dynamic Notes value semantics remain an open migration gap.");
+Console.WriteLine("Declared Variant Notes value receiver gap recorded: OK");
 const string typedRichTextValues = "Sub Main()\nDim item As NotesRichTextItem\nPrint item.Values(item.Values(1))\nEnd Sub";
 var typedRichTextValuesAfterPreprocessing = (string)transformNotes.Invoke(
     Activator.CreateInstance(notesPreprocessor, nonPublic: true), [typedRichTextValues])!;

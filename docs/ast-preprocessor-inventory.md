@@ -232,7 +232,7 @@ FullTest where applicable.
 | --- | --- | --- | --- |
 | Notes declaration storage, `As New`, and initializer expansion | `NotesRuntimePreprocessor.Transform` | `NotesFullRuntimeSurfaceAudit`; `notes-session-identity.xps`; `notes-session-constructor-forms.xps` | Move all typed/Variant storage decisions and constructor argument handling into declaration binding/lowering; cover every supported local and module initializer shape and diagnostic. |
 | Variant-backed `Set` replacement and object lifecycle | `TryGetNotesSetAssignment`, `TryGetStandaloneRecycleTarget` | `NotesFullRuntimeSurfaceAudit`; `notes-session-identity.xps`; local Windows Notes FullTest | Make assignment lowering own single evaluation, replacement recycling, `Nothing`, and `Recycle` semantics; include aliasing and constructor/factory results in runtime coverage. |
-| `NotesItem.Values`, `NotesDocument.GetItemValue`, and indexed item reads | `TryRewriteNotesItemValueReads` and `RewriteNotesItemValueExpression` | Typed paths in `notes-session-identity.xps`; runtime/value samples in Notes FullTest | Move dynamic and typed value access to bound call/property/index nodes; cover nested calls, indexes, assignment right sides, and Variant receivers through CLI/MCP and Notes runtime. |
+| `NotesItem.Values`, `NotesDocument.GetItemValue`, and indexed item reads | `TryRewriteNotesItemValueReads` and `RewriteNotesItemValueExpression` | Typed paths in `notes-session-identity.xps`; runtime/value samples in Notes FullTest | Typed `NotesItem`/`NotesRichTextItem.Values` and `NotesDocument.GetItemValue` calls are already preserved for AST binding, including nested reads and indexed document values. The surface audit now also asserts the boundary that explicit `As Variant` receivers bypass type-selected rewrites and stay source-unchanged. Remaining rewrite removal concerns declarations currently lowered to Variant, their nested/indexed reads and `Set` right sides; define and test dynamic Notes receiver semantics separately through CLI/MCP and local Windows Notes runtime before claiming Variant read parity. |
 | Nothing-returning Notes member normalization | `TryRewriteNothingReturningMembers` | `notes-session-identity.xps`; typed missing-document Windows Notes run; surface audit | Make result nullability and assignment conversion explicit in bound expressions; cover typed and Variant results, comparisons, nesting, and CLI/MCP diagnostic/source-map parity. |
 
 These are separate migration slices: passing a typed Notes compile fixture does
@@ -430,17 +430,10 @@ supported typed Notes locals now remain as parsed declarations for binder type
 checking and typed storage emission. The rich-text surface sample initializes a
 `NotesRichTextItem` from `CreateRichTextItem`, and its diagnostic runner checks
 the generated C# declaration; Notes FullTest runs that diagnostic on Windows
-and macOS. Notes item values and document item values still use recursive source rewriting selected from syntax nodes before binding, including nested/indexed reads and `Set` right-hand sides. `ConvertMIME` now binds as a typed property assignment; its unreachable compatibility rewrite has been removed. The existing
+and macOS. `ExpressionBinder.TryBindNotesValueCall` owns typed Notes item/document reads in statements and assignment right sides, including nested `Values` calls and indexed `GetItemValue` expressions. The Notes surface audit confirms explicit `As Variant` item/document receivers remain unchanged because the rewrite is selected from declared Notes types; this does not assert compatible runtime behavior for Variant-held Notes objects. The remaining recursive source fallback handles declaration shapes converted to Variant and their nested/indexed reads. `ConvertMIME` now binds as a typed property assignment; its unreachable compatibility rewrite has been removed. The existing
 `notes-session-ast-first-slice.xps` compiled successfully through the AST CLI;
 its runtime remains part of the manual Domino integration gate.
-`NotesItem.Values(index)`, `NotesItem.Values`, and
-`NotesDocument.GetItemValue(name)` reads in statements and `Set` right-hand
-sides are recognized from call/member-access syntax and rewritten recursively
-using syntax spans. Document item indexing such as
-`document.GetItemValue(name)(index)` is handled by this path. Assignment targets
-and string literals are preserved. Removing these rewrites requires direct
-binder support for values after local type normalization and module-field
-typing; that migration remains open.
+The retained recursive fallback is source-span-based for the remaining compatibility cases; typed syntax ownership has already moved into binding. Document item indexing such as
 Notes `Set` ownership normalization remains as a line-oriented expansion after
 the AST has identified its target and right-hand-side expression.
 `NotesFullRuntimeSurfaceAudit` asserts that the declaration, following

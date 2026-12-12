@@ -809,6 +809,7 @@ if (focusedDiagnosticFixture is not null)
         "notes-document-collection-ubound-error" => (Code: "XPS2009", Line: 3, Column: 11),
         "notes-document-collection-get-error" => (Code: "XPS2009", Line: 3, Column: 16),
         "notes-document-collection-get-note-id-string-error" => (Code: "XPS2009", Line: 3, Column: 16),
+        "notes-variant-value-receiver-error" => (Code: "XPS1012", Line: 6, Column: 11),
         "notes-local-initializer-type-error" => (Code: "XPS2001", Line: 3, Column: 29),
         "module-initializer-function-type-error" => (Code: "XPS2001", Line: 2, Column: 28),
         _ => throw new ArgumentException("Unknown focused diagnostic fixture: " + focusedDiagnosticFixture)
@@ -2356,7 +2357,8 @@ foreach (var (fixture, code, line, column) in new[]
     ("preprocessor-column-kill-error.xps", "XPS2008", 2, 10),
     ("preprocessor-column-input-error.xps", "XPS2008", 3, 18),
     ("preprocessor-column-redim-error.xps", "XPS2008", 3, 18),
-    ("preprocessor-span-option-base-error.xps", "XPS2008", 3, 11)
+    ("preprocessor-span-option-base-error.xps", "XPS2008", 3, 11),
+    ("notes-variant-value-receiver-error.xps", "XPS1012", 6, 11)
 })
 {
     var fixturePath = fixture is "compound-invalid-string-numeric.xps" or "general-dim-empty-declaration-error.xps" or "multiline-string-unterminated-error.xps" or "xml-element-missing-constructor-argument-error.xps" or "xml-node-constructor-error.xps" or "xml-node-constructor-with-http-error.xps"
