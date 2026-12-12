@@ -3812,6 +3812,8 @@ Incremental AST/bound-tree caching, selective generated-C# emission and edit-com
 
 - 2026-12-12 focused HTTP MCP runtime parity: added `tests/ast-compile-probe/http-mcp-runtime.xps` and a bounded MCP runner mode with an isolated loopback responder. The focused run passed (`MCP_FOCUSED_RUNTIME_OK fixture=http-mcp-runtime`) after a Release build with zero warnings/errors. It verifies MCP-generated GET status/body/header, POST body, JSON POST/parse and disposal; XP Runtime FullTest now owns this bounded regression. The full HTTP/TLS/security fixture remains CLI-generated parity only; MCP error-status/redirect/TLS/limit/timeout/multipart runtime parity and the documented HTTP member inventory remain open.
 
+- 2026-12-12 Windows-local Notes FullTest refreshed on pushed source SHA `a418b91cd26e3137cc4ae5d1ec2bcca378d56d3a`: `pwsh -NoProfile -File .github/scripts/run-fulltests.ps1 -Suite notes` passed (`FULLTEST_SUITE_PASSED=notes`). The run passed Notes collection arithmetic, CLI/MCP warning/diagnostic/compile parity, NotesAgent RunOnServer compile parity, module/local initializer diagnostics, Notes surface compilations and the strict Notes runtime surface audit (including complete NotesSession/NotesDocument/NotesDatabase member checks and no placeholder-like/suspicious/missing-coverage findings). The local NSF case only compiled its sample; this is not live Domino integration. Notes FullTest is local Windows-only and was not run through GitHub Actions. Overall AST DoD remains open.
+
 ### Compact AST compiler DoD checklist
 
 Treat these as the release checklist; the longer gate history above is supporting detail.
