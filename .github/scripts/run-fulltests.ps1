@@ -393,6 +393,12 @@ if ($Suite -eq 'language') {
   $redimPreserveBoundsMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=redim-preserve-bounds') $compileTimeoutMilliseconds 'ReDim Preserve two-bound CLI/MCP runtime parity'
   if ($redimPreserveBoundsMcp.ExitCode -ne 0 -or $redimPreserveBoundsMcp.TimedOut -or $redimPreserveBoundsMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=redim-preserve-bounds') { throw "AST ReDim Preserve MCP runtime regression failed (tests/ast-compile-probe/redim-preserve-bounds.xps).`n$($redimPreserveBoundsMcp.Output)" }
   Write-Host 'END AST ReDim Preserve two-bound CLI/MCP regression'
+  Write-Host 'BEGIN AST ReDim Preserve nonzero lower-bound CLI/MCP regression'
+  $redimPreserveNonzeroLower = Run-Xps ./tests/ast-compile-probe/redim-preserve-nonzero-lower-bound.xps redim-preserve-nonzero-lower-bound
+  if ($redimPreserveNonzeroLower.Output.Trim() -ne 'REDIM_PRESERVE_NONZERO_LOWER_BOUND_OK') { throw "AST ReDim Preserve nonzero lower-bound regression failed (tests/ast-compile-probe/redim-preserve-nonzero-lower-bound.xps).`n$($redimPreserveNonzeroLower.Output)" }
+  $redimPreserveNonzeroLowerMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=redim-preserve-nonzero-lower-bound') $compileTimeoutMilliseconds 'ReDim Preserve nonzero lower-bound CLI/MCP runtime parity'
+  if ($redimPreserveNonzeroLowerMcp.ExitCode -ne 0 -or $redimPreserveNonzeroLowerMcp.TimedOut -or $redimPreserveNonzeroLowerMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=redim-preserve-nonzero-lower-bound') { throw "AST ReDim Preserve nonzero lower-bound MCP runtime regression failed (tests/ast-compile-probe/redim-preserve-nonzero-lower-bound.xps).`n$($redimPreserveNonzeroLowerMcp.Output)" }
+  Write-Host 'END AST ReDim Preserve nonzero lower-bound CLI/MCP regression'
   Write-Host 'BEGIN AST Notes runtime text-only dependency gate'
   $notesTextOnly = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-runtime-text-only-next') $compileTimeoutMilliseconds 'AST Notes runtime text-only CLI/MCP parity'
   if ($notesTextOnly.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=notes-runtime-text-only-next') { throw 'AST Notes runtime text-only dependency check did not complete.' }

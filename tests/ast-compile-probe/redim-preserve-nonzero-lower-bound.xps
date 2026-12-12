@@ -1,0 +1,21 @@
+Option Declare
+
+Sub Main()
+    Dim values() As Long
+    ReDim values(-2 To 1)
+    values(-2) = 12
+    values(-1) = 23
+    values(0) = 34
+    values(1) = 45
+
+    ReDim Preserve values(-2 To 3)
+    If LBound(values) <> -2 Or UBound(values) <> 3 Then Error 5, "Growing Preserve changed bounds incorrectly"
+    If values(-2) <> 12 Or values(-1) <> 23 Or values(0) <> 34 Or values(1) <> 45 Then Error 5, "Growing Preserve changed existing values"
+    If values(2) <> 0 Or values(3) <> 0 Then Error 5, "Growing Preserve did not initialize new Long elements"
+
+    ReDim Preserve values(-2 To -1)
+    If LBound(values) <> -2 Or UBound(values) <> -1 Then Error 5, "Shrinking Preserve changed bounds incorrectly"
+    If values(-2) <> 12 Or values(-1) <> 23 Then Error 5, "Shrinking Preserve did not retain overlapping values"
+
+    Print "REDIM_PRESERVE_NONZERO_LOWER_BOUND_OK"
+End Sub

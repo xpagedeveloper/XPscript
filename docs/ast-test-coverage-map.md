@@ -1,16 +1,19 @@
 # AST test coverage map
 
-## Latest Windows Language FullTest — 2026-12-12
+## Latest Windows Language FullTest — 2026-12-13
 
 The complete local Windows Language FullTest passed with
 `FULLTEST_SUITE_PASSED=language`. It included all 97 AST compatibility corpus
-fixtures across seven bounded sections, all six AST CLI shards, and the
-`redim-preserve-bounds.xps` CLI/MCP runtime regression. The new fixture also
-matches the pinned independent pre-migration compiler `394720a6` for one-
-dimensional `ReDim Preserve` growth and shrinkage with an unchanged lower
-bound, checking upper bounds, retained overlapping Long values, and default
-values for new elements. This verifies a focused array behavior slice; the
-AST Definition of Done and broader array/List behavior inventory remain open.
+fixtures across seven bounded sections and all six AST CLI shards. Focused
+`redim-preserve-bounds.xps` and `redim-preserve-nonzero-lower-bound.xps`
+regressions pass AST CLI and MCP artifact execution. Both match the pinned
+independent pre-migration compiler `394720a6`; they assert one-dimensional
+growth/shrinkage, updated upper bounds, retained overlapping Long values, and
+default values for new elements. The nonzero case confirms the `-2` lower
+bound stays fixed. The full run passed after the nonzero fixture was added,
+including its CLI and MCP checks.
+These are focused array behavior slices; the AST Definition of Done and
+broader array/List behavior inventory remain open.
 
 The previous complete local Windows Language FullTest passed on 2026-12-10
 with the coverage recorded below.
