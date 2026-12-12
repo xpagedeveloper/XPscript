@@ -380,6 +380,13 @@ if ($Suite -eq 'language') {
   $resumeLoopsMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-loops') $compileTimeoutMilliseconds 'Resume Next loop CLI/MCP runtime parity'
   if ($resumeLoopsMcp.ExitCode -ne 0 -or $resumeLoopsMcp.TimedOut -or $resumeLoopsMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-loops') { throw "AST Resume Next loop MCP runtime regression failed (tests/ast-compile-probe/resume-loops.xps).`n$($resumeLoopsMcp.Output)" }
   Write-Host 'END AST Resume Next loop runtime CLI/MCP regression'
+  Write-Host 'BEGIN AST GoSub Resume Next loop runtime CLI/MCP regression'
+  $goSubResumeNextLoop = Run-Xps ./tests/ast-compile-probe/gosub-resume-next-loop.xps gosub-resume-next-loop
+  $expectedGoSubResumeNextLoop = [string]::Join([Environment]::NewLine, @('recovered','recovered','3','GOSUB_RESUME_NEXT_LOOP_OK'))
+  if ($goSubResumeNextLoop.Output.Trim() -ne $expectedGoSubResumeNextLoop) { throw "AST GoSub Resume Next loop regression failed (tests/ast-compile-probe/gosub-resume-next-loop.xps).`n$($goSubResumeNextLoop.Output)" }
+  $goSubResumeNextLoopMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=gosub-resume-next-loop') $compileTimeoutMilliseconds 'GoSub Resume Next loop CLI/MCP runtime parity'
+  if ($goSubResumeNextLoopMcp.ExitCode -ne 0 -or $goSubResumeNextLoopMcp.TimedOut -or $goSubResumeNextLoopMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=gosub-resume-next-loop') { throw "AST GoSub Resume Next loop MCP runtime regression failed (tests/ast-compile-probe/gosub-resume-next-loop.xps).`n$($goSubResumeNextLoopMcp.Output)" }
+  Write-Host 'END AST GoSub Resume Next loop runtime CLI/MCP regression'
   Write-Host 'BEGIN AST Notes runtime text-only dependency gate'
   $notesTextOnly = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-runtime-text-only-next') $compileTimeoutMilliseconds 'AST Notes runtime text-only CLI/MCP parity'
   if ($notesTextOnly.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=notes-runtime-text-only-next') { throw 'AST Notes runtime text-only dependency check did not complete.' }

@@ -89,6 +89,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         "application-newline" => Path.Combine("tests", "ast-compat", "14-application-newline.xps"),
         "15-goto-loop" => Path.Combine("tests", "ast-compat", "15-goto-loop.xps"),
         "gosub-resume-next" => Path.Combine("tests", "ast-compile-probe", "gosub-on-error.xps"),
+        "gosub-resume-next-loop" => Path.Combine("tests", "ast-compile-probe", "gosub-resume-next-loop.xps"),
         "archive-case-sensitivity-regression" => Path.Combine("demo", "archive", "archive-case-sensitivity-regression.xps"),
         "archive-extended-memory-write" => Path.Combine("demo", "archive", "archive-extended-memory-write.xps"),
         "archive-iterator" => Path.Combine("demo", "archive", "archive-iterator.xps"),
@@ -733,6 +734,7 @@ if (focusedFixture is not null)
         "resume-current-next-runtime" => new[] { "RESUME_NEXT_RUNTIME=OK" },
         "resume-label-runtime" => new[] { "RESUME_LABEL_RUNTIME=OK" },
         "resume-loops" => new[] { "3", "11", "12" },
+        "gosub-resume-next-loop" => new[] { "recovered", "recovered", "3", "GOSUB_RESUME_NEXT_LOOP_OK" },
         "nested-resume-targets" => new[] { "outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after" },
         "gosub-parity-audit" => new[] { "worker", "2", "after" },
         "gosub-on-error-goto" => new[] { "handled", "recovered", "after" },
@@ -1214,7 +1216,7 @@ foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_comp
 }
 Mark("absolute-include-validation-and-runtime-ok");
 var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-compat"), "*.xps")
-    .Concat(new[] { "gosub-parity-audit", "gosub-on-error-goto", "resume-current-next-runtime", "resume-label-runtime", "resume-loops", "resume-next-rearm", "resume-handler-error", "list-byref-copyback", "array-storage-bounds", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-membership", "list-erase" }
+    .Concat(new[] { "gosub-parity-audit", "gosub-on-error-goto", "resume-current-next-runtime", "resume-label-runtime", "resume-loops", "resume-next-rearm", "gosub-resume-next-loop", "resume-handler-error", "list-byref-copyback", "array-storage-bounds", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-membership", "list-erase" }
         .Select(name => Path.Combine(repo, "tests", "ast-compile-probe", name + ".xps")))
     .Append(Path.Combine(repo, "samples", "if-layouts.xps"))
     .Append(Path.Combine(repo, "samples", "nested-resume-targets.xps"))
@@ -1411,7 +1413,8 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "multiple-gosub.xps", SourcePath: "tests/ast-compile-probe/multiple-gosub.xps", Expected: new[] { "one", "two", "after" }),
     (FileName: "nested-gosub.xps", SourcePath: "tests/ast-compile-probe/nested-gosub.xps", Expected: new[] { "worker", "after" }),
     (FileName: "nested-gosub-helper.xps", SourcePath: "tests/ast-compile-probe/nested-gosub-helper.xps", Expected: new[] { "outer", "inner", "after" }),
-    (FileName: "gosub-on-error.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error.xps", Expected: new[] { "recovered", "after" })
+    (FileName: "gosub-on-error.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error.xps", Expected: new[] { "recovered", "after" }),
+    (FileName: "gosub-resume-next-loop.xps", SourcePath: "tests/ast-compile-probe/gosub-resume-next-loop.xps", Expected: new[] { "recovered", "recovered", "3", "GOSUB_RESUME_NEXT_LOOP_OK" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)
 {
