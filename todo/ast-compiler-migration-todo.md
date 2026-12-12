@@ -3808,6 +3808,8 @@ Incremental AST/bound-tree caching, selective generated-C# emission and edit-com
 
 - 2026-12-12 focused native scalar ABI recheck: `run-ast-compat.ps1 -OnlyName native-scalar-abi` passed pinned pre-migration `394720a6` parity (`LEGACY_COMPAT=OK`). `CompilerMcpProtocolProbe --native-declare-only` passed the native ByRef diagnostic (`MCP_FOCUSED_DIAGNOSTIC_OK fixture=native-byref-error-ast`) and MCP-generated native scalar ABI runtime (`MCP_FOCUSED_RUNTIME_OK fixture=native-scalar-abi`). This refreshes ABI smoke and one diagnostic; application-local native binary loading and complete native declaration/RID inventory remain separate gates.
 
+- 2026-12-12 focused HTTP accessor/security recheck: `dotnet run --project tests/AstHttpRuntimeProbe/AstHttpRuntimeProbe.csproj -c Release -- . --accessors-only` passed on Windows (`AST_HTTP_ACCESSORS_OK`). It covers accessor-backed references, timeout, disposal, private-network guard, strict TLS, hostname/expiry validation and multipart collections. It does not execute this fixture through MCP; MCP HTTP runtime parity and broad HTTP member/error inventories remain open.
+
 ### Compact AST compiler DoD checklist
 
 Treat these as the release checklist; the longer gate history above is supporting detail.
