@@ -53,4 +53,6 @@ Sub Main()
     On Error Resume Next
     missingValue = values.Get(99)
     Print Error$
+    Set document = JsonParse("invalid")
+    Print Error$
 End Sub
