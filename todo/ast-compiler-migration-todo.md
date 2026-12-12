@@ -3806,6 +3806,8 @@ Incremental AST/bound-tree caching, selective generated-C# emission and edit-com
 
 - 2026-12-12 focused DateValue/TimeValue parity: `run-ast-compat.ps1 -OnlyName date-values` passed exact pinned pre-migration `394720a6` comparison (`LEGACY_COMPAT=OK`); `CompilerMcpProtocolProbe --fixture-only=date-values` passed (`MCP_FOCUSED_RUNTIME_OK`). Assertions in `date-values-next.xps` execute through both CLI and MCP-generated artifacts. This verifies only the listed date conversions; remaining date overloads, boundaries/errors and full API inventory remain open.
 
+- 2026-12-12 focused native scalar ABI recheck: `run-ast-compat.ps1 -OnlyName native-scalar-abi` passed pinned pre-migration `394720a6` parity (`LEGACY_COMPAT=OK`). `CompilerMcpProtocolProbe --native-declare-only` passed the native ByRef diagnostic (`MCP_FOCUSED_DIAGNOSTIC_OK fixture=native-byref-error-ast`) and MCP-generated native scalar ABI runtime (`MCP_FOCUSED_RUNTIME_OK fixture=native-scalar-abi`). This refreshes ABI smoke and one diagnostic; application-local native binary loading and complete native declaration/RID inventory remain separate gates.
+
 ### Compact AST compiler DoD checklist
 
 Treat these as the release checklist; the longer gate history above is supporting detail.
