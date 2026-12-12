@@ -49,7 +49,7 @@ if ($PropertySmokeOnly) {
     }
 
     try {
-        Invoke-PropertyFixture 'process-execution' 'samples/shellexecute-basic.xps' 'ShellExecute'
+        Invoke-PropertyFixture 'process-execution' 'samples/shellexecute-basic.xps' 'SHELLEXECUTE-BASIC=OK'
         Invoke-PropertyFixture 'application-runtime' 'tests/ast-compile-probe/application-native.xps' 'APPLICATION_NATIVE_OK' @('--Args','Åsa "two words"')
         $httpProject = Join-Path $Root 'tests/AstHttpRuntimeProbe/AstHttpRuntimeProbe.csproj'
         $http = Invoke-PropertyProcess 'native-http-and-response' 'dotnet' @('run','--project',$httpProject,'-c','Release','--no-restore') 180000
