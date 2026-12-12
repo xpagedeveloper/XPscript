@@ -72,7 +72,7 @@ if ($LASTEXITCODE -ne 0 -or $mixedCaseAstOptionOutput -notlike '*AST compilation
 $mixedCaseDefaultCompileOutputPath = Join-Path $root 'tests/cli-compatibility/.tmp-mixed-case-compile'
 if (Test-Path -LiteralPath $mixedCaseDefaultCompileOutputPath) { Remove-Item -LiteralPath $mixedCaseDefaultCompileOutputPath -Recurse -Force }
 $mixedCaseDefaultCompileOutput = dotnet $compiler compile (Join-Path $root 'tests/ast-compile-probe/application-newline.xps') --InFo --DeBuG --OuTpUt $mixedCaseDefaultCompileOutputPath --RuNtImE=false 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or $mixedCaseDefaultCompileOutput -notlike '*result: ok*' -or -not (Test-Path -LiteralPath $mixedCaseDefaultCompileOutputPath -PathType Leaf)) {
+if ($LASTEXITCODE -ne 0 -or $mixedCaseDefaultCompileOutput -notlike '*result: ok*' -or -not (Test-Path -LiteralPath $mixedCaseDefaultCompileOutputPath)) {
     throw "Default compile case-insensitive option regression: $mixedCaseDefaultCompileOutput"
 }
 
@@ -201,7 +201,7 @@ Write-Host 'LEGACY_ENTRYPOINTS_REMOVED=OK'
 
 $defaultCompileOutput = Join-Path $resultRoot 'default-ast-compile'
 $defaultCompileText = dotnet $compiler compile $astSource -o $defaultCompileOutput --platform $hostRid --runtime=false --single-file=false --debug 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or $defaultCompileText -notlike '*result: ok*' -or -not (Test-Path -LiteralPath $defaultCompileOutput -PathType Leaf)) {
+if ($LASTEXITCODE -ne 0 -or $defaultCompileText -notlike '*result: ok*' -or -not (Test-Path -LiteralPath $defaultCompileOutput)) {
     throw "Default compile AST regression: $defaultCompileText"
 }
 
