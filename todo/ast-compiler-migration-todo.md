@@ -3804,6 +3804,8 @@ Incremental AST/bound-tree caching, selective generated-C# emission and edit-com
 
 - 2026-12-12 focused DateAdd/DateDiff parity: `run-ast-compat.ps1 -OnlyName date-builtins` passed exact pinned pre-migration `394720a6` comparison (`LEGACY_COMPAT=OK`); `CompilerMcpProtocolProbe --fixture-only=date-builtins-next` passed (`MCP_FOCUSED_RUNTIME_OK`). The focused MCP key is the source fixture stem with `-next`, not the compatibility alias `date-builtins`. This proves only the DateAdd/DateDiff fixture assertions; date boundary/error inventories and the broad compatibility gate remain open.
 
+- 2026-12-12 focused DateValue/TimeValue parity: `run-ast-compat.ps1 -OnlyName date-values` passed exact pinned pre-migration `394720a6` comparison (`LEGACY_COMPAT=OK`); `CompilerMcpProtocolProbe --fixture-only=date-values` passed (`MCP_FOCUSED_RUNTIME_OK`). Assertions in `date-values-next.xps` execute through both CLI and MCP-generated artifacts. This verifies only the listed date conversions; remaining date overloads, boundaries/errors and full API inventory remain open.
+
 ### Compact AST compiler DoD checklist
 
 Treat these as the release checklist; the longer gate history above is supporting detail.
