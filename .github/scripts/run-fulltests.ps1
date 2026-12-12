@@ -300,7 +300,7 @@ if ($Suite -eq 'language') {
   Write-Host 'END InstrB documented byte-position regression'
   Write-Host 'BEGIN RegexValidate and RegexMatch CLI/MCP runtime regression'
   $regexRuntime = Run-Xps './tests/ast-compile-probe/regex-runtime.xps' 'regex-runtime'
-  if ($regexRuntime.ExitCode -ne 0 -or $regexRuntime.Output -notmatch 'REGEX_RUNTIME=OK' -or $regexRuntime.Output -notmatch 'REGEX_MAX_LENGTH=OK') { throw "Regex runtime regression failed.`n$($regexRuntime.Output)" }
+  if ($regexRuntime.ExitCode -ne 0 -or $regexRuntime.Output -notmatch 'REGEX_RUNTIME=OK' -or $regexRuntime.Output -notmatch 'REGEX_MAX_LENGTH=OK' -or $regexRuntime.Output -notmatch 'REGEX_NO_MATCH_EMPTY=OK') { throw "Regex runtime regression failed.`n$($regexRuntime.Output)" }
   $regexRuntimeMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=regex-runtime') $compileTimeoutMilliseconds 'Regex CLI/MCP runtime parity'
   if ($regexRuntimeMcp.ExitCode -ne 0 -or $regexRuntimeMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=regex-runtime') { throw "Regex CLI/MCP runtime parity failed.`n$($regexRuntimeMcp.Output)" }
   Compile-Xps './tests/ast-compile-probe/regex-invalid-pattern.xps' 'regex-invalid-pattern'

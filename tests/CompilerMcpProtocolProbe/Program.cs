@@ -641,7 +641,7 @@ if (focusedFixture is not null)
         : Path.Combine(focusedRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
     var expected = focusedFixture switch
     {
-        "regex-runtime" => new[] { "REGEX_RUNTIME=OK", "REGEX_MAX_LENGTH=OK" },
+        "regex-runtime" => new[] { "REGEX_NO_MATCH_EMPTY=OK", "REGEX_RUNTIME=OK", "REGEX_MAX_LENGTH=OK" },
         "reference-runtime-batch3" => new[] { "ABS_FRACTION=True", "INT_NEGATIVE=-4", "ROUND_DEFAULT=3", "ROUND_DIGITS=True", "ROUND_TIES_TO_EVEN=True", "ROUND_NEGATIVE_PLACES=True", "ROUND_FRACTIONAL_PLACES=True", "FORMAT_DEFAULT=12345", "FORMAT_MASK=012345" },
         "reference-runtime-batch5" => new[] { "TIMER_RANGE=True", "TIMER_TYPE=SINGLE", "RANDOMIZE_NO_SEED=True", "RND_ZERO_REPEAT=True", "RND_NEGATIVE_REPEAT=True", "RND_POSITIVE_RANGE=True", "RND_SEEDED_SEQUENCE=True", "RND_SEEDED_NEXT=True", "RND_NUMERIC_PROMOTION=True", "RND_TYPE=SINGLE", "RANDOMIZE_EXPLICIT_TIMER_REPLAY=True" },
         "regex-invalid-pattern" or "regex-pattern-too-long" or "regex-control-character" or "regex-timeout" or "asc-empty-error" or "asc-null-error" or "sqr-negative-error" => Array.Empty<string>(),
