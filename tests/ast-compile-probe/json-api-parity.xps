@@ -12,6 +12,7 @@ Sub Main()
     Dim objectArray As XPJsonArray
     Dim objectDocument As XPJsonDocument
     Dim arrayObject As XPJsonObject
+    Dim missingValue As Variant
 
     Call values.Add(1)
     Call values.Add(2)
@@ -48,4 +49,8 @@ Sub Main()
     Set objectDocument = XPJsonDocument.Parse("{}")
     Set objectArray = objectDocument.Root.AsArray()
     Print objectArray Is Nothing
+
+    On Error Resume Next
+    missingValue = values.Get(99)
+    Print Error$
 End Sub
