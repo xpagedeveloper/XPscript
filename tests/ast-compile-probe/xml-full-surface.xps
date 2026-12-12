@@ -30,6 +30,9 @@ Sub Main()
     If attr.IsNamespaceDeclaration Then Error 99451, "ordinary XML attribute reported as namespace declaration"
     attr.Value = "2"
     If attr.Stringify() <> "id=\"2\"" Then Error 9946, "attribute stringify failed"
+    attr.Value = "Å"
+    If attr.Size() <> Len(attr.Stringify()) + 1 Then Error 99461, "XML attribute Size did not report UTF-8 bytes"
+    attr.Value = "2"
 
     Dim child As XPXmlElement
     Set child = root.AddElement("child", "one")
