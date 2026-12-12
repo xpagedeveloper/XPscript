@@ -836,6 +836,8 @@ if (Should-Run 'runtime') {
   if ($scalarRuntime.Output -notmatch 'OVERFLOW=6' -or $scalarRuntime.Output -notmatch 'CONTINUED') { throw 'Shared scalar runtime conversion/overflow regression did not complete.' }
   $nativeJson = Run-Xps ./tests/ast-compile-probe/json-runtime.xps native-json-shared-runtime
   if ($nativeJson.Output -notmatch 'Invalid JSON input\.' -or $nativeJson.Output -notmatch 'JSON array index out of range\.') { throw 'Shared native JSON runtime regression did not complete.' }
+  $jsonMcpParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=json-api-parity') $compileTimeoutMilliseconds 'JSON API CLI/MCP runtime parity'
+  if ($jsonMcpParity.ExitCode -ne 0 -or $jsonMcpParity.TimedOut -or $jsonMcpParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=json-api-parity') { throw "JSON API MCP artifact execution parity failed (tests/ast-compile-probe/json-api-parity.xps).`n$($jsonMcpParity.Output)" }
   # Keep the most recently failing regression first so CI surfaces it immediately.
   Write-Host 'FULLTEST_CHECKPOINT=xpspreadsheet-invalid-format-first'
   Compile-Xps ./demo/spreadsheet/xpspreadsheet-invalid-format.xps xpspreadsheet-invalid-format
