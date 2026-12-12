@@ -129,6 +129,25 @@ function Test-ArchiveReadOnlyBzip2 {
   if ((Get-Content -LiteralPath $extracted -Raw) -cne 'archive-read-only-format') { throw 'Archive BZip2 extraction payload mismatch.' }
 }
 
+if (Should-Run 'runtime') {
+  $baselineRef = $env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF
+  if ([string]::IsNullOrWhiteSpace($baselineRef)) {
+    $runtimeRunnerProbe = Invoke-Bounded 'pwsh' @('-NoProfile','-Command', '$baselineRef = $env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF; if ((-not [string]::IsNullOrWhiteSpace($baselineRef)) -or -not [string]::IsNullOrWhiteSpace($env:TEST_BASELINE_REF)) { throw "Unexpected baseline value: $baselineRef" }; "FULLTEST_RUNNER_SPREADSHEET_BASELINE_SKIPPED=OK"') 30000 'FullTest runner optional Spreadsheet baseline guard'
+    if ($runtimeRunnerProbe.ExitCode -ne 0 -or $runtimeRunnerProbe.Output -notmatch 'FULLTEST_RUNNER_SPREADSHEET_BASELINE_SKIPPED=OK') {
+      throw "FullTest runner optional Spreadsheet baseline guard failed.`n$($runtimeRunnerProbe.Output)"
+    }
+    Write-Host 'AST_SPREADSHEET_PINNED_REFERENCE_PARITY_SKIPPED=BASELINE_NOT_CONFIGURED'
+  } else {
+    Write-Host 'BEGIN FullTest runner configured Spreadsheet baseline guard'
+    if ($baselineRef -notmatch '^[0-9a-fA-F]{40}$') { throw "Invalid AST compatibility baseline commit: $baselineRef" }
+    $runtimeRunnerProbe = Invoke-Bounded 'pwsh' @('-NoProfile','-Command', "`$baselineRef = '$baselineRef'; if (`$baselineRef -notmatch '^[0-9a-fA-F]{40}$') { throw 'Invalid AST compatibility baseline commit' }; 'FULLTEST_RUNNER_SPREADSHEET_BASELINE_GUARD_OK'") 30000 'FullTest runner configured Spreadsheet baseline guard'
+    if ($runtimeRunnerProbe.ExitCode -ne 0 -or $runtimeRunnerProbe.Output -notmatch 'FULLTEST_RUNNER_SPREADSHEET_BASELINE_GUARD_OK') {
+      throw "FullTest runner configured Spreadsheet baseline guard failed.`n$($runtimeRunnerProbe.Output)"
+    }
+    Write-Host 'END FullTest runner configured Spreadsheet baseline guard'
+  }
+}
+
 if ($Suite -eq 'language') {
   Write-Host 'BEGIN AST debugger source map, breakpoints, stepping and value history'
   $astDebuggerRestore = Invoke-Bounded 'dotnet' @('restore','./tests/DebuggerCoreProbe/DebuggerCoreProbe.csproj') 300000 'AST debugger probe NuGet restore'
@@ -423,8 +442,7 @@ if ($Suite -eq 'language') {
   }
 }
 
-if (Should-Run 'runtime' -and -not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF)) {
-  $baselineRef = $env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF
+if ((Should-Run 'runtime') -and -not [string]::IsNullOrWhiteSpace($baselineRef)) {
   if ($baselineRef -notmatch '^[0-9a-fA-F]{40}$') { throw "Invalid AST compatibility baseline commit: $baselineRef" }
   $baselineTempRoot = if (-not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { $env:RUNNER_TEMP }
     elseif (-not [string]::IsNullOrWhiteSpace($env:TEMP)) { $env:TEMP }
