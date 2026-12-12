@@ -9,6 +9,17 @@ Directory.CreateDirectory(root);
 try
 {
     Console.WriteLine($"WASM_SMOKE_HOST_RUNTIME={Environment.Version}");
+    Console.WriteLine("WASM_BRIDGE_INSTALLER_REGRESSION=begin");
+    const string bridgeSource = "Sub Main()\n    Dim http As New XPHttpClient\nEnd Sub\n";
+    var bridgeTemp = Path.Combine(root, "bridge.xps");
+    await File.WriteAllTextAsync(bridgeTemp, bridgeSource);
+    var bridgeGenerated = await XPScript.Compiler.AstCompiler.GenerateRestrictedSourceAsync(
+        bridgeSource, bridgeTemp, Path.Combine(root, "bridge-ast"),
+        XPScript.Compiler.CompilerDriver.CurrentRuntimeIdentifier(), [root]);
+    var installedBridge = BrowserWasmServerBridgeTransportInstaller.TransformGenerated(bridgeGenerated);
+    if (!installedBridge.Contains("XPScriptBrowserServerBridgeTransport.Send(method, url, bodyValue, _headers)", StringComparison.Ordinal))
+        throw new Exception("Browser WASM bridge transport was not installed into generated HttpClient runtime.");
+    Console.WriteLine("WASM_BRIDGE_INSTALLER_REGRESSION=passed");
     Directory.CreateDirectory(Path.Combine(root, "assets"));
     File.Copy(Path.GetFullPath(Path.Combine("samples", "assets", "test-application-icon.ico")),
         Path.Combine(root, "assets", "test-application-icon.ico"));
