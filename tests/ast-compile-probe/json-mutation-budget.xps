@@ -2,6 +2,10 @@ Option Declare
 
 Sub Main()
     Dim payload As New XPJsonObject
+    Dim nested As XPJsonObject
+    Dim parsed As XPJsonDocument
+    Dim source As String
+    Dim before As String
     Dim huge As String
 
     huge = String(16777217, "x")
@@ -10,5 +14,17 @@ Sub Main()
     If Err <> 5 Then Error 9944, "Object AppendElement bypassed JSON payload budget"
     On Error GoTo 0
     If payload.Count <> 0 Then Error 9945, "Rejected object AppendElement changed data"
+
+    Set parsed = New XPJsonDocument
+    Set nested = parsed.Root.AsObject().AppendObject("child")
+    Call nested.Set("padding", String(15000000, "x"))
+    before = parsed.Stringify()
+    huge = String(2000000, "y")
+    On Error Resume Next
+    Call nested.Set("oversized", huge)
+    If Err <> 5 Then Error 9952, "Nested JSON mutation bypassed owner-root payload budget"
+    On Error GoTo 0
+    If parsed.Stringify() <> before Then Error 9953, "Rejected nested mutation changed owner root"
+
     Print "JSON_MUTATION_BUDGET_OK"
 End Sub

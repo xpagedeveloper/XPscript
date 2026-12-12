@@ -114,7 +114,7 @@ internal static class XPScriptNativeJson
     private static System.Text.Json.Nodes.JsonNode ArrayToNode(LSArray array) { if (!array.IsAllocated || array.Rank < 1) return new System.Text.Json.Nodes.JsonArray(); var indices = new int[array.Rank]; return BuildDimension(0); System.Text.Json.Nodes.JsonArray BuildDimension(int dimension) { var result = new System.Text.Json.Nodes.JsonArray(); for (var index = array.LBound(dimension + 1); index <= array.UBound(dimension + 1); index++) { indices[dimension] = index; if (dimension + 1 < array.Rank) { result.Add(BuildDimension(dimension + 1)); continue; } result.Add(ToNode(array.Get(indices.Select(value => (object?)value).ToArray()))); } return result; } }
     internal static XPScriptJsonDocument DocumentFromNode(System.Text.Json.Nodes.JsonNode? node) => new(node);
     internal static object? FromNode(System.Text.Json.Nodes.JsonNode? node) { if (node is null) return null; if (node is System.Text.Json.Nodes.JsonObject obj) return new XPScriptJsonObject(obj); if (node is System.Text.Json.Nodes.JsonArray array) return new XPScriptJsonArray(array); if (node is System.Text.Json.Nodes.JsonValue value) { if (value.TryGetValue<bool>(out var b)) return b; if (value.TryGetValue<byte>(out var b8)) return b8; if (value.TryGetValue<short>(out var i16)) return i16; if (value.TryGetValue<int>(out var i32)) return i32; if (value.TryGetValue<long>(out var i64)) return i64; if (value.TryGetValue<decimal>(out var dec)) return dec; if (value.TryGetValue<float>(out var f)) { if (!float.IsFinite(f)) throw new XPScriptRuntimeException(5, "JSON numeric value is outside the supported finite range."); return f; } if (value.TryGetValue<double>(out var d)) { if (!double.IsFinite(d)) throw new XPScriptRuntimeException(5, "JSON numeric value is outside the supported finite range."); return d; } if (value.TryGetValue<string>(out var s)) return s; } return new XPScriptJsonElement(node); }
-    internal static void ValidateBudget(System.Text.Json.Nodes.JsonNode? node) { try { var nodes = 0; long payload = 0; Visit(node, 0, ref nodes, ref payload); } catch (OverflowException) { throw new XPScriptRuntimeException(5, "JSON value exceeds the supported resource budget."); } }
+    internal static void ValidateBudget(System.Text.Json.Nodes.JsonNode? node) { try { while (node?.Parent is { } parent) node = parent; var nodes = 0; long payload = 0; Visit(node, 0, ref nodes, ref payload); } catch (OverflowException) { throw new XPScriptRuntimeException(5, "JSON value exceeds the supported resource budget."); } }
     private static System.Text.Json.Nodes.JsonNode CreateFiniteNumber(float value) { if (!float.IsFinite(value)) throw new XPScriptRuntimeException(5, "JSON numeric values must be finite."); return System.Text.Json.Nodes.JsonValue.Create(value)!; }
     private static System.Text.Json.Nodes.JsonNode CreateFiniteNumber(double value) { if (!double.IsFinite(value)) throw new XPScriptRuntimeException(5, "JSON numeric values must be finite."); return System.Text.Json.Nodes.JsonValue.Create(value)!; }
     private static void Visit(System.Text.Json.Nodes.JsonNode? node, int depth, ref int nodes, ref long payload) { if (node is null) return; if (depth > MaxDepth) throw new XPScriptRuntimeException(5, "JSON nesting exceeds the maximum depth of 64."); nodes = checked(nodes + 1); if (nodes > MaxNodes) throw new XPScriptRuntimeException(5, "JSON value exceeds the maximum node count of 100000."); switch (node) { case System.Text.Json.Nodes.JsonObject obj: foreach (var item in obj) { payload = checked(payload + Encoding.UTF8.GetByteCount(item.Key)); EnsurePayload(payload); Visit(item.Value, depth + 1, ref nodes, ref payload); } break; case System.Text.Json.Nodes.JsonArray array: foreach (var item in array) Visit(item, depth + 1, ref nodes, ref payload); break; case System.Text.Json.Nodes.JsonValue value: if (value.TryGetValue<string>(out var text)) payload = checked(payload + Encoding.UTF8.GetByteCount(text)); else if (value.TryGetValue<bool>(out _)) payload = checked(payload + 5); else payload = checked(payload + 32); EnsurePayload(payload); break; } }
@@ -178,7 +178,10 @@ internal sealed class XPScriptJsonObject
     {
         if (source is not XPScriptJsonObject other) throw new XPScriptRuntimeException(13, "Copy requires XPJsonObject.");
         var candidate = (System.Text.Json.Nodes.JsonObject)other.Node.DeepClone(); XPScriptNativeJson.ValidateBudget(candidate);
-        Node.Clear(); foreach (var pair in candidate) Node[pair.Key] = pair.Value?.DeepClone(); _cursor = -1;
+        var previous = (System.Text.Json.Nodes.JsonObject)Node.DeepClone();
+        Node.Clear(); foreach (var pair in candidate) Node[pair.Key] = pair.Value?.DeepClone();
+        try { XPScriptNativeJson.ValidateBudget(Node); } catch { Node.Clear(); foreach (var pair in previous) Node[pair.Key] = pair.Value?.DeepClone(); throw; }
+        _cursor = -1;
     }
     public void Set(object? name, object? value) { var key = XPScriptRuntime.CStr(name); var hadPrevious = Node.TryGetPropertyValue(key, out var previous); var previousCopy = previous?.DeepClone(); Node[key] = XPScriptNativeJson.ToNode(value); try { XPScriptNativeJson.ValidateBudget(Node); } catch { if (hadPrevious) Node[key] = previousCopy; else Node.Remove(key); throw; } }
     public void SetArray(object? name, XPScriptJsonArray value) => Set(name, value);
@@ -222,7 +225,10 @@ internal sealed class XPScriptJsonArray : System.Collections.IEnumerable
     {
         if (source is not XPScriptJsonArray other) throw new XPScriptRuntimeException(13, "Copy requires XPJsonArray.");
         var candidate = (System.Text.Json.Nodes.JsonArray)other.Node.DeepClone(); XPScriptNativeJson.ValidateBudget(candidate);
-        Node.Clear(); foreach (var item in candidate) Node.Add(item?.DeepClone()); _cursor = -1;
+        var previous = (System.Text.Json.Nodes.JsonArray)Node.DeepClone();
+        Node.Clear(); foreach (var item in candidate) Node.Add(item?.DeepClone());
+        try { XPScriptNativeJson.ValidateBudget(Node); } catch { Node.Clear(); foreach (var item in previous) Node.Add(item?.DeepClone()); throw; }
+        _cursor = -1;
     }
     public string Stringify() => XPScriptNativeJson.Stringify(this);
     public object? ToObject(object? contract) => XPScriptNativeJson.ToObject(this, contract);
@@ -302,16 +308,36 @@ internal sealed class XPScriptJsonNavigator
     public string Stringify() => XPScriptNativeJson.Stringify(Root);
     public XPScriptJsonElement AppendElement(object? value, object? name = null)
     {
-        if (Root is System.Text.Json.Nodes.JsonObject obj) { var key = XPScriptRuntime.CStr(name); if (key.Length == 0) throw new XPScriptRuntimeException(5, "JSON object elements require a name."); obj[key] = XPScriptNativeJson.ToNode(value); return ElementFromObject(obj, key); }
-        if (Root is System.Text.Json.Nodes.JsonArray arr) { arr.Add(XPScriptNativeJson.ToNode(value)); return ElementFromArray(arr, arr.Count - 1); }
+        if (Root is System.Text.Json.Nodes.JsonObject obj)
+        {
+            var key = XPScriptRuntime.CStr(name); if (key.Length == 0) throw new XPScriptRuntimeException(5, "JSON object elements require a name.");
+            var previous = obj[key]?.DeepClone(); var hadPrevious = obj.ContainsKey(key); obj[key] = XPScriptNativeJson.ToNode(value);
+            try { XPScriptNativeJson.ValidateBudget(Root); } catch { if (hadPrevious) obj[key] = previous; else obj.Remove(key); throw; }
+            return ElementFromObject(obj, key);
+        }
+        if (Root is System.Text.Json.Nodes.JsonArray arr)
+        {
+            arr.Add(XPScriptNativeJson.ToNode(value));
+            try { XPScriptNativeJson.ValidateBudget(Root); } catch { arr.RemoveAt(arr.Count - 1); throw; }
+            return ElementFromArray(arr, arr.Count - 1);
+        }
         throw new XPScriptRuntimeException(5, "Cannot append to a scalar JSON root.");
     }
     public XPScriptJsonArray AppendArray(object? name = null) { var child = new System.Text.Json.Nodes.JsonArray(); AddChild(child, name); return new XPScriptJsonArray(child); }
     public XPScriptJsonObject AppendObject(object? name = null) { var child = new System.Text.Json.Nodes.JsonObject(); AddChild(child, name); return new XPScriptJsonObject(child); }
     private void AddChild(System.Text.Json.Nodes.JsonNode child, object? name)
     {
-        if (Root is System.Text.Json.Nodes.JsonObject obj) { var key = XPScriptRuntime.CStr(name); if (key.Length == 0) throw new XPScriptRuntimeException(5, "JSON object children require a name."); obj[key] = child; }
-        else if (Root is System.Text.Json.Nodes.JsonArray arr) arr.Add(child); else throw new XPScriptRuntimeException(5, "Cannot append to a scalar JSON root.");
+        if (Root is System.Text.Json.Nodes.JsonObject obj)
+        {
+            var key = XPScriptRuntime.CStr(name); if (key.Length == 0) throw new XPScriptRuntimeException(5, "JSON object children require a name.");
+            var previous = obj[key]?.DeepClone(); var hadPrevious = obj.ContainsKey(key); obj[key] = child;
+            try { XPScriptNativeJson.ValidateBudget(Root); } catch { if (hadPrevious) obj[key] = previous; else obj.Remove(key); throw; }
+        }
+        else if (Root is System.Text.Json.Nodes.JsonArray arr)
+        {
+            arr.Add(child); try { XPScriptNativeJson.ValidateBudget(Root); } catch { arr.RemoveAt(arr.Count - 1); throw; }
+        }
+        else throw new XPScriptRuntimeException(5, "Cannot append to a scalar JSON root.");
     }
     private XPScriptJsonElement? ElementAt(int index, bool suppress)
     {
