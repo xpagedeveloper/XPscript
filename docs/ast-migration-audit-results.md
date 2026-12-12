@@ -10,7 +10,32 @@ The coverage map is maintained in [ast-test-coverage-map.md](ast-test-coverage-m
 
 ## Legacy compatibility audit
 
-The packaged Windows executable labelled 0.9.3 reports AST-routed revision `d56b84b9`; it is not an independent legacy compiler. The old parser/transpiler implementation, public rejection shim, test-only expression oracle and legacy command aliases have been removed from the current compiler tree. Runtime source providers and AST postprocessors remain because AST-generated programs consume them; they are not legacy compiler routes.
+The packaged Windows executable labelled 0.9.3 reports AST-routed revision `d56b84b9`; it is not an independent legacy compiler. Do not use that installed executable as the compatibility baseline. The independent pre-migration source reference is commit `394720a6a7fd7ee3c9be1dba78d051682758306f`, built from a temporary worktree by the AST compatibility and benchmark harnesses. The old parser/transpiler implementation, public rejection shim, test-only expression oracle and legacy command aliases have been removed from the current compiler tree. Runtime source providers and AST postprocessors remain because AST-generated programs consume them; they are not legacy compiler routes.
+
+## Pinned pre-migration reference and difference index
+
+The canonical source baseline for migration comparisons is the independent
+pre-migration commit
+`394720a6a7fd7ee3c9be1dba78d051682758306f` (2026-10-11). The permanent
+fixture inventory and per-fixture `LegacyNote`/`LegacyExpected` records live in
+[`tests/ast-compat/run-ast-compat.ps1`](../tests/ast-compat/run-ast-compat.ps1).
+With `-PublishedCompilerPath` supplied, the harness compares executable output
+for compatible fixtures and emits `LEGACY_REFERENCE_NOT_APPLICABLE` with the
+documented reason for excluded fixtures. Intentional or documented differences
+are explicitly marked `LegacyCompatible = $false` or `LegacyExpected`; examples
+include `CCur` precision, `InStrB` byte positions, missing `StrCompare`, GoSub
+control flow, Variant array replacement, List ByRef aliasing, and Type value
+copy semantics. The deterministic Spreadsheet subset has a separate paired
+artifact observation comparison in `tests/AstSpreadsheetRuntimeProbe` and is
+wired into XP Runtime FullTest when the baseline SHA is configured.
+
+This index is intentionally bounded by its evidence: it covers only fixtures
+in the compatibility harness and the Spreadsheet observations, not every
+documented built-in/runtime member, every Notes host API, or all target hosts.
+The installed executable labelled 0.9.3 is not a substitute for this source
+revision. Do not claim full legacy parity from these fixture results; remaining
+families and unlisted differences stay open in the compact AST compiler DoD
+checklist.
 
 Normal CLI `compile`/`run` and MCP compilation call `AstCompiler`; the protocol probe verifies this route and matching CLI/MCP validation for its checked-in compatibility fixtures, plus selected runtime parity cases including relative and absolute Include, `Rem`, `Application.NewLine` and GoSub error recovery. The broader published-language syntax/runtime inventory remains open in `todo/ast-compiler-migration-todo.md`; temporary historical-source comparisons are isolated test references and are not shipped.
 
