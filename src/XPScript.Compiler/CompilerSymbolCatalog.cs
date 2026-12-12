@@ -94,6 +94,7 @@ public static class CompilerSymbolCatalog
             Define("XPJsonDocument.Parse", "method", "XPJsonDocument.Parse(text As String) As XPJsonDocument", [new("text", "String")], "XPJsonDocument", "api.XPJsonDocument.Parse"),
             Define("XPJsonDocument.Stringify", "method", "XPJsonDocument.Stringify() As String", [], "String", "api.XPJsonDocument.Stringify"),
             Define("XPJsonDocument.Size", "method", "XPJsonDocument.Size() As Long", [], "Long", "api.XPJsonDocument.Size"),
+            Define("XPJsonDocument.SizeBytes", "method", "XPJsonDocument.SizeBytes() As Long", [], "Long", "api.XPJsonDocument.SizeBytes"),
             Define("XPJsonDocument.Root", "method", "XPJsonDocument.Root As XPJsonElement", [], "XPJsonElement", "api.XPJsonDocument.Root"),
             Define("XPJsonElement.AsObject", "method", "XPJsonElement.AsObject() As XPJsonObject", [], "XPJsonObject", "api.XPJsonElement.AsObject"),
             Define("XPJsonElement.AsArray", "method", "XPJsonElement.AsArray() As XPJsonArray", [], "XPJsonArray", "api.XPJsonElement.AsArray"),
@@ -140,6 +141,7 @@ public static class CompilerSymbolCatalog
             Define("XPJsonElement.Name", "method", "XPJsonElement.Name As String", [], "String", "api.XPJsonElement.Name"),
             Define("XPJsonElement.Value", "method", "XPJsonElement.Value As Variant", [], "Variant", "api.XPJsonElement.Value"),
             Define("XPJsonElement.Size", "method", "XPJsonElement.Size() As Long", [], "Long", "api.XPJsonElement.Size"),
+            Define("XPJsonElement.SizeBytes", "method", "XPJsonElement.SizeBytes() As Long", [], "Long", "api.XPJsonElement.SizeBytes"),
             Define("XPJsonElement.Copy", "method", "XPJsonElement.Copy(source As XPJsonElement)", [new("source", "XPJsonElement")], null, "api.XPJsonElement.Copy"),
             Define("XPJsonNavigator", "class", "XPJsonNavigator", [], null, "api.XPJsonNavigator"),
             Define("XPJsonNavigator.GetElementByName", "method", "XPJsonNavigator.GetElementByName(name As String) As XPJsonElement", [new("name", "String")], "XPJsonElement", "api.XPJsonNavigator.GetElementByName"),
@@ -150,6 +152,7 @@ public static class CompilerSymbolCatalog
             Define("XPJsonNavigator.AppendArray", "method", "XPJsonNavigator.AppendArray(Optional name As Variant = Nothing) As XPJsonArray", [new("name", "Variant")], "XPJsonArray", "api.XPJsonNavigator.AppendArray"),
             Define("XPJsonNavigator.Stringify", "method", "XPJsonNavigator.Stringify() As String", [], "String", "api.XPJsonNavigator.Stringify"),
             Define("XPJsonNavigator.Size", "method", "XPJsonNavigator.Size() As Long", [], "Long", "api.XPJsonNavigator.Size"),
+            Define("XPJsonNavigator.SizeBytes", "method", "XPJsonNavigator.SizeBytes() As Long", [], "Long", "api.XPJsonNavigator.SizeBytes"),
             Define("XPJsonNavigator.AppendObject", "method", "XPJsonNavigator.AppendObject(name As String) As XPJsonObject", [new("name", "String")], "XPJsonObject", "api.XPJsonNavigator.AppendObject"),
             Define("XPImage", "class", "XPImage", [], null, "api.XPImage"),
             // Web-host globals are injected by XpsWebCompiler after AST binding.

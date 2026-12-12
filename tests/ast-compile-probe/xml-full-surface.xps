@@ -15,8 +15,8 @@ Sub Main()
     If doc.HasRoot Then Error 9940, "empty document has a root"
     Set root = doc.AddRoot("root")
     root.Value = "Å"
-    If doc.Size() <> 15 Then Error 99401, "XML document Size did not report UTF-8 serialized bytes"
-    If root.Size() <> Len(root.Stringify()) + 1 Then Error 99402, "XML node Size did not report UTF-8 serialized bytes"
+    If doc.SizeBytes() <> 15 Then Error 99403, "XML document SizeBytes did not report UTF-8 serialized bytes"
+    If root.SizeBytes() <> Len(root.Stringify()) + 1 Then Error 99404, "XML node SizeBytes did not report UTF-8 serialized bytes"
     root.Value = ""
     If doc.DocumentElement.Name <> "root" Then Error 9941, "DocumentElement failed"
     Call root.Rename("renamed")
@@ -31,7 +31,7 @@ Sub Main()
     attr.Value = "2"
     If attr.Stringify() <> "id=\"2\"" Then Error 9946, "attribute stringify failed"
     attr.Value = "Å"
-    If attr.Size() <> Len(attr.Stringify()) + 1 Then Error 99461, "XML attribute Size did not report UTF-8 bytes"
+    If attr.SizeBytes() <> Len(attr.Stringify()) + 1 Then Error 99462, "XML attribute SizeBytes did not report UTF-8 bytes"
     attr.Value = "2"
 
     Dim child As XPXmlElement
@@ -87,8 +87,8 @@ Sub Main()
     Dim utf8WithoutBom As Variant
     Dim utf8WithBom As Variant
     Set doc = XmlParse("<encoded>å</encoded>")
-    If doc.Size() <> 21 Then Error 9974, "XML document Size did not report UTF-8 bytes for non-ASCII text"
-    If doc.Root.Size() <> Len(doc.Root.Stringify()) + 1 Then Error 9978, "XML node Size did not report UTF-8 bytes for non-ASCII text"
+    If doc.SizeBytes() <> 21 Then Error 9979, "XML document SizeBytes did not report UTF-8 bytes for non-ASCII text"
+    If doc.Root.SizeBytes() <> Len(doc.Root.Stringify()) + 1 Then Error 9980, "XML node SizeBytes did not report UTF-8 bytes for non-ASCII text"
     utf8WithoutBom = doc.ToBytes("utf-8", False)
     utf8WithBom = doc.ToBytes("utf-8", True)
     If UBound(utf8WithBom) <= UBound(utf8WithoutBom) Then Error 9975, "UTF-8 BOM output missing"

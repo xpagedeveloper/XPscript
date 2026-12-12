@@ -129,7 +129,8 @@ Experimental AST compilation uses the same native JSON runtime for `XPJsonDocume
 |---|---|---|---|---|
 | `XPJsonDocument.Parse` | `XPJsonDocument.Parse(text)` | JSON `text`. | Parses JSON into a `XPJsonDocument`. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonDocument.Stringify` | `document.Stringify()` | none | Serializes the document. | [native-http-json.xps](../samples/native-http-json.xps) |
-| `XPJsonDocument.Size` | `document.Size()` | none | Returns the serialized JSON size in UTF-8 bytes, including JSON escaping. |
+| `XPJsonDocument.Size` | `document.Size()` | none | Compatibility alias for serialized JSON byte count; use `SizeBytes()`. |
+| `XPJsonDocument.SizeBytes` | `document.SizeBytes()` | none | Returns serialized JSON size in UTF-8 bytes, including JSON escaping. |
 | `XPJsonDocument.Root` | `document.Root` | none | Returns the root as `XPJsonElement`. | [json-reference.xps](../tests/ast-compile-probe/json-reference.xps) |
 | `XPJsonElement.AsObject` | `element.AsObject()` | none | Returns an object wrapper, or Nothing for a non-object element. | [json-reference.xps](../tests/ast-compile-probe/json-reference.xps) |
 | `XPJsonElement.AsArray` | `element.AsArray()` | none | Returns an array wrapper, or Nothing for a non-array element. | [json-reference.xps](../tests/ast-compile-probe/json-reference.xps) |
@@ -149,8 +150,10 @@ Experimental AST compilation uses the same native JSON runtime for `XPJsonDocume
 | `XPJsonArray.SizeBytes` | `arr.SizeBytes()` | none | Returns serialized JSON size in UTF-8 bytes, including JSON escaping. |
 | `XPJsonElement.Type` | `element.Type` | none | Returns the JSON element type name. | [native-json-regression.xps](../samples/native-json-regression.xps) |
 | `XPJsonElement.Value` | `element.Value` | none | Returns the scalar runtime value where applicable. | [native-json-regression.xps](../samples/native-json-regression.xps) |
-| `XPJsonElement.Size` | `element.Size()` | none | Returns serialized JSON size in UTF-8 bytes for this element, including JSON escaping. |
-| `XPJsonNavigator.Size` | `navigator.Size()` | none | Returns serialized JSON size in UTF-8 bytes for the navigator root, including JSON escaping. |
+| `XPJsonElement.Size` | `element.Size()` | none | Compatibility alias for this element's serialized JSON byte count; use `SizeBytes()`. |
+| `XPJsonElement.SizeBytes` | `element.SizeBytes()` | none | Returns this element's serialized JSON size in UTF-8 bytes, including JSON escaping. |
+| `XPJsonNavigator.Size` | `navigator.Size()` | none | Compatibility alias for serialized JSON byte count; use `SizeBytes()`. |
+| `XPJsonNavigator.SizeBytes` | `navigator.SizeBytes()` | none | Returns serialized JSON size in UTF-8 bytes, including JSON escaping. |
 | `JsonParse` | `JsonParse(text)` | JSON `text`. | Parses JSON. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `JsonStringify` | `JsonStringify(value)` | JSON-compatible `value`. | Serializes a value as JSON. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `JsonEncode` | `JsonEncode(value)` | JSON-compatible `value`. | Serializes with native JSON conversion rules. | [native-http-json.xps](../samples/native-http-json.xps) |

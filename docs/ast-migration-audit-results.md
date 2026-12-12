@@ -74,13 +74,14 @@ Native JSON no longer has a separate payload-size limit for values or
 serialized output. The 8 MiB UTF-8 parse-input limit, 64-level nesting limit,
 and 100000-node structural limit remain in force.
 
-`XPJsonDocument.Size()`, `XPJsonElement.Size()` and `XPJsonNavigator.Size()`
-return UTF-8 byte counts of their serialized JSON. `XPJsonObject.SizeBytes()`
-and `XPJsonArray.SizeBytes()` provide the same measure while preserving their
-existing `Size` item-count properties. `XPXmlDocument`, `XPXmlNode` and
-`XPXmlAttribute` expose `Size()` as the UTF-8 byte count of their serialized
-XML. Focused AST CLI and MCP artifact checks passed for the JSON and XML size
-fixtures on Windows.
+`XPJsonDocument.SizeBytes()`, `XPJsonElement.SizeBytes()` and
+`XPJsonNavigator.SizeBytes()` return UTF-8 byte counts of their serialized
+JSON. `XPJsonObject.SizeBytes()` and `XPJsonArray.SizeBytes()` provide the same
+measure while preserving their existing `Size` item-count properties. JSON
+and XML `Size()` byte-count methods remain compatibility aliases; new code
+should use `SizeBytes()` for all byte counts. XML document/node/attribute
+`SizeBytes()` methods report the UTF-8 byte count of serialized XML. Focused
+AST CLI and MCP artifact checks cover the aliases and explicit methods.
 
 A separate five-iteration end-to-end CLI benchmark completed on Windows 11 Pro
 build 26300, .NET SDK 10.0.404, source SHA `01d9a608fa73d77b61387a629e4ff4f198923ce9`,

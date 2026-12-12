@@ -130,6 +130,7 @@ internal sealed class XPScriptJsonDocument
     public XPScriptJsonElement Root => new(Node);
     public string Stringify() => XPScriptNativeJson.Stringify(this);
     public long Size() => XPScriptNativeJson.Size(Node);
+    public long SizeBytes() => XPScriptNativeJson.Size(Node);
     public object? ToObject(object? contract) => XPScriptNativeJson.ToObject(this, contract);
 }
 internal sealed class XPScriptJsonObject
@@ -250,6 +251,7 @@ internal sealed class XPScriptJsonElement
     private readonly Action<System.Text.Json.Nodes.JsonNode?>? _setter;
     public string Name { get; }
     public long Size() => XPScriptNativeJson.Size(Node);
+    public long SizeBytes() => XPScriptNativeJson.Size(Node);
     public string Type => Node switch { null => "Null", System.Text.Json.Nodes.JsonObject => "Object", System.Text.Json.Nodes.JsonArray => "Array", System.Text.Json.Nodes.JsonValue value when value.TryGetValue<bool>(out _) => "Boolean", System.Text.Json.Nodes.JsonValue value when value.TryGetValue<string>(out _) => "String", System.Text.Json.Nodes.JsonValue => "Number", _ => "Null" };
     public object? Value
     {
@@ -312,6 +314,7 @@ internal sealed class XPScriptJsonNavigator
     }
     public string Stringify() => XPScriptNativeJson.Stringify(Root);
     public long Size() => XPScriptNativeJson.Size(Root);
+    public long SizeBytes() => XPScriptNativeJson.Size(Root);
     public XPScriptJsonElement AppendElement(object? value, object? name = null)
     {
         if (Root is System.Text.Json.Nodes.JsonObject obj)

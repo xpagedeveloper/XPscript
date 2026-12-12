@@ -22,15 +22,19 @@ Sub Main()
     Set document = JsonParse("{""n"":""Å""}")
     Set root = document.Root.AsObject()
     Set element = document.Root
-    If document.Size() <> 14 Then Error 9947, "JSON document Size mismatch"
+    If document.SizeBytes() <> 14 Then Error 9959, "JSON document SizeBytes mismatch"
     If root.SizeBytes() <> 14 Then Error 9949, "JSON object SizeBytes mismatch"
     If root.Size <> 1 Then Error 9955, "JSON object Size did not report property count"
     If root.Count <> 1 Then Error 9956, "JSON object count changed"
-    If element.Size() <> 14 Then Error 9950, "JSON element Size mismatch"
+    If element.SizeBytes() <> 14 Then Error 9960, "JSON element SizeBytes mismatch"
     Set arrayValue = JsonParse("[""Å""]").Root.AsArray()
     If arrayValue.SizeBytes() <> 10 Then Error 9948, "XPJsonArray.SizeBytes did not match serialized byte count"
     If arrayValue.Size <> 1 Then Error 9957, "XPJsonArray.Size did not report element count"
     If arrayValue.Count <> 1 Then Error 9958, "JSON array count changed"
+    Dim navigator As New XPJsonNavigator
+    Call navigator.AppendObject("n")
+    Call navigator.AppendElement("Å", "n")
+    If navigator.SizeBytes() <> 14 Then Error 9962, "JSON navigator SizeBytes mismatch"
 
     Set parsed = New XPJsonDocument
     Set nested = parsed.Root.AsObject().AppendObject("child")
