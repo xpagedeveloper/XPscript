@@ -3810,6 +3810,8 @@ Incremental AST/bound-tree caching, selective generated-C# emission and edit-com
 
 - 2026-12-12 focused HTTP accessor/security recheck: `dotnet run --project tests/AstHttpRuntimeProbe/AstHttpRuntimeProbe.csproj -c Release -- . --accessors-only` passed on Windows (`AST_HTTP_ACCESSORS_OK`). It covers accessor-backed references, timeout, disposal, private-network guard, strict TLS, hostname/expiry validation and multipart collections. It does not execute this fixture through MCP; MCP HTTP runtime parity and broad HTTP member/error inventories remain open.
 
+- 2026-12-12 focused HTTP MCP runtime parity: added `tests/ast-compile-probe/http-mcp-runtime.xps` and a bounded MCP runner mode with an isolated loopback responder. The focused run passed (`MCP_FOCUSED_RUNTIME_OK fixture=http-mcp-runtime`) after a Release build with zero warnings/errors. It verifies MCP-generated GET status/body/header, POST body, JSON POST/parse and disposal; XP Runtime FullTest now owns this bounded regression. The full HTTP/TLS/security fixture remains CLI-generated parity only; MCP error-status/redirect/TLS/limit/timeout/multipart runtime parity and the documented HTTP member inventory remain open.
+
 ### Compact AST compiler DoD checklist
 
 Treat these as the release checklist; the longer gate history above is supporting detail.

@@ -820,6 +820,10 @@ if (Should-Run 'runtime') {
   if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_PROVIDER_TOOL_OK') { throw 'XPAI provider/tool regression failed.' }
   if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_NOTES_HTTP_REQUEST_OK') { throw 'NotesHTTPRequest regression failed.' }
   if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_HTTP_ACCESSORS_OK' -or $httpAst.Output -notmatch 'AST_HTTP_TLS_RUNTIME_OK') { throw 'Native HTTP accessor/TLS runtime regression failed.' }
+  Write-Host 'FULLTEST_CHECKPOINT=mcp-http-runtime-start'
+  $httpMcpRuntime = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=http-mcp-runtime') $compileTimeoutMilliseconds 'MCP-generated native HTTP runtime against loopback mock'
+  if ($httpMcpRuntime.ExitCode -ne 0 -or $httpMcpRuntime.TimedOut -or $httpMcpRuntime.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=http-mcp-runtime') { throw "MCP-generated HTTP runtime failed (tests/ast-compile-probe/http-mcp-runtime.xps).`n$($httpMcpRuntime.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=mcp-http-runtime-complete'
   $generatedDependencies = Invoke-Bounded 'dotnet' @('run','--project','./tests/GeneratedDependencyProbe/GeneratedDependencyProbe.csproj','-c','Release') 240000 'generated addon packages, native runtime assets and exact license graph'
   if ($generatedDependencies.ExitCode -ne 0 -or $generatedDependencies.Output -notmatch 'GENERATED_DEPENDENCIES_OK') { throw 'Generated addon dependency packaging regression failed.' }
   $imageFixtureDirectory = Join-Path (Resolve-Path $fullTestOutputRoot).Path ('xpimage-' + [Guid]::NewGuid().ToString('N'))

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Runtime.InteropServices;
+using System.Text;
 
 string GetProbeRoot(string repository, string key)
 {
@@ -20,6 +21,14 @@ string GetProbeRoot(string repository, string key)
 async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, string fixtureName, string[] expected, bool execute = true, string? expectedRuntimeFailure = null)
 {
     var root = GetProbeRoot(repository, "runtime");
+    using var httpListener = fixtureName == "http-mcp-runtime" ? new TcpListener(IPAddress.Loopback, 0) : null;
+    using var httpCancellation = httpListener is null ? null : new CancellationTokenSource();
+    var httpServers = new List<Task>();
+    if (httpListener is not null)
+    {
+        httpListener.Start();
+        httpServers.Add(ServeFocusedHttpAsync(httpListener, httpCancellation!.Token));
+    }
     using var xpaiListener = fixtureName is "xpai-overloads-next" or "ai-api-surface-missing-next" ? new TcpListener(IPAddress.Loopback, 0) : null;
     CancellationTokenSource? xpaiCancellation = null;
     Task? xpaiServerTask = null;
@@ -75,6 +84,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     };
     var fixtureRelativePath = fixtureName switch
     {
+        "http-mcp-runtime" => Path.Combine("tests", "ast-compile-probe", "http-mcp-runtime.xps"),
         "comments-and-rem" => Path.Combine("tests", "ast-compat", "12-comments-and-rem.xps"),
         "application-newline" => Path.Combine("tests", "ast-compat", "14-application-newline.xps"),
         "15-goto-loop" => Path.Combine("tests", "ast-compat", "15-goto-loop.xps"),
@@ -105,9 +115,13 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     if (!File.Exists(fixturePath)) fixturePath = Path.Combine(repository, "samples", fixtureFileName + ".xps");
     var source = await File.ReadAllTextAsync(fixturePath);
     var validationPath = fixturePath;
-    if (fixtureName is "xpai-overloads-next" or "ai-api-surface-missing-next")
+    if (fixtureName is "xpai-overloads-next" or "ai-api-surface-missing-next" or "http-mcp-runtime")
     {
-        var endpoint = $"http://127.0.0.1:{((IPEndPoint)xpaiListener!.LocalEndpoint).Port}";
+        var endpoint = fixtureName == "http-mcp-runtime"
+            ? $"http://127.0.0.1:{((IPEndPoint)httpListener!.LocalEndpoint).Port}"
+            : $"http://127.0.0.1:{((IPEndPoint)xpaiListener!.LocalEndpoint).Port}";
+        if (fixtureName == "http-mcp-runtime")
+            source = source.Replace("Environ(\"XPSCRIPT_HTTP_TEST_HTTP\")", $"\"{endpoint}\"", StringComparison.Ordinal);
         if (fixtureName == "xpai-overloads-next")
             source = source.Replace("Environ(\"XPSCRIPT_AI_OVERLOAD_TEST_AI\")", $"\"{endpoint}/ai-overloads\"", StringComparison.Ordinal)
                 .Replace("Environ(\"XPSCRIPT_AI_STREAM_OVERLOAD_TEST_AI\")", $"\"{endpoint}/ai-stream-overloads\"", StringComparison.Ordinal);
@@ -166,6 +180,8 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
             };
             var runtime = new ProcessStartInfo("dotnet") { RedirectStandardOutput=true, RedirectStandardError=true, UseShellExecute=false, WorkingDirectory=runtimeWorkingDirectory };
             runtime.Environment["XPSCRIPT_TEMP_ROOT"] = root;
+            if (fixtureName == "http-mcp-runtime")
+                runtime.Environment["XPSCRIPT_HTTP_TEST_HTTP"] = $"http://127.0.0.1:{((IPEndPoint)httpListener!.LocalEndpoint).Port}";
             if (xpaiListener is not null)
             {
                 var endpoint = $"http://127.0.0.1:{((IPEndPoint)xpaiListener.LocalEndpoint).Port}";
@@ -210,6 +226,15 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     server.StandardInput.Close();
     if (!server.WaitForExit(5000)) { server.Kill(true); throw new Exception("Focused MCP server did not stop after stdin closed."); }
     if (server.ExitCode != 0) throw new Exception("Focused MCP server exit code " + server.ExitCode + ": " + await stderrTask);
+    if (httpCancellation is not null)
+    {
+        httpCancellation.Cancel();
+        httpListener!.Stop();
+        try { await Task.WhenAll(httpServers).WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (OperationCanceledException) { }
+        catch (SocketException) { }
+        catch (TimeoutException) { throw new Exception("Focused HTTP mock server did not stop within 5 seconds."); }
+    }
     if (xpaiCancellation is not null)
     {
         xpaiCancellation.Cancel();
@@ -218,6 +243,61 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         catch (TimeoutException) { throw new Exception("XPAi overload mock server did not stop within 5 seconds."); }
     }
     Console.WriteLine((execute ? "MCP_FOCUSED_RUNTIME_OK fixture=" : "MCP_FOCUSED_COMPILE_OK fixture=") + fixtureName);
+}
+
+static async Task ServeFocusedHttpAsync(TcpListener listener, CancellationToken cancellationToken)
+{
+    try
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            using var client = await listener.AcceptTcpClientAsync(cancellationToken);
+            var stream = client.GetStream();
+            var headerBytes = new List<byte>();
+            var single = new byte[1];
+            while (true)
+            {
+                await stream.ReadExactlyAsync(single, cancellationToken);
+                headerBytes.Add(single[0]);
+                if (headerBytes.Count > 8192) throw new Exception("Focused HTTP request headers exceeded 8192 bytes.");
+                if (headerBytes.Count >= 4 && headerBytes.TakeLast(4).SequenceEqual(new byte[] { 13, 10, 13, 10 })) break;
+            }
+            var lines = Encoding.ASCII.GetString(headerBytes.ToArray()).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+            var request = lines[0].Split(' ');
+            if (request.Length < 2) throw new Exception("Focused HTTP request line is malformed.");
+            var headers = lines.Skip(1).Select(line => line.Split(':', 2)).Where(parts => parts.Length == 2)
+                .ToDictionary(parts => parts[0], parts => parts[1].Trim(), StringComparer.OrdinalIgnoreCase);
+            var body = "";
+            if (headers.TryGetValue("Content-Length", out var lengthText))
+            {
+                var length = int.Parse(lengthText, System.Globalization.CultureInfo.InvariantCulture);
+                if (length > 1024 * 1024) throw new Exception("Focused HTTP request exceeded the 1 MiB test limit.");
+                var bytes = new byte[length];
+                await stream.ReadExactlyAsync(bytes, cancellationToken);
+                body = Encoding.UTF8.GetString(bytes);
+            }
+            if (request[1] == "/slow") await Task.Delay(600, cancellationToken);
+            var responseBody = request[0] switch
+            {
+                "GET" when request[1] == "/get" => $"GET|{headers.GetValueOrDefault("X-XPScript-Test", "")}",
+                "GET" when request[1] == "/fail" => "failure-response",
+                "GET" when request[1] == "/redirect" => "redirect-not-followed",
+                "PATCH" when request[1] == "/patch" => $"PATCH|{headers.GetValueOrDefault("X-XPScript-Test", "")}|{body}",
+                "POST" when request[1] == "/json" => body,
+                "POST" when request[1] == "/post" => $"POST|{headers.GetValueOrDefault("X-XPScript-Test", "")}|{body}",
+                _ => "unexpected-request"
+            };
+            var status = request[1] == "/fail" ? "418 Teapot" : request[1] == "/redirect" ? "302 Found" : responseBody == "unexpected-request" ? "404 Not Found" : "200 OK";
+            var payload = Encoding.UTF8.GetBytes(responseBody);
+            var contentType = request[1] == "/json" ? "application/json" : "text/plain; charset=utf-8";
+            var regressionHeader = request[1] == "/get" && headers.GetValueOrDefault("X-XPScript-Test") == "mcp" ? "mcp-http" : "native-http";
+            var response = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: {contentType}\r\nX-Regression: {regressionHeader}\r\nLocation: /get\r\nContent-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
+            await stream.WriteAsync(response, cancellationToken);
+            await stream.WriteAsync(payload, cancellationToken);
+        }
+    }
+    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+    catch (SocketException) when (cancellationToken.IsCancellationRequested) { }
 }
 
 static async Task ServeXPAiOverloadMockAsync(TcpListener listener, CancellationToken cancellationToken)
@@ -641,6 +721,7 @@ if (focusedFixture is not null)
         : Path.Combine(focusedRepo, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
     var expected = focusedFixture switch
     {
+        "http-mcp-runtime" => new[] { "HTTP_MCP_RUNTIME_OK" },
         "regex-runtime" => new[] { "REGEX_NO_MATCH_EMPTY=OK", "REGEX_RUNTIME=OK", "REGEX_MAX_LENGTH=OK" },
         "reference-runtime-batch3" => new[] { "ABS_FRACTION=True", "INT_NEGATIVE=-4", "ROUND_DEFAULT=3", "ROUND_DIGITS=True", "ROUND_TIES_TO_EVEN=True", "ROUND_NEGATIVE_PLACES=True", "ROUND_FRACTIONAL_PLACES=True", "FORMAT_DEFAULT=12345", "FORMAT_MASK=012345" },
         "reference-runtime-batch5" => new[] { "TIMER_RANGE=True", "TIMER_TYPE=SINGLE", "RANDOMIZE_NO_SEED=True", "RND_ZERO_REPEAT=True", "RND_NEGATIVE_REPEAT=True", "RND_POSITIVE_RANGE=True", "RND_SEEDED_SEQUENCE=True", "RND_SEEDED_NEXT=True", "RND_NUMERIC_PROMOTION=True", "RND_TYPE=SINGLE", "RANDOMIZE_EXPLICIT_TIMER_REPLAY=True" },
