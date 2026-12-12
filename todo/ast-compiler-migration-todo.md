@@ -3800,6 +3800,8 @@ Incremental AST/bound-tree caching, selective generated-C# emission and edit-com
 
 - 2026-12-12 focused pinned-reference ArraySort recheck: `pwsh -NoProfile -File tests/ast-compat/run-ast-compat.ps1 -PublishedCompilerPath out/ast-compat-baseline-394720a6/src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll -OnlyName array-sort` passed (`LEGACY_COMPAT=OK`, AST artifact executed). `samples/array-sort-regression.xps` matched the pinned compiler assertions for case-insensitive strings and Integer, Long, Double and Date arrays. This refreshes one API behavior slice; it does not close ArraySort boundaries or the behavioral compatibility gate.
 
+- 2026-12-12 focused ArraySort MCP runtime check: `dotnet run --project tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj -c Release -- . --fixture-only=array-sort` passed (`MCP_FOCUSED_RUNTIME_OK fixture=array-sort`). The MCP-generated artifact passed the same ArraySort fixture assertions after the separate CLI/pinned-0.9.3 comparison. This verifies MCP runtime execution for that fixture only; broad API member and overload parity remains open.
+
 ### Compact AST compiler DoD checklist
 
 Treat these as the release checklist; the longer gate history above is supporting detail.
