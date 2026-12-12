@@ -37,6 +37,31 @@ revision. Do not claim full legacy parity from these fixture results; remaining
 families and unlisted differences stay open in the compact AST compiler DoD
 checklist.
 
+## End-to-end performance evidence and release threshold
+
+The reproducible measurement entry point is the manual
+[`CLI Compiler Benchmark`](../.github/workflows/cli-compiler-benchmark.yml)
+workflow. It builds the candidate compiler and the pinned pre-migration source,
+runs five fresh-process/fresh-output CLI builds per compiler on Windows and
+Ubuntu, executes every generated artifact and requires `CLI_BENCHMARK_OK`,
+uploads the raw CSV measurements, and separately records five AST phase runs
+for `hello.xps`, `reference-runtime-batch5.xps` and the generated
+`string-number-array-500.xps` workload. Reproduce the local CLI comparison with
+`tests/cli-compiler-benchmark/run-cli-compiler-benchmark.ps1 -LegacyCompilerPath
+<path-to-pinned-xpscriptc.dll> -Iterations 5`; the historical source commit is
+`394720a6a7fd7ee3c9be1dba78d051682758306f`.
+
+The present recorded measurements are Windows-only observations from one
+machine and a synthetic 500-line fixture. Their first-run outliers are large,
+and the later run changes which compiler has the lower median. They establish
+that the harness works, but they do not justify a general performance claim or
+a numeric pass/fail threshold. Release evidence still needs current-candidate
+Windows and Ubuntu workflow artifacts, comparable repeated measurements on
+the representative corpus, host/SDK/workload metadata and spread, and an
+explicitly agreed maximum regression tolerance. Keep the threshold unset until
+that tolerance is chosen and the measurements support applying it; do not infer
+one from the fastest run or a single fixture.
+
 Normal CLI `compile`/`run` and MCP compilation call `AstCompiler`; the protocol probe verifies this route and matching CLI/MCP validation for its checked-in compatibility fixtures, plus selected runtime parity cases including relative and absolute Include, `Rem`, `Application.NewLine` and GoSub error recovery. The broader published-language syntax/runtime inventory remains open in `todo/ast-compiler-migration-todo.md`; temporary historical-source comparisons are isolated test references and are not shipped.
 
 ## Incremental and cross-file cache evidence
