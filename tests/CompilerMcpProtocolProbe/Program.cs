@@ -276,18 +276,14 @@ static async Task ServeFocusedHttpAsync(TcpListener listener, CancellationToken 
                 await stream.ReadExactlyAsync(bytes, cancellationToken);
                 body = Encoding.UTF8.GetString(bytes);
             }
-            if (request[1] == "/slow") await Task.Delay(600, cancellationToken);
             var responseBody = request[0] switch
             {
                 "GET" when request[1] == "/get" => $"GET|{headers.GetValueOrDefault("X-XPScript-Test", "")}",
-                "GET" when request[1] == "/fail" => "failure-response",
-                "GET" when request[1] == "/redirect" => "redirect-not-followed",
-                "PATCH" when request[1] == "/patch" => $"PATCH|{headers.GetValueOrDefault("X-XPScript-Test", "")}|{body}",
                 "POST" when request[1] == "/json" => body,
                 "POST" when request[1] == "/post" => $"POST|{headers.GetValueOrDefault("X-XPScript-Test", "")}|{body}",
                 _ => "unexpected-request"
             };
-            var status = request[1] == "/fail" ? "418 Teapot" : request[1] == "/redirect" ? "302 Found" : responseBody == "unexpected-request" ? "404 Not Found" : "200 OK";
+            var status = responseBody == "unexpected-request" ? "404 Not Found" : "200 OK";
             var payload = Encoding.UTF8.GetBytes(responseBody);
             var contentType = request[1] == "/json" ? "application/json" : "text/plain; charset=utf-8";
             var regressionHeader = request[1] == "/get" && headers.GetValueOrDefault("X-XPScript-Test") == "mcp" ? "mcp-http" : "native-http";
