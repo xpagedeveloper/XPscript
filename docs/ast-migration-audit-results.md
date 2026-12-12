@@ -51,13 +51,21 @@ for `hello.xps`, `reference-runtime-batch5.xps` and the generated
 <path-to-pinned-xpscriptc.dll> -Iterations 5`; the historical source commit is
 `394720a6a7fd7ee3c9be1dba78d051682758306f`.
 
-The present recorded measurements are Windows-only observations from one
-machine and a synthetic 500-line fixture. Their first-run outliers are large,
-and the later run changes which compiler has the lower median. They establish
-that the harness works, but they do not justify a general performance claim or
-a numeric pass/fail threshold. Release evidence still needs current-candidate
-Windows and Ubuntu workflow artifacts, comparable repeated measurements on
-the representative corpus, host/SDK/workload metadata and spread, and an
+The recorded measurements are Windows-only observations from one machine.
+On 2026-12-12, the five-iteration AST phase benchmark passed for the
+representative `hello.xps`, `reference-runtime-batch5.xps` and synthetic
+500-line `string-number-array-500.xps` workloads. Total phase medians were
+9,549.925 ms (range 9,241.478–10,009.366), 10,445.920 ms (range
+9,301.999–10,990.284) and 11,045.639 ms (range 10,734.924–11,580.204),
+respectively. The Roslyn generated-C# build phase dominated each measurement.
+Raw per-iteration observations were written to
+`out/ast-phase-benchmark/ast-phase-benchmark.csv` on the test machine; that
+output directory is ignored and is not committed.
+
+These phase timings do not compare AST against the pinned compiler and do not
+justify a pass/fail threshold. Release evidence still needs current-candidate
+Windows and Ubuntu CLI comparison artifacts, comparable repeated measurements
+on the representative corpus, host/SDK/workload metadata and spread, and an
 explicitly agreed maximum regression tolerance. Keep the threshold unset until
 that tolerance is chosen and the measurements support applying it; do not infer
 one from the fastest run or a single fixture.
