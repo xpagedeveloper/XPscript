@@ -745,6 +745,11 @@ if (Should-Run 'notes') {
 
 if (Should-Run 'runtime') {
   Write-Host '=== XP RUNTIME FULLTEST ==='
+  Write-Host 'FULLTEST_CHECKPOINT=api-property-smoke-start'
+  $apiPropertyOutput = Join-Path $fullTestOutputRoot 'api-property-smoke'
+  $apiPropertySmoke = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ApiSurfaceAudit/run-api-surface-audit.ps1','-PropertySmokeOnly','-PropertySmokeOutputRoot',$apiPropertyOutput) 900000 'focused runtime API property smoke across 10 families'
+  if ($apiPropertySmoke.ExitCode -ne 0 -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_SUMMARY passed=10 total=10' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=xpimage' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=notes-domino') { throw "Focused runtime API property smoke failed.`n$($apiPropertySmoke.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=api-property-smoke-complete'
   $applicationDebug = Invoke-Bounded 'dotnet' @('run','--project','./tests/ApplicationDebugRuntimeProbe','-c','Release') 180000 'Application.Debug AST emission'
   if ($applicationDebug.ExitCode -ne 0 -or $applicationDebug.Output -notmatch 'APPLICATION-DEBUG-RUNTIME=OK') {
     throw 'ApplicationDebugRuntimeProbe failed.'

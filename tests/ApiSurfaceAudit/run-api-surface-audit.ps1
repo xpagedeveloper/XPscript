@@ -1,9 +1,86 @@
 param(
     [string]$Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path,
-    [string]$CompilerPath = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll')
+    [string]$CompilerPath = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'),
+    [switch]$PropertySmokeOnly,
+    [string]$PropertySmokeOutputRoot
 )
 
 $ErrorActionPreference = 'Stop'
+if ($PropertySmokeOnly) {
+    $probeRoot = if ([string]::IsNullOrWhiteSpace($PropertySmokeOutputRoot)) { Join-Path $Root 'out/api-property-smoke' } else { [IO.Path]::GetFullPath($PropertySmokeOutputRoot) }
+    if (Test-Path -LiteralPath $probeRoot) { throw "Property smoke output already exists: $probeRoot" }
+    New-Item -ItemType Directory -Force -Path $probeRoot | Out-Null
+    $env:XPSCRIPT_TEST_OUTPUT_ROOT = Join-Path $probeRoot 'artifacts'
+    $env:XPSCRIPT_TEMP_ROOT = Join-Path $probeRoot 'temp'
+    New-Item -ItemType Directory -Force -Path $env:XPSCRIPT_TEST_OUTPUT_ROOT,$env:XPSCRIPT_TEMP_ROOT | Out-Null
+    if (-not (Test-Path -LiteralPath $CompilerPath)) { throw "Compiler DLL not found: $CompilerPath" }
+
+    function Invoke-PropertyProcess([string]$name, [string]$fileName, [string[]]$arguments, [int]$timeoutMilliseconds = 120000) {
+        $info = [Diagnostics.ProcessStartInfo]::new($fileName)
+        $info.UseShellExecute = $false
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+        foreach ($argument in $arguments) { [void]$info.ArgumentList.Add([string]$argument) }
+        $process = [Diagnostics.Process]::new()
+        $process.StartInfo = $info
+        [void]$process.Start()
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        try {
+            if (-not $process.WaitForExit($timeoutMilliseconds)) {
+                $process.Kill($true)
+                [void]$process.WaitForExit(5000)
+                throw "API property process timed out: $name after ${timeoutMilliseconds}ms"
+            }
+            return [pscustomobject]@{ ExitCode = $process.ExitCode; Output = $stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult() }
+        } finally { $process.Dispose() }
+    }
+    function Invoke-PropertyFixture([string]$name, [string]$relativePath, [string]$marker, [string[]]$arguments = @()) {
+        $source = Join-Path $Root $relativePath
+        if (-not (Test-Path -LiteralPath $source)) { throw "Property fixture missing: $relativePath" }
+        Write-Host "BEGIN API_PROPERTY_SMOKE family=$name source=$relativePath"
+        $runArguments = @($CompilerPath,'run',$source,'--security=off') + $arguments
+        $result = Invoke-PropertyProcess $name 'dotnet' $runArguments 180000
+        if ($result.ExitCode -ne 0 -or $result.Output -notmatch [regex]::Escape($marker)) {
+            throw "API property smoke failed: family=$name source=$relativePath expected=$marker`n$($result.Output)"
+        }
+        Write-Host "API_PROPERTY_SMOKE_OK family=$name marker=$marker"
+        Write-Host "END API_PROPERTY_SMOKE family=$name"
+    }
+
+    try {
+        Invoke-PropertyFixture 'process-execution' 'samples/shellexecute-basic.xps' 'ShellExecute'
+        Invoke-PropertyFixture 'application-runtime' 'tests/ast-compile-probe/application-native.xps' 'APPLICATION_NATIVE_OK' @('--Args','Åsa "two words"')
+        $httpProject = Join-Path $Root 'tests/AstHttpRuntimeProbe/AstHttpRuntimeProbe.csproj'
+        $http = Invoke-PropertyProcess 'native-http-and-response' 'dotnet' @('run','--project',$httpProject,'-c','Release','--no-restore') 180000
+        if ($http.ExitCode -ne 0 -or $http.Output -notmatch 'AST_HTTP_ACCESSORS_OK') { throw "Native HTTP property smoke failed.`n$($http.Output)" }
+        Write-Host 'API_PROPERTY_SMOKE_OK family=native-http-and-response marker=AST_HTTP_ACCESSORS_OK'
+        Invoke-PropertyFixture 'native-json' 'tests/ast-compile-probe/json-runtime.xps' 'Invalid JSON input.'
+        Invoke-PropertyFixture 'database-apis' 'tests/ApiSurfaceAudit/xpdbsqlite-full-surface.xps' 'XPDBSQLITE_FULL_SURFACE=OK'
+        Invoke-PropertyFixture 'xpai-and-tools' 'tests/ast-compile-probe/ai-api-surface-missing-next.xps' 'AST_AI_API_SURFACE_OK'
+        Invoke-PropertyFixture 'ui-form-and-list' 'tests/ApiSurfaceAudit/uiform-uijson-combined.xps' 'UIFORM_UILISTVIEW_XPJSON_COMBINED=OK'
+        Invoke-PropertyFixture 'web-state-and-response' 'tests/ApiSurfaceAudit/application-session-combined.xps' 'APPLICATION_SESSION_COMBINED=OK'
+        Write-Host 'BEGIN API_PROPERTY_SMOKE family=xpimage harness=run-ast-image-get.ps1'
+        $image = Invoke-PropertyProcess 'xpimage' 'pwsh' @('-NoProfile','-File',(Join-Path $Root 'tests/ast-compile-probe/run-ast-image-get.ps1')) 300000
+        if ($image.ExitCode -ne 0 -or $image.Output -notmatch 'AST_IMAGE_GETTERS_OK' -or $image.Output -notmatch 'AST_IMAGE_SETTERS_OK' -or $image.Output -notmatch 'AST_IMAGE_INDEXED_PROPERTY_OK') { throw "XPImage property smoke failed.`n$($image.Output)" }
+        Write-Host 'API_PROPERTY_SMOKE_OK family=xpimage marker=AST_IMAGE_GETTERS_OK+AST_IMAGE_SETTERS_OK+AST_IMAGE_INDEXED_PROPERTY_OK'
+        Write-Host 'END API_PROPERTY_SMOKE family=xpimage'
+        Write-Host 'API_PROPERTY_SMOKE_BOUNDARY family=notes-domino level=compile-and-surface-audit only; live runtime requires local Windows Notes/Domino'
+        foreach ($relative in @('samples/notes-session-full-runtime-test.xps','samples/notes-full-domino-runtime-test.xps')) {
+            $source = Join-Path $Root $relative
+            if (-not (Test-Path -LiteralPath $source)) { throw "Notes surface fixture missing: $relative" }
+            $notesOutput = Join-Path $env:XPSCRIPT_TEST_OUTPUT_ROOT ([IO.Path]::GetFileNameWithoutExtension($relative) + '-' + [Guid]::NewGuid().ToString('N'))
+            $compile = Invoke-PropertyProcess 'notes-domino' 'dotnet' @($CompilerPath,'ast-compile',$source,'-o',$notesOutput,'--runtime=false','--debug') 180000
+            if ($compile.ExitCode -ne 0) { throw "Notes property surface compile failed: $relative`n$($compile.Output)" }
+        }
+        Write-Host 'API_PROPERTY_SMOKE_OK family=notes-domino marker=compile-surface-only'
+        Write-Host 'API_PROPERTY_SMOKE_SUMMARY passed=10 total=10 notes=compile-surface-only'
+    } finally {
+        Remove-Item Env:XPSCRIPT_TEST_OUTPUT_ROOT -ErrorAction SilentlyContinue
+        Remove-Item Env:XPSCRIPT_TEMP_ROOT -ErrorAction SilentlyContinue
+    }
+    exit 0
+}
 $docs = @(
     'docs/api-reference.md',
     'docs/xpspreadsheet.md',
