@@ -194,6 +194,7 @@ $tests = @(
     @{ Name = "native-scalar-abi"; File = "../../samples/native-scalar-abi.xps"; Expected = @("NATIVE_SCALAR_ABI=OK") },
     @{ Name = "array-sort"; File = "../../samples/array-sort-regression.xps"; Expected = @("ARRAY_SORT_OK") },
     @{ Name = "redim-array"; File = "../ast-compile-probe/redim-array.xps"; Expected = @("2", "9", "9") },
+    @{ Name = "redim-preserve-bounds"; File = "../ast-compile-probe/redim-preserve-bounds.xps"; Expected = @("REDIM_PRESERVE_BOUNDS_OK") },
     @{ Name = "redim-fixed-array-next"; File = "../ast-compile-probe/redim-fixed-array-next.xps"; Expected = @("0", "3", "7", "REDIM_FIXED_ARRAY=OK") },
     @{ Name = "native-unicode-declaration"; File = "../../samples/native-unicode-declaration.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration parser rejects Alias after Unicode; AST supports the declared syntax"; Expected = @("NATIVE-UNICODE-COMPILE-OK") },
     @{ Name = "redim-dynamic-nonzero-runtime"; File = "../ast-compile-probe/redim-dynamic-nonzero-runtime.xps"; Expected = @("REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK") },

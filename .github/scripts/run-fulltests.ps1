@@ -387,6 +387,12 @@ if ($Suite -eq 'language') {
   $goSubResumeNextLoopMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=gosub-resume-next-loop') $compileTimeoutMilliseconds 'GoSub Resume Next loop CLI/MCP runtime parity'
   if ($goSubResumeNextLoopMcp.ExitCode -ne 0 -or $goSubResumeNextLoopMcp.TimedOut -or $goSubResumeNextLoopMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=gosub-resume-next-loop') { throw "AST GoSub Resume Next loop MCP runtime regression failed (tests/ast-compile-probe/gosub-resume-next-loop.xps).`n$($goSubResumeNextLoopMcp.Output)" }
   Write-Host 'END AST GoSub Resume Next loop runtime CLI/MCP regression'
+  Write-Host 'BEGIN AST ReDim Preserve two-bound overlap CLI/MCP regression'
+  $redimPreserveBounds = Run-Xps ./tests/ast-compile-probe/redim-preserve-bounds.xps redim-preserve-bounds
+  if ($redimPreserveBounds.Output.Trim() -ne 'REDIM_PRESERVE_BOUNDS_OK') { throw "AST ReDim Preserve two-bound regression failed (tests/ast-compile-probe/redim-preserve-bounds.xps).`n$($redimPreserveBounds.Output)" }
+  $redimPreserveBoundsMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=redim-preserve-bounds') $compileTimeoutMilliseconds 'ReDim Preserve two-bound CLI/MCP runtime parity'
+  if ($redimPreserveBoundsMcp.ExitCode -ne 0 -or $redimPreserveBoundsMcp.TimedOut -or $redimPreserveBoundsMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=redim-preserve-bounds') { throw "AST ReDim Preserve MCP runtime regression failed (tests/ast-compile-probe/redim-preserve-bounds.xps).`n$($redimPreserveBoundsMcp.Output)" }
+  Write-Host 'END AST ReDim Preserve two-bound CLI/MCP regression'
   Write-Host 'BEGIN AST Notes runtime text-only dependency gate'
   $notesTextOnly = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-runtime-text-only-next') $compileTimeoutMilliseconds 'AST Notes runtime text-only CLI/MCP parity'
   if ($notesTextOnly.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=notes-runtime-text-only-next') { throw 'AST Notes runtime text-only dependency check did not complete.' }

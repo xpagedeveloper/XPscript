@@ -63,6 +63,8 @@ tests/ast-compile-probe/size-literal-overflow-error.xps
 /.type-lowering-smoke-1f5c0ef6056a445fa56f47fe9d18a41f
 /.type-native-baseline
 /tests
+!/tests/ast-compile-probe/
+!/tests/ast-compile-probe/redim-preserve-bounds.xps
 /tests/ast-binding
 tests/ast-binding/Program.cs
 tests/ast-compile-probe/run-ast-cli-shard-6.ps1
@@ -72,3 +74,4 @@ tests/CompilerMcpProtocolProbe/Program.cs
 # BEGIN CODEX SETUP MANAGED
 /temptest/
 # END CODEX SETUP MANAGED
+!/tests/ast-compile-probe/redim-preserve-bounds.xps
