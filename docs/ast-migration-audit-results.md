@@ -266,3 +266,33 @@ The recorded `persistent_cache` phase was 0.000 ms for all samples. Roslyn
 build dominates these fixtures. This host-local observation does not close
 the hosted cross-runner benchmark requirement or establish a general
 performance claim.
+
+## Current-source benchmark refresh, 2026-12-12
+
+Ran the existing five-iteration end-to-end harness and AST phase corpus on
+Windows 11 Pro build 26300 with .NET SDK 10.0.404, working source SHA
+`9b015708e09380f482bbe81f175e971bced218c9`, and pinned pre-migration compiler
+`394720a6a7fd7ee3c9be1dba78d051682758306f`. The synthetic
+`string-number-array-500.xps` artifacts all executed and printed
+`CLI_BENCHMARK_OK`. End-to-end elapsed milliseconds:
+
+| Compiler | Runs (ms) | Median ms | Min ms | Max ms |
+| --- | --- | ---: | ---: | ---: |
+| AST (`9b015708`) | 9,050.799; 5,572.705; 6,190.851; 5,730.686; 4,953.627 | 5,730.686 | 4,953.627 | 9,050.799 |
+| Pinned legacy (`394720a6`) | 11,005.203; 9,755.446; 10,119.243; 8,207.465; 8,263.780 | 9,755.446 | 8,207.465 | 11,005.203 |
+
+The AST phase script also completed five iterations per source. Median phase
+milliseconds (preprocessing / lexing-parsing / binding / emission / Roslyn /
+total):
+
+| Source | Median phases (ms) |
+| --- | --- |
+| `hello.xps` | 37.974 / 431.714 / 120.689 / 41.423 / 7,759.291 / 8,403.411 |
+| `reference-runtime-batch5.xps` | 32.715 / 434.201 / 121.076 / 67.864 / 8,094.626 / 8,848.457 |
+| `string-number-array-500.xps` | 45.904 / 538.955 / 243.865 / 137.987 / 8,661.397 / 9,599.591 |
+
+Roslyn dominates these AST builds. The synthetic CLI result is one local
+machine/workload; its first-run spread is substantial and it does not set a
+release acceptance threshold. Hosted Linux and macOS benchmark evidence,
+representative real-project end-to-end comparisons, and a justified acceptance
+threshold remain open. No general performance claim is made.
