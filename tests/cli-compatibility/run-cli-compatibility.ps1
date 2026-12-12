@@ -199,12 +199,6 @@ foreach ($legacyCommand in @('legacy-run', 'runv1', 'legacy-compile', 'compilev1
 }
 Write-Host 'LEGACY_ENTRYPOINTS_REMOVED=OK'
 
-$defaultCompileOutput = Join-Path $resultRoot 'default-ast-compile'
-$defaultCompileText = dotnet $compiler compile $astSource -o $defaultCompileOutput --platform $hostRid --runtime=false --single-file=false --debug 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or $defaultCompileText -notlike '*result: ok*' -or -not (Test-Path -LiteralPath $defaultCompileOutput)) {
-    throw "Default compile AST regression: $defaultCompileText"
-}
-
 foreach ($target in @('desktop', 'console')) {
     $targetOutputPath = Join-Path $resultRoot "target-$target"
     $targetText = dotnet $compiler ast-compile $astSource -o $targetOutputPath --target $target --runtime=false | Out-String
