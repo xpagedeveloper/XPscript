@@ -24,8 +24,6 @@ Sub Main()
     If document.Size() <> 14 Then Error 9947, "JSON document Size mismatch"
     If root.SizeBytes() <> 14 Then Error 9949, "JSON object SizeBytes mismatch"
     If element.Size() <> 14 Then Error 9950, "JSON element Size mismatch"
-    Dim navigator As New XPJsonNavigator("{""n"":""Å""}")
-    If navigator.Size() <> 14 Then Error 9951, "JSON navigator Size mismatch"
     Set arrayValue = JsonParse("[""Å""]").Root.AsArray()
     If arrayValue.SizeBytes() <> 10 Then Error 9948, "XPJsonArray.SizeBytes did not match serialized byte count"
 

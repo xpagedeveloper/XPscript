@@ -15,7 +15,8 @@ Sub Main()
     If doc.HasRoot Then Error 9940, "empty document has a root"
     Set root = doc.AddRoot("root")
     root.Value = "Å"
-    If doc.Size() <> Len(doc.Stringify()) + 1 Or root.Size() <> Len(root.Stringify()) + 1 Then Error 99401, "XML Size did not report UTF-8 serialized bytes"
+    If doc.Size() <> 15 Then Error 99401, "XML document Size did not report UTF-8 serialized bytes"
+    If root.Size() <> Len(root.Stringify()) + 1 Then Error 99402, "XML node Size did not report UTF-8 serialized bytes"
     root.Value = ""
     If doc.DocumentElement.Name <> "root" Then Error 9941, "DocumentElement failed"
     Call root.Rename("renamed")
@@ -83,6 +84,8 @@ Sub Main()
     Dim utf8WithoutBom As Variant
     Dim utf8WithBom As Variant
     Set doc = XmlParse("<encoded>å</encoded>")
+    If doc.Size() <> 21 Then Error 9974, "XML document Size did not report UTF-8 bytes for non-ASCII text"
+    If doc.Root.Size() <> Len(doc.Root.Stringify()) + 1 Then Error 9978, "XML node Size did not report UTF-8 bytes for non-ASCII text"
     utf8WithoutBom = doc.ToBytes("utf-8", False)
     utf8WithBom = doc.ToBytes("utf-8", True)
     If UBound(utf8WithBom) <= UBound(utf8WithoutBom) Then Error 9975, "UTF-8 BOM output missing"
