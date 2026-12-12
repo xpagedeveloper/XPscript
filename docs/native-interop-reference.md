@@ -6,8 +6,8 @@ This is the complete reference for XPScript native declaration selectors and man
 
 | Command | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
-| `Declare Function` | `Declare Function Name Lib "library" [Alias "entry"] (...) As Type` | `Name`: XPScript function name; `library`: native library; `entry`: optional exported symbol; parameters/return type define the unmanaged signature. | Declares a native value-returning function. | [platform-native-library.xps](../samples/platform-native-library.xps) |
-| `Declare Sub` | `Declare Sub Name Lib "library" [Alias "entry"] (...)` | same native-library and signature fields as `Declare Function`, without a return type. | Declares a native procedure. | [platform-native-library.xps](../samples/platform-native-library.xps) |
+| `Declare Function` | `Declare Function Name Lib "library" [Unicode] [Alias "entry"] (...) As Type` | `Name`: XPScript function name; `library`: native library; `entry`: optional exported symbol; parameters/return type define the unmanaged signature. `Unicode` and `Alias` may appear in either order. | Declares a native value-returning function. | [native-unicode-declaration.xps](../samples/native-unicode-declaration.xps) |
+| `Declare Sub` | `Declare Sub Name Lib "library" [Unicode] [Alias "entry"] (...)` | same native-library and signature fields as `Declare Function`, without a return type. `Unicode` and `Alias` may appear in either order. | Declares a native procedure. | [platform-native-library.xps](../samples/platform-native-library.xps) |
 | `Alias` | `Alias "entry"` | `entry`: generic exported function name. | Selects the generic native entry point when no more specific alias applies. | [native-architecture-assets.xps](../samples/native-architecture-assets.xps) |
 
 ## OS library selectors

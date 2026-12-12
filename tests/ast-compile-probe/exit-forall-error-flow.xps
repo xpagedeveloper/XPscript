@@ -1,0 +1,18 @@
+Sub Main()
+    Dim values(1 To 2) As Long
+    Dim item As Variant
+    Dim inner As Long
+    Dim count As Long
+    values(1) = 1
+    values(2) = 2
+    On Error Resume Next
+    ForAll item In values
+        For inner = 1 To 3
+            count = count + 1
+            Exit ForAll
+        Next
+        count = count + 10
+    End ForAll
+    Print "ERROR_FLOW=" & count
+    Print "INNER=" & inner
+End Sub

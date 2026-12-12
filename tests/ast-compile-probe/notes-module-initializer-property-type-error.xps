@@ -1,0 +1,6 @@
+Option Declare
+Dim initializedModuleSession As New NotesSession()
+Dim invalidModuleName As NotesName = initializedModuleSession.Username
+
+Sub Main()
+End Sub

@@ -16,6 +16,8 @@ internal static class XPScriptRuntime
     private static readonly object FileLock = new();
     private static readonly DateTime OaEpoch = new(1899, 12, 30);
     private static Random Random = new();
+    private static readonly object RandomLock = new();
+    private static float LastRandomValue;
     private static string[] Args = [];
     private static IEnumerator<string>? DirEnumerator;
 
@@ -72,9 +74,19 @@ internal static class XPScriptRuntime
     public static int CInt(object? value) => Convert.ToInt32(value, CultureInfo.CurrentCulture);
     public static long CLng(object? value) => Convert.ToInt64(value, CultureInfo.CurrentCulture);
     public static double CDbl(object? value) =>
-        value is DateTime dt ? dt.ToOADate() : Convert.ToDouble(value, CultureInfo.CurrentCulture);
+        value is DateTime dt ? dt.ToOADate() :
+        value?.GetType().Name == "XpDate" && value.GetType().GetProperty("Value")?.GetValue(value) is DateTime xpDate ? xpDate.ToOADate() :
+        Convert.ToDouble(value, CultureInfo.CurrentCulture);
     public static float CSng(object? value) => Convert.ToSingle(value, CultureInfo.CurrentCulture);
-    public static decimal CCur(object? value) => Convert.ToDecimal(value, CultureInfo.CurrentCulture);
+    public static decimal CCur(object? value)
+    {
+        const decimal maxCurrency = 922337203685477.5807m;
+        var amount = Convert.ToDecimal(value, CultureInfo.CurrentCulture);
+        var currency = decimal.Round(amount, 4, MidpointRounding.ToEven);
+        if (currency < -maxCurrency || currency > maxCurrency)
+            throw new OverflowException("Value is outside the Currency range.");
+        return currency;
+    }
     public static bool CBool(object? value) => Convert.ToBoolean(value, CultureInfo.CurrentCulture);
     public static object? CVar(object? value) => value;
 
@@ -155,10 +167,31 @@ internal static class XPScriptRuntime
     public static double Exp(double value) => Math.Exp(value);
     public static double Log(double value) => Math.Log(value);
     public static double Fraction(double value) => value - Math.Truncate(value);
-    public static double Rnd() => Random.NextDouble();
-    public static double Rnd(double number) => Random.NextDouble();
-    public static void Randomize() => Random = new Random();
-    public static void Randomize(object? seed) => Random = new Random(CInt(seed));
+    public static float Rnd()
+    {
+        lock (RandomLock) return LastRandomValue = (float)Random.NextDouble();
+    }
+    public static float Rnd(double number)
+    {
+        lock (RandomLock)
+        {
+            if (number == 0) return LastRandomValue;
+            if (number < 0) Random = new Random(unchecked((int)Math.Truncate(number)));
+            return LastRandomValue = (float)Random.NextDouble();
+        }
+    }
+    public static void Randomize()
+    {
+        lock (RandomLock)
+        {
+            Random = new Random(unchecked((int)(Timer() * 100f)));
+            LastRandomValue = 0f;
+        }
+    }
+    public static void Randomize(object? seed)
+    {
+        lock (RandomLock) { Random = new Random(CInt(seed)); LastRandomValue = 0f; }
+    }
 
     public static double Val(object? value)
     {
@@ -199,6 +232,13 @@ internal static class XPScriptRuntime
         var index = text.IndexOf(needle, Math.Max(0, start - 1), comparison);
         return index < 0 ? 0 : index + 1;
     }
+
+    // XPscript accepts case-insensitive intrinsic names, while generated C#
+    // calls are case-sensitive. Keep the documented InStr spelling as an
+    // alias for the existing runtime implementation.
+    public static int InStr(object? source, object? find) => Instr(source, find);
+    public static int InStr(int start, object? source, object? find) => Instr(start, source, find);
+    public static int InStr(int start, object? source, object? find, int compare) => Instr(start, source, find, compare);
 
     public static int StrComp(object? left, object? right, int compare = 0) =>
         string.Compare(CStr(left), CStr(right),
@@ -250,8 +290,19 @@ internal static class XPScriptRuntime
         var text = CStr(value);
         var sep = delimiter is null ? " " : CStr(delimiter);
         if (count == 0) return [];
-        if (count < 0) return text.Split([sep], StringSplitOptions.None);
-        return text.Split([sep], count, StringSplitOptions.None);
+        if (sep.Length == 0) return [text];
+        var comparison = compare is 1 or 5 ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var parts = new List<string>();
+        var position = 0;
+        while (position <= text.Length && (count < 0 || parts.Count < count - 1))
+        {
+            var found = text.IndexOf(sep, position, comparison);
+            if (found < 0) break;
+            parts.Add(text[position..found]);
+            position = found + sep.Length;
+        }
+        parts.Add(text[position..]);
+        return parts.ToArray();
     }
 
     public static string Join(object? values, object? delimiter = null)
@@ -523,7 +574,7 @@ internal static class XPScriptRuntime
         return DirEnumerator.Current;
     }
 
-    public static double Timer() => DateTime.Now.TimeOfDay.TotalSeconds;
+    public static float Timer() => (float)Math.Round(DateTime.Now.TimeOfDay.TotalSeconds, 2, MidpointRounding.AwayFromZero);
     public static void Beep() => Console.Beep();
 
     public static string InputBox(object? prompt)

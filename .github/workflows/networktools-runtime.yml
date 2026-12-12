@@ -9,7 +9,7 @@ on:
       - docs/networktools*.md
       - src/XPScript.Compiler/NetworkTools*.cs
       - src/XPScript.Compiler/BrowserWasmHttpCsrfPostProcessor.cs
-      - src/XPScript.Compiler/XPScriptTranspiler.cs
+      - src/XPScript.Compiler/AstCompiler.cs
   push:
     branches: [main]
   workflow_dispatch:

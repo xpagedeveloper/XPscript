@@ -1,0 +1,10 @@
+Sub Main()
+    Dim count As Long
+    On Error Resume Next
+    Do
+        count = count + 1
+        Exit Do
+    Loop
+    Print "ERROR_FLOW=" & count
+    Print "ERROR_AFTER=" & count
+End Sub

@@ -1,0 +1,8 @@
+DefInt A-C
+
+Function Answer()
+    Answer = "not an integer"
+End Function
+
+Sub Main()
+End Sub

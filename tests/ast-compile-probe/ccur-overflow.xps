@@ -1,0 +1,9 @@
+Option Declare
+
+Sub Main()
+    Dim decimalSeparator As String
+    Dim amount As Currency
+    decimalSeparator = Mid(CStr(1.5), 2, 1)
+    amount = CCur("922337203685477" & decimalSeparator & "5808")
+    Print amount
+End Sub

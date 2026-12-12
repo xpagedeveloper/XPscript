@@ -1,0 +1,8 @@
+Sub Main()
+    Dim Remember As String
+    Remember = "REMEMBER_OK"
+    Rem comment before the statement
+    Print "COMMENTS_OK" ' trailing apostrophe comment
+    Print "REM_SEPARATOR_OK": Rem comment after a statement separator
+    Print Remember
+End Sub

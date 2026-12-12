@@ -1,0 +1,9 @@
+Option Declare
+
+Sub Main()
+    Print "INSTRB_DEFAULT=" & CStr(InstrB("abcabc", "bc"))
+    Print "INSTRB_START=" & CStr(InstrB(4, "abcabc", "bc"))
+    Print "INSTRB_BYTE_POSITION=" & CStr(InstrB("Åx", "x"))
+    Print "INSTRB_MISSING=" & CStr(InstrB("abc", "z"))
+    Print "INSTRB_EMPTY=" & CStr(InstrB(8, "abc", ""))
+End Sub

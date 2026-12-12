@@ -1,0 +1,38 @@
+Option Declare
+DefInt A-Z
+
+Class Sample
+    Public Function Echo(ByVal Apple) As String
+        Echo = "CLASS_PARAM_OK"
+    End Function
+End Class
+
+Sub Main()
+    Dim Apples
+    Apples = 40
+    Print Apples
+    Dim AppleArray(1)
+    AppleArray(0) = 41
+    Print AppleArray(0)
+    Print AddOne()
+    Print ReadStatic()
+    Print ReadStatic()
+    Dim sample As Sample
+    Set sample = New Sample
+    Print Accept("text")
+    Print sample.Echo("text")
+End Sub
+
+Function AddOne()
+    AddOne = 42
+End Function
+
+Function ReadStatic()
+    Static Apple
+    Apple = Apple + 1
+    ReadStatic = Apple
+End Function
+
+Function Accept(ByVal Apple) As String
+    Accept = "PARAM_OK"
+End Function

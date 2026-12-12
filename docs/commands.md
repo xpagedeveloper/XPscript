@@ -61,7 +61,7 @@ This is the compact reference for XPScript language commands, functions, runtime
 | `CLng` | `CLng(value)` | value | Converts to Long. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `CSng` | `CSng(value)` | value | Converts to Single. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `CDbl` | `CDbl(value)` | value | Converts to Double. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
-| `CCur` | `CCur(value)` | value | Converts to Currency. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
+| `CCur` | `CCur(value)` | value | Converts to Currency, rounding to four decimal places and raising an error when the Currency range is exceeded ([LotusScript definition](https://help.hcl-software.com/dom_designer/14.5.0/basic/LSAZ_CCUR_FUNCTION.html)). | [ccur-currency-rounding.xps](../samples/ccur-currency-rounding.xps) |
 | `CBool` | `CBool(value)` | value | Converts to Boolean. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `CDate` | `CDate(value)` | value | Converts to Date. | [date-object-enhancements.xps](../samples/date-object-enhancements.xps) |
 | `CVar` | `CVar(value)` | value | Returns a Variant value. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
@@ -114,8 +114,8 @@ This is the compact reference for XPScript language commands, functions, runtime
 | `Sin` | `Sin(radians)` | radians | Returns sine. | [compatibility.xps](../samples/compatibility.xps) |
 | `Cos` | `Cos(radians)` | radians | Returns cosine. | [compatibility.xps](../samples/compatibility.xps) |
 | `Tan` | `Tan(radians)` | radians | Returns tangent. | [compatibility.xps](../samples/compatibility.xps) |
-| `Rnd` | `Rnd([number])` | optional number | Returns a pseudo-random value. | [compatibility.xps](../samples/compatibility.xps) |
-| `Randomize` | `Randomize [seed]` | optional seed | Seeds the random generator. | [compatibility.xps](../samples/compatibility.xps) |
+| `Rnd` | `Rnd([number])` | optional number | Returns a pseudo-random value. | [reference-runtime-batch5.xps](../samples/reference-runtime-batch5.xps) |
+| `Randomize` | `Randomize [seed]` | optional seed | Seeds the random generator. | [reference-runtime-batch5.xps](../samples/reference-runtime-batch5.xps) |
 | `DateNumber` | `DateNumber(year, month, day)` | year, month, day | Creates a date. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `TimeNumber` | `TimeNumber(hour, minute, second)` | hour, minute, second | Creates a time value. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
 | `DateAdd` | `DateAdd(interval, number, date)` | interval, number, date | Adds a date interval. | [reference-runtime-batch1.xps](../samples/reference-runtime-batch1.xps) |
@@ -144,7 +144,7 @@ This is the compact reference for XPScript language commands, functions, runtime
 | `Input` | `Input [prompt,] variable` | prompt, variable | Reads console input. | [textio-console.xps](../samples/textio-console.xps) |
 | `Pause` | `Pause [prompt]` | optional prompt | Waits for console input. | [textio-console.xps](../samples/textio-console.xps) |
 | `Environ` | `Environ(name)` | environment variable name | Reads an environment variable. | [file-io-extensions.xps](../samples/file-io-extensions.xps) |
-| `Sleep` | `Sleep milliseconds` | milliseconds | Suspends execution. | [runtime-sax.xps](../samples/runtime-sax.xps) |
+| `Sleep` | `Sleep milliseconds` | milliseconds | Suspends execution. | [native-xml-regression.xps](../samples/native-xml-regression.xps) |
 | `Platform` | `Platform()` | none | Returns the current platform name. | [platform-shell.xps](../samples/platform-shell.xps) |
 | `Shell` | `Shell(command [, windowStyle])` | command, optional style | Starts an external process. | [platform-shell.xps](../samples/platform-shell.xps) |
 | `ShellArgs` | `ShellArgs(executable, arguments [, windowStyle])` | executable, one-dimensional argument array/list, optional style | Starts a process without waiting; structured arguments avoid command-string re-parsing. | [shell-structured-arguments.xps](../samples/shell-structured-arguments.xps) |
@@ -215,8 +215,10 @@ This is the compact reference for XPScript language commands, functions, runtime
 
 | Command/option | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
-| Compile | `xpscriptc source.xps -o output` | source, output | Compiles an XPScript source file. | [hello.xps](../samples/hello.xps) |
-| Run | `xpscript run source.xps [--Args "arg1 arg2 ..."]` | source, optional explicit program arguments | Compiles and runs a source file. Only `--Args` values are forwarded to the generated program. | [hello.xps](../samples/hello.xps) |
+| Compile | `xpscript compile source.xps -o output` | source, output | Compiles an XPScript source file with the AST compiler. | [hello.xps](../samples/hello.xps) |
+| `ast-compile` | `xpscript ast-compile source.xps -o output` | source, output | Explicit AST spelling; equivalent to `compile`. | [hello.xps](../samples/hello.xps) |
+| Run | `xpscript run source.xps [--Args "arg1 arg2 ..."]` | source, optional explicit program arguments | Compiles with AST and runs a source file. Only `--Args` values are forwarded to the generated program. | [hello.xps](../samples/hello.xps) |
+| `ast-run` | `xpscript ast-run source.xps [--Args "arg1 arg2 ..."]` | source, optional explicit program arguments | Explicit AST spelling; equivalent to `run`. | [hello.xps](../samples/hello.xps) |
 | `--platform` / `--rid` | `--platform win-x64` or `--rid win-x64` | RID | Selects target operating system and architecture. | [platform-shell.xps](../samples/platform-shell.xps) |
 | `--runtime` | `--runtime=true|false` | boolean | Includes (`true`) or excludes (`false`, default) the .NET 10 runtime. | [hello.xps](../samples/hello.xps) |
 | `--single-file` | `--single-file=true|false` | boolean | Bundles application libraries into the executable when `true` (default); emits separate application files when `false`. | [hello.xps](../samples/hello.xps) |

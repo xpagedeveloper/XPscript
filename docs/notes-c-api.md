@@ -2,24 +2,43 @@
 
 XPscript exposes a native HCL Notes/Domino object model backed by the Notes/Domino C API. The implementation does not use the Domino Java APIs, JNI, JNA, or JNX.
 
+Notes objects require the native Notes runtime and are server-side capabilities. They
+must not be executed directly in browser WebAssembly. Use them only in procedures
+marked `[ServerSide]`; the server companion executes those procedures. A core-only
+`NotesSession` declaration can compile without activating MIME or rich-text
+dependencies, but it does not make Notes execution available in the browser.
+
 The supported XPscript Notes classes are:
 
 - `NotesSession`
 - `NotesDatabase`
+- `NotesDBDirectory`
+- `NotesViewColumn`
 - `NotesView`
 - `NotesDocumentCollection`
+- `NotesNoteCollection`
 - `NotesDocument`
 - `NotesItem`
 - `NotesRichTextItem`
 - `NotesName`
 - `NotesDateTime`
-- `NotesAgentResult`
+- `NotesAgent`
 
-Except for `NotesSession`, objects are created from another Notes object rather than with `New`. Every Notes object supports `Recycle()`, and every wrapper exposes `IsRecycled` while it is alive. Explicitly recycling a typed Notes variable also sets that XPscript variable to `Nothing`.
+Except for `NotesSession`, objects are created from another Notes object rather than with `New`. Every Notes object supports `Recycle()`, and every wrapper exposes `IsRecycled` while it is alive. Explicitly recycling a typed Notes variable sets that XPscript variable to `Nothing`, except for `NotesSession`; the session reference remains available so `session.IsRecycled` can be checked after recycling.
+
+Numeric Notes properties exposed as 32-bit integers accept XPscript numeric values through Variant references, including case-insensitive member names. Conversion is checked before invoking the setter, so overflow leaves the previous value intact. See `samples/notes-richtext-numeric-setters-runtime-test.xps`.
+
+`NotesStream.Open` resolves relative filenames against the application working directory captured before loading Notes, so Notes changing the process working directory does not redirect stream files into the Notes installation. Absolute filenames remain supported. See `samples/notes-stream-runtime-test.xps`.
 
 ## NotesSession
 
-Exactly one `NotesSession` may be active in a process. The first constructor argument is the directory containing the Notes/Domino native runtime. The second argument is an optional explicit `notes.ini`. The third optional argument is an ID password used during Notes initialization.
+DXL importer/exporter `Log` reads a native result-log copy using the MEMHANDLE memory API and releases that copy after conversion to a string. Reading `Log` repeatedly does not recycle the importer/exporter. DXL importer handles remain 32-bit MEMHANDLE values, including on 64-bit Windows. Declare factory results as `NotesDXLImporter` and `NotesDXLExporter` for AST-checked properties, methods, and recycle handling; see `samples/notes-dxl-import-export-surface.xps`.
+
+`database.GetModifiedDocuments(since, NotesConst.All)` selects all supported note classes (`32767`). Use `NotesConst.Data` for data documents, or omit the class argument for the data-document default. Zero is not a valid note-class mask. The executable regression is `samples/notes-modified-documents-runtime-test.xps`.
+
+Exactly one `NotesSession` may be active in a process. The first constructor argument can be the directory containing the Notes/Domino native runtime, or a path to `notes.ini`. When it is a `notes.ini` path, XPscript reads its `NotesProgram` entry to locate the native runtime and uses that INI for session initialization. In that form, the optional second argument is the ID password. When the first argument is a runtime directory, the second argument remains an optional explicit `notes.ini`, and the third optional argument is the ID password.
+
+`New NotesSession()` performs platform autodetection. On Windows it checks the HCL Notes installer key and then the HCL Domino installer key for `PROGDIR`. If registry access is unavailable, it also checks the standard `Program Files\HCL\Notes` and `Program Files\HCL\Domino` directories. A candidate is accepted only when `nnotes.dll` exists and `notes.ini` exists either beside it or in its `Data` subdirectory. The shared runtime then resolves `notes.ini` from an explicit value, `NOTESINI`, the program/current directory, or the registry `DATADIR`; its `Directory=` entry supplies `DataDir`. If no valid installation is found, the constructor returns `Nothing` rather than guessing a runtime path. Native Notes initialization still requires a usable local ID file and matching Notes configuration.
 
 ```xpscript
 Dim session As NotesSession
@@ -27,7 +46,15 @@ Set session = New NotesSession("C:\Program Files\HCL\Notes")
 
 Dim sessionWithIni As NotesSession
 Set sessionWithIni = New NotesSession("C:\Program Files\HCL\Notes", "C:\NotesData\notes.ini")
+
+Dim sessionFromIni As NotesSession
+Set sessionFromIni = New NotesSession("C:\Program Files\HCL\Notes\notes.ini")
+
+Dim sessionFromIniWithPassword As NotesSession
+Set sessionFromIniWithPassword = New NotesSession("C:\Program Files\HCL\Notes\notes.ini", Environ("NOTES_ID_PASSWORD"))
 ```
+
+The INI-based form requires a non-empty `NotesProgram` entry. It also honors the INI's `Directory` and `KeyFileName` entries for the Notes data directory and ID file.
 
 ### Properties
 
@@ -37,8 +64,10 @@ Set sessionWithIni = New NotesSession("C:\Program Files\HCL\Notes", "C:\NotesDat
 | `NotesIni` | String | read-only | Resolved `notes.ini` path, or an empty string when the default configuration is used. |
 | `Username` | String | read-only | Current Notes user name. |
 | `UserName` | String | read-only | Alias of `Username`. |
+| `EffectiveUserName` | String | read-only | Effective Notes user name for the active session; currently the native session user name. |
 | `CommonUsername` | String | read-only | Common-name form derived from the current Notes user name. |
 | `CommonUserName` | String | read-only | Alias of `CommonUsername`. |
+| `UserNameObject` | NotesName | read-only | A NotesName wrapper created from the active session user name. Recycle it when no longer needed. |
 | `NotesVersion` | String | read-only | Notes/Domino runtime version text. |
 | `NotesBuildVersion` | Long | read-only | Runtime build number. |
 | `IsRecycled` | Boolean | read-only | `True` after the session has been recycled. |
@@ -47,12 +76,22 @@ Set sessionWithIni = New NotesSession("C:\Program Files\HCL\Notes", "C:\NotesDat
 
 | Member | Return type | Description |
 | --- | --- | --- |
+| `PingServer(serverName)` | Boolean | Uses the native `NSPingServer` call to determine whether a Domino server is reachable. Returns `True` for reachable, busy, or restricted servers, and `False` for empty names, unresolved/unreachable servers, or other ping errors. |
 | `OpenDatabase(server, filePath)` | `NotesDatabase` | Opens a local or server NSF. An empty server selects a local database. If the database cannot be opened, a `NotesDatabase` object is still returned with `IsOpen = False`. |
 | `OpenByReplicaID(server, replicaId)` | `NotesDatabase` | Locates and opens a database by replica ID. Returns a closed `NotesDatabase` wrapper if the database cannot be located or opened. |
 | `CreateName(value)` | `NotesName` | Creates and parses a Notes name. |
 | `CreateDateTime(value)` | `NotesDateTime` | Parses a Notes date/time value. |
 | `CreateDateTimeNow()` | `NotesDateTime` | Creates a Notes date/time representing the current time. |
 | `Recycle()` | Void | Recycles child objects, terminates the Notes runtime, releases the password hook if used, and unloads the native runtime. |
+
+## NotesDBDirectory
+
+Obtain a directory with `session.GetDbDirectory(server)`. Its `Name` and
+`Parent` identify the selected directory; `GetFirstDatabase(type)` and
+`GetNextDatabase()` enumerate database wrappers without opening each database.
+Use `OpenDatabase(filePath)` when you want to open one explicitly. Keep the
+result typed as `NotesDBDirectory` for checked member access and recycle
+handling. See `samples/notes-dbdirectory-runtime-test.xps`.
 
 ## NotesDatabase
 
@@ -81,7 +120,8 @@ Set serverDb = session.OpenDatabase("CN=Domino01/O=Example", "apps\customers.nsf
 | `TemplateName` | String | read-only | Template name stored by the database. |
 | `DesignTemplateName` | String | read-only | Design template name stored by the database. |
 | `ReplicaID` | String | read-only | Database replica ID. |
-| `Size` | Long | read-only | Database space usage size returned by the C API. |
+| `Size` | Long | read-only | Compatibility alias for database storage bytes. |
+| `SizeBytes` | Long | read-only | Database space usage in bytes returned by the C API. |
 | `PercentUsed` | Double | read-only | Percentage of allocated database space currently used. |
 | `CurrentAccessLevel` | Integer | read-only | Current user's numeric Notes database access level. |
 | `IsRecycled` | Boolean | read-only | `True` after the wrapper has been recycled. |
@@ -102,8 +142,7 @@ Set serverDb = session.OpenDatabase("CN=Domino01/O=Example", "apps\customers.nsf
 | `Search(formula, maxResults)` | `NotesDocumentCollection` or `Nothing` | Executes a formula search and limits results when `maxResults > 0`. |
 | `FTSearch(query)` | `NotesDocumentCollection` or `Nothing` | Runs a full-text search against the database. |
 | `FTSearch(query, maxResults)` | `NotesDocumentCollection` or `Nothing` | Runs a full-text search with a result limit. The database must have the required FT index for the query. |
-| `RunAgent(name)` | `NotesAgentResult` or `Nothing` | Runs an agent by name. |
-| `RunAgent(name, document)` | `NotesAgentResult` or `Nothing` | Runs an agent with a `NotesDocument` as document context. |
+| `GetAgent(name)` | `NotesAgent` or `Nothing` | Obtains an agent; use `Run()`, `RunWithDocumentContext(document)`, or `RunOnServer()` to execute it. |
 | `Recycle()` | Void | Recycles owned views, documents, collections, agent results, and then closes the native database handle. |
 
 `FullTextSearch` was an earlier internal/public name. The supported XPscript API is `FTSearch`.
@@ -117,6 +156,22 @@ Dim view As NotesView
 Set view = db.OpenView("People")
 ```
 
+`view.Columns` returns typed `NotesViewColumn` objects. Each column exposes
+its position, item name, title/formula, width, font and number/date formatting,
+sort/display flags, and Domino query classification. Recycle a column when
+finished. The compile-only `samples/notes-view-extended-surface.xps` covers
+all exposed column members; `samples/notes-view-columnnames-domino-runtime-test.xps`
+covers live view metadata.
+
+`NotesViewEntry.IsConflict` is `True` when the underlying document contains the native `$Conflict` marker. Category and total entries return `False`; the AST runtime reads the marker through the native Notes API.
+
+Declare navigation results with their Notes types: `CreateViewNav()` returns
+`NotesViewNavigator`, `CreateViewEntryCollection()` returns
+`NotesViewEntryCollection`, and entry retrieval methods return
+`NotesViewEntry`. These types receive AST member checking and typed recycle
+handling. See `samples/notes-view-navigator-entry-extended-surface.xps` for
+the supported navigation calls.
+
 ### Properties
 
 | Property | Type | Access | Description |
@@ -129,9 +184,9 @@ Set view = db.OpenView("People")
 
 | Member | Return type | Description |
 | --- | --- | --- |
-| `GetFirstDocumentByKey(key)` | `NotesDocument` or `Nothing` | Finds the first matching document using an exact text-key match. A scalar key targets the first sorted text column. |
-| `GetFirstDocumentByKey(key, exactMatch)` | `NotesDocument` or `Nothing` | Finds the first document by text key and controls exact versus partial matching. |
-| `GetFirstDocumentByKey(keys, exactMatch)` | `NotesDocument` or `Nothing` | When `keys` is an XPScript array, matches the supplied keys against successive sorted view columns. Arrays containing numeric or `NotesDateTime` values use native `NIFFindByKey`; text-only arrays use the managed comparison path. |
+| `GetDocumentByKey(key)` | `NotesDocument` or `Nothing` | Finds the first matching document using a partial text-key match. A scalar key targets the first sorted text column. |
+| `GetDocumentByKey(key, exactMatch)` | `NotesDocument` or `Nothing` | Finds the first document by text key and controls exact versus partial matching. |
+| `GetDocumentByKey(keys, exactMatch)` | `NotesDocument` or `Nothing` | When `keys` is an XPScript array, matches the supplied keys against successive sorted view columns. Arrays containing numeric or `NotesDateTime` values use native `NIFFindByKey`; text-only arrays use the managed comparison path. |
 | `GetAllDocumentsByKey(key)` | `NotesDocumentCollection` | Returns all exact text-key matches. |
 | `GetAllDocumentsByKey(key, exactMatch)` | `NotesDocumentCollection` | Returns text-key matches and controls exact versus partial matching. |
 | `GetAllDocumentsByKey(keys, exactMatch)` | `NotesDocumentCollection` | When `keys` is an XPScript array, returns documents matching all supplied keys across successive sorted view columns. Arrays containing numeric or `NotesDateTime` values use native `NIFFindByKey`; text-only arrays use the managed comparison path. |
@@ -198,6 +253,14 @@ If docs.Count > 0 Then
 End If
 ```
 
+## NotesNoteCollection
+
+Create a design-note collection from an open database, select note classes or
+design elements, and call `BuildCollection()` before iterating Note IDs. Keep
+the result typed as `NotesNoteCollection` for checked access to members such as
+`Count`, `GetFirstNoteID()`, and `GetNextNoteID(noteId)`. See
+`samples/notes-note-collection-surface.xps`.
+
 ## NotesDocument
 
 A `NotesDocument` owns an open native note handle and is created from a database, view navigation, or another Notes API returning a document.
@@ -209,6 +272,8 @@ A `NotesDocument` owns an open native note handle and is created from a database
 | `NoteId` | Long-compatible numeric value | read-only to XPscript | Native Note ID value. |
 | `NoteIdHex` | String | read-only | Note ID formatted as 8 hexadecimal digits. |
 | `UniversalId` | String | read-only | Document Universal ID. |
+| `Size` | Long | read-only | Compatibility alias for document storage size in bytes. Use `SizeBytes`. |
+| `SizeBytes` | Long | read-only | Document storage size in bytes returned by the C API. |
 | `Items` | String array | read-only | Array containing the name of every item in native item order. Duplicate item names are preserved. No `NotesItem` wrappers are allocated by this property. |
 | `IsRecycled` | Boolean | read-only | `True` after the wrapper has been recycled. |
 
@@ -254,7 +319,7 @@ Item names used for creation and replacement cannot be empty. Indexed `GetItemVa
 
 ### Generic item values
 
-`ReplaceItemValue` and `NotesItem.Values` currently support scalar values and one-dimensional arrays of homogeneous text, numeric, or `NotesDateTime` values. Mixed arrays and unsupported value kinds raise runtime error 13. An empty or unallocated array writes an empty text value.
+`ReplaceItemValue` and `NotesItem.Values` currently support scalar values and one-dimensional arrays of homogeneous text, numeric, or `NotesDateTime` values. Both AST CLR arrays and legacy LSArray values use this contract, including nonzero lower bounds. Mixed arrays and unsupported value kinds raise runtime error 13. An empty or unallocated array writes an empty text value. See `samples/notes-item-array-runtime-test.xps` for executable coverage.
 
 Current numeric handling accepts XPscript/.NET numeric scalar types and writes list values as Notes number lists. Arrays passed to the setter must be one-dimensional.
 
@@ -326,6 +391,7 @@ Other native Notes item types are mapped when the runtime recognizes them; unkno
 | --- | --- | --- |
 | `GetUnformattedText()` | String | Converts the rich-text item to unformatted text through the native C API. |
 | `SaveAttachment(attachmentName, path)` | Boolean | Extracts an attachment associated with this rich-text item to `path`. |
+| `GetEmbeddedObject(name)` | `NotesEmbeddedObject` or Nothing | Returns a typed wrapper for the named rich-text attachment when it exists. |
 
 ```xpscript
 Dim item As NotesItem
@@ -340,6 +406,86 @@ If item <> Nothing Then
 End If
 ```
 
+## NotesEmbeddedObject
+
+`NotesEmbeddedObject` is returned by `NotesRichTextItem.GetEmbeddedObject` or
+rich-text navigator element access. The wrapper exposes attachment metadata and
+can extract the file or return its bytes.
+
+| Member | Return type | Description |
+| --- | --- | --- |
+| `FileCreated` | `NotesDateTime` | Attachment creation timestamp. |
+| `FileEncoding` | Long | Native Notes attachment encoding value. |
+| `FileModified` | `NotesDateTime` | Attachment modification timestamp. |
+| `FileSize` | Long | Attachment size in bytes. |
+| `Name` | String | Attachment name. |
+| `Parent` | `NotesRichTextItem` | Owning rich-text item. |
+| `Source` | String | Attachment source path. |
+| `Type` | Long | Native Notes embedded-object type. |
+| `ExtractFile(path)` | Void | Extracts the attachment to `path`. |
+| `ToByteArray()` | Byte array | Returns the attachment contents as a zero-based byte array. |
+
+Recycle the wrapper when finished. The returned wrapper depends on its owning
+rich-text item remaining alive.
+
+## NotesRichTextSection
+
+`NotesRichTextSection` is returned by rich-text navigator element access. It
+exposes the section title and expanded state, plus its bar color and title
+style:
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `Title` | String | Section title text. |
+| `IsExpanded` | Boolean | Whether the section is expanded. |
+| `BarColor` | NotesColorObject | Section bar color. |
+| `TitleStyle` | NotesRichTextStyle | Section title text style. |
+
+`NotesColorObject.NotesColor` and `NotesRichTextStyle` properties can be read
+or assigned on these typed objects.
+
+Recycle the wrapper when finished. Its owning rich-text item must remain alive.
+
+## NotesRichTextTable
+
+`NotesRichTextTable` is returned by rich-text navigator element access. The
+table exposes its dimensions, direction and style:
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `RowCount` | Long | Number of rows. |
+| `ColumnCount` | Long | Number of columns. |
+| `RightToLeft` | Boolean | Whether the table uses right-to-left layout. |
+| `Style` | Long | Table style flags. |
+
+Recycle the table when finished;
+it depends on its owning rich-text item remaining alive.
+
+## NotesRichTextNavigator
+
+`NotesRichTextNavigator` is returned by `NotesRichTextItem.CreateNavigator()`.
+It supports typed search and position operations, including `FindFirstElement`,
+`FindNextElement`, `FindFirstString`, `FindNextString`, and `SetCharOffset`.
+`Clone()` returns another `NotesRichTextNavigator`. The `RTELEM_TYPE_*` and
+`RT_FIND_*` properties expose the element and search-option constants.
+
+Recycle each navigator when finished; it depends on its owning rich-text item.
+
+## NotesRichTextRange
+
+`NotesRichTextRange` is returned by `NotesRichTextItem.CreateRange()`. Use
+`SetBegin()` and `SetEnd()` with a `NotesRichTextNavigator` to select a range.
+The range exposes its type and text, a `Navigator` and `Style`, and can be
+cloned or reset. Recycle the range and any returned navigator/style wrappers
+when finished.
+
+## NotesRichTextParagraphStyle
+
+Create a paragraph style with `NotesSession.CreateRichTextParagraphStyle()`.
+It exposes alignment, margins, pagination, spacing and tab operations. `SetTab()`
+returns a `NotesRichTextTab`; use `ClearAllTabs()` to remove its current tabs.
+Recycle the style and any returned tab wrappers when finished.
+
 ## NotesName
 
 Create a name from `NotesSession.CreateName`.
@@ -347,6 +493,12 @@ Create a name from `NotesSession.CreateName`.
 ```xpscript
 Dim name As NotesName
 Set name = session.CreateName("CN=Ada Lovelace/O=Example")
+```
+
+Factory-initialized locals can use a typed declaration directly:
+
+```xpscript
+Dim name As NotesName = session.CreateName("CN=Ada Lovelace/O=Example")
 ```
 
 ### Properties
@@ -462,33 +614,14 @@ Represents an agent design element returned by `NotesDatabase.GetAgent` or `Note
 
 | Member | Return type | Description |
 | --- | --- | --- |
-| `Run()` | Integer | Runs the agent without document context or parameter note and returns 0 on success. |
-| `Run(noteId)` | Integer | Runs the agent with a non-zero hexadecimal parameter Note ID. |
+| `Run()` | Integer | Runs the agent without document context or parameter note. The no-argument call forwards an empty string, equivalent to `Run("")`; an empty Note ID maps to zero for the native API. Returns 0 on success. |
+| `Run(noteId)` | Integer | Runs the agent with a non-zero hexadecimal parameter Note ID, passed to the native API as that Note ID. Empty string means no parameter Note ID. |
 | `RunWithDocumentContext(document)` | Integer | Runs the agent with an open `NotesDocument` as document context. |
-| `RunWithDocumentContext(document, noteId)` | Integer | Runs with document context and a non-zero hexadecimal parameter Note ID. |
-| `RunOnServer()` | Integer | Runs the agent without a parameter note. |
-| `RunOnServer(noteId)` | Integer | Runs the agent with a non-zero hexadecimal parameter Note ID. |
+| `RunWithDocumentContext(document, noteId)` | Integer | Runs with document context and a non-zero hexadecimal parameter Note ID; empty string means no parameter Note ID. |
+| `RunOnServer()` | Integer | Runs the agent on the computer containing the database using `ClientRunServerAgent`; the no-argument call forwards an empty string, equivalent to `RunOnServer("")`, which maps to zero (the empty Note ID). Local databases use the local run path. Returns the native status code. |
+| `RunOnServer(noteId)` | Integer | Runs the agent on the computer containing the database with a non-zero hexadecimal parameter Note ID; empty string means no parameter Note ID. Local databases use the local run path. Returns the native status code. |
 | `Save()` | Void | Persists pending enabled/server-name changes or saves the current agent design state. |
 | `Remove()` | Void | Permanently deletes the agent design note when permitted. |
-
-## NotesAgentResult
-
-Returned by `NotesDatabase.RunAgent`.
-
-### Properties
-
-| Property | Type | Access | Description |
-| --- | --- | --- | --- |
-| `Success` | Boolean | read-only | Currently `True` for a successfully returned agent run result. Native execution failures raise an XPscript runtime error instead of returning a failed result object. |
-| `Status` | Integer | read-only | Currently `0` for a successfully returned agent run result. |
-| `Output` | String | read-only | Captured agent stdout/output text. |
-| `IsRecycled` | Boolean | read-only | `True` after the wrapper has been recycled. |
-
-### Methods
-
-| Member | Return type | Description |
-| --- | --- | --- |
-| `Recycle()` | Void | Invalidates the `NotesAgentResult` wrapper. |
 
 ## Object creation rules
 
@@ -503,7 +636,7 @@ These classes must be obtained from the owning Notes object:
 - `NotesItem` and `NotesRichTextItem` from `NotesDocument`
 - `NotesName` from `NotesSession.CreateName`
 - `NotesDateTime` from `NotesSession.CreateDateTime`, `CreateDateTimeNow`, document/item time access, or item metadata
-- `NotesAgentResult` from `NotesDatabase.RunAgent`
+- `NotesAgent` from `NotesDatabase.GetAgent`; use `RunOnServer([noteId])` for remote server execution. On a local database it runs locally, matching LotusScript. It returns the native status code; agent output is written to the Domino log for remote runs, while `ReturnMessage` captures output only from local C API runs.
 
 Attempting to use `New` with the other Notes classes is rejected by the compiler.
 

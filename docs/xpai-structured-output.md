@@ -86,7 +86,7 @@ Call ai.SetResultClass(contract, "customer_summary")
 Call ai.SetResultClass(contract, "customer_summary", True)
 ```
 
-The optional name is the JSON Schema name. The optional strict value overrides `JsonSchemaStrict` for that call.
+The optional name updates `JsonSchemaName`, and the optional strict value updates `JsonSchemaStrict`. If either argument is omitted, its current property value is preserved. These settings are shared by `SetResultClass` and `SetJsonSchema`.
 
 ## Explicit JSON Schema
 

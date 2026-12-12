@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
@@ -27,157 +27,93 @@ internal sealed class ReservedIdentifierPreprocessor
         "Body"
     };
 
-    public string Transform(string source, string sourceName = "input.xps")
+    public void Validate(CompilationUnitSyntax syntax, string source, string sourceName = "input.xps")
     {
-        var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        for (var index = 0; index < lines.Length; index++)
+        foreach (var node in SyntaxNodeTraversal.Descendants(syntax))
         {
-            var code = StripComment(lines[index]).Trim();
-            if (code.Length == 0) continue;
-
-            CheckVariableDeclarations(code, index + 1, lines[index], sourceName);
-            CheckNamedDeclaration(code, index + 1, lines[index], sourceName);
-            CheckParameters(code, index + 1, lines[index], sourceName);
-        }
-
-        new NothingComparisonValidator().Validate(source, sourceName);
-        return new GeneralSyntaxPreprocessor().Transform(source);
-    }
-
-    private static void CheckVariableDeclarations(string code, int line, string sourceLine, string sourceName)
-    {
-        string? declarationList = null;
-
-        var explicitDeclaration = Regex.Match(code,
-            @"^(?:(?:Public|Private)\s+)?(?:Dim|Static)\s+(.+)$",
-            RegexOptions.IgnoreCase);
-        if (explicitDeclaration.Success)
-        {
-            declarationList = explicitDeclaration.Groups[1].Value;
-        }
-        else
-        {
-            var moduleDeclaration = Regex.Match(code,
-                @"^(?:Public|Private)\s+(?!(?:Sub|Function|Class|Type|Enum|Property)\b)(.+)$",
-                RegexOptions.IgnoreCase);
-            if (moduleDeclaration.Success)
-                declarationList = moduleDeclaration.Groups[1].Value;
-        }
-
-        if (declarationList is null) return;
-
-        foreach (var declaration in SplitTopLevelCommaSeparated(declarationList))
-        {
-            var match = Regex.Match(declaration.Trim(), @"^([A-Za-z_]\w*)\b");
-            if (match.Success)
-                EnsureAllowed(match.Groups[1].Value, line, false, sourceLine, sourceName);
-        }
-    }
-
-    private static IEnumerable<string> SplitTopLevelCommaSeparated(string text)
-    {
-        var start = 0;
-        var depth = 0;
-        var inString = false;
-
-        for (var i = 0; i < text.Length; i++)
-        {
-            var c = text[i];
-            if (c == '"')
+            switch (node)
             {
-                if (inString && i + 1 < text.Length && text[i + 1] == '"')
-                {
-                    i++;
-                    continue;
-                }
-                inString = !inString;
-                continue;
-            }
-
-            if (inString) continue;
-
-            if (c == '(') depth++;
-            else if (c == ')' && depth > 0) depth--;
-            else if (c == ',' && depth == 0)
-            {
-                yield return text[start..i];
-                start = i + 1;
+                case FieldDeclarationSyntax field:
+                    EnsureAllowed(field.Identifier, typeDeclaration: false, source, sourceName, allowReservedValueName: true);
+                    break;
+                case TypeFieldDeclarationSyntax typeField:
+                    EnsureAllowed(typeField.Identifier, typeDeclaration: false, source, sourceName, allowReservedValueName: true);
+                    break;
+                case ClassDeclarationSyntax @class:
+                    EnsureAllowed(@class.Identifier, typeDeclaration: true, source, sourceName);
+                    break;
+                case TypeDeclarationSyntax type:
+                    EnsureAllowed(type.Identifier, typeDeclaration: true, source, sourceName);
+                    break;
+                case ModuleFieldDeclarationSyntax moduleField:
+                    foreach (var field in moduleField.Fields)
+                        EnsureAllowed(field.Identifier, typeDeclaration: false, source, sourceName);
+                    break;
+                case EnumDeclarationSyntax enumeration:
+                    EnsureAllowed(enumeration.Identifier, typeDeclaration: true, source, sourceName);
+                    break;
+                case SubDeclarationSyntax sub:
+                    EnsureAllowed(sub.Identifier, typeDeclaration: false, source, sourceName);
+                    ValidateParameters(sub.Parameters, source, sourceName);
+                    break;
+                case ConstructorDeclarationSyntax constructor:
+                    ValidateParameters(constructor.Parameters, source, sourceName);
+                    break;
+                case DestructorDeclarationSyntax destructor:
+                    EnsureAllowed(destructor.Identifier, typeDeclaration: false, source, sourceName);
+                    break;
+                case FunctionDeclarationSyntax function:
+                    EnsureAllowed(function.Identifier, typeDeclaration: false, source, sourceName);
+                    ValidateParameters(function.Parameters, source, sourceName);
+                    break;
+                case PropertyDeclarationSyntax property:
+                    EnsureAllowed(property.Identifier, typeDeclaration: false, source, sourceName);
+                    ValidateParameters(property.Parameters, source, sourceName);
+                    break;
+                case DimStatementSyntax dim:
+                    EnsureAllowed(dim.IdentifierToken, typeDeclaration: false, source, sourceName);
+                    break;
             }
         }
-
-        yield return text[start..];
     }
 
-    private static void CheckNamedDeclaration(string code, int line, string sourceLine, string sourceName)
+    private static void ValidateParameters(IEnumerable<ParameterSyntax> parameters, string source, string sourceName)
     {
-        var declaration = Regex.Match(code,
-            @"^(?:(?:Public|Private|Static)\s+)?(?:Dim\s+|Static\s+|Class\s+|Type\s+|Enum\s+|Sub\s+|Function\s+|Property\s+(?:Get|Let|Set)\s+)([A-Za-z_]\w*)",
-            RegexOptions.IgnoreCase);
-        if (!declaration.Success)
-        {
-            declaration = Regex.Match(code, @"^(?:Public|Private)\s+([A-Za-z_]\w*)\s+(?:\([^)]*\)\s+)?As\s+", RegexOptions.IgnoreCase);
-        }
-        if (!declaration.Success) return;
-
-        var name = declaration.Groups[1].Value;
-        EnsureAllowed(name, line, IsTypeDeclaration(code), sourceLine, sourceName);
+        foreach (var parameter in parameters)
+            EnsureAllowed(parameter.Identifier, typeDeclaration: false, source, sourceName);
     }
 
-    private static void CheckParameters(string code, int line, string sourceLine, string sourceName)
+    private static void EnsureAllowed(SyntaxToken token, bool typeDeclaration, string source, string sourceName, bool allowReservedValueName = false)
     {
-        var header = Regex.Match(code,
-            @"^(?:(?:Public|Private|Static)\s+)?(?:Sub|Function|Property\s+(?:Get|Let|Set))\s+[A-Za-z_]\w*\s*\((.*)\)",
-            RegexOptions.IgnoreCase);
-        if (!header.Success) return;
-
-        foreach (Match match in Regex.Matches(header.Groups[1].Value,
-                     @"(?:^|,)\s*(?:(?:Optional|ByVal|ByRef)\s+)*([A-Za-z_]\w*)\b",
-                     RegexOptions.IgnoreCase))
-            EnsureAllowed(match.Groups[1].Value, line, false, sourceLine, sourceName);
-    }
-
-    private static bool IsTypeDeclaration(string code) =>
-        Regex.IsMatch(code, @"^(?:(?:Public|Private)\s+)?(?:Class|Type|Enum)\b", RegexOptions.IgnoreCase);
-
-    private static void EnsureAllowed(string name, int line, bool typeDeclaration, string sourceLine, string sourceName)
-    {
+        var name = token.Text;
         if (name.StartsWith("__", StringComparison.OrdinalIgnoreCase))
-            throw ReservedIdentifierFailure("Identifier is reserved for XPScript compiler-generated state.", name, line, sourceLine, sourceName);
+            throw ReservedIdentifierFailure("Identifier is reserved for XPScript compiler-generated state.", name, token.Span, source, sourceName);
 
-        if (ReservedValueNames.Contains(name))
-            throw ReservedIdentifierFailure("Identifier is reserved by the XPScript runtime.", name, line, sourceLine, sourceName);
+        if (!allowReservedValueName && ReservedValueNames.Contains(name))
+            throw ReservedIdentifierFailure("Identifier is reserved by the XPScript runtime.", name, token.Span, source, sourceName);
 
         if (typeDeclaration && ReservedTypeNames.Contains(name))
-            throw ReservedIdentifierFailure("Type name is reserved by the XPScript runtime.", name, line, sourceLine, sourceName);
+            throw ReservedIdentifierFailure("Type name is reserved by the XPScript runtime.", name, token.Span, source, sourceName);
     }
 
-    private static CompilerException ReservedIdentifierFailure(string message, string name, int line, string sourceLine, string sourceName)
+    private static CompilerException ReservedIdentifierFailure(string message, string name, TextSpan span, string source, string sourceName)
     {
+        var position = SourceTextMap.GetPosition(source, span.Start);
+        var end = SourceTextMap.GetPosition(source, span.End);
+        var lineStart = source.LastIndexOf('\n', Math.Max(0, span.Start - 1));
+        var lineEnd = source.IndexOfAny(['\r', '\n'], span.Start);
+        if (lineEnd < 0) lineEnd = source.Length;
+        var sourceLine = source[(lineStart + 1)..lineEnd];
         var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(sourceLine).TrimEnd();
-        var start = Math.Max(0, safeSource.IndexOf(name, StringComparison.OrdinalIgnoreCase));
+        var column = position.Column;
         var diagnostic = new CompileDiagnostic
         {
-            File = Path.GetFileName(sourceName), Line = line, Position = start + 1, EndLine = line,
-            EndColumn = start + name.Length + 1, Description = message,
+            File = Path.GetFileName(sourceName), Line = position.Line, Position = column, EndLine = end.Line,
+            EndColumn = end.Column, Description = message,
             DiagnosticCode = CompilerDiagnosticCodes.InvalidSyntax, Category = "syntax",
             Properties = [new() { Name = "foundToken", Value = name }, new() { Name = "expectedConstruct", Value = "non-reserved identifier" }],
-            SourceCode = safeSource, MarkedCode = safeSource + Environment.NewLine + new string(' ', start) + new string('^', Math.Max(1, name.Length))
+            SourceCode = safeSource, MarkedCode = safeSource + Environment.NewLine + new string(' ', column - 1) + new string('^', Math.Max(1, name.Length))
         };
         return new CompilerException(message, CompilerDiagnosticCodes.InvalidSyntax, "syntax", [diagnostic]);
-    }
-
-    private static string StripComment(string line)
-    {
-        var inString = false;
-        for (var i = 0; i < line.Length; i++)
-        {
-            if (line[i] == '"')
-            {
-                if (inString && i + 1 < line.Length && line[i + 1] == '"') { i++; continue; }
-                inString = !inString;
-            }
-            else if (!inString && line[i] == '\'') return line[..i];
-        }
-        return line;
     }
 }

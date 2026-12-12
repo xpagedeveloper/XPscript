@@ -1,0 +1,5 @@
+DefInt A-1
+
+Sub Main()
+    Print "unreachable"
+End Sub

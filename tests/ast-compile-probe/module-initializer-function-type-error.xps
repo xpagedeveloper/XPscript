@@ -1,0 +1,9 @@
+Option Declare
+Dim invalidValue As Long = GetText()
+
+Function GetText() As String
+    GetText = "not a number"
+End Function
+
+Sub Main()
+End Sub

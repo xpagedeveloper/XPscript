@@ -12,18 +12,79 @@ internal sealed partial class XPScriptNotesNativeApi
     {
         Initialize(notesIni);
         if (string.IsNullOrEmpty(idPassword)) return;
-        AuthenticateCurrentId(idPassword);
+        AuthenticateCurrentId(idPassword, notesIni);
     }
 
-    private void AuthenticateCurrentId(string idPassword)
+    private void AuthenticateCurrentId(string idPassword, string? notesIni)
     {
         EnsureInitialized();
 
         var idFile = GetEnvironmentString("KeyFileName");
         if (idFile.Length == 0)
             idFile = GetEnvironmentString("ServerKeyFileName");
+        if (idFile.Length == 0 && !string.IsNullOrWhiteSpace(notesIni) && File.Exists(notesIni))
+        {
+            var dataDirectory = "";
+            foreach (var rawLine in File.ReadLines(notesIni))
+            {
+                var line = rawLine.Trim();
+                if (line.Length == 0 || line.StartsWith(';') || line.StartsWith('#')) continue;
+                var separator = line.IndexOf('=');
+                if (separator <= 0) continue;
+                var name = line[..separator].Trim();
+                var value = Environment.ExpandEnvironmentVariables(line[(separator + 1)..].Trim().Trim('"'));
+                if (string.Equals(name, "KeyFileName", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "ServerKeyFileName", StringComparison.OrdinalIgnoreCase))
+                {
+                    idFile = value;
+                    if (Path.IsPathRooted(idFile)) break;
+                }
+                else if (string.Equals(name, "Directory", StringComparison.OrdinalIgnoreCase))
+                {
+                    dataDirectory = value;
+                }
+            }
+            if (idFile.Length > 0 && !Path.IsPathRooted(idFile))
+            {
+                if (!Path.IsPathRooted(dataDirectory))
+                    dataDirectory = Path.Combine(Path.GetDirectoryName(notesIni) ?? _runtimeDirectory, dataDirectory);
+                idFile = Path.Combine(dataDirectory, idFile);
+            }
+        }
         if (idFile.Length == 0)
             throw new XPScriptRuntimeException(5, "Unable to determine the Notes/Domino ID file from KeyFileName or ServerKeyFileName.");
+
+        // Notes commonly stores KeyFileName as a data-directory-relative name (for example, "user.id").
+        // NotesSession resolves the same file before initialization and exposes that absolute process value.
+        if (!Path.IsPathRooted(idFile))
+        {
+            var resolvedIdFile = Environment.GetEnvironmentVariable("KeyFileName");
+            if (!string.IsNullOrWhiteSpace(resolvedIdFile) && Path.IsPathRooted(resolvedIdFile) && File.Exists(resolvedIdFile))
+                idFile = resolvedIdFile;
+            else
+            {
+                var dataDirectory = GetEnvironmentString("Directory");
+                if (dataDirectory.Length == 0 && !string.IsNullOrWhiteSpace(notesIni))
+                {
+                    foreach (var line in File.ReadLines(notesIni))
+                    {
+                        if (line.StartsWith("Directory=", StringComparison.OrdinalIgnoreCase))
+                        {
+                            dataDirectory = line["Directory=".Length..].Trim().Trim('"');
+                            break;
+                        }
+                    }
+                }
+
+                if (dataDirectory.Length > 0)
+                {
+                    if (!Path.IsPathRooted(dataDirectory))
+                        dataDirectory = Path.Combine(Path.GetDirectoryName(notesIni) ?? _runtimeDirectory, dataDirectory);
+                    idFile = Path.Combine(dataDirectory, idFile);
+                }
+            }
+        }
+        idFile = Path.GetFullPath(idFile);
 
         using var idFileText = ToLmbcs(idFile);
         using var passwordText = ToLmbcs(idPassword);

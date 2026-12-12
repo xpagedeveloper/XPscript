@@ -1,0 +1,29 @@
+Sub OnChunk(ByVal text As String)
+    chunks = chunks & text
+End Sub
+
+Sub OnChunkWithContext(ByVal text As String, ByVal context As Variant)
+    chunks = chunks & text & ":" & CStr(context)
+End Sub
+
+Public chunks As String
+
+Sub Main()
+    Dim ai As New XPAi(Environ("XPSCRIPT_AI_OVERLOAD_TEST_AI"), "key")
+    Dim messages As XPJsonDocument
+    Dim response As XPAiResponse
+    ai.Model = "test-model"
+    Set messages = XPJsonDocument.Parse("[{""role"":""user"",""content"":""supplied message""}]")
+    Set response = ai.Complete(messages, "model")
+    If response.StatusCode <> 200 Then Error 5, "XPAi Complete(messages, model) overload failed: " & CStr(response.StatusCode)
+    Call ai.Dispose()
+    Set ai = New XPAi(Environ("XPSCRIPT_AI_STREAM_OVERLOAD_TEST_AI"), "key")
+    ai.Model = "test-model"
+    Set response = ai.Stream(messages, "OnChunk", "model")
+    If chunks <> "hello world" Or response.Model <> "stream-overload-model" Then Error 5, "XPAi Stream(messages, callback, model) overload failed: " & chunks & " / " & response.Model
+    chunks = ""
+    Call ai.AddMessage("user", "supplied message")
+    Set response = ai.StreamCallback("OnChunkWithContext", "tenant")
+    If chunks <> "hello :tenantworld:tenant" Or response.Model <> "stream-overload-model" Then Error 5, "XPAi StreamCallback context overload failed: " & chunks & " / " & response.Model
+    Print "XPAI_OVERLOADS_OK"
+End Sub

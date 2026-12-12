@@ -1,0 +1,7 @@
+Option Declare
+Sub Main()
+    Dim item As Variant
+    Dim document As Variant
+    Print item.Values(item.Values(1))
+    Print document.GetItemValue("Subject")(1)
+End Sub

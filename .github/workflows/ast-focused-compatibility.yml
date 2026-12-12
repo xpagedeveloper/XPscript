@@ -1,0 +1,55 @@
+name: AST Native ABI Compatibility
+
+on:
+  push:
+    branches: [investigate-ast-compiler]
+    paths:
+      - '.github/workflows/ast-focused-compatibility.yml'
+      - 'src/XPScript.Compiler/**'
+      - 'tests/CompilerMcpProtocolProbe/**'
+      - 'samples/native-scalar-abi.xps'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/ast-focused-compatibility.yml'
+      - 'src/XPScript.Compiler/**'
+      - 'tests/CompilerMcpProtocolProbe/**'
+      - 'samples/native-scalar-abi.xps'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-abi:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build current AST compiler
+        run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
+      - name: Verify native scalar ABI through CLI runtime
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'native-scalar-abi-cli'
+          dotnet src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll ast-compile samples/native-scalar-abi.xps -o $output --debug
+          if ($LASTEXITCODE -ne 0) { throw 'Native scalar ABI CLI compilation failed.' }
+          $result = & dotnet (Join-Path $output 'Generated.dll')
+          if ($LASTEXITCODE -ne 0 -or ($result -join "`n").Trim() -ne 'NATIVE_SCALAR_ABI=OK') {
+            throw "Native scalar ABI CLI runtime failed on ${{ runner.os }}: $($result -join ' | ')"
+          }
+          Write-Output 'NATIVE_SCALAR_ABI_CLI_RUNTIME_OK'
+      - name: Build focused MCP probe
+        run: dotnet build --configuration Release tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj
+      - name: Verify native Declare CLI and MCP ABI parity
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . --native-declare-only

@@ -1,0 +1,5 @@
+Option Declare
+Sub Main()
+    Dim view As NotesView
+    Call view.GetFirstDocumentByKey("key")
+End Sub

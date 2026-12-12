@@ -1,0 +1,7 @@
+Option Declare
+DefInt A-Z
+Declare Function NativeAnswer Lib "native-null-abi" (ByVal Apple) As Integer
+
+Sub Main()
+    Print "DEFTYPE_NATIVE_SIGNATURE=OK"
+End Sub

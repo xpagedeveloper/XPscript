@@ -1,0 +1,268 @@
+# AST migration audit results
+
+Recorded on 2026-11-22 on branch `investigate-ast-compiler`.
+
+## Syntax coverage
+
+The complete Windows AST CLI corpus was rerun with `tests/ast-compile-probe/run-ast-cli.ps1`. The corpus exercises language syntax, diagnostics, classes, constructors/destructors, arrays, control flow, files, databases, HTTP, JSON/XML/CSV, spreadsheets, XPAi, Notes metadata, UIForm/UIListView, platform targets and source-span mapping. The run emits named checkpoints and must finish with `AST CLI compilation probe passed` before it is treated as a green full-corpus result.
+
+The coverage map is maintained in [ast-test-coverage-map.md](ast-test-coverage-map.md). Unsupported syntax must remain an explicit diagnostic; it must not be silently dropped or miscompiled.
+
+## Legacy compatibility audit
+
+The packaged Windows executable labelled 0.9.3 reports AST-routed revision `d56b84b9`; it is not an independent legacy compiler. Do not use that installed executable as the compatibility baseline. The independent pre-migration source reference is commit `394720a6a7fd7ee3c9be1dba78d051682758306f`, built from a temporary worktree by the AST compatibility and benchmark harnesses. The old parser/transpiler implementation, public rejection shim, test-only expression oracle and legacy command aliases have been removed from the current compiler tree. Runtime source providers and AST postprocessors remain because AST-generated programs consume them; they are not legacy compiler routes.
+
+## Pinned pre-migration reference and difference index
+
+The canonical source baseline for migration comparisons is the independent
+pre-migration commit
+`394720a6a7fd7ee3c9be1dba78d051682758306f` (2026-10-11). The permanent
+fixture inventory and per-fixture `LegacyNote`/`LegacyExpected` records live in
+[`tests/ast-compat/run-ast-compat.ps1`](../tests/ast-compat/run-ast-compat.ps1).
+With `-PublishedCompilerPath` supplied, the harness compares executable output
+for compatible fixtures and emits `LEGACY_REFERENCE_NOT_APPLICABLE` with the
+documented reason for excluded fixtures. Intentional or documented differences
+are explicitly marked `LegacyCompatible = $false` or `LegacyExpected`; examples
+include `CCur` precision, `InStrB` byte positions, missing `StrCompare`, GoSub
+control flow, Variant array replacement, List ByRef aliasing, and Type value
+copy semantics. The deterministic Spreadsheet subset has a separate paired
+artifact observation comparison in `tests/AstSpreadsheetRuntimeProbe` and is
+wired into XP Runtime FullTest when the baseline SHA is configured.
+
+This index is intentionally bounded by its evidence: it covers only fixtures
+in the compatibility harness and the Spreadsheet observations, not every
+documented built-in/runtime member, every Notes host API, or all target hosts.
+The installed executable labelled 0.9.3 is not a substitute for this source
+revision. Do not claim full legacy parity from these fixture results; remaining
+families and unlisted differences stay open in the compact AST compiler DoD
+checklist.
+
+## End-to-end performance evidence and release threshold
+
+The reproducible measurement entry point is the manual
+[`CLI Compiler Benchmark`](../.github/workflows/cli-compiler-benchmark.yml)
+workflow. It builds the candidate compiler and the pinned pre-migration source,
+runs five fresh-process/fresh-output CLI builds per compiler on Windows and
+Ubuntu, executes every generated artifact and requires `CLI_BENCHMARK_OK`,
+uploads the raw CSV measurements, and separately records five AST phase runs
+for `hello.xps`, `reference-runtime-batch5.xps` and the generated
+`string-number-array-500.xps` workload. Reproduce the local CLI comparison with
+`tests/cli-compiler-benchmark/run-cli-compiler-benchmark.ps1 -LegacyCompilerPath
+<path-to-pinned-xpscriptc.dll> -Iterations 5`; the historical source commit is
+`394720a6a7fd7ee3c9be1dba78d051682758306f`.
+
+The recorded measurements are Windows-only observations from one machine.
+On 2026-12-12, the five-iteration AST phase benchmark passed for the
+representative `hello.xps`, `reference-runtime-batch5.xps` and synthetic
+500-line `string-number-array-500.xps` workloads. Total phase medians were
+9,549.925 ms (range 9,241.478–10,009.366), 10,445.920 ms (range
+9,301.999–10,990.284) and 11,045.639 ms (range 10,734.924–11,580.204),
+respectively. The Roslyn generated-C# build phase dominated each measurement.
+Raw per-iteration observations were written to
+`out/ast-phase-benchmark/ast-phase-benchmark.csv` on the test machine; that
+output directory is ignored and is not committed.
+
+These phase timings do not compare AST against the pinned compiler and do not
+justify a pass/fail threshold. Release evidence still needs current-candidate
+Windows and Ubuntu CLI comparison artifacts, comparable repeated measurements
+on the representative corpus, host/SDK/workload metadata and spread, and an
+explicitly agreed maximum regression tolerance. Keep the threshold unset until
+that tolerance is chosen and the measurements support applying it; do not infer
+one from the fastest run or a single fixture.
+
+Native JSON no longer has a separate payload-size limit for values or
+serialized output. The 8 MiB UTF-8 parse-input limit, 64-level nesting limit,
+and 100000-node structural limit remain in force.
+
+`XPJsonDocument.SizeBytes()`, `XPJsonElement.SizeBytes()` and
+`XPJsonNavigator.SizeBytes()` return UTF-8 byte counts of their serialized
+JSON. `Size` on JSON documents/elements/navigators and collections counts
+immediate items. `XPJsonObject.SizeBytes()` and `XPJsonArray.SizeBytes()`
+provide serialized byte counts. XML `Size` counts top-level/child items (zero
+for attributes); XML document/node/attribute `SizeBytes()` methods report the
+UTF-8 byte count of serialized XML. Focused AST CLI and MCP artifact checks
+cover the explicit methods.
+
+A separate five-iteration end-to-end CLI benchmark completed on Windows 11 Pro
+build 26300, .NET SDK 10.0.404, source SHA `01d9a608fa73d77b61387a629e4ff4f198923ce9`,
+using the pinned pre-migration compiler `394720a6` and the synthetic
+500-line `string-number-array-500.xps` workload. Every generated artifact
+executed and printed `CLI_BENCHMARK_OK`. AST compile median was 5,250.086 ms
+(range 5,001.475–8,837.574); pinned 0.9.3 median was 9,720.423 ms (range
+9,029.765–12,123.996). The AST artifact was 236,544 bytes versus 162,816 bytes
+for pinned 0.9.3. Raw per-iteration CSV is in the ignored machine-local
+`out/cli-compiler-benchmark-current/cli-compiler-benchmark.csv`. This single-host
+synthetic comparison is not representative enough to set an acceptance
+threshold; Linux results and measurements across the documented corpus remain
+open.
+
+Normal CLI `compile`/`run` and MCP compilation call `AstCompiler`; the protocol probe verifies this route and matching CLI/MCP validation for its checked-in compatibility fixtures, plus selected runtime parity cases including relative and absolute Include, `Rem`, `Application.NewLine` and GoSub error recovery. The broader published-language syntax/runtime inventory remains open in `todo/ast-compiler-migration-todo.md`; temporary historical-source comparisons are isolated test references and are not shipped.
+
+## Incremental and cross-file cache evidence
+
+`tests/AstIncrementalCacheProbe` passed with the process-local caches enabled explicitly (the same behavior is now the default; set the variables to `0` to opt out):
+
+```text
+AST_BOUND_CACHE_HIT_OK hits=3 misses=8
+AST_EDIT_COMPILE_BENCHMARK clean_ms=8342.4 cached_ms=1027.7 include_edit_ms=1051.7 source_edit_ms=1138.3 emission_hits=3
+```
+
+This verifies opt-in process-local bound-tree and method-emission reuse, source/include invalidation and clean/cached output equivalence for the probe. It now also verifies the opt-in persistent artifact manifest (`XPSCRIPT_AST_PERSISTENT_CACHE=1`): an unchanged output directory is reused, while an included-file edit invalidates it. The persistent layer reuses a completed target artifact; selective per-file C# project emission and a persistent cross-file symbol workspace remain future architectural work.
+
+## CLI compilation benchmark
+
+The existing 500-line CLI benchmark completed successfully on the same Windows host:
+
+```text
+CLI_BENCHMARK_AST_SECONDS=14.181
+CLI_BENCHMARK_AST_SECOND_SECONDS=3.329
+CLI_BENCHMARK_AST_BYTES=160256
+CLI_BENCHMARK_AST_TOTAL_BYTES=271797
+```
+
+These are local observations only, not a cross-runner performance claim. Phase-level legacy-versus-AST timings still require instrumentation around preprocessing, lexing/parsing, binding, emission and Roslyn/build.
+
+## AST phase timing instrumentation
+
+Set `XPSCRIPT_AST_PHASE_TIMINGS=1` to emit one JSON record per successful AST compilation on stderr:
+
+```text
+AST_PHASE_TIMINGS={"preprocessing":27.8,"lexing_parsing":315.8,"binding":77.3,"emission":39.8,"roslyn_build":1387.5,"source":"shared-runtime.xps","total_ms":1849.6}
+```
+
+The legacy compiler entry point is intentionally disabled in this branch, so a legacy-versus-AST phase comparison requires running the published legacy-compatible compiler separately. The AST phase instrumentation is now available for that controlled comparison without changing normal output.
+
+## AST phase benchmark, 2026-12-10
+
+Ran the existing five-iteration phase benchmark against the generated
+500-line `tests/cli-compiler-benchmark/string-number-array-500.xps` fixture
+using `scripts/ast-phase-benchmark.ps1`. The fixture generator and two clean
+CLI runs came from `tests/cli-compiler-benchmark/run-cli-compiler-benchmark.ps1`.
+The host was Windows 11 Pro build 26300, .NET SDK 10.0.404, and a 13th Gen
+Intel Core i7-1355U; the repository revision was `d9ffaf6e`.
+
+| Phase | Median ms | Min ms | Max ms |
+| --- | ---: | ---: | ---: |
+| Preprocessing | 28.328 | 26.068 | 31.490 |
+| Lexing and parsing | 496.343 | 455.094 | 512.042 |
+| Binding | 181.293 | 177.965 | 204.758 |
+| Emission | 114.097 | 101.364 | 120.274 |
+| Roslyn build | 7,568.216 | 7,262.683 | 7,977.988 |
+| Total | 8,389.657 | 8,032.572 | 8,847.520 |
+
+The two `--runtime=false --single-file=false --rid win-x64 --security=off`
+CLI measurements were 8.214 s and 3.772 s. They use different compile options
+from the phase benchmark (`--runtime=true`) and are recorded separately.
+These are local AST-only observations, not a legacy comparison or a
+cross-runner performance claim. The measured Roslyn phase dominates this
+fixture; any optimization decision needs the same workload/options on the
+defined hosted runners and an equivalent published-compiler baseline.
+
+## Matched AST and legacy CLI benchmark, 2026-12-10
+
+An initial run exposed that `compile` dispatched to `AstCompileAsync` and
+interpreted `-o` as an output directory, unlike the pinned pre-migration
+compiler's executable-path contract. The normal `compile` command now routes
+through `CompileAsync`/`CompilerDriver`, whose backend uses
+`AstCompiler.GenerateSourceAsync`. `tests/cli-compatibility/run-cli-compatibility.ps1`
+asserts that `compile -o <path>` writes a file at that exact path.
+
+After the correction, ran five separate-process builds per compiler on the
+same 500-line `tests/cli-compiler-benchmark/string-number-array-500.xps`
+fixture using `compile <fixture> -o <fresh-output> --runtime=true`. AST source
+revision: `7fb179b2`; independent pre-migration compiler revision:
+`394720a6a7fd7ee3c9be1dba78d051682758306f`. Both produce one self-contained
+executable at the requested path plus `Third-party-license.txt`; artifact
+sizes differ (AST 40.6 MB, legacy 37.7 MB).
+
+Host: Windows 11 Pro build 26300, .NET SDK 10.0.404, 13th Gen Intel Core
+i7-1355U. Timings are end-to-end CLI wall time in milliseconds. Each run used
+a fresh process and output; the first run was retained rather than discarded:
+
+| Compiler | Runs (ms) | Median ms | Min ms | Max ms |
+| --- | --- | ---: | ---: | ---: |
+| AST (`7fb179b2`) | 12,144.861; 9,075.396; 8,821.913; 8,599.551; 8,516.302 | 8,821.913 | 8,516.302 | 12,144.861 |
+| Legacy (`394720a6`) | 20,993.338; 19,592.938; 20,164.116; 18,717.799; 18,432.541 | 19,592.938 | 18,432.541 | 20,993.338 |
+
+This is local evidence from one fixture and one Windows host. It does not
+cover the representative corpus, hosted runners, or phase-by-phase timings,
+so the overall performance gate remains open.
+
+## Reproducible benchmark harness repair, 2026-12-11
+
+The manual benchmark harness had regressed to one AST run and a second AST
+run; it no longer built or measured the pinned legacy compiler. The harness
+now requires an explicit compiler DLL path for the independent source baseline
+`394720a6a7fd7ee3c9be1dba78d051682758306f`, runs five fresh-output CLI builds
+per compiler with identical options, executes each generated artifact outside
+the compile timer, and reports all values plus median and min/max range. The
+workflow builds the reference in a temporary worktree and removes that
+worktree after the run. AST phase measurements remain separate and do not
+imply legacy phase timings.
+
+A local Windows validation ran on branch commit `efe357ba` with .NET SDK
+10.0.404 using the 500-line fixture and `--runtime=false --single-file=false
+--rid win-x64 --security=off`. Every generated artifact printed
+`CLI_BENCHMARK_OK`. Times are end-to-end CLI compile milliseconds; the first
+run is intentionally retained:
+
+| Compiler | Runs (ms) | Median ms | Min ms | Max ms |
+| --- | --- | ---: | ---: | ---: |
+| AST (`efe357ba`) | 7,556.576; 3,639.506; 3,627.714; 4,013.382; 3,692.158 | 3,692.158 | 3,627.714 | 7,556.576 |
+| Legacy (`394720a6`) | 29,696.834; 7,841.980; 7,540.514; 7,631.872; 7,606.148 | 7,631.872 | 7,540.514 | 29,696.834 |
+
+The first-run spread is substantial, so these medians are reported with the
+full range and are not used to make a general speedup claim. The pinned
+historical compiler restore reported NuGet advisories for its old
+`System.Security.Cryptography.Pkcs` 10.0.0 dependency; no dependency changes
+were made to the reference source. Hosted Windows/Ubuntu workflow results and
+the three-source AST phase corpus remain pending because GitHub does not
+register this branch-only manual workflow until it reaches the default branch.
+
+A second Windows 11 / .NET SDK 10.0.404 run of the committed harness on
+`46fce2cc` removed the explicit Windows RID so hosted Linux runs can execute
+the same fixture on their native target. All ten generated artifacts again
+passed `CLI_BENCHMARK_OK`. Results, in milliseconds:
+
+| Compiler | Runs (ms) | Median ms | Min ms | Max ms |
+| --- | --- | ---: | ---: | ---: |
+| AST (`46fce2cc`) | 12,057.151; 4,166.898; 3,948.530; 4,137.859; 3,759.124 | 4,137.859 | 3,759.124 | 12,057.151 |
+| Legacy (`394720a6`) | 11,288.346; 8,068.874; 8,297.494; 8,175.041; 8,202.701 | 8,202.701 | 8,068.874 | 11,288.346 |
+
+The latest run preserves the same substantial first-run variance and does not
+support a generalized performance comparison. Hosted Windows/Ubuntu results
+remain pending.
+
+## Local AST phase corpus, 2026-12-11
+
+Ran `scripts/ast-phase-benchmark.ps1 -Iterations 5` on the same Windows 11
+host and .NET SDK 10.0.404. Values are median and min/max milliseconds across
+five fresh output directories. Locale-specific separators from the console
+were normalized to decimal points here. This measures the AST pipeline only;
+the legacy compiler does not expose equivalent phase timings.
+
+| Source | Phase | Median ms | Min ms | Max ms |
+| --- | --- | ---: | ---: | ---: |
+| `hello.xps` | Preprocessing | 27.439 | 23.945 | 30.267 |
+| `hello.xps` | Lexing and parsing | 419.885 | 366.896 | 433.390 |
+| `hello.xps` | Binding | 99.854 | 90.695 | 108.520 |
+| `hello.xps` | Emission | 44.977 | 40.213 | 45.530 |
+| `hello.xps` | Roslyn build | 7,171.979 | 7,004.152 | 7,614.927 |
+| `hello.xps` | Total | 7,697.555 | 7,570.119 | 8,213.423 |
+| `reference-runtime-batch5.xps` | Preprocessing | 27.504 | 26.176 | 31.886 |
+| `reference-runtime-batch5.xps` | Lexing and parsing | 429.614 | 408.516 | 489.992 |
+| `reference-runtime-batch5.xps` | Binding | 91.379 | 86.561 | 105.716 |
+| `reference-runtime-batch5.xps` | Emission | 48.185 | 45.314 | 54.593 |
+| `reference-runtime-batch5.xps` | Roslyn build | 7,865.121 | 7,427.282 | 7,902.009 |
+| `reference-runtime-batch5.xps` | Total | 8,460.510 | 8,006.322 | 8,582.678 |
+| `string-number-array-500.xps` | Preprocessing | 32.966 | 28.855 | 33.582 |
+| `string-number-array-500.xps` | Lexing and parsing | 542.636 | 531.794 | 647.778 |
+| `string-number-array-500.xps` | Binding | 207.333 | 188.522 | 213.533 |
+| `string-number-array-500.xps` | Emission | 130.163 | 125.332 | 137.692 |
+| `string-number-array-500.xps` | Roslyn build | 8,205.312 | 8,038.611 | 8,562.935 |
+| `string-number-array-500.xps` | Total | 9,117.322 | 8,946.371 | 9,485.884 |
+
+The recorded `persistent_cache` phase was 0.000 ms for all samples. Roslyn
+build dominates these fixtures. This host-local observation does not close
+the hosted cross-runner benchmark requirement or establish a general
+performance claim.

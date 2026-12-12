@@ -1,0 +1,70 @@
+name: CLI Compiler Benchmark (Legacy vs AST)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Legacy vs AST benchmark (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      XPSCRIPT_BENCHMARK_BASELINE_REF: 394720a6a7fd7ee3c9be1dba78d051682758306f
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore and build compiler
+        shell: pwsh
+        run: |
+          dotnet restore ./src/XPScript.Compiler/XPScript.Compiler.csproj
+          dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-restore
+          $ErrorActionPreference = 'Stop'
+      - name: Build pinned pre-migration compiler
+        shell: pwsh
+        run: |
+          $baseline = Join-Path $env:RUNNER_TEMP "xpscript-benchmark-legacy-$($env:XPSCRIPT_BENCHMARK_BASELINE_REF.Substring(0,12))"
+          if (Test-Path -LiteralPath $baseline) { throw "Benchmark baseline path already exists: $baseline" }
+          git fetch --no-tags --depth=1 origin $env:XPSCRIPT_BENCHMARK_BASELINE_REF
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the pinned benchmark baseline.' }
+          git worktree add --detach $baseline $env:XPSCRIPT_BENCHMARK_BASELINE_REF
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create the pinned benchmark worktree.' }
+          try {
+            dotnet restore (Join-Path $baseline 'src/XPScript.Compiler/XPScript.Compiler.csproj')
+            if ($LASTEXITCODE -ne 0) { throw 'Could not restore the pinned benchmark compiler.' }
+            dotnet build (Join-Path $baseline 'src/XPScript.Compiler/XPScript.Compiler.csproj') -c Release --verbosity quiet
+            if ($LASTEXITCODE -ne 0) { throw 'Could not build the pinned benchmark compiler.' }
+            $legacyCompiler = Join-Path $baseline 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
+            if (-not (Test-Path -LiteralPath $legacyCompiler)) { throw "Pinned benchmark compiler was not produced: $legacyCompiler" }
+            pwsh -NoProfile -File ./tests/cli-compiler-benchmark/run-cli-compiler-benchmark.ps1 -LegacyCompilerPath $legacyCompiler -Iterations 5
+            if ($LASTEXITCODE -ne 0) { throw 'Legacy vs AST benchmark failed.' }
+          } finally {
+            git worktree remove --force $baseline
+            if ($LASTEXITCODE -ne 0) { throw 'Could not remove the temporary benchmark worktree.' }
+          }
+      - name: Measure AST phase timings across representative corpus
+        shell: pwsh
+        run: pwsh -NoProfile -File ./scripts/ast-phase-benchmark.ps1 -Iterations 5
+      - name: Upload benchmark measurements
+        uses: actions/upload-artifact@v6
+        with:
+          name: cli-compiler-benchmark-${{ matrix.os }}
+          path: |
+            out/cli-compiler-benchmark/cli-compiler-benchmark.csv
+            out/ast-phase-benchmark/ast-phase-benchmark.csv
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify incremental AST cache and include invalidation
+        shell: pwsh
+        run: |
+          dotnet restore ./tests/AstIncrementalCacheProbe/AstIncrementalCacheProbe.csproj --force-evaluate
+          dotnet build ./tests/AstIncrementalCacheProbe/AstIncrementalCacheProbe.csproj -c Release --no-restore -p:UseSharedCompilation=false -p:BuildInParallel=false -m:1
+          dotnet run --project ./tests/AstIncrementalCacheProbe/AstIncrementalCacheProbe.csproj -c Release --no-build --no-restore -p:UseSharedCompilation=false -p:BuildInParallel=false -m:1

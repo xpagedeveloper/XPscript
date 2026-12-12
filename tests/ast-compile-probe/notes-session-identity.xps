@@ -1,0 +1,222 @@
+Option Declare
+
+Dim moduleSession As NotesSession
+Dim moduleNote As NotesDocument = Nothing
+Dim moduleItem As NotesItem = Nothing
+Dim moduleView As NotesView
+Dim moduleViewNavigator As NotesViewNavigator
+Dim moduleViewEntry As NotesViewEntry
+Dim moduleViewEntryCollection As NotesViewEntryCollection
+Dim moduleFound As NotesDocument
+Dim defaultModuleSession As New NotesSession()
+Dim initializedModuleSession As New NotesSession("notes.ini")
+Dim moduleName As NotesName = initializedModuleSession.CreateName("CN=Module Initializer/OU=AST/O=Example")
+Dim moduleUserName As NotesName = initializedModuleSession.UserNameObject
+
+Sub Main()
+    Dim session As NotesSession
+    Dim name As NotesName
+    Dim initializedName As NotesName = session.UserNameObject
+    Dim database As NotesDatabase
+    Dim note As NotesDocument
+    Dim view As NotesView
+    Dim viewNavigator As NotesViewNavigator
+    Dim viewEntry As NotesViewEntry
+    Dim viewEntryCollection As NotesViewEntryCollection
+    Dim access As NotesDatabaseAccess
+    Dim documents As NotesDocumentCollection
+    Dim item As NotesItem
+    Dim dateTime As NotesDateTime
+    Dim agent As NotesAgent
+    Dim mail As NotesMail
+    Dim paragraphStyle As NotesRichTextParagraphStyle
+    Dim tab As NotesRichTextTab
+    Dim docLink As NotesRichTextDocLink
+    Dim richText As NotesRichTextItem
+    Dim embedded As NotesEmbeddedObject
+    Dim section As NotesRichTextSection
+    Dim color As NotesColorObject
+    Dim style As NotesRichTextStyle
+    Dim table As NotesRichTextTable
+    Dim navigator As NotesRichTextNavigator
+    Dim navigatorClone As NotesRichTextNavigator
+    Dim textRange As NotesRichTextRange
+    Dim rangeClone As NotesRichTextRange
+    Dim rangeNavigator As NotesRichTextNavigator
+    Dim failedFields As Variant
+    Set session = New NotesSession()
+    session.ConvertMIME = False
+    moduleSession.ConvertMIME = False
+    defaultModuleSession.ConvertMIME = False
+    initializedModuleSession.ConvertMIME = False
+    Print moduleItem.Values(1)
+    Print moduleItem.DateTimeValue
+    Print moduleNote.GetItemValue("Subject")(1)
+    Set moduleFound = moduleView.GetDocumentByKey("XPSCRIPT-MISSING-MODULE-KEY", True)
+    If moduleFound Is Nothing Then Print "MODULE_LOOKUP_NOTHING"
+    Print moduleName.Canonical
+    Print moduleUserName.Canonical
+    Print moduleNote.GetFirstItem("Subject")
+    Print session.EffectiveUserName
+    Print initializedName.Canonical
+    Set name = session.UserNameObject
+    If name Is Nothing Then Error 5, "NotesSession.UserNameObject returned Nothing"
+    Print name.Addr822Comment1
+    Print name.Addr822Comment2
+    Print name.Addr822Comment3
+    Print name.Generation
+    Print name.Given
+    Print name.Initials
+    Print name.Keyword
+    Print name.Language
+    Print name.Surname
+    Set name = Nothing
+    Set database = session.GetDatabase("", "names.nsf")
+    database.Title = "AST compile only"
+    Print database.Title
+    Set access = database.QueryAccess()
+    Print access.LevelName
+    Print documents.Count
+    Print item.Name
+    Print item.Text
+    Print item.Values(1)
+    Print item.Values
+    Print CStr(item.Values(1)) & CStr(item.Values(2))
+    Print item.Values(item.Values(1))
+    Print note.GetItemValue("Subject")
+    Print note.GetItemValue("Subject")(1)
+    Print note.GetItemValue("Subject")(item.Values(2))
+    Set note = note.GetItemValue("Subject")(2)
+    Set note = item.Values(2)
+    Print note.GetFirstItem("Subject")
+    Print item.DateTimeValue
+    Print view.GetDocumentByKey("key")
+    Print database.GetDocumentByUNID("00000000000000000000000000000000")
+    Print note.UniversalID
+    Print view.Name
+    Call note.ComputeWithForm(False, False, failedFields)
+    Call name.Recycle()
+    Print dateTime.IsValidDate
+    Call dateTime.SetNow()
+    Set dateTime = Nothing
+    Call dateTime.Recycle()
+    Print agent.Name
+    Print agent.Trigger
+    Set agent = Nothing
+    Call agent.Recycle()
+    Set mail = session.CreateMail()
+    mail.Subject = "AST compile only"
+    Print mail.Subject
+    Set mail = Nothing
+    Call mail.Recycle()
+    Set paragraphStyle = session.CreateRichTextParagraphStyle()
+    paragraphStyle.Alignment = 1
+    paragraphStyle.LeftMargin = 1440
+    paragraphStyle.RightMargin = 1440
+    paragraphStyle.FirstLineLeftMargin = 0
+    paragraphStyle.Pagination = 1
+    Set tab = paragraphStyle.SetTab(1440, 0)
+    Print tab.Position
+    Print tab.Type
+    Set tab = Nothing
+    Call tab.Recycle()
+    Call paragraphStyle.ClearAllTabs()
+    Call paragraphStyle.Recycle()
+    Print docLink.DbReplicaID
+    Print docLink.DocUNID
+    Print docLink.DisplayComment
+    Print docLink.HotSpotText
+    Print docLink.ServerHint
+    Print docLink.ViewUNID
+    Call docLink.Recycle()
+    Set embedded = richText.GetEmbeddedObject("sample.bin")
+    Print embedded.FileEncoding
+    Print embedded.FileSize
+    Print embedded.Name
+    Print embedded.Source
+    Print embedded.Type
+    Call embedded.ExtractFile("sample.bin")
+    Call embedded.Recycle()
+    Print section.Title
+    Print section.IsExpanded
+    Set color = section.BarColor
+    Print color.NotesColor
+    Set style = section.TitleStyle
+    Print style.FontSize
+    style.NotesColor = 0
+    Call section.Recycle()
+    Print table.RowCount
+    Print table.ColumnCount
+    Print table.RightToLeft
+    Print table.Style
+    Call table.Recycle()
+    Print navigator.RTELEM_TYPE_SECTION
+    Print navigator.FindFirstElement(6)
+    Print navigator.FindFirstString("section")
+    Call navigator.SetCharOffset(0)
+    Set navigatorClone = navigator.Clone()
+    Call navigatorClone.Recycle()
+    Call navigator.Recycle()
+    Set textRange = richText.CreateRange()
+    Call textRange.SetBegin(navigator)
+    Call textRange.SetEnd(navigator)
+    Print textRange.Type
+    Print textRange.TextRun
+    Print textRange.TextParagraph
+    Set rangeNavigator = textRange.Navigator
+    Set rangeClone = textRange.Clone()
+    Call rangeClone.Reset()
+    Call rangeClone.Recycle()
+    Call rangeNavigator.Recycle()
+    Call textRange.Recycle()
+    Call session.Recycle()
+End Sub
+
+Sub CompileTypedViewNavigation()
+    Dim viewNavigator As NotesViewNavigator
+    Dim viewEntry As NotesViewEntry
+    Dim viewEntryCollection As NotesViewEntryCollection
+    Print viewNavigator.Count
+    Print viewNavigator.ParentView
+    Print viewEntry.NoteID
+    Print viewEntry.IsDocument
+    Print viewEntryCollection.Count
+    Call viewNavigator.Recycle()
+    Call viewEntry.Recycle()
+    Call viewEntryCollection.Recycle()
+End Sub
+
+Sub CompileTypedDbDirectory()
+    Dim session As NotesSession
+    Dim directory As NotesDBDirectory
+    Dim database As NotesDatabase
+    Set directory = session.GetDbDirectory("")
+    Print directory.Name
+    Set database = directory.GetFirstDatabase(1247)
+    Set database = directory.GetNextDatabase()
+    Set database = directory.OpenDatabase("names.nsf")
+    Call directory.Recycle()
+End Sub
+
+Sub CompileTypedViewColumn()
+    Dim session As NotesSession
+    Dim database As NotesDatabase
+    Dim view As NotesView
+    Dim column As NotesViewColumn
+    Dim columns As Variant
+    Set database = session.OpenDatabase("", "names.nsf")
+    Set view = database.GetView("($Users)")
+    columns = view.Columns
+    Set column = columns(0)
+    Print column.Parent.Name
+    Print column.Title
+    Print column.IsFormula
+    Call column.Recycle()
+End Sub
+
+Sub CompileTypedLocalFactoryInitializer()
+    Dim session As NotesSession
+    Dim noteName As NotesName = session.CreateName("CN=AST Local/OU=Factory/O=Example")
+    Print noteName.Canonical
+    Call noteName.Recycle()
+End Sub

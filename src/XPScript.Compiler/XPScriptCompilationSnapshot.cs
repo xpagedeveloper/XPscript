@@ -22,6 +22,16 @@ public static class XPScriptCompilationSnapshotBuilder
         string configurationIdentity = "default",
         long maxDependencyBytes = long.MaxValue,
         CancellationToken cancellationToken = default)
+        => CreateAsync(sourcePath, allowedSourceRoot, runtimeIdentifier, configurationIdentity, maxDependencyBytes, false, cancellationToken);
+
+    public static Task<XPScriptCompilationSnapshot> CreateAsync(
+        string sourcePath,
+        string allowedSourceRoot,
+        string runtimeIdentifier,
+        string configurationIdentity,
+        long maxDependencyBytes,
+        bool includeExternalInputs,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(allowedSourceRoot);
         return CreateCoreAsync(
@@ -30,7 +40,7 @@ public static class XPScriptCompilationSnapshotBuilder
             configurationIdentity,
             maxDependencyBytes,
             [Path.GetFullPath(allowedSourceRoot)],
-            includeExternalInputs: false,
+            includeExternalInputs,
             cancellationToken);
     }
 
@@ -90,7 +100,7 @@ public static class XPScriptCompilationSnapshotBuilder
             .ToArray();
         var dependencies = await Task.WhenAll(dependencyTasks).ConfigureAwait(false);
 
-        var assembly = typeof(XPScriptTranspiler).Assembly;
+        var assembly = typeof(AstCompiler).Assembly;
         var informationalVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         var compilerIdentity = string.IsNullOrWhiteSpace(informationalVersion)
             ? assembly.GetName().Version?.ToString() ?? "unknown"
@@ -99,6 +109,7 @@ public static class XPScriptCompilationSnapshotBuilder
         var identityText = new StringBuilder()
             .Append("compiler=").AppendLine(compilerIdentity)
             .Append("runtime=").AppendLine(runtimeIdentifier)
+            .Append("framework=").AppendLine(DotNetVersionSelection.NormalizeTargetFramework(Environment.GetEnvironmentVariable("XPSCRIPT_TARGET_FRAMEWORK")))
             .Append("config=").AppendLine(configurationIdentity);
         foreach (var dependency in dependencies)
             identityText.Append(dependency.Path).Append('=').AppendLine(dependency.Sha256);
@@ -115,8 +126,10 @@ public static class XPScriptCompilationSnapshotBuilder
     {
         var managedReferences = new ManagedAssemblyReferencePreprocessor(runtimeIdentifier)
             .Transform(expanded.Source, expanded.Map, fullSourcePath);
+        var parsedSource = new XPScript.Compiler.Syntax.DeclarationParser(managedReferences.Source).ParseCompilationUnit();
+        var nativeSyntax = parsedSource.Declarations.OfType<XPScript.Compiler.Syntax.NativeDeclareDeclarationSyntax>();
         var nativeDependencies = new NativeDependencyPackager(runtimeIdentifier)
-            .Collect(managedReferences.Source, expanded.Map, fullSourcePath);
+            .Collect(nativeSyntax, managedReferences.Source, expanded.Map, fullSourcePath);
         var sourceDirectory = Path.GetFullPath(Path.GetDirectoryName(fullSourcePath) ?? Environment.CurrentDirectory);
 
         foreach (var reference in managedReferences.Managed)
@@ -126,10 +139,8 @@ public static class XPScriptCompilationSnapshotBuilder
         foreach (var dependency in nativeDependencies)
             dependencyPaths.Add(CompilerPathSecurity.ResolveApplicationLocalNativeFile(sourceDirectory, dependency.DeclaredPath));
 
-        string applicationSource;
-        using (ExpandedSourceContext.Begin(managedReferences.Source, fullSourcePath, expanded.Map))
-            applicationSource = new ApplicationObjectPreprocessor().Transform(managedReferences.Source);
-        var iconPath = TryReadApplicationIconPath(applicationSource);
+        var applicationMarkers = AstApplicationSupport.BuildMarkers(parsedSource, managedReferences.Source, fullSourcePath);
+        var iconPath = TryReadApplicationIconPath(applicationMarkers);
         if (iconPath is not null)
             dependencyPaths.Add(iconPath);
     }
@@ -155,9 +166,9 @@ public static class XPScriptCompilationSnapshotBuilder
 
     private static string? TryReadApplicationIconPath(string source)
     {
-        var markerIndex = source.IndexOf(ApplicationObjectPreprocessor.BuildIconMarker, StringComparison.Ordinal);
+        var markerIndex = source.IndexOf(ApplicationBuildMetadataMarkers.BuildIconMarker, StringComparison.Ordinal);
         if (markerIndex < 0) return null;
-        var valueStart = markerIndex + ApplicationObjectPreprocessor.BuildIconMarker.Length;
+        var valueStart = markerIndex + ApplicationBuildMetadataMarkers.BuildIconMarker.Length;
         var valueEnd = source.IndexOfAny(['\r', '\n'], valueStart);
         var value = (valueEnd < 0 ? source[valueStart..] : source[valueStart..valueEnd]).Trim();
         value = value.TrimEnd('"', '\'', '/', '*', ' ', ';', ')');

@@ -1,0 +1,17 @@
+Option Declare
+
+Sub Main()
+    Dim zero As Integer
+    Dim value As Integer
+
+    zero = 0
+    On Error Resume Next
+    value = 10 / zero
+    Print "AFTER_FIRST_ERROR"
+    value = 20 / zero
+    Print "AFTER_SECOND_ERROR"
+    value = 30 / zero
+    Print "AFTER_THIRD_ERROR"
+    On Error GoTo 0
+    Print "RESUME_NEXT_REARM=OK"
+End Sub

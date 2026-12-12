@@ -1,0 +1,38 @@
+Option Declare
+
+Sub Main()
+    Dim valid As Boolean
+    Dim matches As Variant
+    Dim typedMatches() As String
+    Dim noMatches As Variant
+    Dim boundaryPattern As String
+    Dim index As Integer
+
+    valid = RegexValidate("ABC-123", "^[A-Z]+-[0-9]+$")
+    If Not valid Then Error 9901, "RegexValidate rejected a matching value"
+    valid = RegexValidate("ABC-X", "^[A-Z]+-[0-9]+$")
+    If valid Then Error 9902, "RegexValidate accepted a non-matching value"
+
+    matches = RegexMatch("A12 B345 C7", "[0-9]+")
+    If LBound(matches) <> 0 Or UBound(matches) <> 2 Then Error 9903, "RegexMatch result bounds mismatch"
+    If CStr(matches(0)) <> "12" Or CStr(matches(1)) <> "345" Or CStr(matches(2)) <> "7" Then
+        Error 9904, "RegexMatch values mismatch"
+    End If
+
+    typedMatches = RegexMatch("X9 Y88", "[0-9]+")
+    If LBound(typedMatches) <> 0 Or UBound(typedMatches) <> 1 Then Error 9905, "Typed RegexMatch result bounds mismatch"
+    If typedMatches(0) <> "9" Or typedMatches(1) <> "88" Then Error 9906, "Typed RegexMatch values mismatch"
+
+    noMatches = RegexMatch("ABC", "[0-9]+")
+    If Not CBool(IsArray(noMatches)) Then Error 9907, "RegexMatch no-match result was not an array"
+    If LBound(noMatches) <> 0 Or UBound(noMatches) <> -1 Then Error 9908, "RegexMatch no-match array was not empty and zero-based"
+    Print "REGEX_NO_MATCH_EMPTY=OK"
+
+    For index = 1 To 4096
+        boundaryPattern = boundaryPattern & "a"
+    Next
+    If Not RegexValidate(boundaryPattern, boundaryPattern) Then Error 9910, "Regex pattern at the documented length limit did not match"
+
+    Print "REGEX_RUNTIME=OK"
+    Print "REGEX_MAX_LENGTH=OK"
+End Sub

@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
@@ -6,67 +6,319 @@ internal sealed class ClassOverloadValidator
 {
     private sealed record Parameter(string Name, string Type, bool IsArray, bool IsOptional, bool IsByRef);
     private sealed record Method(string ClassName, string Name, bool IsFunction, IReadOnlyList<Parameter> Parameters, int Line);
-    private sealed record CallSite(string ClassName, string MethodName, string DisplayName, IReadOnlyList<string> Arguments);
+    private sealed record InheritanceMember(string Name, string Kind, string Visibility, int Line);
+    private sealed record InheritanceClass(string Name, string? BaseName, Dictionary<string, List<InheritanceMember>> Members);
+    private sealed record OverrideMember(string ClassName, string Name, string Kind, string Visibility, string Signature, int Line);
 
     private static readonly Dictionary<string, int> NumericRank = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Byte"] = 0, ["Integer"] = 1, ["Long"] = 2, ["Single"] = 3, ["Double"] = 4, ["Currency"] = 5
     };
 
-    public void Validate(string source, string sourceName)
+    public void Validate(string source, string sourceName, CompilationUnitSyntax syntax)
     {
         var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        ValidateMemberConflicts(lines, sourceName);
-        var methods = CollectMethods(lines);
+        ValidateMemberConflicts(syntax, source, lines, sourceName);
+        ValidateParentVisibility(syntax, source, lines, sourceName);
+        ValidateOverrideSignatures(syntax, source, lines, sourceName);
+        var methods = CollectMethods(syntax, source);
         if (methods.Count == 0) return;
-        ValidateDuplicateSignatures(methods, sourceName, lines);
-        ValidateCalls(lines, methods, sourceName);
+        ValidateDuplicateSignatures(methods, source, sourceName);
+        ValidateCalls(syntax, source, methods, sourceName);
     }
 
-    private static void ValidateMemberConflicts(string[] lines, string sourceName)
+    private static void ValidateOverrideSignatures(CompilationUnitSyntax syntax, string source, string[] lines, string sourceName)
     {
-        string? currentClass = null;
-        var members = new Dictionary<string, (string Kind, int Line)>(StringComparer.OrdinalIgnoreCase);
-
-        for (var i = 0; i < lines.Length; i++)
+        var bases = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var members = new Dictionary<string, List<OverrideMember>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var declaration in syntax.Declarations.OfType<ClassDeclarationSyntax>())
         {
-            var original = lines[i];
-            var line = StripComment(original).Trim();
-            if (line.Length == 0) continue;
-
-            var classMatch = Regex.Match(line, @"^(?:(?:Public|Private)\s+)?Class\s+([A-Za-z_]\w*)", RegexOptions.IgnoreCase);
-            if (classMatch.Success)
+            var className = declaration.Identifier.Text;
+            bases[className] = declaration.BaseType?.Identifier.Text;
+            if (!members.TryGetValue(className, out var classMembers))
             {
-                currentClass = classMatch.Groups[1].Value;
-                members.Clear();
-                continue;
+                classMembers = [];
+                members[className] = classMembers;
             }
 
-            if (Regex.IsMatch(line, @"^End\s+Class$", RegexOptions.IgnoreCase))
+            foreach (var member in declaration.Members)
             {
-                currentClass = null;
-                members.Clear();
+                switch (member)
+                {
+                    case SubDeclarationSyntax sub when !IsConstructorOrDestructor(sub.Identifier.Text):
+                        classMembers.Add(new OverrideMember(className, sub.Identifier.Text, "Sub",
+                            NormalizeVisibilityForInheritance(sub.Visibility?.Text ?? string.Empty),
+                            BuildOverrideParameterSignature(ParseParameters(sub.Parameters)) + "->",
+                            LineNumberAt(source, sub.SubKeyword.Span.Start)));
+                        break;
+                    case FunctionDeclarationSyntax function when !IsConstructorOrDestructor(function.Identifier.Text):
+                        classMembers.Add(new OverrideMember(className, function.Identifier.Text, "Function",
+                            NormalizeVisibilityForInheritance(function.Visibility?.Text ?? string.Empty),
+                            BuildOverrideParameterSignature(ParseParameters(function.Parameters)) + "->" +
+                            NormalizeType(function.ReturnType?.Identifier.Text ?? "Variant"),
+                            LineNumberAt(source, function.FunctionKeyword.Span.Start)));
+                        break;
+                    case PropertyDeclarationSyntax property:
+                        var accessor = property.AccessorKeyword.Text.ToUpperInvariant();
+                        var type = NormalizeType(property.Type?.Identifier.Text ?? "Variant");
+                        var signature = accessor + ":" + BuildOverrideParameterSignature(ParseParameters(property.Parameters)) + "->" + type;
+                        classMembers.Add(new OverrideMember(className, property.Identifier.Text, "Property",
+                            NormalizeVisibilityForInheritance(property.Visibility?.Text ?? string.Empty), signature,
+                            LineNumberAt(source, property.PropertyKeyword.Span.Start)));
+                        break;
+                }
+            }
+        }
+
+        foreach (var pair in members)
+        {
+            if (!bases.TryGetValue(pair.Key, out var baseName) || string.IsNullOrWhiteSpace(baseName) || !members.TryGetValue(baseName, out var baseMembers))
                 continue;
+
+            foreach (var child in pair.Value)
+            {
+                var inherited = FindInheritedOverrideMembers(baseName, child.Name, bases, members).ToArray();
+                if (inherited.Length == 0) continue;
+                if (inherited.Any(parent => parent.Kind.Equals(child.Kind, StringComparison.OrdinalIgnoreCase) && parent.Signature.Equals(child.Signature, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                var original = lines[child.Line - 1];
+                var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(original).TrimEnd();
+                var description = $"Class '{child.ClassName}' has an incompatible override for inherited member '{child.Name}'.";
+                var diagnostic = new CompileDiagnostic
+                {
+                    File = sourceName,
+                    Line = child.Line,
+                    Position = 1,
+                    Description = description,
+                    DiagnosticCode = CompilerDiagnosticCodes.ConflictingClassMember,
+                    Category = "member-resolution",
+                    Properties =
+                    [
+                        new() { Name = "receiverType", Value = child.ClassName },
+                        new() { Name = "symbol", Value = child.Name },
+                        new() { Name = "symbolKind", Value = child.Kind },
+                        new() { Name = "signature", Value = child.Signature },
+                        new() { Name = "baseType", Value = baseName },
+                        new() { Name = "baseSignature", Value = string.Join(" | ", inherited.Select(m => m.Kind + ":" + m.Signature)) }
+                    ],
+                    SourceCode = safeSource,
+                    MarkedCode = safeSource + Environment.NewLine + "^"
+                };
+                throw new CompilerException(description, CompilerDiagnosticCodes.ConflictingClassMember, "member-resolution", [diagnostic]);
+            }
+        }
+    }
+
+    private static string BuildOverrideParameterSignature(IReadOnlyList<Parameter> parameters) =>
+        string.Join("|", parameters.Select(p => $"{NormalizeType(p.Type)}:{p.IsArray}:{p.IsByRef}"));
+
+    private static IReadOnlyList<Parameter> ParseParameters(IReadOnlyList<ParameterSyntax> parameters) => parameters
+        .Select(parameter => new Parameter(parameter.Identifier.Text, parameter.Type?.Identifier.Text ?? "Variant",
+            parameter.IsArray, parameter.IsOptional, parameter.Modifier?.Kind == SyntaxKind.ByRefKeyword))
+        .ToArray();
+
+    private static bool IsConstructorOrDestructor(string name) =>
+        name.Equals("New", StringComparison.OrdinalIgnoreCase) || name.Equals("Delete", StringComparison.OrdinalIgnoreCase);
+
+    private static int LineNumberAt(string source, int offset)
+    {
+        var line = 1;
+        var end = Math.Clamp(offset, 0, source.Length);
+        for (var index = 0; index < end; index++)
+        {
+            if (source[index] == '\r')
+            {
+                line++;
+                if (index + 1 < end && source[index + 1] == '\n') index++;
+            }
+            else if (source[index] == '\n') line++;
+        }
+        return line;
+    }
+
+    private static int ColumnNumberAt(string source, int offset)
+    {
+        var lineStart = 0;
+        var end = Math.Clamp(offset, 0, source.Length);
+        for (var index = 0; index < end; index++)
+        {
+            if (source[index] == '\r')
+            {
+                lineStart = index + 1;
+                if (index + 1 < end && source[index + 1] == '\n') lineStart = ++index + 1;
+            }
+            else if (source[index] == '\n') lineStart = index + 1;
+        }
+        return end - lineStart + 1;
+    }
+
+    private static IEnumerable<OverrideMember> FindInheritedOverrideMembers(
+        string baseName,
+        string memberName,
+        IReadOnlyDictionary<string, string?> bases,
+        IReadOnlyDictionary<string, List<OverrideMember>> members)
+    {
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var current = baseName;
+        while (!string.IsNullOrWhiteSpace(current) && visited.Add(current))
+        {
+            if (members.TryGetValue(current, out var declared))
+            {
+                var accessible = declared
+                    .Where(m => m.Name.Equals(memberName, StringComparison.OrdinalIgnoreCase) &&
+                                !m.Visibility.Equals("Private", StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                if (accessible.Length > 0)
+                    return accessible;
             }
 
-            if (currentClass is null) continue;
+            if (!bases.TryGetValue(current, out var next) || string.IsNullOrWhiteSpace(next))
+                break;
+            current = next;
+        }
 
-            var propertyMatch = Regex.Match(
-                line,
-                @"^(?:(?:Public|Private)\s+)?Property\s+(?:Get|Set|Let)\s+([A-Za-z_]\w*)\b",
-                RegexOptions.IgnoreCase);
-            if (propertyMatch.Success)
+        return [];
+    }
+
+    private static void ValidateParentVisibility(CompilationUnitSyntax syntax, string source, string[] lines, string sourceName)
+    {
+        var classes = new Dictionary<string, InheritanceClass>(StringComparer.OrdinalIgnoreCase);
+        foreach (var declaration in syntax.Declarations.OfType<ClassDeclarationSyntax>())
+        {
+            var name = declaration.Identifier.Text;
+            var current = new InheritanceClass(name, declaration.BaseType?.Identifier.Text,
+                new Dictionary<string, List<InheritanceMember>>(StringComparer.OrdinalIgnoreCase));
+            foreach (var member in declaration.Members)
             {
-                ValidateMemberKind(propertyMatch.Groups[1].Value, "property", currentClass, i + 1, original, sourceName, members);
-                continue;
+                switch (member)
+                {
+                    case ConstructorDeclarationSyntax constructor:
+                        AddInheritanceMember(current, new InheritanceMember("New", "Constructor",
+                            NormalizeVisibilityForInheritance(constructor.Visibility?.Text ?? string.Empty),
+                            LineNumberAt(source, constructor.SubKeyword.Span.Start)));
+                        break;
+                    case SubDeclarationSyntax sub when !sub.Identifier.Text.Equals("Delete", StringComparison.OrdinalIgnoreCase):
+                        AddInheritanceMember(current, new InheritanceMember(sub.Identifier.Text, "Sub",
+                            NormalizeVisibilityForInheritance(sub.Visibility?.Text ?? string.Empty),
+                            LineNumberAt(source, sub.SubKeyword.Span.Start)));
+                        break;
+                    case FunctionDeclarationSyntax function when !function.Identifier.Text.Equals("Delete", StringComparison.OrdinalIgnoreCase):
+                        AddInheritanceMember(current, new InheritanceMember(function.Identifier.Text, "Function",
+                            NormalizeVisibilityForInheritance(function.Visibility?.Text ?? string.Empty),
+                            LineNumberAt(source, function.FunctionKeyword.Span.Start)));
+                        break;
+                    case PropertyDeclarationSyntax property:
+                        AddInheritanceMember(current, new InheritanceMember(property.Identifier.Text, "Property",
+                            NormalizeVisibilityForInheritance(property.Visibility?.Text ?? string.Empty),
+                            LineNumberAt(source, property.PropertyKeyword.Span.Start)));
+                        break;
+                }
             }
+            classes[name] = current;
+        }
 
-            var fieldMatch = Regex.Match(
-                line,
-                @"^(?:(?:Public|Private)\s+)?([A-Za-z_]\w*)\s+(?:List\s+)?As\s+[A-Za-z_]\w*\b",
-                RegexOptions.IgnoreCase);
-            if (fieldMatch.Success)
-                ValidateMemberKind(fieldMatch.Groups[1].Value, "field", currentClass, i + 1, original, sourceName, members);
+        foreach (var declaration in syntax.Declarations.OfType<ClassDeclarationSyntax>())
+        {
+            if (declaration.BaseType is null || !classes.TryGetValue(declaration.BaseType.Identifier.Text, out var baseClass))
+                continue;
+
+            foreach (var member in declaration.Members)
+            {
+                foreach (var access in SyntaxNodeTraversal.Descendants(member).OfType<MemberAccessExpressionSyntax>()
+                             .Where(access => access.Expression is NameExpressionSyntax receiver &&
+                                 receiver.IdentifierToken.Text.Equals("Parent", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var name = access.NameToken.Text;
+                    // Parent.New has structural constructor-placement rules. Leave it
+                    // to AstClassConstructorSupport.Body so late, duplicate, nested and
+                    // root Parent.New uses retain the dedicated XPS1012 diagnostic
+                    // instead of being classified as an unknown base member here.
+                    if (name.Equals("New", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var lineNumber = LineNumberAt(source, access.Span.Start);
+                    var position = ColumnNumberAt(source, access.Span.Start);
+                    var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(lines[lineNumber - 1]).TrimEnd();
+                    if (!baseClass.Members.TryGetValue(name, out var members) || members.Count == 0)
+                    {
+                        var description = $"Parent base type '{baseClass.Name}' has no member '{name}'.";
+                        var diagnostic = new CompileDiagnostic
+                        {
+                            File = sourceName,
+                            Line = lineNumber,
+                            Position = position,
+                            Description = description,
+                            DiagnosticCode = CompilerDiagnosticCodes.UnknownMember,
+                            Category = "member-resolution",
+                            Properties =
+                            [
+                                new() { Name = "receiverType", Value = baseClass.Name },
+                                new() { Name = "symbol", Value = name },
+                                new() { Name = "symbolKind", Value = "member" }
+                            ],
+                            SourceCode = safeSource,
+                            MarkedCode = safeSource + Environment.NewLine + new string(' ', Math.Max(0, position - 1)) + "^"
+                        };
+                        throw new CompilerException(description, CompilerDiagnosticCodes.UnknownMember, "member-resolution", [diagnostic]);
+                    }
+
+                    if (members.Any(member => !member.Visibility.Equals("Private", StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    var privateDescription = $"Parent cannot access Private base member '{baseClass.Name}.{name}'.";
+                    var privateDiagnostic = new CompileDiagnostic
+                    {
+                        File = sourceName,
+                        Line = lineNumber,
+                        Position = position,
+                        Description = privateDescription,
+                        DiagnosticCode = CompilerDiagnosticCodes.UnknownMember,
+                        Category = "member-resolution",
+                        Properties =
+                        [
+                            new() { Name = "receiverType", Value = baseClass.Name },
+                            new() { Name = "symbol", Value = name },
+                            new() { Name = "symbolKind", Value = members[0].Kind },
+                            new() { Name = "visibility", Value = "Private" }
+                        ],
+                        SourceCode = safeSource,
+                        MarkedCode = safeSource + Environment.NewLine + new string(' ', Math.Max(0, position - 1)) + "^"
+                    };
+                    throw new CompilerException(privateDescription, CompilerDiagnosticCodes.UnknownMember, "member-resolution", [privateDiagnostic]);
+                }
+            }
+        }
+    }
+
+    private static void AddInheritanceMember(InheritanceClass target, InheritanceMember member)
+    {
+        if (!target.Members.TryGetValue(member.Name, out var members))
+            target.Members[member.Name] = members = [];
+        members.Add(member);
+    }
+
+    private static string NormalizeVisibilityForInheritance(string value) =>
+        value.Equals("Private", StringComparison.OrdinalIgnoreCase) ? "Private" : "Public";
+
+    private static void ValidateMemberConflicts(CompilationUnitSyntax syntax, string source, string[] lines, string sourceName)
+    {
+        foreach (var declaration in syntax.Declarations.OfType<ClassDeclarationSyntax>())
+        {
+            var members = new Dictionary<string, (string Kind, int Line)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var member in declaration.Members.OrderBy(member => member.Span.Start))
+            {
+                var (name, kind, start) = member switch
+                {
+                    FieldDeclarationSyntax field => (field.Identifier.Text, "field", field.Span.Start),
+                    PropertyDeclarationSyntax property => (property.Identifier.Text, "property", property.PropertyKeyword.Span.Start),
+                    _ => (string.Empty, string.Empty, -1)
+                };
+                if (start < 0) continue;
+                var lineNumber = LineNumberAt(source, start);
+                ValidateMemberKind(name, kind, declaration.Identifier.Text, lineNumber,
+                    lines[lineNumber - 1], sourceName, members);
+            }
         }
     }
 
@@ -109,42 +361,32 @@ internal sealed class ClassOverloadValidator
         members[name] = (kind, lineNumber);
     }
 
-    private static List<Method> CollectMethods(string[] lines)
+    private static List<Method> CollectMethods(CompilationUnitSyntax syntax, string source)
     {
         var result = new List<Method>();
-        string? currentClass = null;
-        for (var i = 0; i < lines.Length; i++)
+        foreach (var declaration in syntax.Declarations.OfType<ClassDeclarationSyntax>())
         {
-            var line = StripComment(lines[i]).Trim();
-            var classMatch = Regex.Match(line, @"^(?:(?:Public|Private)\s+)?Class\s+([A-Za-z_]\w*)", RegexOptions.IgnoreCase);
-            if (classMatch.Success) { currentClass = classMatch.Groups[1].Value; continue; }
-            if (Regex.IsMatch(line, @"^End\s+Class$", RegexOptions.IgnoreCase)) { currentClass = null; continue; }
-            if (currentClass is null) continue;
-            var methodMatch = Regex.Match(line, @"^(?:(?:Public|Private|Static)\s+)?(Sub|Function)\s+([A-Za-z_]\w*)\s*\((.*)\)", RegexOptions.IgnoreCase);
-            if (!methodMatch.Success) continue;
-            var name = methodMatch.Groups[2].Value;
-            if (name.Equals("New", StringComparison.OrdinalIgnoreCase) || name.Equals("Delete", StringComparison.OrdinalIgnoreCase)) continue;
-            result.Add(new Method(currentClass, name, methodMatch.Groups[1].Value.Equals("Function", StringComparison.OrdinalIgnoreCase), ParseParameters(methodMatch.Groups[3].Value), i + 1));
+            foreach (var member in declaration.Members)
+            {
+                var method = member switch
+                {
+                    SubDeclarationSyntax sub => new Method(declaration.Identifier.Text, sub.Identifier.Text, false,
+                        ParseParameters(sub.Parameters), LineNumberAt(source, sub.Identifier.Span.Start)),
+                    FunctionDeclarationSyntax function => new Method(declaration.Identifier.Text, function.Identifier.Text, true,
+                        ParseParameters(function.Parameters), LineNumberAt(source, function.Identifier.Span.Start)),
+                    ConstructorDeclarationSyntax constructor => new Method(declaration.Identifier.Text, "New", false,
+                        ParseParameters(constructor.Parameters), LineNumberAt(source, constructor.NewKeyword.Span.Start)),
+                    _ => null
+                };
+                if (method is not null && !IsConstructorOrDestructor(method.Name)) result.Add(method);
+            }
         }
         return result;
     }
 
-    private static IReadOnlyList<Parameter> ParseParameters(string text)
+    private static void ValidateDuplicateSignatures(IReadOnlyList<Method> methods, string source, string sourceName)
     {
-        var result = new List<Parameter>();
-        foreach (var raw in SplitArguments(text))
-        {
-            if (string.IsNullOrWhiteSpace(raw)) continue;
-            var match = Regex.Match(raw.Trim(), @"^(?<mods>(?:(?:Optional|ByVal|ByRef)\s+)*)?(?<name>[A-Za-z_]\w*)\s*(?<array>\(\))?\s*(?:As\s+(?<type>[A-Za-z_]\w*))?(?:\s*=\s*.+)?$", RegexOptions.IgnoreCase);
-            if (!match.Success) continue;
-            var modifiers = match.Groups["mods"].Value;
-            result.Add(new Parameter(match.Groups["name"].Value, NormalizeType(match.Groups["type"].Success ? match.Groups["type"].Value : "Variant"), match.Groups["array"].Success, Regex.IsMatch(modifiers, @"\bOptional\b", RegexOptions.IgnoreCase), Regex.IsMatch(modifiers, @"\bByRef\b", RegexOptions.IgnoreCase)));
-        }
-        return result;
-    }
-
-    private static void ValidateDuplicateSignatures(IReadOnlyList<Method> methods, string sourceName, string[] lines)
-    {
+        var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         foreach (var group in methods.GroupBy(m => (m.ClassName.ToUpperInvariant(), m.Name.ToUpperInvariant())))
         {
             var seen = new Dictionary<string, Method>(StringComparer.OrdinalIgnoreCase);
@@ -181,53 +423,80 @@ internal sealed class ClassOverloadValidator
         }
     }
 
-    private static void ValidateCalls(string[] lines, IReadOnlyList<Method> methods, string sourceName)
+    private static void ValidateCalls(CompilationUnitSyntax syntax, string source, IReadOnlyList<Method> methods, string sourceName)
     {
-        string? currentClass = null;
-        var inProcedure = false;
-        var variables = new Dictionary<string, (string Type, bool IsArray)>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < lines.Length; i++)
+        var sourceLines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        foreach (var declaration in syntax.Declarations)
         {
-            var original = lines[i];
-            var line = StripComment(original).Trim();
-            if (line.Length == 0) continue;
-            var classMatch = Regex.Match(line, @"^(?:(?:Public|Private)\s+)?Class\s+([A-Za-z_]\w*)", RegexOptions.IgnoreCase);
-            if (classMatch.Success) { currentClass = classMatch.Groups[1].Value; continue; }
-            if (Regex.IsMatch(line, @"^End\s+Class$", RegexOptions.IgnoreCase)) { currentClass = null; continue; }
-            var procMatch = Regex.Match(line, @"^(?:(?:Public|Private|Static)\s+)?(?:Sub|Function)\s+[A-Za-z_]\w*\s*\((.*)\)", RegexOptions.IgnoreCase);
-            if (procMatch.Success)
+            if (declaration is ClassDeclarationSyntax classDeclaration)
             {
-                inProcedure = true; variables.Clear();
-                foreach (var p in ParseParameters(procMatch.Groups[1].Value)) variables[p.Name] = (p.Type, p.IsArray);
+                foreach (var member in classDeclaration.Members)
+                    switch (member)
+                    {
+                        case SubDeclarationSyntax sub:
+                            ValidateProcedureCalls(sub.Statements, sub.Parameters, classDeclaration.Identifier.Text);
+                            break;
+                        case FunctionDeclarationSyntax function:
+                            ValidateProcedureCalls(function.Statements, function.Parameters, classDeclaration.Identifier.Text);
+                            break;
+                        case ConstructorDeclarationSyntax constructor:
+                            ValidateProcedureCalls(constructor.Statements, constructor.Parameters, classDeclaration.Identifier.Text);
+                            break;
+                    }
                 continue;
             }
-            if (Regex.IsMatch(line, @"^End\s+(?:Sub|Function)$", RegexOptions.IgnoreCase)) { inProcedure = false; variables.Clear(); continue; }
-            if (!inProcedure) continue;
-            var dim = Regex.Match(line, @"^Dim\s+([A-Za-z_]\w*)\s*(\(.*\))?\s+As\s+(?:New\s+)?([A-Za-z_]\w*)", RegexOptions.IgnoreCase);
-            if (dim.Success) variables[dim.Groups[1].Value] = (NormalizeType(dim.Groups[3].Value), dim.Groups[2].Success);
-            foreach (var call in FindCalls(line, currentClass, variables))
+
+            switch (declaration)
             {
-                var candidates = methods.Where(m => m.ClassName.Equals(call.ClassName, StringComparison.OrdinalIgnoreCase) && m.Name.Equals(call.MethodName, StringComparison.OrdinalIgnoreCase)).ToArray();
+                case SubDeclarationSyntax sub:
+                    ValidateProcedureCalls(sub.Statements, sub.Parameters, null);
+                    break;
+                case FunctionDeclarationSyntax function:
+                    ValidateProcedureCalls(function.Statements, function.Parameters, null);
+                    break;
+            }
+        }
+
+        void ValidateProcedureCalls(IReadOnlyList<StatementSyntax> statements, IReadOnlyList<ParameterSyntax> parameters, string? currentClass)
+        {
+            var variables = new Dictionary<string, (string Type, bool IsArray)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var parameter in ParseParameters(parameters))
+                variables[parameter.Name] = (parameter.Type, parameter.IsArray);
+
+            var nodes = statements.SelectMany(SyntaxNodeTraversal.Descendants)
+                .OrderBy(node => node.Span.Start)
+                .ThenBy(node => node.Span.Length);
+            foreach (var node in nodes)
+            {
+                if (node is DimStatementSyntax dim && dim.TypeNameToken is { } typeName)
+                {
+                    variables[dim.IdentifierToken.Text] = (NormalizeType(typeName.Text), dim.IsArray);
+                    continue;
+                }
+                if (node is not CallExpressionSyntax call || call.Target is not MemberAccessExpressionSyntax member ||
+                    member.Expression is not NameExpressionSyntax receiver)
+                    continue;
+
+                var target = receiver.IdentifierToken.Text;
+                string? receiverType = target.Equals("Me", StringComparison.OrdinalIgnoreCase)
+                    ? currentClass
+                    : variables.TryGetValue(target, out var variable) && !variable.IsArray ? variable.Type : null;
+                if (receiverType is null) continue;
+
+                var candidates = methods.Where(method => method.ClassName.Equals(receiverType, StringComparison.OrdinalIgnoreCase) &&
+                    method.Name.Equals(member.NameToken.Text, StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (candidates.Length < 2) continue;
-                ResolveCall(candidates, call.Arguments, variables, sourceName, i + 1, original, call.DisplayName);
+
+                var arguments = call.Arguments;
+                var lineNumber = LineNumberAt(source, call.Span.Start);
+                var original = lineNumber <= sourceLines.Length ? sourceLines[lineNumber - 1] : string.Empty;
+                ResolveCall(candidates, arguments, variables, sourceName, lineNumber,
+                    CompilerDiagnosticRedaction.MaskStringLiterals(original).TrimEnd(), target + "." + member.NameToken.Text);
             }
         }
     }
 
-    private static IEnumerable<CallSite> FindCalls(string line, string? currentClass, IReadOnlyDictionary<string, (string Type, bool IsArray)> variables)
-    {
-        foreach (Match match in Regex.Matches(line, @"\b(?<target>[A-Za-z_]\w*)\.(?<name>[A-Za-z_]\w*)\s*\((?<args>[^()]*)\)", RegexOptions.IgnoreCase))
-        {
-            var target = match.Groups["target"].Value;
-            var name = match.Groups["name"].Value;
-            if (target.Equals("Me", StringComparison.OrdinalIgnoreCase) && currentClass is not null)
-                yield return new CallSite(currentClass, name, "Me." + name, SplitArguments(match.Groups["args"].Value));
-            else if (variables.TryGetValue(target, out var variable) && !variable.IsArray)
-                yield return new CallSite(variable.Type, name, target + "." + name, SplitArguments(match.Groups["args"].Value));
-        }
-    }
-
-    private static void ResolveCall(IReadOnlyList<Method> candidates, IReadOnlyList<string> arguments, Dictionary<string, (string Type, bool IsArray)> variables, string sourceName, int lineNumber, string original, string displayName)
+    private static void ResolveCall(IReadOnlyList<Method> candidates, IReadOnlyList<ExpressionSyntax> arguments, Dictionary<string, (string Type, bool IsArray)> variables, string sourceName, int lineNumber, string original, string displayName)
     {
         var scored = new List<(Method Method, int Score)>();
         foreach (var candidate in candidates)
@@ -239,8 +508,8 @@ internal sealed class ClassOverloadValidator
             for (var index = 0; index < arguments.Count; index++)
             {
                 var parameter = candidate.Parameters[index];
-                var argument = arguments[index].Trim();
-                if (parameter.IsByRef && !IsSimpleVariable(argument)) { valid = false; break; }
+                var argument = arguments[index];
+                if (parameter.IsByRef && argument is not NameExpressionSyntax) { valid = false; break; }
                 var score = MatchScore(parameter, InferType(argument, variables));
                 if (score < 0) { valid = false; break; }
                 total += score;
@@ -323,45 +592,33 @@ internal sealed class ClassOverloadValidator
         return -1;
     }
 
-    private static (string Type, bool IsArray)? InferType(string expression, Dictionary<string, (string Type, bool IsArray)> variables)
+    private static (string Type, bool IsArray)? InferType(ExpressionSyntax expression, Dictionary<string, (string Type, bool IsArray)> variables)
     {
-        var value = expression.Trim();
-        if (variables.TryGetValue(value, out var variable)) return variable;
-        if (Regex.IsMatch(value, "^\"(?:\"\"|[^\"])*\"$")) return ("String", false);
-        if (Regex.IsMatch(value, @"^(True|False)$", RegexOptions.IgnoreCase)) return ("Boolean", false);
-        if (Regex.IsMatch(value, @"^[+-]?\d+$")) return ("Integer", false);
-        if (Regex.IsMatch(value, @"^[+-]?(?:\d+\.\d*|\d*\.\d+)(?:[eE][+-]?\d+)?$")) return ("Double", false);
-        if (Regex.IsMatch(value, @"^(?:DateNumber|DateValue|CDate|CDat)\s*\(", RegexOptions.IgnoreCase)) return ("Date", false);
-        if (Regex.IsMatch(value, @"^Nothing$", RegexOptions.IgnoreCase)) return ("Object", false);
-        return null;
+        return expression switch
+        {
+            NameExpressionSyntax name when variables.TryGetValue(name.IdentifierToken.Text, out var variable) => variable,
+            LiteralExpressionSyntax literal => literal.LiteralToken.Kind switch
+            {
+                SyntaxKind.StringToken => ("String", false),
+                SyntaxKind.TrueKeyword or SyntaxKind.FalseKeyword => ("Boolean", false),
+                SyntaxKind.NumberToken when literal.Value is float or double or decimal => ("Double", false),
+                SyntaxKind.NumberToken => ("Integer", false),
+                SyntaxKind.NothingKeyword => ("Object", false),
+                _ => null
+            },
+            ParenthesizedExpressionSyntax parenthesized => InferType(parenthesized.Expression, variables),
+            UnaryExpressionSyntax unary => InferType(unary.Operand, variables),
+            CallExpressionSyntax { Target: NameExpressionSyntax target }
+                when target.IdentifierToken.Text.Equals("DateNumber", StringComparison.OrdinalIgnoreCase) ||
+                     target.IdentifierToken.Text.Equals("DateValue", StringComparison.OrdinalIgnoreCase) ||
+                     target.IdentifierToken.Text.Equals("CDate", StringComparison.OrdinalIgnoreCase) ||
+                     target.IdentifierToken.Text.Equals("CDat", StringComparison.OrdinalIgnoreCase) => ("Date", false),
+            _ => null
+        };
     }
 
-    private static bool IsSimpleVariable(string value) => Regex.IsMatch(value.Trim(), @"^[A-Za-z_]\w*$");
     private static bool IsScalarBuiltIn(string type) => type.Equals("String", StringComparison.OrdinalIgnoreCase) || type.Equals("Date", StringComparison.OrdinalIgnoreCase) || type.Equals("Boolean", StringComparison.OrdinalIgnoreCase) || NumericRank.ContainsKey(type);
     private static string EffectiveClrType(string type) => type.Equals("Variant", StringComparison.OrdinalIgnoreCase) || type.Equals("Object", StringComparison.OrdinalIgnoreCase) ? "Object" : NormalizeType(type);
     private static string NormalizeType(string type) => type.Trim() switch { var x when x.Equals("Int", StringComparison.OrdinalIgnoreCase) => "Integer", var x when x.Equals("Bool", StringComparison.OrdinalIgnoreCase) => "Boolean", _ => type.Trim() };
 
-    private static List<string> SplitArguments(string value)
-    {
-        var result = new List<string>(); if (string.IsNullOrWhiteSpace(value)) return result;
-        var start = 0; var inString = false; var depth = 0;
-        for (var i = 0; i < value.Length; i++)
-        {
-            if (value[i] == '"') { if (inString && i + 1 < value.Length && value[i + 1] == '"') { i++; continue; } inString = !inString; continue; }
-            if (inString) continue;
-            if (value[i] == '(') depth++; else if (value[i] == ')') depth--; else if (value[i] == ',' && depth == 0) { result.Add(value[start..i].Trim()); start = i + 1; }
-        }
-        result.Add(value[start..].Trim()); return result;
-    }
-
-    private static string StripComment(string line)
-    {
-        var inString = false;
-        for (var i = 0; i < line.Length; i++)
-        {
-            if (line[i] == '"') { if (inString && i + 1 < line.Length && line[i + 1] == '"') { i++; continue; } inString = !inString; }
-            else if (!inString && line[i] == '\'') return line[..i];
-        }
-        return line;
-    }
 }

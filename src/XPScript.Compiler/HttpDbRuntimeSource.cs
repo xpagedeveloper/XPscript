@@ -5,6 +5,7 @@ internal static class HttpDbRuntimeSource
     public const string Code = """
 internal sealed class XPScriptHttpDbSupabase
 {
+    private const int MaxJsonResponseBytes = 16 * 1024 * 1024;
     private readonly XPScriptHttpClient _http = new();
     private readonly string _baseUrl;
     private readonly string _restUrl;
@@ -25,8 +26,15 @@ internal sealed class XPScriptHttpDbSupabase
 
     public double Timeout { get => _http.Timeout; set => _http.Timeout = value; }
     public string CertificateValidation { get => _http.CertificateValidation; set => _http.CertificateValidation = value; }
+    public bool AllowPrivateNetwork { get => _http.AllowPrivateNetwork; set => _http.AllowPrivateNetwork = value; }
     public string BaseUrl => _baseUrl;
     public string Schema => _schema;
+    // HTTP connections are created per request; these lifecycle methods are
+    // intentionally idempotent compatibility operations for database parity.
+    public void Open() { }
+    public void Close() { }
+    public XPScriptAttachmentCollectionV3 Attachments(object? table, object? keyColumn, object? keyValue)
+        => XPScriptDatabaseAttachmentApi.ForSupabase(this, table, keyColumn, keyValue);
 
     public void SetApiKey(object? apiKey) => _apiKey = RequiredText(apiKey, "Supabase API key");
     public void SetBearerToken(object? token) => _bearerToken = XPScriptRuntime.CStr(token).Trim();
@@ -85,7 +93,7 @@ internal sealed class XPScriptHttpDbSupabase
     {
         var name = RequiredSimpleSegment(functionName, "Supabase RPC function");
         ConfigureDataHeaders("return=representation", contentType: true);
-        var response = _http.Post(_restUrl + "/rpc/" + Uri.EscapeDataString(name), XPScriptNativeJson.Stringify(args));
+        var response = _http.Post(_restUrl + "/rpc/" + Uri.EscapeDataString(name), XPScriptNativeJson.Stringify(args), MaxJsonResponseBytes);
         EnsureSuccess(response, "Supabase RPC");
         return ParseJsonOrEmpty(response);
     }
@@ -101,7 +109,7 @@ internal sealed class XPScriptHttpDbSupabase
         _http.SetHeader("Authorization", "Bearer " + _sqlToken);
         _http.SetHeader("Content-Type", "application/json; charset=utf-8");
         _http.SetHeader("Accept", "application/json");
-        var response = _http.Post(_sqlEndpoint, body.ToJsonString());
+        var response = _http.Post(_sqlEndpoint, body.ToJsonString(), MaxJsonResponseBytes);
         EnsureSuccess(response, "Supabase SQL");
         return ParseJsonOrEmpty(response);
     }
@@ -125,10 +133,10 @@ internal sealed class XPScriptHttpDbSupabase
         ConfigureDataHeaders(prefer, contentType: data is not null);
         XPScriptHttpResponse response = method switch
         {
-            "GET" => _http.Get(url),
-            "POST" => _http.Post(url, XPScriptNativeJson.Stringify(data)),
-            "PATCH" => _http.Patch(url, XPScriptNativeJson.Stringify(data)),
-            "DELETE" => _http.Delete(url),
+            "GET" => _http.Get(url, MaxJsonResponseBytes),
+            "POST" => _http.Post(url, XPScriptNativeJson.Stringify(data), MaxJsonResponseBytes),
+            "PATCH" => _http.Send("PATCH", url, XPScriptNativeJson.Stringify(data), MaxJsonResponseBytes),
+            "DELETE" => _http.Send("DELETE", url, null, MaxJsonResponseBytes),
             _ => throw new XPScriptRuntimeException(5, "Unsupported Supabase HTTP operation.")
         };
         EnsureSuccess(response, "Supabase " + method);
@@ -236,6 +244,7 @@ internal sealed class XPScriptHttpDbDominoRest
 
     public double Timeout { get => _http.Timeout; set => _http.Timeout = value; }
     public string CertificateValidation { get => _http.CertificateValidation; set => _http.CertificateValidation = value; }
+    public bool AllowPrivateNetwork { get => _http.AllowPrivateNetwork; set => _http.AllowPrivateNetwork = value; }
     public string BaseUrl => _serverBaseUrl;
     public string DataSource => _dataSource;
     public string BearerToken => _bearerToken;

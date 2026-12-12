@@ -1,4 +1,5 @@
-' Runtime regression for LotusScript-compatible NotesAgent.
+' Runtime regression for the supported NotesAgent properties and execution
+' methods.
 Option Declare
 
 Sub Main()
@@ -26,24 +27,35 @@ Sub Main()
 
     Print "AGENT-NAME=" & agent.Name
     Print "AGENT-OWNER=" & agent.Owner
+    Print "AGENT-COMMON-OWNER=" & agent.CommonOwner
     Print "AGENT-COMMENT=" & agent.Comment
+    Print "AGENT-HAS-RUN-SINCE-MODIFIED=" & CStr(agent.HasRunSinceModified)
     Print "AGENT-ENABLED=" & CStr(agent.IsEnabled)
+    Print "AGENT-IS-NOTES-AGENT=" & CStr(agent.IsNotesAgent)
+    Print "AGENT-IS-PUBLIC=" & CStr(agent.IsPublic)
     Print "AGENT-TRIGGER=" & CStr(agent.Trigger)
-    Print "AGENT-TARGET=" & CStr(agent.Target)
-    Print "AGENT-HTTP-URL=" & agent.HttpURL
     Print "AGENT-ON-BEHALF-OF=" & agent.OnBehalfOf
+    Print "AGENT-NOTES-URL=" & agent.NotesURL
+    Print "AGENT-PARAMETER-DOC-ID=" & agent.ParameterDocID
+    Print "AGENT-SERVER-NAME=" & agent.ServerName
 
     result = agent.Run()
     Print "AGENT-RUN=" & CStr(result)
     Print "AGENT-RETURN-MESSAGE=" & agent.ReturnMessage
+    result = agent.Run("")
+    Print "AGENT-RUN-EMPTY-PARAMETER=" & CStr(result)
 
     Set contextDoc = db.CreateDocument()
     Call contextDoc.ReplaceItemValue("Form", "XPScriptTest")
     Call contextDoc.Save()
+    result = agent.Run(contextDoc.NoteID)
+    Print "AGENT-RUN-WITH-PARAMETER-DOC-ID=" & CStr(result)
     result = agent.RunWithDocumentContext(contextDoc)
     Print "AGENT-RUN-WITH-DOCUMENT-CONTEXT=" & CStr(result)
     result = agent.RunOnServer(contextDoc.NoteID)
     Print "AGENT-RUN-ON-SERVER=" & CStr(result)
+    result = agent.RunOnServer("")
+    Print "AGENT-RUN-ON-SERVER-EMPTY-PARAMETER=" & CStr(result)
     Call contextDoc.Recycle()
 
     Print "AGENT-SERVER-BEGIN Server=" & AGENT_SERVER & " ReplicaID=" & db.ReplicaID

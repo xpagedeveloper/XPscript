@@ -1,0 +1,70 @@
+' Compile-only coverage for the remaining NotesView surface.
+Option Declare
+
+Sub CompileNotesViewSurface()
+    Dim session As NotesSession
+    Dim db As NotesDatabase
+    Dim view As NotesView
+    Dim column As NotesViewColumn
+    Dim columns As Variant
+
+    Set session = New NotesSession()
+    Set db = session.OpenDatabase("", "apps\customers.nsf")
+    Set view = db.GetView("Customers")
+    Print view.Columns
+    columns = view.Columns
+    Set column = columns(0)
+    Print column.Parent.Name
+    Print column.Position
+    Print column.ItemName
+    Print column.Title
+    Print column.Formula
+    Print column.Width
+    Print column.FontFace
+    Print column.FontColor
+    Print column.FontPointSize
+    Print column.FontStyle
+    Print column.IsFontBold
+    Print column.IsFontItalic
+    Print column.IsFontUnderline
+    Print column.IsFontStrikethrough
+    Print column.NumberDigits
+    Print column.NumberFormat
+    Print column.NumberAttrib
+    Print column.IsNumberAttribPunctuated
+    Print column.IsNumberAttribPercent
+    Print column.IsNumberAttribParens
+    Print column.DateFmt
+    Print column.TimeFmt
+    Print column.TimeZoneFmt
+    Print column.TimeDateFmt
+    Print column.ListSep
+    Print column.IsSorted
+    Print column.IsCategory
+    Print column.IsSortDescending
+    Print column.IsHidden
+    Print column.IsResponse
+    Print column.IsHideDetail
+    Print column.IsIcon
+    Print column.IsResize
+    Print column.IsResortAscending
+    Print column.IsResortDescending
+    Print column.IsShowTwistie
+    Print column.IsResortToView
+    Print column.IsSecondaryResort
+    Print column.IsSecondaryResortDescending
+    Print column.IsCaseSensitiveSort
+    Print column.IsAccentSensitiveSort
+    Print column.IsField
+    Print column.IsFormula
+    Print column.IsValidDominoQueryColumn
+    Print column.IsValidDominoQueryField
+    Call column.Recycle()
+    Call view.CreateViewEntryCollection()
+    Call view.CreateViewNavFrom(Nothing)
+    Call view.CreateViewNavMaxLevel(2)
+End Sub
+
+Sub Main()
+    Print "NOTES-VIEW-EXTENDED-SURFACE=COMPILED"
+End Sub

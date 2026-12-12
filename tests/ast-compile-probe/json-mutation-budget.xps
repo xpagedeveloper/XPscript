@@ -1,0 +1,52 @@
+Option Declare
+
+Sub Main()
+    Dim payload As New XPJsonObject
+    Dim nested As XPJsonObject
+    Dim parsed As XPJsonDocument
+    Dim source As String
+    Dim before As String
+    Dim huge As String
+    Dim document As XPJsonDocument
+    Dim root As XPJsonObject
+    Dim arrayValue As XPJsonArray
+    Dim element As XPJsonElement
+
+    huge = String(16777217, "x")
+    Call payload.AppendElement(huge, "large")
+    If payload.Count <> 1 Then Error 9944, "Object AppendElement lost a value larger than the removed payload limit"
+    If Len(payload.Stringify()) < 16777217 Then Error 9945, "JSON stringify truncated a value larger than the removed payload limit"
+    If payload.SizeBytes() < 16777217 Then Error 9946, "XPJsonObject.SizeBytes did not report serialized bytes"
+    If payload.Size <> 1 Then Error 9954, "XPJsonObject.Size did not report property count"
+
+    Set document = JsonParse("{""n"":""Å""}")
+    Set root = document.Root.AsObject()
+    Set element = document.Root
+    If document.Size <> 1 Then Error 9963, "JSON document Size did not report root property count"
+    If document.SizeBytes() <> 14 Then Error 9959, "JSON document SizeBytes mismatch"
+    If root.SizeBytes() <> 14 Then Error 9949, "JSON object SizeBytes mismatch"
+    If root.Size <> 1 Then Error 9955, "JSON object Size did not report property count"
+    If root.Count <> 1 Then Error 9956, "JSON object count changed"
+    If element.SizeBytes() <> 14 Then Error 9960, "JSON element SizeBytes mismatch"
+    If element.Size <> 1 Then Error 9964, "JSON element Size did not report property count"
+    Set arrayValue = JsonParse("[""Å""]").Root.AsArray()
+    If arrayValue.SizeBytes() <> 10 Then Error 9948, "XPJsonArray.SizeBytes did not match serialized byte count"
+    If arrayValue.Size <> 1 Then Error 9957, "XPJsonArray.Size did not report element count"
+    If arrayValue.Count <> 1 Then Error 9958, "JSON array count changed"
+    Dim navigator As New XPJsonNavigator
+    Call navigator.AppendObject("n")
+    Call navigator.AppendElement("Å", "n")
+    If navigator.Size <> 1 Then Error 9965, "JSON navigator Size did not report root property count"
+    If navigator.SizeBytes() <> 14 Then Error 9962, "JSON navigator SizeBytes mismatch"
+
+    Set parsed = New XPJsonDocument
+    Set nested = parsed.Root.AsObject().AppendObject("child")
+    Call nested.Set("padding", String(15000000, "x"))
+    before = parsed.Stringify()
+    huge = String(2000000, "y")
+    Call nested.Set("oversized", huge)
+    If Len(parsed.Stringify()) <= Len(before) Then Error 9952, "Nested JSON mutation did not grow the owner root"
+    If Len(nested.Get("oversized")) <> 2000000 Then Error 9953, "Nested JSON mutation lost the new value"
+
+    Print "JSON_MUTATION_BUDGET_OK"
+End Sub

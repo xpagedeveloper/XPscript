@@ -1,0 +1,139 @@
+name: Language FullTest
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      skip_macos:
+        description: 'Skip the macOS language job for focused parity verification'
+        required: false
+        default: false
+        type: boolean
+      skip_language_fulltest:
+        description: 'Skip the long language corpus for focused CLI/MCP parity verification'
+        required: false
+        default: false
+        type: boolean
+      webiis_only:
+        description: 'Run the focused WebIIS packaging probe on Windows only'
+        required: false
+        default: false
+        type: boolean
+      ast_lexer_only:
+        description: 'Run the focused AST lexer and parsed-cache probe'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  language:
+    env:
+      XPSCRIPT_AST_COMPAT_BASELINE_REF: 394720a6a7fd7ee3c9be1dba78d051682758306f
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v6
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+      - uses: actions/setup-dotnet@v5
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build compiler
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
+      - name: Verify AST Type declaration parser
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --type-declaration-parser-only
+      - name: Verify REST parameter attribute syntax
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --rest-parameter-attributes-only
+      - name: Verify native Declare syntax parser
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --native-declare-parser-only
+      - name: Verify native Declare AST runtime lowering
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --native-declare-runtime-only
+      - name: Verify native Declare application-local packaging
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --native-declare-packaging-only
+      - name: Verify native Declare CLI and MCP parity
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj -c Release -- . --native-declare-only
+      - name: Verify numbered On Error routing through CLI and MCP
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj -c Release -- . --numbered-error-only
+      - name: Verify AST Type lowering runtime semantics
+        timeout-minutes: 10
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --type-lowering-runtime-only
+      - name: Verify AST Exit For runtime and error flow
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --exit-for-runtime-only
+      - name: Verify AST Exit ForAll nearest-loop runtime and error flow
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --exit-forall-runtime-only
+      - name: Restore focused language probe projects
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.skip_language_fulltest || inputs.webiis_only || inputs.ast_lexer_only)) }}
+        shell: pwsh
+        run: |
+          Get-ChildItem ./tests -Recurse -Filter *.csproj | ForEach-Object {
+            dotnet restore $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "Restore failed: $($_.FullName)" }
+          }
+      - name: Verify DefType CLI and MCP runtime parity
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.skip_language_fulltest || inputs.webiis_only || inputs.ast_lexer_only)) }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . --deftype-runtime-only
+      - name: Run Language FullTest, including field and method name coexistence
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.skip_language_fulltest || inputs.webiis_only || inputs.ast_lexer_only)) }}
+        shell: pwsh
+        run: ./.github/scripts/run-fulltests.ps1 -Suite language
+      - name: Verify AST lexer and parsed syntax cache
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.ast_lexer_only && matrix.os == 'ubuntu-latest' }}
+        shell: pwsh
+        run: dotnet run --project ./tests/ast-lexer/AstLexerProbe.csproj -c Release
+      - name: Verify WebIIS package isolation
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.webiis_only && matrix.os == 'windows-latest' }}
+        shell: pwsh
+        run: dotnet run --project ./tests/WebIisPackageProbe/WebIisPackageProbe.csproj -c Release
+      - name: Verify CLI command-line compatibility
+        # Legacy guard coverage remains active while parity suites migrate.
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.webiis_only || inputs.ast_lexer_only)) }}
+        shell: pwsh
+        run: ./tests/cli-compatibility/run-cli-compatibility.ps1
+      - name: Verify legacy compiler removal and generated-code guards
+        shell: pwsh
+        timeout-minutes: 5
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --legacy-guards-only
+      - name: Verify AST source emission for host packaging
+        shell: pwsh
+        timeout-minutes: 5
+        run: dotnet run --project tests/ast-compile-probe -c Release -- --source-emission-only
+      - name: Verify MCP protocol, concurrent requests and AST compilation
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.webiis_only || inputs.ast_lexer_only)) }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $env:XPSCRIPT_TEMP_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-mcp-fulltest'
+          dotnet run --project tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj -c Release -- .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

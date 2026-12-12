@@ -4,57 +4,689 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$fullTestOutputRoot = if (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEST_OUTPUT_ROOT)) {
+  [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT)
+} elseif (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEMP_ROOT)) {
+  Join-Path $env:XPSCRIPT_TEMP_ROOT 'fulltest-output'
+} else {
+  [System.IO.Path]::GetFullPath((Join-Path (Get-Location) 'out/fulltest'))
+}
+$env:XPSCRIPT_TEST_OUTPUT_ROOT = $fullTestOutputRoot
+$fullTestTempRoot = Join-Path (Get-Location) 'out/fulltest-temp'
+if ([string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEMP_ROOT)) {
+  $env:XPSCRIPT_TEMP_ROOT = $fullTestTempRoot
+}
+New-Item -ItemType Directory -Force -Path $env:XPSCRIPT_TEMP_ROOT | Out-Null
+$compatibilityTempRoot = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-compat-temp'
+New-Item -ItemType Directory -Force -Path $compatibilityTempRoot | Out-Null
+$env:XDG_DATA_HOME = Join-Path $compatibilityTempRoot 'xdg-data'
+$env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $compatibilityTempRoot 'bundle-extract'
+New-Item -ItemType Directory -Force -Path $env:XDG_DATA_HOME,$env:DOTNET_BUNDLE_EXTRACT_BASE_DIR | Out-Null
 $compilerDll = (Resolve-Path './src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll').Path
-New-Item -ItemType Directory -Force -Path ./out/fulltest | Out-Null
+New-Item -ItemType Directory -Force -Path $fullTestOutputRoot | Out-Null
 $runtimeTimeoutMilliseconds = 50000
 $compileTimeoutMilliseconds = if ($IsWindows) { 180000 } else { 60000 }
 
 function Invoke-Bounded([string] $fileName, [string[]] $arguments, [int] $timeoutMilliseconds, [string] $label) {
-  $si = [System.Diagnostics.ProcessStartInfo]::new(); $si.FileName = $fileName; $si.UseShellExecute = $false; $si.RedirectStandardOutput = $true; $si.RedirectStandardError = $true
-  foreach ($argument in $arguments) { [void] $si.ArgumentList.Add([string] $argument) }
-  $p = [System.Diagnostics.Process]::new(); $p.StartInfo = $si
+  $stdoutPath = [System.IO.Path]::GetTempFileName()
+  $stderrPath = [System.IO.Path]::GetTempFileName()
+  $p = $null
   try {
     $startedAt = [DateTimeOffset]::UtcNow
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
     Write-Host "FULLTEST_PROCESS_START label=$label timeout_ms=$timeoutMilliseconds utc=$($startedAt.ToString('O'))"
-    if (-not $p.Start()) { throw "Unable to start: $label" }
+    $argumentList = ($arguments | ForEach-Object {
+      $argument = [string]$_
+      if (!$argument.Length -or $argument -match '[\s"]') {
+        '"' + [regex]::Replace($argument, '(\\*)("|$)', {
+          param($match)
+          $slashes = $match.Groups[1].Value
+          $slashes + $slashes + $(if ($match.Groups[2].Value) { '\"' })
+        }) + '"'
+      } else { $argument }
+    }) -join ' '
+    $p = Start-Process -FilePath $fileName -ArgumentList $argumentList -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath -NoNewWindow -PassThru
     Write-Host "FULLTEST_PROCESS_PID label=$label pid=$($p.Id)"
-    $stdoutTask = $p.StandardOutput.ReadToEndAsync(); $stderrTask = $p.StandardError.ReadToEndAsync()
-    if (-not $p.WaitForExit($timeoutMilliseconds)) {
+    $lastProgress = ''
+    $nextProgressMilliseconds = 30000
+    while (-not $p.HasExited -and $timer.ElapsedMilliseconds -lt $timeoutMilliseconds) {
+      if ($timer.ElapsedMilliseconds -ge $nextProgressMilliseconds) {
+        $recent = (Get-Content -LiteralPath $stdoutPath,$stderrPath -Tail 6 -ErrorAction SilentlyContinue) -join "`n"
+        if ($recent -and $recent -ne $lastProgress) {
+          Write-Host "FULLTEST_PROCESS_PROGRESS pid=$($p.Id) elapsed_ms=$($timer.ElapsedMilliseconds)"
+          Write-Host $recent
+          $lastProgress = $recent
+        }
+        $nextProgressMilliseconds += 30000
+      }
+      [void] $p.WaitForExit(100)
+    }
+    if (-not $p.HasExited) {
       $timer.Stop()
       Write-Host "FULLTEST_PROCESS_TIMEOUT label=$label pid=$($p.Id) elapsed_ms=$($timer.ElapsedMilliseconds)"
-      Write-Error "FULLTEST_TIMEOUT: $label (pid=$($p.Id))"
       try { $p.Kill($true) } catch { Write-Warning "Failed to kill ${label}: $_" }
       [void] $p.WaitForExit(10000)
+      Get-Content -LiteralPath $stdoutPath,$stderrPath -Tail 100 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+      # ErrorActionPreference is Stop: report only after terminating the child.
+      Write-Error "FULLTEST_TIMEOUT: $label (pid=$($p.Id))" -ErrorAction Continue
       exit 124
     }
+    $p.WaitForExit()
     $timer.Stop()
     Write-Host "FULLTEST_PROCESS_EXIT label=$label pid=$($p.Id) exit_code=$($p.ExitCode) elapsed_ms=$($timer.ElapsedMilliseconds)"
-    $stdout = $stdoutTask.GetAwaiter().GetResult(); $stderr = $stderrTask.GetAwaiter().GetResult()
+    $stdout = Get-Content -LiteralPath $stdoutPath -Raw -ErrorAction SilentlyContinue
+    $stderr = Get-Content -LiteralPath $stderrPath -Raw -ErrorAction SilentlyContinue
     if ($stdout) { Write-Host $stdout.TrimEnd() }; if ($stderr) { Write-Host $stderr.TrimEnd() }
     return [pscustomobject]@{ ExitCode = $p.ExitCode; Output = $stdout + $stderr }
-  } finally { $p.Dispose() }
+  } finally {
+    Remove-Item -LiteralPath $stdoutPath,$stderrPath -Force -ErrorAction SilentlyContinue
+    if ($p) { $p.Dispose() }
+  }
 }
-function Compile-Xps([string] $source, [string] $name) { Write-Host "FULLTEST_COMPILE=$name"; $r = Invoke-Bounded 'dotnet' @($compilerDll,$source,'-o',"./out/fulltest/$name",'--runtime=false') $compileTimeoutMilliseconds "compile $name"; if ($r.ExitCode -ne 0) { if ($name -eq 'archive-compressed-tar') { Write-Host 'FULLTEST_RETRY_DEBUG=archive-compressed-tar'; $debug = Invoke-Bounded 'dotnet' @($compilerDll,$source,'-o',"./out/fulltest/$name-debug",'--runtime=false','--debug') $compileTimeoutMilliseconds "compile debug $name"; Write-Host $debug.Output }; exit $r.ExitCode } }
-function Get-XpsExe([string] $name) { $plain = "./out/fulltest/$name"; $win = "$plain.exe"; if (Test-Path $win -PathType Leaf) { return (Resolve-Path $win).Path }; if (Test-Path $plain -PathType Leaf) { return (Resolve-Path $plain).Path }; throw "Executable not found: $name" }
-function Run-Xps([string] $source, [string] $name, [string[]] $arguments = @()) { Compile-Xps $source $name; Write-Host "FULLTEST_RUN=$name"; $r = Invoke-Bounded (Get-XpsExe $name) $arguments $runtimeTimeoutMilliseconds "run $name"; if ($r.ExitCode -ne 0) { exit $r.ExitCode }; return $r }
-function Expect-XpsFailure([string] $name, [string[]] $arguments, [string] $label) { $r = Invoke-Bounded (Get-XpsExe $name) $arguments $runtimeTimeoutMilliseconds "security $label"; if ($r.ExitCode -eq 0) { throw "Security probe unexpectedly succeeded: $label" }; if ([string]::IsNullOrWhiteSpace($r.Output)) { throw "Security probe returned no diagnostic: $label" }; if ($r.Output -match 'SharpCompress') { throw "Security diagnostic exposed implementation detail: $label" } }
-function Should-Run([string] $name) { return $Suite -eq 'all' -or $Suite -eq $name }
+function Compile-Xps([string] $source, [string] $name) {
+  $outputPath = Join-Path $fullTestOutputRoot $name
+  Write-Host "FULLTEST_COMPILE=$name"
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$source,'-o',$outputPath,'--runtime=false','--debug') $compileTimeoutMilliseconds "compile $source"
+  if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+}
+function Invoke-CompiledXps([string] $name, [string[]] $arguments, [string] $label) {
+  $assembly = (Resolve-Path (Join-Path (Join-Path $fullTestOutputRoot $name) 'Generated.dll')).Path
+  return Invoke-Bounded 'dotnet' (@($assembly) + $arguments) $runtimeTimeoutMilliseconds $label
+}
+function Run-Xps([string] $source, [string] $name, [string[]] $arguments = @()) {
+  Compile-Xps $source $name
+  Write-Host "FULLTEST_RUN=$name"
+  $r = Invoke-CompiledXps $name $arguments "run $source"
+  if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  return $r
+}
+function Expect-XpsFailure([string] $name, [string[]] $arguments, [string] $label) {
+  $r = Invoke-CompiledXps $name $arguments "security $label"
+  if ($r.ExitCode -eq 0) { throw "Security probe unexpectedly succeeded: $label" }
+  if ([string]::IsNullOrWhiteSpace($r.Output)) { throw "Security probe returned no diagnostic: $label" }
+  if ($r.Output -match 'SharpCompress') { throw "Security diagnostic exposed implementation detail: $label" }
+  if ($name.StartsWith('archive-', [StringComparison]::Ordinal) -and $r.Output -match 'Archive file was not found') {
+    throw "Archive security fixture was not found: $label"
+  }
+}
+function Should-Run([string] $name) {
+  if ($name -eq 'notes' -and ($env:GITHUB_ACTIONS -eq 'true' -or -not $IsWindows)) { return $false }
+  return $Suite -eq 'all' -or $Suite -eq $name
+}
+
+function Test-ArchiveReadOnlyBzip2 {
+  # BZip2("archive-read-only-format"), generated with Python's standard bz2
+  # implementation. Keep the fixture independent of the reader under test
+  # and of externally installed compression tools.
+  $fixtureRoot = Join-Path $fullTestOutputRoot 'archive-read-only-fixtures'
+  New-Item -ItemType Directory -Force -Path $fixtureRoot | Out-Null
+  $fixture = Join-Path $fixtureRoot 'payload.txt.bz2'
+  $extracted = Join-Path $fixtureRoot 'bzip2-extracted.txt'
+  [System.IO.File]::WriteAllBytes($fixture, [Convert]::FromBase64String('QlpoOTFBWSZTWdnh4/MAAAIRgAACL2eVICAAIo9TI0ZPKFMABNEz2MnaEcksn9AyCvi7kinChIbPDx+Y'))
+  if (Test-Path -LiteralPath $extracted) { Remove-Item -LiteralPath $extracted -Force }
+  $result = Run-Xps ./demo/archive/archive-read-only-format-regression.xps archive-read-only-format-regression @($fixture, $extracted)
+  if ($result.Output -notmatch 'ARCHIVE_READ_ONLY_FORMAT=OK') { throw 'Archive BZip2 read-only regression did not complete.' }
+  if ((Get-Content -LiteralPath $extracted -Raw) -cne 'archive-read-only-format') { throw 'Archive BZip2 extraction payload mismatch.' }
+}
+
+if (Should-Run 'runtime') {
+  $baselineRef = $env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF
+  if ([string]::IsNullOrWhiteSpace($baselineRef)) {
+    $runtimeRunnerProbe = Invoke-Bounded 'pwsh' @('-NoProfile','-Command', '$baselineRef = $env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF; if ((-not [string]::IsNullOrWhiteSpace($baselineRef)) -or -not [string]::IsNullOrWhiteSpace($env:TEST_BASELINE_REF)) { throw "Unexpected baseline value: $baselineRef" }; "FULLTEST_RUNNER_SPREADSHEET_BASELINE_SKIPPED=OK"') 30000 'FullTest runner optional Spreadsheet baseline guard'
+    if ($runtimeRunnerProbe.ExitCode -ne 0 -or $runtimeRunnerProbe.Output -notmatch 'FULLTEST_RUNNER_SPREADSHEET_BASELINE_SKIPPED=OK') {
+      throw "FullTest runner optional Spreadsheet baseline guard failed.`n$($runtimeRunnerProbe.Output)"
+    }
+    Write-Host 'AST_SPREADSHEET_PINNED_REFERENCE_PARITY_SKIPPED=BASELINE_NOT_CONFIGURED'
+  } else {
+    Write-Host 'BEGIN FullTest runner configured Spreadsheet baseline guard'
+    if ($baselineRef -notmatch '^[0-9a-fA-F]{40}$') { throw "Invalid AST compatibility baseline commit: $baselineRef" }
+    $runtimeRunnerProbe = Invoke-Bounded 'pwsh' @('-NoProfile','-Command', "`$baselineRef = '$baselineRef'; if (`$baselineRef -notmatch '^[0-9a-fA-F]{40}$') { throw 'Invalid AST compatibility baseline commit' }; 'FULLTEST_RUNNER_SPREADSHEET_BASELINE_GUARD_OK'") 30000 'FullTest runner configured Spreadsheet baseline guard'
+    if ($runtimeRunnerProbe.ExitCode -ne 0 -or $runtimeRunnerProbe.Output -notmatch 'FULLTEST_RUNNER_SPREADSHEET_BASELINE_GUARD_OK') {
+      throw "FullTest runner configured Spreadsheet baseline guard failed.`n$($runtimeRunnerProbe.Output)"
+    }
+    Write-Host 'END FullTest runner configured Spreadsheet baseline guard'
+  }
+}
+
+if ($Suite -eq 'language') {
+  Write-Host 'BEGIN AST debugger source map, breakpoints, stepping and value history'
+  $astDebuggerRestore = Invoke-Bounded 'dotnet' @('restore','./tests/DebuggerCoreProbe/DebuggerCoreProbe.csproj') 300000 'AST debugger probe NuGet restore'
+  if ($astDebuggerRestore.ExitCode -ne 0 -or $astDebuggerRestore.TimedOut) {
+    throw "AST debugger probe NuGet restore failed.`n$($astDebuggerRestore.Output)"
+  }
+  $astDebugger = Invoke-Bounded 'dotnet' @('run','--project','./tests/DebuggerCoreProbe/DebuggerCoreProbe.csproj','-c','Release','--no-restore') 300000 'AST debugger runtime regression'
+  if ($astDebugger.ExitCode -ne 0 -or $astDebugger.Output -notmatch 'DebuggerCoreProbe passed\.') {
+    throw "AST debugger runtime regression failed.`n$($astDebugger.Output)"
+  }
+  Write-Host 'END AST debugger source map, breakpoints, stepping and value history'
+  Write-Host 'BEGIN documented reference runtime callable batch'
+  $referenceRuntimeBatch = Run-Xps './samples/reference-runtime-batch1.xps' 'reference-runtime-batch1'
+  $expectedReferenceRuntimeBatch = @(
+    'INSTRB=3', 'LEFTB=abc', 'RIGHTB=def', 'MIDB=bcd', 'STRLEFT=one', 'STRLEFTBACK=one/two',
+    'STRRIGHT=two/three', 'STRRIGHTBACK=three', 'STRTOKEN=two', 'LSET=abc  !', 'RSET=  abc!',
+    'UCHR=☃', 'UNI=65', 'CVDATE=2026', 'ISLIST=True', 'ISUNKNOWN=True', 'ISNUMERIC=True',
+    'REGEXVALIDATE=True', 'REGEXINVALID=False', 'REGEXMATCHV=12,345,7', 'REGEXMATCHS=9,88',
+    'B64ENC=RnJlZHJpaw==', 'B64DEC=Fredrik'
+  ) -join [Environment]::NewLine
+  if ($referenceRuntimeBatch.Output.Trim() -cne $expectedReferenceRuntimeBatch) {
+    throw "Documented callable runtime batch output mismatch for ./samples/reference-runtime-batch1.xps.`n$($referenceRuntimeBatch.Output)"
+  }
+  Write-Host 'REFERENCE_RUNTIME_BATCH_OK'
+  Write-Host 'END documented reference runtime callable batch'
+  Write-Host 'BEGIN additional documented built-in runtime batch'
+  $referenceRuntimeBatch2 = Run-Xps './samples/reference-runtime-batch2.xps' 'reference-runtime-batch2'
+  $expectedReferenceRuntimeBatch2 = @(
+    'CCUR=12', 'FIX_POSITIVE=3', 'FIX_NEGATIVE=-3', 'FIX_INTEGER=4', 'LTRIM=[x ]', 'RTRIM=[ x]', 'LTRIM_TAB_NEWLINE=True', 'RTRIM_TAB_NEWLINE=True', 'LTRIM_ALL_WHITESPACE=True', 'RTRIM_ALL_WHITESPACE=True', 'STRREVERSE=cba', 'ASC=65', 'STRPOS= 42', 'STRNEG=-42', 'STRZERO=[ 0]', 'NOW_ISDATE=True'
+  ) -join [Environment]::NewLine
+  if ($referenceRuntimeBatch2.Output.Trim() -cne $expectedReferenceRuntimeBatch2) {
+    throw "Documented built-in runtime batch output mismatch for ./samples/reference-runtime-batch2.xps.`n$($referenceRuntimeBatch2.Output)"
+  }
+  foreach ($ascFailure in @(@('asc-empty-error', 'empty string'), @('asc-null-error', 'NULL'))) {
+    $fixture = [string]$ascFailure[0]
+    $label = [string]$ascFailure[1]
+    Compile-Xps "./tests/ast-compile-probe/$fixture.xps" $fixture
+    $ascRuntime = Invoke-CompiledXps $fixture @() "Asc $label input runtime error"
+    if ($ascRuntime.ExitCode -eq 0) { throw "Asc accepted the invalid $label input (tests/ast-compile-probe/$fixture.xps:5).`n$($ascRuntime.Output)" }
+  }
+  Write-Host 'ASC_INVALID_INPUT_ERRORS_OK'
+  foreach ($fixture in @('asc-empty-error', 'asc-null-error')) {
+    $ascMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', "--fixture-only=$fixture") $compileTimeoutMilliseconds "MCP Asc runtime error $fixture"
+    if ($ascMcp.ExitCode -ne 0 -or $ascMcp.Output -notmatch "MCP_FOCUSED_RUNTIME_OK fixture=$fixture") { throw "Asc invalid-input CLI/MCP runtime parity failed (tests/ast-compile-probe/$fixture.xps).`n$($ascMcp.Output)" }
+  }
+  Write-Host 'REFERENCE_RUNTIME_BATCH2_OK'
+  Write-Host 'BEGIN Sqr negative input runtime contract'
+  Compile-Xps './tests/ast-compile-probe/sqr-negative-error.xps' 'sqr-negative-error'
+  $sqrNegative = Invoke-CompiledXps 'sqr-negative-error' @() 'Sqr negative input runtime error'
+  if ($sqrNegative.ExitCode -eq 0 -or $sqrNegative.Output -notmatch 'Invalid procedure call or argument') {
+    throw "Sqr(-1) did not raise the documented invalid-argument error (tests/ast-compile-probe/sqr-negative-error.xps:2).`n$($sqrNegative.Output)"
+  }
+  $sqrNegativeMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=sqr-negative-error') $compileTimeoutMilliseconds 'Sqr negative input CLI/MCP runtime parity'
+  if ($sqrNegativeMcp.ExitCode -ne 0 -or $sqrNegativeMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=sqr-negative-error') {
+    throw "Sqr negative input CLI/MCP runtime parity failed (tests/ast-compile-probe/sqr-negative-error.xps:2).`n$($sqrNegativeMcp.Output)"
+  }
+  Write-Host 'SQR_NEGATIVE_RUNTIME_ERROR_OK'
+  Write-Host 'END Sqr negative input runtime contract'
+  Write-Host 'BEGIN documented date/time built-in CLI/MCP parity'
+  $dateTimeFixtures = @(
+    @{ Name = 'date-runtime-api'; Source = './tests/ast-compile-probe/date-runtime-api-next.xps'; Expected = @('DATE_RUNTIME_API_OK') },
+    @{ Name = 'date-builtins-next'; Source = './tests/ast-compile-probe/date-builtins-next.xps'; Expected = @('DATE_BUILTINS_OK') },
+    @{ Name = 'date-parts-next'; Source = './tests/ast-compile-probe/date-parts-next.xps'; Expected = @('DATE_PARTS_OK') },
+    @{ Name = 'date-values'; Source = './tests/ast-compile-probe/date-values-next.xps'; Expected = @('DATE_VALUES_OK') },
+    @{ Name = 'time-parts-next'; Source = './tests/ast-compile-probe/time-parts-next.xps'; Expected = @('TIME_PARTS_OK') }
+  )
+  foreach ($dateTimeFixture in $dateTimeFixtures) {
+    $fixture = [string]$dateTimeFixture.Name
+    $source = [string]$dateTimeFixture.Source
+    $expectedOutput = @($dateTimeFixture.Expected) -join [Environment]::NewLine
+    Compile-Xps $source $fixture
+    $dateTimeCli = Invoke-CompiledXps $fixture @() "date/time built-in CLI runtime $fixture"
+    if ($dateTimeCli.ExitCode -ne 0 -or $dateTimeCli.Output.Trim() -cne $expectedOutput) {
+      throw "Date/time built-in CLI runtime mismatch ($source).`n$($dateTimeCli.Output)"
+    }
+    $dateTimeMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', "--fixture-only=$fixture") $compileTimeoutMilliseconds "date/time built-in CLI/MCP parity $fixture"
+    if ($dateTimeMcp.ExitCode -ne 0 -or $dateTimeMcp.Output -notmatch "MCP_FOCUSED_RUNTIME_OK fixture=$fixture") {
+      throw "Date/time built-in CLI/MCP parity failed ($source).`n$($dateTimeMcp.Output)"
+    }
+  }
+  Write-Host 'DATE_TIME_BUILTINS_CLI_MCP_OK'
+  Write-Host 'END documented date/time built-in CLI/MCP parity'
+  Write-Host 'BEGIN CCur four-place rounding and CLI/MCP runtime regression'
+  $ccurRuntime = Run-Xps './samples/ccur-currency-rounding.xps' 'ccur-currency-rounding'
+  $expectedCCurRuntime = @('CCUR_POSITIVE_PRECISION=True', 'CCUR_NEGATIVE_PRECISION=True', 'CCUR_TIES_TO_EVEN=True', 'CCUR_STRING=True', 'CCUR_EMPTY=True', 'CCUR_CONSTANT=True', 'CCUR_CURRENCY_BOUNDARIES=True', 'CCUR_TYPE=CURRENCY') -join [Environment]::NewLine
+  if ($ccurRuntime.ExitCode -ne 0 -or $ccurRuntime.Output.Trim() -cne $expectedCCurRuntime) { throw "CCur currency rounding CLI regression failed (samples/ccur-currency-rounding.xps:4).`n$($ccurRuntime.Output)" }
+  $ccurRuntimeMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=ccur-currency-rounding') $compileTimeoutMilliseconds 'CCur CLI/MCP runtime parity'
+  if ($ccurRuntimeMcp.ExitCode -ne 0 -or $ccurRuntimeMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=ccur-currency-rounding') { throw "CCur CLI/MCP runtime parity failed.`n$($ccurRuntimeMcp.Output)" }
+  $currencyIntegralRuntime = Run-Xps './tests/ast-compile-probe/currency-integral-interop.xps' 'currency-integral-interop'
+  if ($currencyIntegralRuntime.ExitCode -ne 0 -or $currencyIntegralRuntime.Output.Trim() -cne 'CURRENCY_INTEGRAL_INTEROP_OK') { throw "Currency/integer interoperability CLI regression failed (tests/ast-compile-probe/currency-integral-interop.xps:4).`n$($currencyIntegralRuntime.Output)" }
+  Write-Host 'BEGIN initialized module Date ByRef runtime regression'
+  $moduleDateByRefRuntime = Run-Xps './tests/ast-compile-probe/initialized-module-date-next.xps' 'initialized-module-date-next'
+  if ($moduleDateByRefRuntime.ExitCode -ne 0 -or $moduleDateByRefRuntime.Output.Trim() -cne 'INITIALIZED_MODULE_DATE_BYREF_OK') { throw "Initialized module Date ByRef regression failed (tests/ast-compile-probe/initialized-module-date-next.xps:10).`n$($moduleDateByRefRuntime.Output)" }
+  $moduleDateByRefMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=initialized-module-date-next') $compileTimeoutMilliseconds 'Initialized module Date ByRef CLI/MCP runtime parity'
+  if ($moduleDateByRefMcp.ExitCode -ne 0 -or $moduleDateByRefMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=initialized-module-date-next') { throw "Initialized module Date ByRef CLI/MCP parity failed.`n$($moduleDateByRefMcp.Output)" }
+  Write-Host 'INITIALIZED_MODULE_DATE_BYREF_OK'
+  Write-Host 'END initialized module Date ByRef runtime regression'
+  foreach ($overflowCase in @(@('ccur-overflow','positive'), @('ccur-negative-overflow','negative'))) {
+    $fixture = [string]$overflowCase[0]
+    $sign = [string]$overflowCase[1]
+    Compile-Xps "./tests/ast-compile-probe/$fixture.xps" $fixture
+    $ccurOverflow = Invoke-CompiledXps $fixture @() "CCur $sign Currency range runtime error"
+    if ($ccurOverflow.ExitCode -eq 0 -or $ccurOverflow.Output -notmatch 'Currency range') { throw "CCur $sign value outside the Currency range did not produce the documented runtime error (tests/ast-compile-probe/$fixture.xps:7).`n$($ccurOverflow.Output)" }
+  }
+  Write-Host 'CCUR_CURRENCY_ROUNDING_OK'
+  Write-Host 'CCUR_CURRENCY_RANGE_ERROR_OK'
+  Write-Host 'END CCur four-place rounding and CLI/MCP runtime regression'
+  $referenceRuntimeBatch3 = Run-Xps './samples/reference-runtime-batch3.xps' 'reference-runtime-batch3'
+  $expectedReferenceRuntimeBatch3 = @(
+    'ABS_FRACTION=True', 'INT_NEGATIVE=-4', 'ROUND_DEFAULT=3', 'ROUND_DIGITS=True', 'ROUND_TIES_TO_EVEN=True', 'ROUND_NEGATIVE_PLACES=True', 'ROUND_FRACTIONAL_PLACES=True', 'FORMAT_DEFAULT=12345', 'FORMAT_MASK=012345'
+  ) -join [Environment]::NewLine
+  if ($referenceRuntimeBatch3.Output.Trim() -cne $expectedReferenceRuntimeBatch3) {
+    throw "Documented numeric and formatting runtime batch output mismatch for ./samples/reference-runtime-batch3.xps.`n$($referenceRuntimeBatch3.Output)"
+  }
+  Write-Host 'REFERENCE_RUNTIME_BATCH3_OK'
+  $referenceRuntimeBatch3Mcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=reference-runtime-batch3') $compileTimeoutMilliseconds 'Round CLI/MCP runtime parity'
+  if ($referenceRuntimeBatch3Mcp.ExitCode -ne 0 -or $referenceRuntimeBatch3Mcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=reference-runtime-batch3') { throw "Round CLI/MCP runtime parity failed (samples/reference-runtime-batch3.xps).`n$($referenceRuntimeBatch3Mcp.Output)" }
+  $referenceRuntimeBatch4 = Run-Xps './samples/reference-runtime-batch4.xps' 'reference-runtime-batch4'
+  $expectedReferenceRuntimeBatch4 = @(
+    'BASE64_ENCODE_CHARSET=QQA=', 'BASE64_DECODE_CHARSET=A', 'TOBASE64_CHARSET=QQA=', 'FROMBASE64_CHARSET=A'
+  ) -join [Environment]::NewLine
+  if ($referenceRuntimeBatch4.Output.Trim() -cne $expectedReferenceRuntimeBatch4) {
+    throw "Documented Base64 charset runtime batch output mismatch for ./samples/reference-runtime-batch4.xps.`n$($referenceRuntimeBatch4.Output)"
+  }
+  Write-Host 'REFERENCE_RUNTIME_BATCH4_OK'
+  $referenceRuntimeBatch5 = Run-Xps './samples/reference-runtime-batch5.xps' 'reference-runtime-batch5'
+  $expectedReferenceRuntimeBatch5 = @('TIMER_RANGE=True', 'TIMER_TYPE=SINGLE', 'RANDOMIZE_NO_SEED=True', 'RND_ZERO_REPEAT=True', 'RND_NEGATIVE_REPEAT=True', 'RND_POSITIVE_RANGE=True', 'RND_SEEDED_SEQUENCE=True', 'RND_SEEDED_NEXT=True', 'RND_NUMERIC_PROMOTION=True', 'RND_TYPE=SINGLE', 'RANDOMIZE_EXPLICIT_TIMER_REPLAY=True') -join [Environment]::NewLine
+  if ($referenceRuntimeBatch5.Output.Trim() -cne $expectedReferenceRuntimeBatch5) {
+    throw "Documented Rnd seed runtime batch output mismatch for ./samples/reference-runtime-batch5.xps.`n$($referenceRuntimeBatch5.Output)"
+  }
+  $referenceRuntimeBatch5Mcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=reference-runtime-batch5') $compileTimeoutMilliseconds 'Rnd CLI/MCP runtime parity'
+  if ($referenceRuntimeBatch5Mcp.ExitCode -ne 0 -or $referenceRuntimeBatch5Mcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=reference-runtime-batch5') {
+    throw "Documented Rnd seed CLI/MCP runtime parity failed (samples/reference-runtime-batch5.xps).`n$($referenceRuntimeBatch5Mcp.Output)"
+  }
+  Write-Host 'REFERENCE_RUNTIME_BATCH5_OK'
+  $strCompare = Run-Xps './tests/ast-compile-probe/strcompare-runtime-next.xps' 'strcompare-runtime-next'
+  $expectedStrCompare = @('STRCOMPARE_EQUAL=0', 'STRCOMPARE_ORDER=-1') -join [Environment]::NewLine
+  if ($strCompare.Output.Trim() -cne $expectedStrCompare) {
+    throw "StrCompare runtime output mismatch for ./tests/ast-compile-probe/strcompare-runtime-next.xps.`n$($strCompare.Output)"
+  }
+  Write-Host 'STRCOMPARE_RUNTIME_OK'
+  Write-Host 'END additional documented built-in runtime batch'
+  Write-Host 'BEGIN InstrB documented byte-position regression'
+  $instrBRuntime = Run-Xps './tests/ast-compile-probe/instrb-runtime-next.xps' 'instrb-runtime-next'
+  $expectedInstrB = @('INSTRB_DEFAULT=2', 'INSTRB_START=5', 'INSTRB_BYTE_POSITION=3', 'INSTRB_MISSING=0', 'INSTRB_EMPTY=4') -join [Environment]::NewLine
+  if ($instrBRuntime.Output.Trim() -cne $expectedInstrB) {
+    throw "InstrB byte-position regression failed for ./tests/ast-compile-probe/instrb-runtime-next.xps.`n$($instrBRuntime.Output)"
+  }
+  Write-Host 'INSTRB_BYTE_POSITION_OK'
+  Write-Host 'END InstrB documented byte-position regression'
+  Write-Host 'BEGIN RegexValidate and RegexMatch CLI/MCP runtime regression'
+  $regexRuntime = Run-Xps './tests/ast-compile-probe/regex-runtime.xps' 'regex-runtime'
+  if ($regexRuntime.ExitCode -ne 0 -or $regexRuntime.Output -notmatch 'REGEX_RUNTIME=OK' -or $regexRuntime.Output -notmatch 'REGEX_MAX_LENGTH=OK' -or $regexRuntime.Output -notmatch 'REGEX_NO_MATCH_EMPTY=OK') { throw "Regex runtime regression failed.`n$($regexRuntime.Output)" }
+  $regexRuntimeMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=regex-runtime') $compileTimeoutMilliseconds 'Regex CLI/MCP runtime parity'
+  if ($regexRuntimeMcp.ExitCode -ne 0 -or $regexRuntimeMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=regex-runtime') { throw "Regex CLI/MCP runtime parity failed.`n$($regexRuntimeMcp.Output)" }
+  Compile-Xps './tests/ast-compile-probe/regex-invalid-pattern.xps' 'regex-invalid-pattern'
+  $regexInvalidPattern = Invoke-CompiledXps 'regex-invalid-pattern' @() 'invalid Regex pattern runtime error'
+  if ($regexInvalidPattern.ExitCode -eq 0 -or $regexInvalidPattern.Output -notmatch 'Regex pattern is invalid') { throw "Invalid Regex pattern did not produce the documented runtime error (tests/ast-compile-probe/regex-invalid-pattern.xps:4).`n$($regexInvalidPattern.Output)" }
+  Compile-Xps './tests/ast-compile-probe/regex-pattern-too-long.xps' 'regex-pattern-too-long'
+  $regexPatternTooLong = Invoke-CompiledXps 'regex-pattern-too-long' @() 'Regex maximum pattern length runtime error'
+  if ($regexPatternTooLong.ExitCode -eq 0 -or $regexPatternTooLong.Output -notmatch 'at most 4096 characters') { throw "Regex pattern longer than 4096 characters did not produce the documented runtime error (tests/ast-compile-probe/regex-pattern-too-long.xps:11).`n$($regexPatternTooLong.Output)" }
+  Compile-Xps './tests/ast-compile-probe/regex-control-character.xps' 'regex-control-character'
+  $regexControlCharacter = Invoke-CompiledXps 'regex-control-character' @() 'Regex control character runtime error'
+  if ($regexControlCharacter.ExitCode -eq 0 -or $regexControlCharacter.Output -notmatch 'contains a control character') { throw "Regex control character did not produce the documented runtime error (tests/ast-compile-probe/regex-control-character.xps:7).`n$($regexControlCharacter.Output)" }
+  Compile-Xps './tests/ast-compile-probe/regex-timeout.xps' 'regex-timeout'
+  $regexTimeout = Invoke-CompiledXps 'regex-timeout' @() 'Regex 250 ms timeout runtime error'
+  if ($regexTimeout.ExitCode -eq 0 -or $regexTimeout.Output -notmatch '(?i)timed out|timeout') { throw "Regex matching did not enforce the documented timeout (tests/ast-compile-probe/regex-timeout.xps:12).`n$($regexTimeout.Output)" }
+  foreach ($regexFailure in @(
+      @{ Name = 'regex-invalid-pattern'; Label = 'invalid pattern' },
+      @{ Name = 'regex-pattern-too-long'; Label = 'pattern length limit' },
+      @{ Name = 'regex-control-character'; Label = 'control character' },
+      @{ Name = 'regex-timeout'; Label = 'matching timeout' }
+    )) {
+    $regexFailureMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', "--fixture-only=$($regexFailure.Name)") $compileTimeoutMilliseconds "MCP Regex $($regexFailure.Label) runtime error"
+    if ($regexFailureMcp.ExitCode -ne 0 -or $regexFailureMcp.Output -notmatch "MCP_FOCUSED_RUNTIME_OK fixture=$($regexFailure.Name)") { throw "MCP Regex $($regexFailure.Label) runtime error mismatch (tests/ast-compile-probe/$($regexFailure.Name).xps).`n$($regexFailureMcp.Output)" }
+  }
+  Write-Host 'REGEX_CLI_MCP_RUNTIME_OK'
+  Write-Host 'REGEX_INVALID_PATTERN_ERROR_OK'
+  Write-Host 'REGEX_PATTERN_LENGTH_LIMIT_OK'
+  Write-Host 'REGEX_CONTROL_CHARACTER_LIMIT_OK'
+  Write-Host 'REGEX_TIMEOUT_OK'
+  Write-Host 'END RegexValidate and RegexMatch CLI/MCP runtime regression'
+  Write-Host 'BEGIN scalar module initializer CLI/MCP runtime regression'
+  $moduleInitializer = Run-Xps './samples/module-initializer-function-call.xps' 'module-initializer-function-call'
+  $moduleInitializerOutput = $moduleInitializer.Output.Trim()
+  if ($moduleInitializer.ExitCode -ne 0 -or $moduleInitializerOutput -ne [string]::Join([Environment]::NewLine, @('41','42','initialized','41','-41'))) { throw "Module initializer CLI runtime regression failed.`n$($moduleInitializer.Output)" }
+  $moduleInitializerParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=module-initializer-function-call') $compileTimeoutMilliseconds 'Module initializer CLI/MCP runtime parity'
+  if ($moduleInitializerParity.ExitCode -ne 0 -or $moduleInitializerParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=module-initializer-function-call') { throw "Module initializer CLI/MCP runtime parity failed.`n$($moduleInitializerParity.Output)" }
+  Write-Host 'MODULE_INITIALIZER_CLI_MCP_RUNTIME_OK'
+  Write-Host 'END scalar module initializer CLI/MCP runtime regression'
+  Write-Host 'BEGIN scalar module initializer type diagnostic'
+  $moduleInitializerTypeError = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/module-initializer-function-type-error.xps','-o',(Join-Path $fullTestOutputRoot 'module-initializer-function-type-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Module initializer function result type diagnostic'
+  if ($moduleInitializerTypeError.ExitCode -eq 0 -or $moduleInitializerTypeError.Output -notmatch 'XPS2001') { throw 'Incompatible scalar module initializer function result was not rejected.' }
+  $moduleInitializerTypeParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=module-initializer-function-type-error') $compileTimeoutMilliseconds 'Module initializer function CLI/MCP type diagnostic parity'
+  if ($moduleInitializerTypeParity.ExitCode -ne 0 -or $moduleInitializerTypeParity.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=module-initializer-function-type-error') { throw "Module initializer function CLI/MCP diagnostic parity failed.`n$($moduleInitializerTypeParity.Output)" }
+  Write-Host 'MODULE_INITIALIZER_FUNCTION_TYPE_DIAGNOSTIC_OK'
+  Write-Host 'BEGIN CORE_UNSUPPORTED_PARAMETER_CLI_MCP_DIAGNOSTIC'
+  $unsupportedParameterDiagnostic = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=core-unsupported-parameter-error') $compileTimeoutMilliseconds 'Unsupported parameter CLI/MCP diagnostic parity'
+  if ($unsupportedParameterDiagnostic.ExitCode -ne 0 -or $unsupportedParameterDiagnostic.TimedOut -or $unsupportedParameterDiagnostic.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=core-unsupported-parameter-error') { throw "Unsupported parameter CLI/MCP diagnostic parity failed (tests/ast-compile-probe/core-unsupported-parameter-error.xps).`n$($unsupportedParameterDiagnostic.Output)" }
+  Write-Host 'END CORE_UNSUPPORTED_PARAMETER_CLI_MCP_DIAGNOSTIC'
+  Write-Host 'BEGIN EMPTY_STATEMENT_CLI_MCP_DIAGNOSTIC'
+  $emptyStatementDiagnostic = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=colon-empty-statement-error') $compileTimeoutMilliseconds 'Empty statement CLI/MCP diagnostic parity'
+  if ($emptyStatementDiagnostic.ExitCode -ne 0 -or $emptyStatementDiagnostic.TimedOut -or $emptyStatementDiagnostic.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=colon-empty-statement-error') { throw "Empty statement CLI/MCP diagnostic parity failed (tests/ast-compile-probe/colon-empty-statement-error.xps).`n$($emptyStatementDiagnostic.Output)" }
+  Write-Host 'END EMPTY_STATEMENT_CLI_MCP_DIAGNOSTIC'
+  Write-Host 'END scalar module initializer type diagnostic'
+  Write-Host 'BEGIN AST Exit Do nearest-loop runtime regression'
+  $exitDo = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--exit-do-runtime-only') $compileTimeoutMilliseconds 'AST Exit Do nested-loop and error-flow regression'
+  if ($exitDo.ExitCode -ne 0 -or $exitDo.Output -notmatch 'AST_EXIT_DO_RUNTIME_OK exit-do' -or
+      $exitDo.Output -notmatch 'AST_EXIT_DO_RUNTIME_OK exit-do-error-flow' -or
+      $exitDo.Output -notmatch 'AST_EXIT_DO_OUTSIDE_LOOP_REJECTED') { throw "AST Exit Do regression failed.`n$($exitDo.Output)" }
+  Write-Host 'END AST Exit Do nearest-loop runtime regression'
+  Write-Host 'BEGIN AST numbered On Error handler routing'
+  $numberedErrorHandlers = Run-Xps ./tests/ast-compile-probe/on-error-numbered.xps on-error-numbered
+  if ($numberedErrorHandlers.Output -notmatch '(?m)^MAIL-22\r?$' -or
+      $numberedErrorHandlers.Output -notmatch '(?m)^TRAP-23\r?$' -or
+      $numberedErrorHandlers.Output -notmatch '(?m)^AFTER-22\r?$' -or
+      $numberedErrorHandlers.Output -notmatch '(?m)^AFTER-23\r?$') {
+    throw "AST numbered On Error handler routing failed.`n$($numberedErrorHandlers.Output)"
+  }
+  Write-Host 'END AST numbered On Error handler routing'
+  Write-Host 'BEGIN AST Resume label runtime CLI/MCP regression'
+  $resumeLabel = Run-Xps ./tests/ast-compile-probe/resume-label-runtime.xps resume-label-runtime
+  if ($resumeLabel.Output -notmatch '(?m)^RESUME_LABEL_RUNTIME=OK\r?$') { throw "AST Resume label runtime regression failed (tests/ast-compile-probe/resume-label-runtime.xps).`n$($resumeLabel.Output)" }
+  $resumeLabelMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-label-runtime') $compileTimeoutMilliseconds 'Resume label CLI/MCP runtime parity'
+  if ($resumeLabelMcp.ExitCode -ne 0 -or $resumeLabelMcp.TimedOut -or $resumeLabelMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-label-runtime') { throw "AST Resume label MCP runtime regression failed (tests/ast-compile-probe/resume-label-runtime.xps).`n$($resumeLabelMcp.Output)" }
+  Write-Host 'END AST Resume label runtime CLI/MCP regression'
+  Write-Host 'BEGIN AST Resume Next loop runtime CLI/MCP regression'
+  $resumeLoops = Run-Xps ./tests/ast-compile-probe/resume-loops.xps resume-loops
+  if ($resumeLoops.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('3','11','12'))) { throw "AST Resume Next loop runtime regression failed (tests/ast-compile-probe/resume-loops.xps).`n$($resumeLoops.Output)" }
+  $resumeLoopsMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-loops') $compileTimeoutMilliseconds 'Resume Next loop CLI/MCP runtime parity'
+  if ($resumeLoopsMcp.ExitCode -ne 0 -or $resumeLoopsMcp.TimedOut -or $resumeLoopsMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-loops') { throw "AST Resume Next loop MCP runtime regression failed (tests/ast-compile-probe/resume-loops.xps).`n$($resumeLoopsMcp.Output)" }
+  Write-Host 'END AST Resume Next loop runtime CLI/MCP regression'
+  Write-Host 'BEGIN AST GoSub Resume Next loop runtime CLI/MCP regression'
+  $goSubResumeNextLoop = Run-Xps ./tests/ast-compile-probe/gosub-resume-next-loop.xps gosub-resume-next-loop
+  $expectedGoSubResumeNextLoop = [string]::Join([Environment]::NewLine, @('recovered','recovered','3','GOSUB_RESUME_NEXT_LOOP_OK'))
+  if ($goSubResumeNextLoop.Output.Trim() -ne $expectedGoSubResumeNextLoop) { throw "AST GoSub Resume Next loop regression failed (tests/ast-compile-probe/gosub-resume-next-loop.xps).`n$($goSubResumeNextLoop.Output)" }
+  $goSubResumeNextLoopMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=gosub-resume-next-loop') $compileTimeoutMilliseconds 'GoSub Resume Next loop CLI/MCP runtime parity'
+  if ($goSubResumeNextLoopMcp.ExitCode -ne 0 -or $goSubResumeNextLoopMcp.TimedOut -or $goSubResumeNextLoopMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=gosub-resume-next-loop') { throw "AST GoSub Resume Next loop MCP runtime regression failed (tests/ast-compile-probe/gosub-resume-next-loop.xps).`n$($goSubResumeNextLoopMcp.Output)" }
+  Write-Host 'END AST GoSub Resume Next loop runtime CLI/MCP regression'
+  Write-Host 'BEGIN AST Notes runtime text-only dependency gate'
+  $notesTextOnly = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-runtime-text-only-next') $compileTimeoutMilliseconds 'AST Notes runtime text-only CLI/MCP parity'
+  if ($notesTextOnly.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=notes-runtime-text-only-next') { throw 'AST Notes runtime text-only dependency check did not complete.' }
+  Write-Host 'END AST Notes runtime text-only dependency gate'
+  $baselineWorktree = $null
+  $baselineCompiler = $env:XPSCRIPT_LEGACY_COMPILER_PATH
+  $compatibilityOutputRoot = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-compat-output'
+  $previousTestOutputRoot = $env:XPSCRIPT_TEST_OUTPUT_ROOT
+  $env:XPSCRIPT_TEST_OUTPUT_ROOT = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-cli-output'
+  try {
+    if (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_AST_COMPAT_BASELINE_REF)) {
+      $baselineRef = $env:XPSCRIPT_AST_COMPAT_BASELINE_REF
+      if ($baselineRef -notmatch '^[0-9a-fA-F]{40}$') { throw "Invalid AST compatibility baseline commit: $baselineRef" }
+      $baselineTempRoot = if (-not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { $env:RUNNER_TEMP }
+        elseif (-not [string]::IsNullOrWhiteSpace($env:TEMP)) { $env:TEMP }
+        elseif (-not [string]::IsNullOrWhiteSpace($env:TMPDIR)) { $env:TMPDIR }
+        else { Join-Path $fullTestTempRoot 'ast-compat-baseline-temp' }
+      New-Item -ItemType Directory -Force -Path $baselineTempRoot | Out-Null
+      $baselineWorktree = Join-Path $baselineTempRoot "xpscript-ast-compat-$($baselineRef.Substring(0,12))"
+      if (Test-Path -LiteralPath $baselineWorktree) { throw "AST compatibility baseline path already exists: $baselineWorktree" }
+      $fetch = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'fetch','--no-tags','--depth=1','origin',$baselineRef) 120000 'fetch pre-migration main reference source'
+      if ($fetch.ExitCode -ne 0) { throw "Could not fetch pre-migration main reference source.`n$($fetch.Output)" }
+      $add = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','add','--detach',$baselineWorktree,$baselineRef) 120000 'create pre-migration main reference worktree'
+      if ($add.ExitCode -ne 0) { throw "Could not create pre-migration main reference worktree.`n$($add.Output)" }
+      $baselineProject = Join-Path $baselineWorktree 'src/XPScript.Compiler/XPScript.Compiler.csproj'
+      $build = Invoke-Bounded 'dotnet' @('build',$baselineProject,'-c','Release','--verbosity','quiet') 600000 'build pre-migration main reference compiler'
+      if ($build.ExitCode -ne 0) { throw "Could not build pre-migration main reference compiler.`n$($build.Output)" }
+      $baselineCompiler = Join-Path $baselineWorktree 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
+      if (-not (Test-Path -LiteralPath $baselineCompiler)) { throw "Pre-migration reference compiler was not produced: $baselineCompiler" }
+      Write-Host "AST_COMPAT_PRE_MIGRATION_BASELINE=$baselineRef"
+    }
+
+    $compatibilityArguments = @('-NoProfile','-File','./tests/ast-compat/run-ast-compat.ps1','-OutputRoot',$compatibilityOutputRoot)
+    if (-not [string]::IsNullOrWhiteSpace($baselineCompiler)) {
+      $compatibilityArguments += @('-PublishedCompilerPath',$baselineCompiler)
+    }
+    $includeCompatibilityArguments = @($compatibilityArguments + @('-OnlyName','include-nested-relative-and-bare'))
+    $includeCompatibility = Invoke-Bounded 'pwsh' $includeCompatibilityArguments 300000 'focused nested relative and bare Include compatibility regression'
+    if ($includeCompatibility.ExitCode -ne 0 -or $includeCompatibility.Output -notmatch 'AST compatibility baseline passed: 1 deterministic programs') {
+      throw "Focused nested relative and bare Include compatibility regression failed.`n$($includeCompatibility.Output)"
+    }
+    Write-Host 'AST_COMPATIBILITY_FOCUSED_INCLUDE=OK'
+    $sectionSize = 14
+    $sectionListArguments = @($compatibilityArguments + @('-SectionSize', $sectionSize, '-ListSections'))
+    $sectionList = Invoke-Bounded 'pwsh' $sectionListArguments 30000 'list AST compatibility corpus sections'
+    if ($sectionList.ExitCode -ne 0 -or $sectionList.Output -notmatch 'AST_COMPATIBILITY_SECTION_COUNT=(\d+)') {
+      throw "Could not determine AST compatibility corpus sections.`n$($sectionList.Output)"
+    }
+    $sectionCount = [int]$Matches[1]
+    for ($section = 1; $section -le $sectionCount; $section++) {
+      Write-Host "BEGIN AST compatibility FullTest section $section/$sectionCount"
+      $sectionArguments = @($compatibilityArguments + @('-SectionSize', $sectionSize, '-Section', $section))
+      $sectionResult = Invoke-Bounded 'pwsh' $sectionArguments 600000 "AST compatibility corpus section $section/$sectionCount"
+      $sectionMarker = "AST_COMPATIBILITY_SECTION_PASSED=$section/$sectionCount"
+      if ($sectionResult.ExitCode -ne 0 -or $sectionResult.Output -notmatch [regex]::Escape($sectionMarker)) {
+        throw "AST compatibility corpus section $section/$sectionCount failed.`n$($sectionResult.Output)"
+      }
+      Write-Host "END AST compatibility FullTest section $section/$sectionCount"
+    }
+    Write-Host "AST_COMPATIBILITY_CORPUS_PASSED sections=$sectionCount section_size=$sectionSize"
+    if ($sectionCount -lt 1) {
+      throw 'AST compatibility corpus did not contain any sections.'
+    }
+    $diagnosticArguments = @('-NoProfile','-File','./tests/ast-compat/run-diagnostic-compat.ps1','-OutputRoot',$compatibilityOutputRoot)
+    if (-not [string]::IsNullOrWhiteSpace($baselineCompiler)) {
+      $diagnosticArguments += @('-PublishedCompilerPath',$baselineCompiler)
+    }
+    $diagnosticCompatibility = Invoke-Bounded 'pwsh' $diagnosticArguments 300000 'pre-migration main/AST diagnostic compatibility'
+    if ($diagnosticCompatibility.ExitCode -ne 0 -or $diagnosticCompatibility.Output -notmatch 'AST_DIAGNOSTIC=OK' -or
+        $diagnosticCompatibility.Output -notmatch 'AST_DIAGNOSTIC_STRUCTURED=OK' -or
+        ($baselineCompiler -and $diagnosticCompatibility.Output -notmatch 'LEGACY_DIAGNOSTIC=OK')) {
+      throw "Pre-migration main/AST diagnostic compatibility failed.`n$($diagnosticCompatibility.Output)"
+    }
+  } finally {
+    $env:XPSCRIPT_TEST_OUTPUT_ROOT = $previousTestOutputRoot
+    if ($baselineWorktree -and (Test-Path -LiteralPath $baselineWorktree)) {
+      $remove = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','remove','--force',$baselineWorktree) 120000 'remove pre-migration main reference worktree'
+      if ($remove.ExitCode -ne 0) { Write-Warning "Could not remove pre-migration main reference worktree: $($remove.Output)" }
+    }
+  }
+}
+
+if ((Should-Run 'runtime') -and -not [string]::IsNullOrWhiteSpace($baselineRef)) {
+  if ($baselineRef -notmatch '^[0-9a-fA-F]{40}$') { throw "Invalid AST compatibility baseline commit: $baselineRef" }
+  $baselineTempRoot = if (-not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { $env:RUNNER_TEMP }
+    elseif (-not [string]::IsNullOrWhiteSpace($env:TEMP)) { $env:TEMP }
+    elseif (-not [string]::IsNullOrWhiteSpace($env:TMPDIR)) { $env:TMPDIR }
+    else { Join-Path $fullTestTempRoot 'ast-compat-baseline-temp' }
+  New-Item -ItemType Directory -Force -Path $baselineTempRoot | Out-Null
+  $baselineWorktree = Join-Path $baselineTempRoot "xpscript-ast-spreadsheet-reference-$($baselineRef.Substring(0,12))"
+  if (Test-Path -LiteralPath $baselineWorktree) { throw "AST Spreadsheet reference path already exists: $baselineWorktree" }
+  try {
+    $existingBaseline = $env:XPSCRIPT_LEGACY_COMPILER_PATH
+    if ([string]::IsNullOrWhiteSpace($existingBaseline)) {
+      $fetch = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'fetch','--no-tags','--depth=1','origin',$baselineRef) 120000 'fetch pinned Spreadsheet reference source'
+      if ($fetch.ExitCode -ne 0) { throw "Could not fetch pinned Spreadsheet reference source.`n$($fetch.Output)" }
+      $add = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','add','--detach',$baselineWorktree,$baselineRef) 120000 'create pinned Spreadsheet reference worktree'
+      if ($add.ExitCode -ne 0) { throw "Could not create pinned Spreadsheet reference worktree.`n$($add.Output)" }
+      $baselineProject = Join-Path $baselineWorktree 'src/XPScript.Compiler/XPScript.Compiler.csproj'
+      $build = Invoke-Bounded 'dotnet' @('build',$baselineProject,'-c','Release','--verbosity','quiet') 600000 'build pinned Spreadsheet reference compiler'
+      if ($build.ExitCode -ne 0) { throw "Could not build pinned Spreadsheet reference compiler.`n$($build.Output)" }
+      $baselineCompiler = Join-Path $baselineWorktree 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'
+    } else {
+      $baselineCompiler = $existingBaseline
+    }
+    if (-not (Test-Path -LiteralPath $baselineCompiler)) { throw "Pinned Spreadsheet reference compiler was not produced: $baselineCompiler" }
+    $env:XPSCRIPT_SPREADSHEET_REFERENCE_COMPILER = $baselineCompiler
+    Write-Host "AST_SPREADSHEET_REFERENCE_BASELINE=$baselineRef"
+    $spreadsheetFixturesRestore = Invoke-Bounded 'dotnet' @('restore','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj') $compileTimeoutMilliseconds 'Spreadsheet security fixture restore'
+    if ($spreadsheetFixturesRestore.ExitCode -ne 0) { throw "Spreadsheet security fixture restore failed.`n$($spreadsheetFixturesRestore.Output)" }
+    $spreadsheetArgs = @('run','--project','./tests/AstSpreadsheetRuntimeProbe','-c','Release')
+    $sheetAst = Invoke-Bounded 'dotnet' $spreadsheetArgs 300000 'native spreadsheet AST/pinned-reference/normal, XLSX safety and CSV parity'
+    if ($sheetAst.ExitCode -ne 0 -or $sheetAst.Output -notmatch 'AST_SPREADSHEET_RUNTIME_OK' -or $sheetAst.Output -notmatch 'AST_SPREADSHEET_PINNED_REFERENCE_PARITY_OK') { throw "Pinned Spreadsheet compatibility comparison failed.`n$($sheetAst.Output)" }
+    Write-Host 'AST_SPREADSHEET_PINNED_REFERENCE_PARITY=OK'
+  } finally {
+    Remove-Item Env:XPSCRIPT_SPREADSHEET_REFERENCE_COMPILER -ErrorAction SilentlyContinue
+    if ((-not $existingBaseline) -and (Test-Path -LiteralPath $baselineWorktree)) {
+      $remove = Invoke-Bounded 'git' @('-C',(Get-Location).Path,'worktree','remove','--force',$baselineWorktree) 120000 'remove pinned Spreadsheet reference worktree'
+      if ($remove.ExitCode -ne 0) { Write-Warning "Could not remove pinned Spreadsheet reference worktree: $($remove.Output)" }
+    }
+  }
+}
 
 Write-Host "FULLTEST_SUITE=$Suite"
+if (($env:GITHUB_ACTIONS -eq 'true' -or -not $IsWindows) -and ($Suite -eq 'all' -or $Suite -eq 'notes')) {
+  Write-Host 'NOTES_FULLTEST_SKIPPED=LOCAL_WINDOWS_ONLY'
+}
+if ($Suite -eq 'notes' -and -not $IsWindows -and $env:GITHUB_ACTIONS -ne 'true') {
+  throw 'Notes FullTest is local Windows-only.'
+}
 
 if (Should-Run 'language') {
   Write-Host '=== LANGUAGE FULLTEST ==='
+  Write-Host 'BEGIN AST generated-build failure diagnostics'
+  $generatedBuildDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--generated-build-failure-diagnostics-only') $compileTimeoutMilliseconds 'AST generated-build failure diagnostics'
+  if ($generatedBuildDiagnostics.ExitCode -ne 0 -or $generatedBuildDiagnostics.TimedOut -or $generatedBuildDiagnostics.Output -notmatch 'AST_GENERATED_BUILD_FAILURE_DIAGNOSTICS_OK') { throw "AST generated-build failure diagnostics failed.`n$($generatedBuildDiagnostics.Output)" }
+  Write-Host 'END AST generated-build failure diagnostics'
+  Write-Host 'BEGIN AST reserved-identifier syntax ownership'
+  $reservedSyntax = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--reserved-identifier-syntax-only') $compileTimeoutMilliseconds 'AST reserved-identifier syntax ownership'
+  if ($reservedSyntax.ExitCode -ne 0 -or $reservedSyntax.Output -notmatch 'AST_RESERVED_IDENTIFIER_SYNTAX_OK') { throw "AST reserved-identifier syntax ownership failed.`n$($reservedSyntax.Output)" }
+  Write-Host 'END AST reserved-identifier syntax ownership'
+  $reservedFixtures = @('reserved-identifier-error','reserved-identifier-application-local-error','reserved-identifier-body-parameter-error','reserved-identifier-type-error','reserved-identifier-module-global-error','reserved-identifier-enum-error','reserved-identifier-function-error','reserved-identifier-property-error')
+  foreach ($fixture in $reservedFixtures) {
+    Write-Host "BEGIN AST reserved-identifier CLI/MCP diagnostic $fixture"
+    $reservedDiagnostic = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', "--diagnostic-fixture-only=$fixture") $compileTimeoutMilliseconds "AST reserved-identifier CLI/MCP $fixture"
+    if ($reservedDiagnostic.ExitCode -ne 0 -or $reservedDiagnostic.TimedOut -or $reservedDiagnostic.Output -notmatch "MCP_FOCUSED_DIAGNOSTIC_OK fixture=$fixture") { throw "AST reserved-identifier diagnostic failed for $fixture.`n$($reservedDiagnostic.Output)" }
+    Write-Host "END AST reserved-identifier CLI/MCP diagnostic $fixture"
+  }
+  Write-Host 'BEGIN AST allowed reserved-name member-scope CLI runtime'
+  $reservedMemberScope = Invoke-Bounded 'dotnet' @($compilerDll,'ast-run','./tests/ast-compile-probe/reserved-identifier-member-scope.xps','--debug') $compileTimeoutMilliseconds 'AST allowed reserved-name member-scope CLI runtime'
+  if ($reservedMemberScope.ExitCode -ne 0 -or $reservedMemberScope.TimedOut -or $reservedMemberScope.Output -notmatch 'RESERVED_IDENTIFIER_MEMBER_SCOPE_OK') { throw "AST allowed reserved-name member-scope CLI runtime failed.`n$($reservedMemberScope.Output)" }
+  Write-Host 'END AST allowed reserved-name member-scope CLI runtime'
+  Write-Host 'BEGIN AST escaped quote lexer and CLI/MCP parity'
+  $escapedQuote = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=string-quote-invalid-variable') $compileTimeoutMilliseconds 'AST escaped quote CLI/MCP diagnostic parity'
+  if ($escapedQuote.ExitCode -ne 0 -or $escapedQuote.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=string-quote-invalid-variable') { throw "AST escaped quote diagnostic parity failed: $($escapedQuote.Output)" }
+  Write-Host 'END AST escaped quote lexer and CLI/MCP parity'
+  Write-Host 'BEGIN AST size-literal positive CLI runtime'
+  $sizeLiteralRuntime = Run-Xps './tests/ast-compile-probe/size-literals.xps' 'size-literals'
+  if ($sizeLiteralRuntime.Output -notmatch '(?m)^SIZE_LITERALS_OK=2048:104857600:3221225472\r?$') { throw 'AST size-literal positive CLI runtime failed.' }
+  Write-Host 'END AST size-literal positive CLI runtime'
+  Write-Host 'BEGIN AST size-literal positive MCP runtime'
+  $sizeLiteralMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=size-literals', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST size-literal positive CLI/MCP runtime parity'
+  if ($sizeLiteralMcp.ExitCode -ne 0 -or $sizeLiteralMcp.TimedOut -or $sizeLiteralMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=size-literals') { throw "AST size-literal positive MCP runtime failed.`n$($sizeLiteralMcp.Output)" }
+  Write-Host 'END AST size-literal positive MCP runtime'
+  Write-Host 'BEGIN AST size-literal invalid diagnostics CLI/MCP'
+  $sizeLiteralDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--size-literals-diagnostics-only', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST size-literal invalid diagnostics CLI/MCP parity'
+  if ($sizeLiteralDiagnostics.ExitCode -ne 0 -or $sizeLiteralDiagnostics.TimedOut -or $sizeLiteralDiagnostics.Output -notmatch 'SIZE_LITERAL_DIAGNOSTICS_OK') { throw "AST size-literal invalid diagnostics CLI/MCP parity failed.`n$($sizeLiteralDiagnostics.Output)" }
+  Write-Host 'END AST size-literal invalid diagnostics CLI/MCP'
+  Write-Host 'BEGIN AST DefType syntax diagnostics'
+  $invalidDefType = Invoke-Bounded 'dotnet' @($compilerDll, 'ast-compile', './samples/core-invalid-deftype-range-error.xps', '-o', (Join-Path $fullTestOutputRoot 'core-invalid-deftype-range-error'), '--runtime=false', '--debug') $compileTimeoutMilliseconds 'AST invalid DefType range'
+  if ($invalidDefType.TimedOut -or $invalidDefType.ExitCode -eq 0 -or
+      $invalidDefType.Output -notmatch 'XPS1012' -or
+      $invalidDefType.Output -notmatch 'core-invalid-deftype-range-error\.xps:1:' -or
+      $invalidDefType.Output -notmatch 'A-1') {
+    throw "Invalid DefType range did not produce the expected AST syntax diagnostic.`n$($invalidDefType.Output)"
+  }
+  Write-Host 'END AST DefType syntax diagnostics'
+  $jsonParseScope = Invoke-Bounded 'dotnet' @($compilerDll,'ast-run','./tests/ast-compile-probe/jsonparse-member-scope.xps','--no-daemon','--debug') $compileTimeoutMilliseconds 'AST JsonParse member scope'
+  if ($jsonParseScope.ExitCode -ne 0 -or $jsonParseScope.Output -notmatch '(?m)^JSONPARSE_MEMBER_SCOPE_OK\r?$') { throw "JsonParse member scope regression: $($jsonParseScope.Output)" }
+  $functionNotByRef = Run-Xps ./samples/function-not-byref-regression.xps function-not-byref-regression
+  if ($functionNotByRef.Output -notmatch 'FUNCTION-NOT-BYREF=OK') { throw 'Boolean default-ByRef function under Not regression failed.' }
+  Write-Host 'BEGIN AST Variant ForAll array CLI runtime'
+  $variantForAllArray = Run-Xps ./tests/ast-compile-probe/variant-forall-array.xps variant-forall-array
+  if ($variantForAllArray.Output -notmatch '(?m)^VARIANT_FORALL_OK\r?$') { throw "AST Variant ForAll array CLI runtime failed.`n$($variantForAllArray.Output)" }
+  Write-Host 'END AST Variant ForAll array CLI runtime'
+  if ($IsWindows) {
+    $byrefFocused = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1') 600000 'AST ByRef focused regression'
+    if ($byrefFocused.ExitCode -ne 0 -or $byrefFocused.Output -notmatch 'AST_CLI_CHECKPOINT=byref-cross-platform-complete') { throw "AST ByRef focused regression failed: $($byrefFocused.Output)" }
+  } else {
+    Write-Host 'AST_BYREF_FOCUSED_REGRESSION_SKIPPED=dependency-free Windows coverage is authoritative'
+  }
+  $arraySignatures = Invoke-Bounded 'pwsh' @('-File','./tests/ast-compile-probe/run-ast-array-signature.ps1') 180000 'AST array parameter syntax and explicit migration guards'
+  if ($arraySignatures.ExitCode -ne 0 -or $arraySignatures.Output -notmatch 'AST_ARRAY_SIGNATURES_OK') { throw 'AST array signature regression failed.' }
+  $astCliShards = @(
+    @{ Name = 'shard-1'; Script = 'run-ast-cli.ps1'; Arguments = @('-Shard', '1'); Completion = 'AST_CLI_CHECKPOINT=shard-1-complete' },
+    @{ Name = 'shard-2'; Script = 'run-ast-cli-shard-2.ps1'; Arguments = @(); Completion = 'AST_CLI_CHECKPOINT=shard-2-complete' },
+    @{ Name = 'shard-3'; Script = 'run-ast-cli-shard-3.ps1'; Arguments = @(); Completion = 'AST_CLI_CHECKPOINT=shard-3-complete' },
+    @{ Name = 'shard-4'; Script = 'run-ast-cli-shard-4.ps1'; Arguments = @(); Completion = 'AST_CLI_CHECKPOINT=shard-4-complete' },
+    @{ Name = 'shard-5'; Script = 'run-ast-cli-shard-5.ps1'; Arguments = @(); Completion = 'AST_CLI_CHECKPOINT=shard-5-complete' },
+    @{ Name = 'shard-6'; Script = 'run-ast-cli-shard-6.ps1'; Arguments = @(); Completion = 'AST_CLI_CHECKPOINT=shard-6-complete' }
+  )
+  foreach ($shard in $astCliShards) {
+    $shardArguments = @('-NoProfile', '-File', "./tests/ast-compile-probe/$($shard.Script)") + $shard.Arguments
+    $shardResult = Invoke-Bounded 'pwsh' $shardArguments 1800000 "AST CLI $($shard.Name)"
+    if ($shardResult.ExitCode -ne 0 -or $shardResult.Output -notmatch [regex]::Escape($shard.Completion)) {
+      throw "AST CLI $($shard.Name) failed or omitted its completion marker.`n$($shardResult.Output)"
+    }
+    Write-Host "AST_CLI_SHARD_OK=$($shard.Name)"
+  }
+  Write-Host 'BEGIN AST runtime-feature selection CLI/MCP runtime'
+  $runtimeFeatureSelection = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.','--fixture-only=runtime-feature-selection',"--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST runtime-feature selection CLI/MCP runtime'
+  if ($runtimeFeatureSelection.ExitCode -ne 0 -or $runtimeFeatureSelection.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=runtime-feature-selection') {
+    throw "AST runtime-feature selection CLI/MCP runtime regression failed.`n$($runtimeFeatureSelection.Output)"
+  }
+  Write-Host 'END AST runtime-feature selection CLI/MCP runtime'
+  Write-Host 'FULLTEST_CHECKPOINT=ast-finalizer-seam-start'
+  $finalizerFixture = (Resolve-Path './tests/ast-compile-probe/class-lifecycle.xps').Path
+  $finalizerTestTarget = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-finalizer-seam'
+  $finalizerNormalTarget = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-finalizer-normal'
+  $previousFinalizerMode = $env:XPSCRIPT_AST_FINALIZER_TEST
+  try {
+    $env:XPSCRIPT_AST_FINALIZER_TEST = '1'
+    $finalizerTestCompile = Invoke-Bounded 'dotnet' @($compilerDll, 'ast-compile', $finalizerFixture, '-o', $finalizerTestTarget, '--debug') 180000 'AST finalizer test-seam compile'
+  } finally {
+    if ($null -eq $previousFinalizerMode) { Remove-Item Env:\XPSCRIPT_AST_FINALIZER_TEST -ErrorAction SilentlyContinue }
+    else { $env:XPSCRIPT_AST_FINALIZER_TEST = $previousFinalizerMode }
+  }
+  if ($finalizerTestCompile.ExitCode -ne 0) { throw "AST finalizer test-seam compilation failed.`n$($finalizerTestCompile.Output)" }
+  $previousFinalizerMode = $env:XPSCRIPT_AST_FINALIZER_TEST
+  try {
+    $env:XPSCRIPT_AST_FINALIZER_TEST = '1'
+    $finalizerTestRun = Invoke-Bounded 'dotnet' @((Join-Path $finalizerTestTarget 'Generated.dll')) 30000 'AST finalizer test-seam execution'
+  } finally {
+    if ($null -eq $previousFinalizerMode) { Remove-Item Env:\XPSCRIPT_AST_FINALIZER_TEST -ErrorAction SilentlyContinue }
+    else { $env:XPSCRIPT_AST_FINALIZER_TEST = $previousFinalizerMode }
+  }
+  if ($finalizerTestRun.ExitCode -ne 0 -or $finalizerTestRun.Output -notmatch 'AST_FINALIZER_SEAM_ENABLED') { throw "AST finalizer test seam was not enabled.`n$($finalizerTestRun.Output)" }
+  $previousFinalizerMode = $env:XPSCRIPT_AST_FINALIZER_TEST
+  try {
+    Remove-Item Env:\XPSCRIPT_AST_FINALIZER_TEST -ErrorAction SilentlyContinue
+    $finalizerNormalCompile = Invoke-Bounded 'dotnet' @($compilerDll, 'ast-compile', $finalizerFixture, '-o', $finalizerNormalTarget, '--debug') 180000 'AST normal finalizer compile'
+  } finally {
+    if ($null -eq $previousFinalizerMode) { Remove-Item Env:\XPSCRIPT_AST_FINALIZER_TEST -ErrorAction SilentlyContinue }
+    else { $env:XPSCRIPT_AST_FINALIZER_TEST = $previousFinalizerMode }
+  }
+  if ($finalizerNormalCompile.ExitCode -ne 0) { throw "AST normal finalizer compilation failed.`n$($finalizerNormalCompile.Output)" }
+  $previousFinalizerMode = $env:XPSCRIPT_AST_FINALIZER_TEST
+  try {
+    $env:XPSCRIPT_AST_FINALIZER_TEST = '1'
+    $finalizerNormalRun = Invoke-Bounded 'dotnet' @((Join-Path $finalizerNormalTarget 'Generated.dll')) 30000 'AST normal finalizer execution'
+  } finally {
+    if ($null -eq $previousFinalizerMode) { Remove-Item Env:\XPSCRIPT_AST_FINALIZER_TEST -ErrorAction SilentlyContinue }
+    else { $env:XPSCRIPT_AST_FINALIZER_TEST = $previousFinalizerMode }
+  }
+  if ($finalizerNormalRun.ExitCode -ne 0 -or $finalizerNormalRun.Output -match 'AST_FINALIZER_SEAM_ENABLED') { throw "AST finalizer test seam leaked into a normal compile.`n$($finalizerNormalRun.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=ast-finalizer-seam-complete'
+  $astLexer = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-lexer/AstLexerProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST lexer and compatibility regression'
+  if ($astLexer.ExitCode -ne 0) { exit $astLexer.ExitCode }
+  $astBinding = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-binding/AstBindingProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST semantic binder regression'
+  if ($astBinding.ExitCode -ne 0) { exit $astBinding.ExitCode }
+  if ($astBinding.Output -notmatch 'AST_BINDING_NOTES_NATIVE_ROUTES_OK') { throw 'AST native Notes routing regression missing.' }
+  foreach ($marker in @('AST_BINDING_INT32_LONG_ARITHMETIC_OK','AST_BINDING_APPLICATION_NATIVE_OK','AST_BINDING_SPREADSHEET_NATIVE_OK','AST_BINDING_HTTP_NATIVE_OK','AST_BINDING_XML_NATIVE_OK','AST_BINDING_CSV_NATIVE_OK','AST_BINDING_RECEIVER_DIAGNOSTICS_OK','AST_BINDING_DECLARED_CALL_DIAGNOSTICS_OK','AST_BINDING_TYPE_DIAGNOSTICS_OK','AST_BINDING_COLLECTION_TYPES_OK','AST_BINDING_VARIANT_SEMANTICS_OK','AST_BINDING_OBJECT_SEMANTICS_OK','AST_BINDING_NULL_EMPTY_NOTHING_SEMANTICS_OK','AST_BINDING_BRIDGE_RUNTIME_FEATURE_DETECTION_OK')) {
+    if ($astBinding.Output -notmatch $marker) { throw "AST semantic binder regression missing: $marker" }
+  }
+  $emission = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-emission/AstEmissionProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'bound C# emission'
+  if ($emission.ExitCode -ne 0) { exit $emission.ExitCode }
+  if ($emission.Output -notmatch 'AST_EMISSION_OK') { throw 'Bound C# emission regression failed.' }
+  $astCompile = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST XPscript compile probe'
+  if ($astCompile.ExitCode -ne 0 -or $astCompile.Output -notmatch 'AST_XPS_COMPILE_OK') { throw 'AST XPscript compile probe failed.' }
+  if ($astCompile.Output -notmatch 'AST_COMPILATION_UNIT_OK') { throw 'AST compilation-unit regression failed.' }
+  # Keep incompatible override signature regression first while inheritance semantics are active.
+  $overrideBad = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/class-override-signature-error.xps','-o',(Join-Path $fullTestOutputRoot 'class-override-signature-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'incompatible class override diagnostic'
+  if ($overrideBad.ExitCode -eq 0) { throw 'Incompatible class override unexpectedly compiled.' }
+  if ($overrideBad.Output -notmatch 'XPS2007' -or $overrideBad.Output -notmatch 'incompatible override') { throw 'Incompatible class override did not produce XPS2007.' }
+  $overrideGood = Run-Xps ./samples/class-override-signature-ok.xps class-override-signature-ok
+  if ($overrideGood.Output -notmatch "(?m)^7\s*$") { throw 'Compatible class override regression failed.' }
+
+  # Cover property overrides separately from method overrides.
+  $propertyOverrideBad = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/class-property-override-signature-error.xps','-o',(Join-Path $fullTestOutputRoot 'class-property-override-signature-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'incompatible property override diagnostic'
+  if ($propertyOverrideBad.ExitCode -eq 0) { throw 'Incompatible property override unexpectedly compiled.' }
+  if ($propertyOverrideBad.Output -notmatch 'XPS2007' -or $propertyOverrideBad.Output -notmatch 'incompatible override') { throw 'Incompatible property override did not produce XPS2007.' }
+  $propertyOverrideGood = Run-Xps ./samples/class-property-override-signature-ok.xps class-property-override-signature-ok
+  if ($propertyOverrideGood.Output -notmatch "(?m)^base:child\s*$") { throw 'Compatible property override regression failed.' }
+
+  # Keep the smallest Parent visibility regression first while inheritance semantics are active.
+  $parentPrivate = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/class-parent-private-error.xps','-o',(Join-Path $fullTestOutputRoot 'class-parent-private-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Parent private access diagnostic'
+  if ($parentPrivate.ExitCode -eq 0) { throw 'Parent private access unexpectedly compiled.' }
+  if ($parentPrivate.Output -notmatch 'XPS2009' -or $parentPrivate.Output -notmatch 'Private base member') { throw 'Parent private access did not produce XPS2009.' }
+
+  # Keep the focused inheritance contract near the front while class migration is active.
+  $inheritance = Run-Xps ./samples/class-inheritance-contract.xps class-inheritance-contract
+  if ($inheritance.Output -notmatch 'INHERIT=base:touch\|base:touch\|base:touch:property') { throw 'Class inheritance Me/Parent contract regression failed.' }
+  if ($inheritance.Output -notmatch 'CHILD_DELETE[\s\S]*BASE_DELETE') { throw 'Class Delete inheritance order regression failed.' }
+
   # Keep the smallest regression for the latest compiler failure first.
   $isNothing = Run-Xps ./samples/is-nothing-unary-not-regression.xps is-nothing-unary-not-regression
   if ($isNothing.Output -notmatch 'IS-NOTHING=OK') { throw 'Is Nothing unary-Not rewrite regression failed.' }
 
-  # Keep the smallest regression for the latest runtime/compiler interaction first.
-  $functionNotByRef = Run-Xps ./samples/function-not-byref-regression.xps function-not-byref-regression
-  if ($functionNotByRef.Output -notmatch 'FUNCTION-NOT-BYREF=OK') { throw 'Boolean default-ByRef function under Not regression failed.' }
-
   # Keep the smallest regression for the latest compiler failure first.
-  $r = Invoke-Bounded 'dotnet' @($compilerDll,'./samples/function-result-name-conflict-error.xps','-o','./out/fulltest/function-result-name-conflict-error','--runtime=false') $compileTimeoutMilliseconds 'function result name conflict'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/function-result-name-conflict-error.xps','-o',(Join-Path $fullTestOutputRoot 'function-result-name-conflict-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'function result name conflict'
   if ($r.ExitCode -eq 0) { throw 'Function result name conflict unexpectedly compiled.' }
   if ($r.Output -notmatch 'XPS2014' -or $r.Output -notmatch 'conflicts with the function result name') { throw 'Function result name conflict did not produce XPS2014.' }
 
@@ -68,25 +700,188 @@ if (Should-Run 'language') {
 
 if (Should-Run 'notes') {
   Write-Host '=== NOTES FULLTEST ==='
-  foreach ($sample in @('notes-full-domino-runtime-test','notes-mail-surface','notes-mail-no-mime-surface')) { Compile-Xps "./samples/$sample.xps" $sample }
-  $r = Invoke-Bounded 'dotnet' @($compilerDll,'./samples/notes-document-send-surface.xps','-o','./out/fulltest/notes-send','--runtime=false') $compileTimeoutMilliseconds 'NotesDocument.Send diagnostics'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $notesCollectionCountSource = './tests/ast-compile-probe/notes-document-collection-count-arithmetic.xps'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesCollectionCountSource,'-o',(Join-Path $fullTestOutputRoot 'notes-document-collection-count-arithmetic'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes collection Count Long arithmetic'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  Write-Host 'NOTES_COLLECTION_COUNT_LONG_ARITHMETIC_OK'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/notes-document-send-surface.xps','-o',(Join-Path $fullTestOutputRoot 'ast-notes-send'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'NotesDocument.Send diagnostics'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   if ($r.Output -notmatch 'warning: NotesDocument\.Send attachForm=True is not supported') { throw 'Expected NotesDocument.Send attachForm compiler warning was not emitted.' }
-  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj','-c','Release','--','./samples/notes-database-query-access-runtime-test.xps','./out/fulltest/notes-query-access') $compileTimeoutMilliseconds 'Notes QueryAccess surface'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
-  if (-not $IsWindows -and $env:RUNNER_OS -eq 'Linux') { $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj','-c','Release','--','NotesSession','NotesDocument','NotesDatabase','NotesDatabaseAccess') $compileTimeoutMilliseconds 'Notes surface audit'; if ($r.ExitCode -ne 0) { exit $r.ExitCode } }
+  Write-Host 'BEGIN NotesDocument.Send MCP warning parity'
+  $notesSendWarningMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--notes-send-warning-only') $compileTimeoutMilliseconds 'NotesDocument.Send CLI/MCP warning parity'
+  if ($notesSendWarningMcp.ExitCode -ne 0 -or $notesSendWarningMcp.Output -notmatch 'MCP_NOTES_SEND_WARNING_OK') { throw "NotesDocument.Send MCP warning parity failed.`n$($notesSendWarningMcp.Output)" }
+  Write-Host 'END NotesDocument.Send MCP warning parity'
+  # A core-only Notes program must compile without activating MIME dependencies
+  # or initializing an installed Notes client. This also covers server companions.
+  $notesCoreAstPath = Join-Path $fullTestOutputRoot 'notes-session-core-ast'
+  $notesCoreAst = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/notes-session-core-next.xps','-o',$notesCoreAstPath,'--debug') $compileTimeoutMilliseconds 'Core-only Notes AST compile'
+  if ($notesCoreAst.ExitCode -ne 0) { exit $notesCoreAst.ExitCode }
+  $notesCoreAstRun = Invoke-Bounded 'dotnet' @("$notesCoreAstPath/Generated.dll") $runtimeTimeoutMilliseconds 'Core-only Notes AST run'
+  if ($notesCoreAstRun.ExitCode -ne 0 -or $notesCoreAstRun.Output.Trim() -ne 'NOTES_SESSION_CORE_OK') { throw 'Core-only Notes AST regression failed.' }
+  Write-Host 'BEGIN Notes Is Nothing AST CLI/MCP parity'
+  $notesNothingParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-session-core-next') $compileTimeoutMilliseconds 'Notes Is Nothing AST CLI/MCP parity'
+  if ($notesNothingParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=notes-session-core-next') { throw 'Notes Is Nothing CLI/MCP parity probe did not complete.' }
+  Write-Host 'END Notes Is Nothing AST CLI/MCP parity'
+  $notesTypedLocalsParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-session-identity') $compileTimeoutMilliseconds 'Typed Notes local CLI/MCP compile parity'
+  if ($notesTypedLocalsParity.Output -notmatch 'MCP_FOCUSED_COMPILE_OK fixture=notes-session-identity') { throw 'Typed Notes local CLI/MCP compile parity probe did not complete.' }
+  Write-Host 'TYPED_NOTES_LOCAL_CLI_MCP_COMPILE_PARITY_OK'
+  $notesVariantValues = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/notes-variant-value-receiver-error.xps','-o',(Join-Path $fullTestOutputRoot 'notes-variant-value-receiver'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes declared Variant item-value receiver diagnostic'
+  if ($notesVariantValues.ExitCode -eq 0 -or $notesVariantValues.Output -notmatch 'XPS1012' -or $notesVariantValues.Output -notmatch 'notes-variant-value-receiver-error\.xps:6:11') { throw "Declared Variant nested indexed Notes item-value calls must preserve the CLI source diagnostic until dynamic receiver dispatch is defined.`n$($notesVariantValues.Output)" }
+  $notesVariantValuesMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=notes-variant-value-receiver-error') $compileTimeoutMilliseconds 'Notes declared Variant item-value CLI/MCP diagnostic parity'
+  if ($notesVariantValuesMcp.ExitCode -ne 0 -or $notesVariantValuesMcp.TimedOut -or $notesVariantValuesMcp.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=notes-variant-value-receiver-error') { throw "Notes declared Variant item-value CLI/MCP diagnostic parity failed.`n$($notesVariantValuesMcp.Output)" }
+  Write-Host 'NOTES_VARIANT_VALUE_RECEIVER_DIAGNOSTIC_PARITY_OK'
+  Write-Host 'BEGIN NotesAgent RunOnServer CLI/MCP compile parity'
+  $notesAgentParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-agent-runtime-test') $compileTimeoutMilliseconds 'NotesAgent RunOnServer CLI/MCP compile parity'
+  if ($notesAgentParity.ExitCode -ne 0 -or $notesAgentParity.TimedOut -or $notesAgentParity.Output -notmatch 'MCP_FOCUSED_COMPILE_OK fixture=notes-agent-runtime-test') { throw "NotesAgent RunOnServer CLI/MCP compile parity failed.`n$($notesAgentParity.Output)" }
+  Write-Host 'NOTES_AGENT_RUN_ON_SERVER_CLI_MCP_COMPILE_PARITY_OK'
+  Write-Host 'END NotesAgent RunOnServer CLI/MCP compile parity'
+  Write-Host 'BEGIN Notes module initializer type validation'
+  $notesModuleInitializerSource = './tests/ast-compile-probe/notes-module-initializer-type-error.xps'
+  $notesModuleInitializer = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesModuleInitializerSource,'-o',(Join-Path $fullTestOutputRoot 'notes-module-initializer-type-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes module initializer type diagnostic'
+  if ($notesModuleInitializer.ExitCode -eq 0 -or $notesModuleInitializer.Output -notmatch 'XPS2001' -or $notesModuleInitializer.Output -notmatch 'notes-module-initializer-type-error\.xps:3:') { throw 'Notes module initializer type mismatch diagnostic did not preserve XPS2001 and its source line.' }
+  $notesModulePropertyInitializerSource = './tests/ast-compile-probe/notes-module-initializer-property-type-error.xps'
+  $notesModulePropertyInitializer = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesModulePropertyInitializerSource,'-o',(Join-Path $fullTestOutputRoot 'notes-module-initializer-property-type-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes module property initializer type diagnostic'
+  if ($notesModulePropertyInitializer.ExitCode -eq 0 -or $notesModulePropertyInitializer.Output -notmatch 'XPS2001' -or $notesModulePropertyInitializer.Output -notmatch 'notes-module-initializer-property-type-error\.xps:3:') { throw 'Notes module property initializer type mismatch diagnostic did not preserve XPS2001 and its source line.' }
+  Write-Host 'NOTES_MODULE_INITIALIZER_TYPE_DIAGNOSTIC_OK'
+  $notesLocalInitializerSource = './tests/ast-compile-probe/notes-local-initializer-type-error.xps'
+  $notesLocalInitializer = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesLocalInitializerSource,'-o',(Join-Path $fullTestOutputRoot 'notes-local-initializer-type-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes local initializer type diagnostic'
+  if ($notesLocalInitializer.ExitCode -eq 0 -or $notesLocalInitializer.Output -notmatch 'XPS2001' -or $notesLocalInitializer.Output -notmatch 'notes-local-initializer-type-error\.xps:3:29') { throw 'Notes local initializer type mismatch diagnostic did not preserve XPS2001 and its source location.' }
+  $notesLocalInitializerParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=notes-local-initializer-type-error') $compileTimeoutMilliseconds 'Notes local initializer CLI/MCP diagnostic parity'
+  if ($notesLocalInitializerParity.ExitCode -ne 0 -or $notesLocalInitializerParity.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=notes-local-initializer-type-error') { throw 'Notes local initializer CLI/MCP diagnostic parity failed.' }
+  Write-Host 'NOTES_LOCAL_INITIALIZER_TYPE_DIAGNOSTIC_OK'
+  Write-Host 'END Notes module initializer type validation'
+  $notesPasswordOpenSource = './samples/notes-session-password-local-open-runtime-test.xps'
+  $notesPasswordOpen = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesPasswordOpenSource,'-o',(Join-Path $fullTestOutputRoot 'notes-session-password-local-open'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes password local NSF open regression'
+  if ($notesPasswordOpen.ExitCode -ne 0) { exit $notesPasswordOpen.ExitCode }
+  Write-Host 'NOTES_PASSWORD_LOCAL_NSF_OPEN_COMPILE_OK'
+  $notesCountArithmeticSource = './tests/ast-compile-probe/notes-count-long-arithmetic.xps'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesCountArithmeticSource,'-o',(Join-Path $fullTestOutputRoot 'notes-count-long-arithmetic'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes collection count Long arithmetic'
+  if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  Write-Host 'NOTES_COUNT_LONG_ARITHMETIC_OK'
+  $notesStreamPositionSource = './tests/ast-compile-probe/notes-stream-position-int32.xps'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesStreamPositionSource,'-o',(Join-Path $fullTestOutputRoot 'notes-stream-position-int32'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Typed NotesStream Int32 property assignment'
+  if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  Write-Host 'NOTES_STREAM_TYPED_INT32_PROPERTY_OK'
+  foreach ($sample in @('notes-dxl-import-export-surface','notes-stream-runtime-test','notes-view-key-runtime-test','notes-richtext-numeric-setters-runtime-test','notes-item-array-runtime-test','notes-dxl-log-runtime-test','notes-modified-documents-runtime-test','notes-computewithform-byref-runtime-test','notes-full-domino-runtime-test','notes-session-full-runtime-test','notes-mail-surface','notes-mail-no-mime-surface','notes-ping-server-runtime-test')) {
+    $source = "./samples/$sample.xps"
+    $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$source,'-o',(Join-Path $fullTestOutputRoot "ast-$sample"),'--runtime=false','--debug') $compileTimeoutMilliseconds "Notes AST compile $source"
+    if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  }
+  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj','-c','Release','-p:BuildInParallel=false','--','./samples/notes-database-query-access-runtime-test.xps',(Join-Path $fullTestOutputRoot 'notes-query-access')) $compileTimeoutMilliseconds 'Notes QueryAccess surface'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  if ($IsWindows) { $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj','-c','Release','-p:BuildInParallel=false','--','NotesSession','NotesDocument','NotesDatabase','NotesDXLImporter','NotesDXLExporter') $compileTimeoutMilliseconds 'Notes surface audit'; if ($r.ExitCode -ne 0) { exit $r.ExitCode } }
   Write-Host 'NOTES_FULLTEST: passed'
 }
 
 if (Should-Run 'runtime') {
   Write-Host '=== XP RUNTIME FULLTEST ==='
-  # Keep the smallest regression for managed stack-trace suppression first.
+  Write-Host 'FULLTEST_CHECKPOINT=api-property-smoke-start'
+  $apiPropertyOutput = Join-Path $fullTestOutputRoot 'api-property-smoke'
+  $apiPropertySmoke = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ApiSurfaceAudit/run-api-surface-audit.ps1','-PropertySmokeOnly','-PropertySmokeOutputRoot',$apiPropertyOutput) 900000 'focused runtime API property smoke across 10 families'
+  if ($apiPropertySmoke.ExitCode -ne 0 -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_SUMMARY passed=10 total=10' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=xpimage' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=notes-domino') { throw "Focused runtime API property smoke failed.`n$($apiPropertySmoke.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=api-property-smoke-complete'
+  Write-Host 'FULLTEST_CHECKPOINT=api-property-family-selector-start'
+  $apiPropertyFamilyOutput = Join-Path $fullTestOutputRoot 'api-property-smoke-native-json'
+  $apiPropertyFamilySmoke = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ApiSurfaceAudit/run-api-surface-audit.ps1','-PropertySmokeOnly','-PropertySmokeFamily','native-json','-PropertySmokeOutputRoot',$apiPropertyFamilyOutput) 180000 'selected runtime API family property smoke'
+  if ($apiPropertyFamilySmoke.ExitCode -ne 0 -or $apiPropertyFamilySmoke.TimedOut -or $apiPropertyFamilySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=native-json' -or $apiPropertyFamilySmoke.Output -notmatch 'API_PROPERTY_SMOKE_SUMMARY passed=1 total=1 family=native-json' -or $apiPropertyFamilySmoke.Output -match 'API_PROPERTY_SMOKE_OK family=(process-execution|application-runtime)') { throw "Selected API property-family smoke did not run exactly native-json.`n$($apiPropertyFamilySmoke.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=api-property-family-selector-complete'
+  $applicationDebug = Invoke-Bounded 'dotnet' @('run','--project','./tests/ApplicationDebugRuntimeProbe','-c','Release') 180000 'Application.Debug AST emission'
+  if ($applicationDebug.ExitCode -ne 0 -or $applicationDebug.Output -notmatch 'APPLICATION-DEBUG-RUNTIME=OK') {
+    throw 'ApplicationDebugRuntimeProbe failed.'
+  }
+  $spreadsheetCapability = Invoke-Bounded 'dotnet' @('run','--project','./tests/SpreadsheetCapabilityProbe/SpreadsheetCapabilityProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'Spreadsheet AST capability'
+  if ($spreadsheetCapability.ExitCode -ne 0 -or $spreadsheetCapability.Output -notmatch 'XPSPREADSHEET-CAPABILITY-PROBE=OK') {
+    throw 'SpreadsheetCapabilityProbe failed.'
+  }
+  Write-Host 'FULLTEST_CHECKPOINT=console-error-start'
   Compile-Xps ./samples/runtime-error-stacktrace-regression.xps runtime-error-stacktrace-regression
-  $runtimeError = Invoke-Bounded (Get-XpsExe 'runtime-error-stacktrace-regression') @() $runtimeTimeoutMilliseconds 'runtime error stacktrace regression'
-  if ($runtimeError.ExitCode -eq 0) { throw 'Runtime error stacktrace regression unexpectedly succeeded.' }
-  if ($runtimeError.Output -match ' at Script\.|System\.[A-Za-z].*Exception') { throw 'Runtime error exposed managed C#/.NET stack details without debug.' }
+  $previousRuntimeDebug = $env:XPSCRIPT_RUNTIME_DEBUG
+  try {
+    $env:XPSCRIPT_RUNTIME_DEBUG = '0'
+    $runtimeError = Invoke-CompiledXps 'runtime-error-stacktrace-regression' @() 'runtime error without debug'
+    if ($runtimeError.ExitCode -ne 1 -or $runtimeError.Output.Trim() -ne 'error: runtime stacktrace regression') {
+      throw './samples/runtime-error-stacktrace-regression.xps: expected a clean runtime error without managed stack details.'
+    }
+    $env:XPSCRIPT_RUNTIME_DEBUG = '1'
+    $runtimeError = Invoke-CompiledXps 'runtime-error-stacktrace-regression' @() 'runtime error with debug'
+    if ($runtimeError.ExitCode -ne 1 -or $runtimeError.Output -notmatch 'Program\.Main') {
+      throw './samples/runtime-error-stacktrace-regression.xps: expected a managed stack trace in debug mode.'
+    }
+  } finally {
+    $env:XPSCRIPT_RUNTIME_DEBUG = $previousRuntimeDebug
+  }
+  Write-Host 'FULLTEST_CHECKPOINT=console-error-complete'
+  foreach ($case in @(@('array-storage-bounds','ARRAY_STORAGE_BOUNDS_OK'), @('class-constructor-list','LIST_CONSTRUCTORS_OK'), @('class-constructor-variant','VARIANT_CONSTRUCTORS_OK'), @('class-constructor-native','NATIVE_CONSTRUCTORS_OK'))) {
+    $target = Join-Path $fullTestOutputRoot "ast-$($case[0])"
+    $compiled = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',"./tests/ast-compile-probe/$($case[0]).xps",'-o',$target) 180000 "AST constructor $($case[0])"
+    if ($compiled.ExitCode -ne 0) { throw "AST constructor compilation failed: $($case[0])" }
+    $executed = Invoke-Bounded 'dotnet' @("$target/Generated.dll") 30000 "AST constructor execution $($case[0])"
+    if ($executed.ExitCode -ne 0 -or $executed.Output -notmatch $case[1]) { throw "AST constructor execution failed: $($case[0])" }
+  }
+  Write-Host 'FULLTEST_CHECKPOINT=ast-image-ownership-start'
+  $imageGetters = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ast-compile-probe/run-ast-image-get.ps1') 900000 'AST image ownership, accessors, constructors and cleanup'
+  if ($imageGetters.ExitCode -ne 0 -or $imageGetters.Output -notmatch 'AST_IMAGE_GETTERS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_SETTERS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_FIELD_DELETE_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_DESTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_DERIVED_DESTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_CONSTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_DERIVED_CONSTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_OPTIONAL_CONSTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_BYREF_CONSTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_MIXED_CONSTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_OPTIONAL_BYREF_CONSTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_REFERENCE_CONSTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_BYREF_REFERENCE_CONSTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_OPTIONAL_REFERENCE_CONSTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_OPTIONAL_REFREF_CONSTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_VARIANT_CONSTRUCTORS_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_LIST_CONSTRUCTORS_OK') { throw 'AST image accessor/field/destructor lifetime regression failed.' }
+  if ($imageGetters.Output -notmatch 'AST_IMAGE_ARRAY_BYTE_INTEROP_OK' -or $imageGetters.Output -notmatch 'AST_IMAGE_INDEXED_PROPERTY_OK') { throw 'AST native Byte array/indexed image property regression missing.' }
+  Write-Host 'FULLTEST_CHECKPOINT=ast-image-ownership-complete'
+  $applicationAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstApplicationRuntimeProbe','-c','Release') 180000 'native Application AST/normal runtime, services, metadata and diagnostics'
+  if ($applicationAst.ExitCode -ne 0 -or $applicationAst.Output -notmatch 'AST_APPLICATION_RUNTIME_OK' -or $applicationAst.Output -notmatch 'AST_FRAMEWORK_CACHE_IDENTITY_OK' -or $applicationAst.Output -notmatch 'AST_APPLICATION_ICON_SNAPSHOT_OK') { throw 'Native Application runtime parity, icon snapshot dependency, or framework cache invalidation failed.' }
+  Write-Host 'FULLTEST_CHECKPOINT=application-ui-metadata-start'
+  $applicationUi = Invoke-Bounded 'dotnet' @('run','--project','./tests/ApplicationUiMetadataProbe','-c','Release') 300000 'Application UI AST metadata, icon validation and Windows executable output'
+  if ($applicationUi.ExitCode -ne 0 -or $applicationUi.Output -notmatch 'APPLICATION-UI-METADATA=OK') { throw 'Application UI AST metadata regression failed: tests/ApplicationUiMetadataProbe/Program.cs' }
+  Write-Host 'FULLTEST_CHECKPOINT=application-ui-metadata-complete'
+  foreach ($applicationProbe in @('ApplicationRuntimeIsolationProbe','ApplicationRuntimeConcurrencyProbe')) {
+    $probe = Invoke-Bounded 'dotnet' @('run','--project',"./tests/$applicationProbe",'-c','Release') 180000 $applicationProbe
+    if ($probe.ExitCode -ne 0) { throw "$applicationProbe failed." }
+  }
+  $spreadsheetFixturesRestore = Invoke-Bounded 'dotnet' @('restore','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj') $compileTimeoutMilliseconds 'Spreadsheet security fixture restore'
+  if ($spreadsheetFixturesRestore.ExitCode -ne 0) { exit $spreadsheetFixturesRestore.ExitCode }
+  $sheetAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstSpreadsheetRuntimeProbe','-c','Release') 300000 'native spreadsheet AST/normal, XLSX safety and CSV parity'
+  if ($sheetAst.ExitCode -ne 0 -or $sheetAst.Output -notmatch 'AST_SPREADSHEET_RUNTIME_OK') { throw 'Native spreadsheet runtime parity failed.' }
+  Write-Host 'FULLTEST_CHECKPOINT=mcp-spreadsheet-file-io-start'
+  $spreadsheetMcpFileIo = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=spreadsheet-mcp-file-io') $compileTimeoutMilliseconds 'MCP-generated Spreadsheet file roundtrip'
+  if ($spreadsheetMcpFileIo.ExitCode -ne 0 -or $spreadsheetMcpFileIo.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=spreadsheet-mcp-file-io') { throw "MCP-generated Spreadsheet file roundtrip failed (tests/ast-compile-probe/spreadsheet-mcp-file-io.xps).`n$($spreadsheetMcpFileIo.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=mcp-spreadsheet-file-io-complete'
+  $httpAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstHttpRuntimeProbe','-c','Release') 180000 'native HTTP accessor reference/multipart/disposal/security coverage and HTTP/TLS AST/normal parity'
+  if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_STREAM_OK') { throw 'XPAI streaming regression failed.' }
+  if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_CANCEL_OK') { throw 'XPAI active-stream cancellation regression failed.' }
+  if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_PROVIDER_TOOL_OK') { throw 'XPAI provider/tool regression failed.' }
+  if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_NOTES_HTTP_REQUEST_OK') { throw 'NotesHTTPRequest regression failed.' }
+  if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_HTTP_ACCESSORS_OK' -or $httpAst.Output -notmatch 'AST_HTTP_TLS_RUNTIME_OK') { throw 'Native HTTP accessor/TLS runtime regression failed.' }
+  Write-Host 'FULLTEST_CHECKPOINT=mcp-http-runtime-start'
+  $httpMcpRuntime = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=http-mcp-runtime') $compileTimeoutMilliseconds 'MCP-generated native HTTP runtime against loopback mock'
+  if ($httpMcpRuntime.ExitCode -ne 0 -or $httpMcpRuntime.TimedOut -or $httpMcpRuntime.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=http-mcp-runtime') { throw "MCP-generated HTTP runtime failed (tests/ast-compile-probe/http-mcp-runtime.xps).`n$($httpMcpRuntime.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=mcp-http-runtime-complete'
+  $generatedDependencies = Invoke-Bounded 'dotnet' @('run','--project','./tests/GeneratedDependencyProbe/GeneratedDependencyProbe.csproj','-c','Release') 240000 'generated addon packages, native runtime assets and exact license graph'
+  if ($generatedDependencies.ExitCode -ne 0 -or $generatedDependencies.Output -notmatch 'GENERATED_DEPENDENCIES_OK') { throw 'Generated addon dependency packaging regression failed.' }
+  $imageFixtureDirectory = Join-Path (Resolve-Path $fullTestOutputRoot).Path ('xpimage-' + [Guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Force -Path $imageFixtureDirectory | Out-Null
+  $imageFixture = Join-Path $imageFixtureDirectory 'xpimage-parity.xps'
+  Copy-Item './tests/ast-compile-probe/xpimage-parity.xps' $imageFixture
+  $imageParity = Run-Xps $imageFixture xpimage-shared-runtime
+  if ($imageParity.Output.Trim().Replace("`r`n", "`n") -ne "4`n6`n0`n0`n3`n2`nXPIMAGE_PARITY_OK") { throw 'Shared XPImage runtime parity regression did not complete.' }
+  $scalarRuntime = Run-Xps ./tests/ast-compile-probe/shared-runtime.xps shared-scalar-runtime
+  if ($scalarRuntime.Output -notmatch 'OVERFLOW=6' -or $scalarRuntime.Output -notmatch 'CONTINUED') { throw 'Shared scalar runtime conversion/overflow regression did not complete.' }
+  $nativeJson = Run-Xps ./tests/ast-compile-probe/json-runtime.xps native-json-shared-runtime
+  if ($nativeJson.Output -notmatch 'Invalid JSON input\.' -or $nativeJson.Output -notmatch 'JSON array index out of range\.') { throw 'Shared native JSON runtime regression did not complete.' }
+  $jsonDepth = Run-Xps ./tests/ast-compile-probe/json-depth-limit.xps json-depth-limit
+  if ($jsonDepth.Output -notmatch 'JSON_DEPTH_LIMIT_OK') { throw 'Native JSON parse-depth limit regression did not complete.' }
+  $jsonMcpParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=json-api-parity') $compileTimeoutMilliseconds 'JSON API CLI/MCP runtime parity'
+  if ($jsonMcpParity.ExitCode -ne 0 -or $jsonMcpParity.TimedOut -or $jsonMcpParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=json-api-parity') { throw "JSON API MCP artifact execution parity failed (tests/ast-compile-probe/json-api-parity.xps).`n$($jsonMcpParity.Output)" }
+  $jsonDepthMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=json-depth-limit') $compileTimeoutMilliseconds 'JSON parse-depth CLI/MCP runtime parity'
+  if ($jsonDepthMcp.ExitCode -ne 0 -or $jsonDepthMcp.TimedOut -or $jsonDepthMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=json-depth-limit') { throw "JSON parse-depth MCP artifact execution failed (tests/ast-compile-probe/json-depth-limit.xps).`n$($jsonDepthMcp.Output)" }
+  $jsonMutationBudget = Run-Xps ./tests/ast-compile-probe/json-mutation-budget.xps json-mutation-budget
+  if ($jsonMutationBudget.Output -notmatch 'JSON_MUTATION_BUDGET_OK') { throw 'Native JSON mutation payload budget rollback regression did not complete.' }
+  Write-Host 'FULLTEST_CHECKPOINT=json-sizebytes-cli-mcp-start'
+  $jsonMutationBudgetMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=json-mutation-budget') $compileTimeoutMilliseconds 'JSON SizeBytes CLI/MCP runtime parity'
+  if ($jsonMutationBudgetMcp.ExitCode -ne 0 -or $jsonMutationBudgetMcp.TimedOut -or $jsonMutationBudgetMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=json-mutation-budget') { throw "JSON SizeBytes MCP artifact execution failed (tests/ast-compile-probe/json-mutation-budget.xps).`n$($jsonMutationBudgetMcp.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=json-sizebytes-cli-mcp-complete'
+  $xmlSurface = Run-Xps ./tests/ast-compile-probe/xml-full-surface.xps xml-full-surface
+  if ($xmlSurface.Output -notmatch 'XML_FULL_SURFACE_AST_OK') { throw 'AST XML Size/full-surface regression did not complete.' }
+  $xmlSurfaceMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xml-full-surface') $compileTimeoutMilliseconds 'XML Size CLI/MCP runtime parity'
+  if ($xmlSurfaceMcp.ExitCode -ne 0 -or $xmlSurfaceMcp.TimedOut -or $xmlSurfaceMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xml-full-surface') { throw "XML Size MCP artifact execution failed (tests/ast-compile-probe/xml-full-surface.xps).`n$($xmlSurfaceMcp.Output)" }
+  $jsonMemberDiagnostic = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=json-member-error') $compileTimeoutMilliseconds 'JSON unknown-member CLI/MCP diagnostic parity'
+  if ($jsonMemberDiagnostic.ExitCode -ne 0 -or $jsonMemberDiagnostic.TimedOut -or $jsonMemberDiagnostic.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=json-member-error') { throw "JSON unknown-member CLI/MCP diagnostic parity failed (tests/ast-compile-probe/json-member-error.xps).`n$($jsonMemberDiagnostic.Output)" }
   # Keep the most recently failing regression first so CI surfaces it immediately.
   Write-Host 'FULLTEST_CHECKPOINT=xpspreadsheet-invalid-format-first'
   Compile-Xps ./demo/spreadsheet/xpspreadsheet-invalid-format.xps xpspreadsheet-invalid-format
-  $r = Invoke-Bounded (Get-XpsExe xpspreadsheet-invalid-format) @() $runtimeTimeoutMilliseconds 'unsupported spreadsheet format'
+  $r = Invoke-CompiledXps xpspreadsheet-invalid-format @() 'unsupported spreadsheet format'
   if ($r.ExitCode -eq 0 -or $r.Output -notmatch 'supports only \.xlsx files') { throw 'XPSpreadsheet unsupported-format regression failed.' }
   Write-Host 'FULLTEST_CHECKPOINT=xpspreadsheet-invalid-format-passed'
 
@@ -96,12 +891,32 @@ if (Should-Run 'runtime') {
   # Run the actively developed JSON Schema regression next.
   $jsonSchema = Run-Xps ./samples/xpjsonschema-runtime.xps xpjsonschema-runtime
   if ($jsonSchema.Output -notmatch 'XPJSONSCHEMA-RUNTIME=OK') { throw 'XPJsonSchema runtime regression did not complete.' }
+  $xpaiSymbols = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', $compilerDll, '--xpai-symbols-only') $compileTimeoutMilliseconds 'XPAi MCP symbol discovery'
+  if ($xpaiSymbols.ExitCode -ne 0 -or $xpaiSymbols.Output -notmatch 'MCP_XPAI_SYMBOLS_OK') { throw "XPAi MCP symbol discovery failed.`n$($xpaiSymbols.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-overloads-start'
+  $xpaiOverloads = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstHttpRuntimeProbe/AstHttpRuntimeProbe.csproj','-c','Release','--','.', '--xpai-overloads-only') $compileTimeoutMilliseconds 'XPAi request/callback overload runtime'
+  if ($xpaiOverloads.ExitCode -ne 0 -or $xpaiOverloads.Output -notmatch 'AST_XPAI_OVERLOADS_OK') { throw "XPAi overload runtime failed.`n$($xpaiOverloads.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-overloads-complete'
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-api-surface-start'
+  $xpaiApiSurface = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstHttpRuntimeProbe/AstHttpRuntimeProbe.csproj','-c','Release','--','.', '--xpai-api-surface-only') $compileTimeoutMilliseconds 'XPAi API boundary and tool-function runtime'
+  if ($xpaiApiSurface.ExitCode -ne 0 -or $xpaiApiSurface.TimedOut -or $xpaiApiSurface.Output -notmatch 'AST_XPAI_API_SURFACE_OK') { throw "XPAi API surface runtime failed (tests/ast-compile-probe/ai-api-surface-missing-next.xps).`n$($xpaiApiSurface.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-api-surface-complete'
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-overloads-mcp-start'
+  $xpaiOverloadsMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xpai-overloads-next') $compileTimeoutMilliseconds 'XPAi MCP request/callback overload runtime'
+  if ($xpaiOverloadsMcp.ExitCode -ne 0 -or $xpaiOverloadsMcp.TimedOut -or $xpaiOverloadsMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xpai-overloads-next') { throw "XPAi MCP overload runtime failed (tests/ast-compile-probe/xpai-overloads-next.xps).`n$($xpaiOverloadsMcp.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-overloads-mcp-complete'
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-api-surface-mcp-start'
+  $xpaiApiSurfaceMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=ai-api-surface-missing-next') $compileTimeoutMilliseconds 'XPAi API surface and XPAITool MCP runtime'
+  if ($xpaiApiSurfaceMcp.ExitCode -ne 0 -or $xpaiApiSurfaceMcp.TimedOut -or $xpaiApiSurfaceMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=ai-api-surface-missing-next') { throw "XPAi API surface MCP runtime failed (tests/ast-compile-probe/ai-api-surface-missing-next.xps).`n$($xpaiApiSurfaceMcp.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=xpai-api-surface-mcp-complete'
+  $jsonSchemaMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xpjsonschema-runtime') $compileTimeoutMilliseconds 'AST JSON Schema CLI/MCP runtime parity'
+  if ($jsonSchemaMcp.ExitCode -ne 0 -or $jsonSchemaMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xpjsonschema-runtime') { throw "AST JSON Schema CLI/MCP runtime regression failed: $($jsonSchemaMcp.Output)" }
   $jsonSchemaBoolean = Run-Xps ./samples/xpjsonschema-boolean-runtime.xps xpjsonschema-boolean-runtime
   if ($jsonSchemaBoolean.Output -notmatch 'XPJSONSCHEMA-BOOLEAN-RUNTIME=OK') { throw 'XPJsonSchema boolean-schema regression did not complete.' }
-  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/SpreadsheetCapabilityProbe/SpreadsheetCapabilityProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'Spreadsheet compiler probes'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
-  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj','-c','Release','--','./out/spreadsheet-security-fixtures') $compileTimeoutMilliseconds 'Spreadsheet security fixtures'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $spreadsheetFixtureRoot = Join-Path $fullTestOutputRoot 'spreadsheet-security-fixtures'
+  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj','-c','Release','--',$spreadsheetFixtureRoot) $compileTimeoutMilliseconds 'Spreadsheet security fixtures'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   Compile-Xps ./samples/xpspreadsheet-security-reject.xps xpspreadsheet-security-reject
-  foreach ($fixture in @('malformed.xlsx','missing-workbook.xlsx','too-many-parts.xlsx','oversized-part.xlsx')) { Expect-XpsFailure xpspreadsheet-security-reject @("../../out/spreadsheet-security-fixtures/$fixture") "XLSX $fixture" }
+  foreach ($fixture in @('malformed.xlsx','missing-workbook.xlsx','too-many-parts.xlsx','oversized-part.xlsx')) { Expect-XpsFailure xpspreadsheet-security-reject @((Join-Path $spreadsheetFixtureRoot $fixture)) "XLSX $fixture" }
   foreach ($sample in @('xpspreadsheet-basic','xpspreadsheet-worksheets','xpspreadsheet-ranges','xpspreadsheet-formatting','xpspreadsheet-autofilter','xpspreadsheet-csv-interop')) { Run-Xps "./demo/spreadsheet/$sample.xps" $sample | Out-Null }
   if (-not $IsWindows) {
     $xlsx = Get-ChildItem -Path . -Filter 'xpspreadsheet-basic.xlsx' -File -Recurse | Select-Object -First 1; if ($null -eq $xlsx) { throw 'XPSpreadsheet round-trip did not create expected XLSX.' }
@@ -109,9 +924,19 @@ if (Should-Run 'runtime') {
     try { $marker = $zip.GetEntry('docProps/custom.xml'); if ($null -eq $marker) { throw 'XPSpreadsheet workbook marker is missing.' }; $reader = [System.IO.StreamReader]::new($marker.Open()); try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }; if ($text -notmatch 'XPScriptWorkbookVersion' -or $text -notmatch '>2<') { throw 'XPSpreadsheet workbook marker is invalid.' } } finally { $zip.Dispose() }
   }
   Run-Xps ./samples/native-csv-regression.xps native-csv-regression | Out-Null
+  $csvNativeParity = Run-Xps ./tests/ast-compile-probe/csv-parity.xps csv-native-parity
+  if ($csvNativeParity.Output.Trim().Replace("`r`n", "`n") -ne "utf-8-bom`nÅsa`nFalse`nwindows-1252`nutf-8-bom`n001`nCSV_PARITY_OK") { throw 'Native CSV file loading or reference replacement parity failed.' }
+  $csvMcpParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=csv-parity') $compileTimeoutMilliseconds 'CSV CLI/MCP runtime parity'
+  if ($csvMcpParity.ExitCode -ne 0 -or $csvMcpParity.TimedOut -or $csvMcpParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=csv-parity') { throw "CSV CLI/MCP artifact execution parity failed (tests/ast-compile-probe/csv-parity.xps).`n$($csvMcpParity.Output)" }
   $csvJson = Run-Xps ./samples/csv-json-roundtrip.xps csv-json-roundtrip
   if ($csvJson.Output -notmatch 'CSV-JSON-ROUNDTRIP=OK') { throw 'CSV JSON round-trip regression did not complete.' }
   Run-Xps ./samples/native-xml-dom-regression.xps native-xml-dom-regression | Out-Null
+  $xmlNativeParity = Run-Xps ./tests/ast-compile-probe/xml-parity.xps xml-native-parity
+  if ($xmlNativeParity.Output.Trim().Replace("`r`n", "`n") -ne "root`nÅsa & Anna`n43`nFalse`n<root id=`"43`"><child>Åsa &amp; Anna</child></root>`nreplaced`n5 &lt; 10 &amp; 20 &gt; 10`nXML_PARITY_OK") { throw 'Native XML document/node/attribute parity failed.' }
+  $xmlDtd = Run-Xps ./samples/native-xml-regression.xps native-xml-regression
+  if ($xmlDtd.Output -notmatch 'VALID=True' -or $xmlDtd.Output -notmatch 'INVALID=False' -or $xmlDtd.Output -notmatch 'ERRORSEVERITY=Error') { throw 'Native XML DTD validation regression failed.' }
+  $xmlSecurityMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xml-security') $compileTimeoutMilliseconds 'XML security CLI/MCP runtime parity'
+  if ($xmlSecurityMcp.ExitCode -ne 0 -or $xmlSecurityMcp.TimedOut -or $xmlSecurityMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xml-security') { throw "XML security MCP artifact execution failed (tests/ast-compile-probe/xml-security.xps).`n$($xmlSecurityMcp.Output)" }
   $r = Run-Xps ./samples/xpai-structured-output.xps xpai-structured
   if ($r.Output -notmatch 'XPAI-STRUCTURED-RUNTIME=OK') { throw 'XPAi structured output runtime regression did not complete.' }
   Write-Host 'XP_RUNTIME_FULLTEST: passed'
@@ -121,25 +946,24 @@ if (Should-Run 'archive') {
   Write-Host '=== ARCHIVE FOCUSED TEST ==='
   # Keep compressed TAR regression first here: it is the current focused Archive failure.
   Run-Xps ./demo/archive/archive-compressed-tar.xps archive-compressed-tar | Out-Null
-  Compile-Xps ./demo/archive/archive-read-only-format-regression.xps archive-read-only-format-regression
-  $readOnlyFixtureRoot = './out/fulltest/archive-read-only-fixtures'
-  Remove-Item -Recurse -Force $readOnlyFixtureRoot -ErrorAction SilentlyContinue
-  New-Item -ItemType Directory -Force $readOnlyFixtureRoot | Out-Null
-  Set-Content -NoNewline -Path (Join-Path $readOnlyFixtureRoot 'payload.txt') -Value 'archive-read-only-format'
-  if (-not (Get-Command 'bzip2' -ErrorAction SilentlyContinue)) { throw 'bzip2 is required for the focused Archive regression.' }
-  $bzip2Fixture = Join-Path $readOnlyFixtureRoot 'payload.txt.bz2'
-  $bzip2Process = Invoke-Bounded 'bzip2' @('-k','-f',(Resolve-Path (Join-Path $readOnlyFixtureRoot 'payload.txt')).Path) $runtimeTimeoutMilliseconds 'create BZip2 Archive read-only fixture'
-  if ($bzip2Process.ExitCode -ne 0 -or -not (Test-Path $bzip2Fixture -PathType Leaf)) { throw 'Unable to create BZip2 Archive read-only fixture.' }
-  $bzip2Extract = Join-Path $readOnlyFixtureRoot 'bzip2-extracted.txt'
-  $readOnlyRun = Run-Xps ./demo/archive/archive-read-only-format-regression.xps archive-read-only-format-regression @("../../out/fulltest/archive-read-only-fixtures/payload.txt.bz2","../../out/fulltest/archive-read-only-fixtures/bzip2-extracted.txt")
-  if ($readOnlyRun.Output -notmatch 'ARCHIVE_READ_ONLY_FORMAT=OK') { throw 'Archive BZip2 read-only regression did not complete.' }
-  if ((Get-Content -Raw $bzip2Extract) -ne 'archive-read-only-format') { throw 'Archive BZip2 extraction payload mismatch.' }
+  Test-ArchiveReadOnlyBzip2
 }
 
 if (Should-Run 'platform') {
   Write-Host '=== PLATFORM FULLTEST ==='
-  # Android setup performs real installations when run; compile it only in CI.
-  Compile-Xps ./Android/setup-android-dev.xps android-setup-dev-compile
+  # Android setup performs real installations when run; in CI verify the
+  # future-default AST compiler without executing the installer. The legacy
+  # transpiler emits platform-specific nullable/unreachable diagnostics for
+  # this intentionally guarded bootstrap script, so it is not the useful
+  # compatibility gate here.
+  $androidAst = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./Android/setup-android-dev.xps','-o',(Join-Path $fullTestOutputRoot 'android-setup-dev-ast')) $compileTimeoutMilliseconds 'AST compile Android setup'
+  if ($androidAst.ExitCode -ne 0) { throw 'AST Android setup compilation failed.' }
+  Write-Host 'BEGIN AST desktop and web state scope isolation'
+  $stateScopes = Invoke-Bounded 'dotnet' @('run','--project','./tests/StateScopeObjectProbe/StateScopeObjectProbe.csproj','-c','Release') 300000 'AST state scope isolation'
+  if ($stateScopes.ExitCode -ne 0 -or $stateScopes.Output -notmatch 'STATE-SCOPES-OK') {
+    throw "AST state scope isolation failed.`n$($stateScopes.Output)"
+  }
+  Write-Host 'END AST desktop and web state scope isolation'
   # Process execution is a core platform primitive. Keep its smallest regression first.
   $shellExecuteMissing = Run-Xps ./samples/shellexecute-missing.xps shellexecute-missing
   if ($shellExecuteMissing.Output -notmatch 'SHELLEXECUTE-MISSING=OK') { throw 'ShellExecute missing executable regression did not complete.' }
@@ -154,30 +978,35 @@ if (Should-Run 'platform') {
   $shellExecutePressure = Run-Xps ./samples/shellexecute-pressure.xps shellexecute-pressure
   if ($shellExecutePressure.Output -notmatch 'SHELLEXECUTE-PRESSURE=OK') { throw 'ShellExecute stdout/stderr pressure regression did not complete.' }
   # Focused first regression: keep the most recently failing corrupt ZIP behavior at the front of the platform suite.
-  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveSecurityFixtures/ArchiveSecurityFixtures.csproj','-c','Release','--','./out/archive-security-fixtures') $compileTimeoutMilliseconds 'Archive corrupt stream fixture first'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $archiveFixtureRoot = Join-Path $fullTestOutputRoot 'archive-security-fixtures'
+  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveSecurityFixtures/ArchiveSecurityFixtures.csproj','-c','Release','--',$archiveFixtureRoot) $compileTimeoutMilliseconds 'Archive corrupt stream fixture first'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   Compile-Xps ./demo/archive/archive-corrupt-stream-regression.xps archive-corrupt-stream-regression
-  Expect-XpsFailure archive-corrupt-stream-regression @('../../out/archive-security-fixtures/corrupt-stream.zip') 'corrupt compressed stream focused regression'
-  Expect-XpsFailure archive-corrupt-stream-regression @('../../out/archive-security-fixtures/incorrect-size-metadata.zip') 'incorrect archive size metadata focused regression'
+  Expect-XpsFailure archive-corrupt-stream-regression @((Join-Path $archiveFixtureRoot 'corrupt-stream.zip')) 'corrupt compressed stream focused regression'
+  Expect-XpsFailure archive-corrupt-stream-regression @((Join-Path $archiveFixtureRoot 'incorrect-size-metadata.zip')) 'incorrect archive size metadata focused regression'
   # Focused replacement-failure regression: a failed save must leave the original ZIP byte-for-byte unchanged.
   if ($IsWindows) {
-    $replacementPath = './out/fulltest/archive-replacement-failure.zip'
+    $replacementPath = Join-Path $fullTestOutputRoot 'archive-replacement-failure.zip'
     if (Test-Path $replacementPath) { Remove-Item -Force $replacementPath }
     Compress-Archive -Path './README.md' -DestinationPath $replacementPath
     $replacementHashBefore = (Get-FileHash $replacementPath -Algorithm SHA256).Hash
     Compile-Xps ./demo/archive/archive-replacement-failure-regression.xps archive-replacement-failure-regression
     try {
       (Get-Item $replacementPath).IsReadOnly = $true
-      Expect-XpsFailure archive-replacement-failure-regression @('../../archive-replacement-failure.zip') 'archive replacement failure preserves original'
+      $replacementFailure = Invoke-CompiledXps 'archive-replacement-failure-regression' @((Resolve-Path $replacementPath).Path) 'archive replacement failure preserves original'
+      if ($replacementFailure.ExitCode -eq 0 -or $replacementFailure.Output -notmatch 'Archive save or replacement failed without replacing the original archive') {
+        throw 'Archive replacement probe did not reach the guarded save operation.'
+      }
       $replacementHashAfter = (Get-FileHash $replacementPath -Algorithm SHA256).Hash
       if ($replacementHashAfter -ne $replacementHashBefore) { throw 'Failed Archive replacement changed the original archive.' }
+      if (Get-ChildItem -LiteralPath $fullTestOutputRoot -Filter 'archive-replacement-failure.zip.*.tmp' -File) { throw 'Failed Archive replacement left an operation-owned temporary archive behind.' }
     } finally {
       if (Test-Path $replacementPath) { (Get-Item $replacementPath).IsReadOnly = $false }
     }
   }
   # Focused extraction-commit rollback regression: a failed commit must restore the destination.
-  $rollbackArchive = './out/fulltest/archive-extraction-rollback.zip'
-  $rollbackSource = './out/fulltest/archive-extraction-rollback-source'
-  $rollbackTarget = './out/fulltest/archive-extraction-rollback-target'
+  $rollbackArchive = Join-Path $fullTestOutputRoot 'archive-extraction-rollback.zip'
+  $rollbackSource = Join-Path $fullTestOutputRoot 'archive-extraction-rollback-source'
+  $rollbackTarget = Join-Path $fullTestOutputRoot 'archive-extraction-rollback-target'
   Remove-Item -Recurse -Force $rollbackSource,$rollbackTarget -ErrorAction SilentlyContinue
   Remove-Item -Force $rollbackArchive -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force $rollbackSource,$rollbackTarget | Out-Null
@@ -188,20 +1017,25 @@ if (Should-Run 'platform') {
   Set-Content -NoNewline -Path (Join-Path $rollbackTarget 'b-existing.txt') -Value 'original'
   New-Item -ItemType Directory -Force (Join-Path $rollbackTarget 'z-blocked.txt') | Out-Null
   Compile-Xps ./demo/archive/archive-extraction-rollback-regression.xps archive-extraction-rollback-regression
-  Expect-XpsFailure archive-extraction-rollback-regression @('../../archive-extraction-rollback.zip','../../archive-extraction-rollback-target') 'archive extraction commit rollback'
+  $rollbackFailure = Invoke-CompiledXps 'archive-extraction-rollback-regression' @((Resolve-Path $rollbackArchive).Path,(Resolve-Path $rollbackTarget).Path) 'archive extraction commit rollback'
+  if ($rollbackFailure.ExitCode -eq 0 -or [string]::IsNullOrWhiteSpace($rollbackFailure.Output) -or
+      $rollbackFailure.Output -notmatch 'Cannot create a file when that file already exists\.' -or
+      $rollbackFailure.Output -match 'not found|ZIP only|SharpCompress') {
+    throw 'Archive rollback probe failed before reaching the destination conflict.'
+  }
   if (Test-Path (Join-Path $rollbackTarget 'a-new.txt')) { throw 'Failed Archive extraction left a newly committed file behind.' }
   if ((Get-Content -Raw (Join-Path $rollbackTarget 'b-existing.txt')) -ne 'original') { throw 'Failed Archive extraction did not restore an overwritten file.' }
   if (-not (Test-Path (Join-Path $rollbackTarget 'z-blocked.txt') -PathType Container)) { throw 'Failed Archive extraction changed the blocking destination directory.' }
   # Practical large-file Archive regression: round-trip a 16 MiB file and verify it byte-for-byte.
-  $largeSource = './out/fulltest/archive-large-source.bin'
-  $largeExtract = './out/fulltest/archive-large-extract'
+  $largeSource = Join-Path $fullTestOutputRoot 'archive-large-source.bin'
+  $largeExtract = Join-Path $fullTestOutputRoot 'archive-large-extract'
   Remove-Item -Recurse -Force $largeExtract -ErrorAction SilentlyContinue
   $largeBytes = New-Object byte[] (16MB)
   for ($i = 0; $i -lt $largeBytes.Length; $i += 4096) { $largeBytes[$i] = [byte](($i / 4096) % 251) }
   [System.IO.File]::WriteAllBytes($largeSource, $largeBytes)
   $largeHashBefore = (Get-FileHash $largeSource -Algorithm SHA256).Hash
   Compile-Xps ./demo/archive/archive-large-file-regression.xps archive-large-file-regression
-  $largeRun = Run-Xps ./demo/archive/archive-large-file-regression.xps archive-large-file-regression @('../../out/fulltest/archive-large-source.bin','../../out/fulltest/archive-large-extract')
+  $largeRun = Run-Xps ./demo/archive/archive-large-file-regression.xps archive-large-file-regression @($largeSource,$largeExtract)
   if ($largeRun.Output -notmatch 'ARCHIVE_LARGE_FILE=OK') { throw 'Archive large-file regression did not complete.' }
   $largeHashAfter = (Get-FileHash (Join-Path $largeExtract 'large.bin') -Algorithm SHA256).Hash
   if ($largeHashAfter -ne $largeHashBefore) { throw 'Archive large-file round-trip changed file contents.' }
@@ -210,50 +1044,96 @@ if (Should-Run 'platform') {
   Compile-Xps ./demo/archive/archive-extended-memory-write.xps archive-extended-memory-write-focused
   $archiveWriteFocused = Run-Xps ./demo/archive/archive-extended-memory-write.xps archive-extended-memory-write-focused
   if ($archiveWriteFocused.Output -notmatch 'ARCHIVE_EXTENDED_MEMORY_WRITE=OK') { throw 'Archive writable format round-trip regression did not complete.' }
+  $archiveExtendedMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=archive-extended-memory-write') $compileTimeoutMilliseconds 'AST Archive extended constructor CLI/MCP runtime parity'
+  if ($archiveExtendedMcp.ExitCode -ne 0 -or $archiveExtendedMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=archive-extended-memory-write') { throw "Archive extended constructor CLI/MCP runtime regression failed: $($archiveExtendedMcp.Output)" }
 
-  # Compile the focused read-only format probe early and run it against a deterministic
-  # read-only fixture produced by the platform tools available in CI.
-  Compile-Xps ./demo/archive/archive-read-only-format-regression.xps archive-read-only-format-regression
-  $readOnlyFixtureRoot = './out/fulltest/archive-read-only-fixtures'
-  Remove-Item -Recurse -Force $readOnlyFixtureRoot -ErrorAction SilentlyContinue
-  New-Item -ItemType Directory -Force $readOnlyFixtureRoot | Out-Null
-  Set-Content -NoNewline -Path (Join-Path $readOnlyFixtureRoot 'payload.txt') -Value 'archive-read-only-format'
-  if (Get-Command 'bzip2' -ErrorAction SilentlyContinue) {
-    $bzip2Fixture = Join-Path $readOnlyFixtureRoot 'payload.txt.bz2'
-    $bzip2Process = Invoke-Bounded 'bzip2' @('-k','-f',(Resolve-Path (Join-Path $readOnlyFixtureRoot 'payload.txt')).Path) $runtimeTimeoutMilliseconds 'create BZip2 Archive read-only fixture'
-    if ($bzip2Process.ExitCode -ne 0 -or -not (Test-Path $bzip2Fixture -PathType Leaf)) { throw 'Unable to create BZip2 Archive read-only fixture.' }
-    $bzip2Extract = Join-Path $readOnlyFixtureRoot 'bzip2-extracted.txt'
-    $readOnlyRun = Run-Xps ./demo/archive/archive-read-only-format-regression.xps archive-read-only-format-regression @("../../out/fulltest/archive-read-only-fixtures/payload.txt.bz2","../../out/fulltest/archive-read-only-fixtures/bzip2-extracted.txt")
-    if ($readOnlyRun.Output -notmatch 'ARCHIVE_READ_ONLY_FORMAT=OK') { throw 'Archive BZip2 read-only regression did not complete.' }
-    if ((Get-Content -Raw $bzip2Extract) -ne 'archive-read-only-format') { throw 'Archive BZip2 extraction payload mismatch.' }
-  }
+  # Keep read-only format coverage mandatory even without platform tools.
+  Test-ArchiveReadOnlyBzip2
 
 
-  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveCapabilityProbe/ArchiveCapabilityProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'Archive compiler probes'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
-  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveSecurityFixtures/ArchiveSecurityFixtures.csproj','-c','Release','--','./out/archive-security-fixtures') $compileTimeoutMilliseconds 'Archive security fixtures'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
-  foreach ($sample in @('archive-zip','archive-memory','archive-iterator','archive-edge-cases','archive-security-fixtures','archive-case-sensitivity-regression')) { Run-Xps "./demo/archive/$sample.xps" $sample | Out-Null }
+  # Build the probe against this checkout's compiler so its MCP checks exercise
+  # the same implementation that the CLI FullTest just used.
+  Write-Host 'FULLTEST_CHECKPOINT=archive-capability-probe-start'
+  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveCapabilityProbe/ArchiveCapabilityProbe.csproj','-c','Release','-p:UseSharedCompilation=false') $compileTimeoutMilliseconds 'Archive compiler probes'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  Write-Host 'FULLTEST_CHECKPOINT=archive-capability-probe-complete'
+  $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/ArchiveSecurityFixtures/ArchiveSecurityFixtures.csproj','-c','Release','--',$archiveFixtureRoot) $compileTimeoutMilliseconds 'Archive security fixtures'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  foreach ($sample in @('archive-zip','archive-memory','archive-iterator','archive-edge-cases')) { Run-Xps "./demo/archive/$sample.xps" $sample | Out-Null }
+  $archiveCaseSensitivity = Run-Xps './demo/archive/archive-case-sensitivity-regression.xps' archive-case-sensitivity-regression
+  if ($archiveCaseSensitivity.Output -notmatch 'ARCHIVE_LITERAL=ARCHIVE\.Path' -or $archiveCaseSensitivity.Output -notmatch 'ARCHIVE_CASE_SENSITIVITY=OK') { throw "Archive case-sensitivity and literal-preservation regression failed: $($archiveCaseSensitivity.Output)" }
+  $archiveCaseMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=archive-case-sensitivity-regression') $compileTimeoutMilliseconds 'AST Archive CLI/MCP literal and case parity'
+  if ($archiveCaseMcp.ExitCode -ne 0 -or $archiveCaseMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=archive-case-sensitivity-regression') { throw "Archive CLI/MCP literal-preservation regression failed: $($archiveCaseMcp.Output)" }
+  $archiveIteratorMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=archive-iterator') $compileTimeoutMilliseconds 'AST Archive iterator alias CLI/MCP parity'
+  if ($archiveIteratorMcp.ExitCode -ne 0 -or $archiveIteratorMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=archive-iterator') { throw "Archive iterator alias CLI/MCP regression failed: $($archiveIteratorMcp.Output)" }
+  Run-Xps ./demo/archive/archive-security-fixtures.xps archive-security-fixtures @((Join-Path $archiveFixtureRoot 'duplicate-names.zip'),$archiveFixtureRoot) | Out-Null
+  $astArchiveOutput = Join-Path $fullTestOutputRoot 'archive-memory-ast'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./demo/archive/archive-memory.xps','-o',$astArchiveOutput) $compileTimeoutMilliseconds 'AST Archive memory compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $r = Invoke-Bounded 'dotnet' @((Join-Path $astArchiveOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST Archive memory runtime'; if ($r.ExitCode -ne 0 -or $r.Output -notmatch 'Format: ZIP' -or $r.Output -notmatch 'Files: 2' -or $r.Output -notmatch 'hello from memory') { throw 'AST Archive memory regression did not complete.' }
+  $astExtendedArchiveOutput = Join-Path $fullTestOutputRoot 'archive-extended-memory-ast'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./demo/archive/archive-extended-memory.xps','-o',$astExtendedArchiveOutput) $compileTimeoutMilliseconds 'AST extended Archive memory compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $r = Invoke-Bounded 'dotnet' @((Join-Path $astExtendedArchiveOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST extended Archive memory runtime'; if ($r.ExitCode -ne 0 -or $r.Output -notmatch 'ARCHIVE_EXTENDED_MEMORY_OK') { throw 'AST extended Archive memory regression did not complete.' }
   Compile-Xps ./demo/archive/archive-security-reject-zip.xps archive-security-reject-zip
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/traversal.zip','10000','2147483647','1000') 'path traversal'
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/absolute-unix.zip','10000','2147483647','1000') 'absolute Unix path'
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/absolute-windows.zip','10000','2147483647','1000') 'absolute Windows path'
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/unc.zip','10000','2147483647','1000') 'UNC path'
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/mixed-separator-traversal.zip','10000','2147483647','1000') 'mixed separator traversal'
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/corrupt-stream.zip','10000','2147483647','1000','read') 'corrupt compressed stream'
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/incorrect-size-metadata.zip','10000','2147483647','1000','read') 'incorrect archive size metadata'
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/malformed.zip','10000','2147483647','1000') 'malformed archive'
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/symlink-entry.zip','10000','2147483647','1000') 'symbolic link entry'
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/max-entries.zip','2','2147483647','1000') 'MaxEntries'
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/max-size.zip','10000','100','1000') 'MaxExtractSize'
-  Expect-XpsFailure archive-security-reject-zip @('../../out/archive-security-fixtures/compression-ratio.zip','10000','2147483647','10') 'MaxCompressionRatio'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'traversal.zip'),'10000','2147483647','1000') 'path traversal'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'absolute-unix.zip'),'10000','2147483647','1000') 'absolute Unix path'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'absolute-windows.zip'),'10000','2147483647','1000') 'absolute Windows path'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'unc.zip'),'10000','2147483647','1000') 'UNC path'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'mixed-separator-traversal.zip'),'10000','2147483647','1000') 'mixed separator traversal'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'corrupt-stream.zip'),'10000','2147483647','1000','read') 'corrupt compressed stream'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'incorrect-size-metadata.zip'),'10000','2147483647','1000','read') 'incorrect archive size metadata'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'malformed.zip'),'10000','2147483647','1000') 'malformed archive'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'symlink-entry.zip'),'10000','2147483647','1000') 'symbolic link entry'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'max-entries.zip'),'2','2147483647','1000') 'MaxEntries'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'max-size.zip'),'10000','100','1000') 'MaxExtractSize'
+  Expect-XpsFailure archive-security-reject-zip @((Join-Path $archiveFixtureRoot 'compression-ratio.zip'),'10000','2147483647','10') 'MaxCompressionRatio'
   Compile-Xps ./demo/archive/archive-security-reject-extended.xps archive-security-reject-extended
-  Expect-XpsFailure archive-security-reject-extended @('../../out/archive-security-fixtures/traversal.tar') 'extended TAR path traversal'
-  Expect-XpsFailure archive-security-reject-extended @('../../out/archive-security-fixtures/absolute.tar') 'extended TAR absolute path'
-  Expect-XpsFailure archive-security-reject-extended @('../../out/archive-security-fixtures/symlink-entry.tar') 'extended TAR symbolic link entry'
-  if (Test-Path './out/archive-security-fixtures/extraction-symlink-ready.txt') { Compile-Xps ./demo/archive/archive-security-reject-extract.xps archive-security-reject-extract; Expect-XpsFailure archive-security-reject-extract @() 'destination symbolic link extraction'; if (Test-Path './out/archive-security-fixtures/outside/escape.txt') { throw 'Archive extraction escaped through destination symbolic link' } }
+  Expect-XpsFailure archive-security-reject-extended @((Join-Path $archiveFixtureRoot 'traversal.tar')) 'extended TAR path traversal'
+  Expect-XpsFailure archive-security-reject-extended @((Join-Path $archiveFixtureRoot 'absolute.tar')) 'extended TAR absolute path'
+  Expect-XpsFailure archive-security-reject-extended @((Join-Path $archiveFixtureRoot 'symlink-entry.tar')) 'extended TAR symbolic link entry'
+  if (Test-Path (Join-Path $archiveFixtureRoot 'extraction-symlink-ready.txt')) { Compile-Xps ./demo/archive/archive-security-reject-extract.xps archive-security-reject-extract; Expect-XpsFailure archive-security-reject-extract @((Join-Path $archiveFixtureRoot 'extraction-symlink.zip'),(Join-Path $archiveFixtureRoot 'extract-root')) 'destination symbolic link extraction'; if (Test-Path (Join-Path $archiveFixtureRoot 'outside/escape.txt')) { throw 'Archive extraction escaped through destination symbolic link' } }
   foreach ($sample in @('archive-extended-memory','archive-extended-memory-write','archive-gzip','archive-rebuild','archive-targzip','archive-compressed-tar','archive-format-detection')) { Run-Xps "./demo/archive/$sample.xps" $sample | Out-Null }
   Run-Xps ./samples/application-runtime.xps application-runtime @('fulltest') | Out-Null
   foreach ($sample in @('networktools-native-local-smoke','networktools-phase2-local-smoke')) { Run-Xps "./samples/$sample.xps" $sample | Out-Null }
+  $astNetworkOutput = Join-Path $fullTestOutputRoot 'networktools-ast-safe'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/networktools-local-safe.xps','-o',$astNetworkOutput) $compileTimeoutMilliseconds 'AST NetworkTools safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $astNetworkRun = Invoke-Bounded 'dotnet' @((Join-Path $astNetworkOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST NetworkTools safe runtime'
+  if ($astNetworkRun.ExitCode -ne 0 -or $astNetworkRun.Output -notmatch 'NETWORKTOOLS_AST_SAFE_OK') { throw 'AST NetworkTools safe regression did not complete.' }
+  $astNetworkMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=networktools-local-safe') $compileTimeoutMilliseconds 'AST NetworkTools CLI/MCP runtime parity'
+  if ($astNetworkMcp.ExitCode -ne 0 -or $astNetworkMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=networktools-local-safe') { throw "AST NetworkTools CLI/MCP regression failed: $($astNetworkMcp.Output)" }
+  $astHttpDbOutput = Join-Path $fullTestOutputRoot 'http-database-ast-safe'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/http-database-native-safe.xps','-o',$astHttpDbOutput) $compileTimeoutMilliseconds 'AST HTTP database safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $astHttpDbRun = Invoke-Bounded 'dotnet' @((Join-Path $astHttpDbOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST HTTP database safe runtime'
+  if ($astHttpDbRun.ExitCode -ne 0 -or $astHttpDbRun.Output -notmatch 'HTTP_DATABASE_AST_SAFE_OK') { throw 'AST HTTP database safe regression did not complete.' }
+  $astMsSqlAliasOutput = Join-Path $fullTestOutputRoot 'mssql-alias-ast-safe'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/mssql-alias-native-safe.xps','-o',$astMsSqlAliasOutput) $compileTimeoutMilliseconds 'AST MSSQL alias safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $astMsSqlAliasRun = Invoke-Bounded 'dotnet' @((Join-Path $astMsSqlAliasOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST MSSQL alias safe runtime'
+  if ($astMsSqlAliasRun.ExitCode -ne 0 -or $astMsSqlAliasRun.Output -notmatch 'MSSQL_ALIAS_AST_SAFE_OK') { throw 'AST MSSQL alias safe regression did not complete.' }
+  $astAiToolOutput = Join-Path $fullTestOutputRoot 'ai-tool-ast-safe'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/ai-tool-native-safe.xps','-o',$astAiToolOutput) $compileTimeoutMilliseconds 'AST AI tool safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $astAiToolRun = Invoke-Bounded 'dotnet' @((Join-Path $astAiToolOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST AI tool safe runtime'
+  if ($astAiToolRun.ExitCode -ne 0 -or $astAiToolRun.Output -notmatch 'AI_TOOL_AST_SAFE_OK') { throw 'AST AI tool safe regression did not complete.' }
+  $astValidationOutput = Join-Path $fullTestOutputRoot 'json-validation-result-ast-safe'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/json-validation-result-native-safe.xps','-o',$astValidationOutput) $compileTimeoutMilliseconds 'AST JSON validation result safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $astValidationRun = Invoke-Bounded 'dotnet' @((Join-Path $astValidationOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST JSON validation result safe runtime'
+  if ($astValidationRun.ExitCode -ne 0 -or $astValidationRun.Output -notmatch 'JSON_VALIDATION_RESULT_AST_SAFE_OK') { throw 'AST JSON validation result safe regression did not complete.' }
+  $astShellOutput = Join-Path $fullTestOutputRoot 'shell-result-ast-safe'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/shell-result-native-safe.xps','-o',$astShellOutput) $compileTimeoutMilliseconds 'AST shell result safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $astShellRun = Invoke-Bounded 'dotnet' @((Join-Path $astShellOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST shell result safe runtime'
+  if ($astShellRun.ExitCode -ne 0 -or $astShellRun.Output -notmatch 'SHELL_RESULT_AST_SAFE_OK') { throw 'AST shell result safe regression did not complete.' }
+  $astPathOutput = Join-Path $fullTestOutputRoot 'path-value-ast-safe'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/path-value-native-safe.xps','-o',$astPathOutput) $compileTimeoutMilliseconds 'AST path value safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $astPathRun = Invoke-Bounded 'dotnet' @((Join-Path $astPathOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST path value safe runtime'
+  if ($astPathRun.ExitCode -ne 0 -or $astPathRun.Output -notmatch 'PATH_VALUE_AST_SAFE_OK') { throw 'AST path value safe regression did not complete.' }
+  $astFileInfoOutput = Join-Path $fullTestOutputRoot 'file-info-ast-safe'
+  $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/file-info-native-safe.xps','-o',$astFileInfoOutput) $compileTimeoutMilliseconds 'AST file info safe compile'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
+  $astFileInfoRun = Invoke-Bounded 'dotnet' @((Join-Path $astFileInfoOutput 'Generated.dll')) $runtimeTimeoutMilliseconds 'AST file info safe runtime'
+  if ($astFileInfoRun.ExitCode -ne 0 -or $astFileInfoRun.Output -notmatch 'FILE_INFO_AST_SAFE_OK') { throw 'AST file info safe regression did not complete.' }
   Run-Xps ./samples/systeminventory-local-smoke.xps systeminventory-local-smoke | Out-Null
+  $systemInventoryMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=systeminventory-local-smoke') $compileTimeoutMilliseconds 'AST SystemInventory CLI/MCP runtime parity'
+  if ($systemInventoryMcp.ExitCode -ne 0 -or $systemInventoryMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=systeminventory-local-smoke') { throw "AST SystemInventory CLI/MCP regression failed: $($systemInventoryMcp.Output)" }
+  $uiDialogOutput = Join-Path $fullTestOutputRoot 'ui-dialog-functions-ast'
+  $uiDialogCli = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/ui-dialog-functions.xps','-o',$uiDialogOutput,'--runtime=false','--debug') $compileTimeoutMilliseconds 'AST desktop dialog CLI compile'
+  if ($uiDialogCli.ExitCode -ne 0) { throw "AST desktop dialog CLI compile failed: $($uiDialogCli.Output)" }
+  $uiDialogMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=ui-dialog-functions') $compileTimeoutMilliseconds 'AST desktop dialog CLI/MCP compile parity'
+  if ($uiDialogMcp.ExitCode -ne 0 -or $uiDialogMcp.Output -notmatch 'MCP_FOCUSED_COMPILE_OK fixture=ui-dialog-functions') { throw "AST desktop dialog CLI/MCP compile regression failed: $($uiDialogMcp.Output)" }
   Write-Host 'PLATFORM_FULLTEST: passed'
 }
 

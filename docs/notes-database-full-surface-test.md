@@ -57,9 +57,9 @@ The underlying `NSFProfileOpen` path creates the profile when it does not alread
 
 ### Optional agent test
 
-The agent test is disabled by default.
+The agent test is disabled by default and uses the `NotesAgent` API.
 
-To test `RunAgent`, create an agent named exactly:
+To test it, create an agent named exactly:
 
 - `XPScriptTestAgent`
 
@@ -180,7 +180,7 @@ The sample exercises the currently implemented members relevant to this NotesDat
 - `GetProfileDocument`
 - `Search`
 - `FTSearch` when enabled
-- `RunAgent` when enabled
+- `NotesAgent.GetAgent` and `NotesAgent.Run` when enabled
 - `RemoveFTIndex` when explicitly enabled
 - `NotesDocument.Remove([force])` in the dedicated Remove test
 - `Recycle`

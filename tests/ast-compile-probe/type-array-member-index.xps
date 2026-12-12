@@ -1,0 +1,11 @@
+Type Record
+    Values() As Integer
+End Type
+
+Sub Main()
+    Dim item As Record
+    ReDim item.Values(1 To 2)
+    item.Values(1) = 41
+    item.Values(2) = item.Values(1) + 1
+    Print item.Values(2)
+End Sub

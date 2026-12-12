@@ -1,0 +1,29 @@
+Option Declare
+Sub Main()
+    Dim value As Long
+
+    value = NotesConst.All
+    If value <> 32767 Then Error 9980, "NotesConst.All was not bound as an AST constant"
+    value = NotesConst.FORM
+    If value <> 4 Then Error 9981, "NotesConst.FORM was not bound as an AST constant"
+    If SEARCH_DEPTH <> 1724 Then Error 9982, "Bare SEARCH_DEPTH was not bound as an AST constant"
+    If SEARCH_BREADTH <> 1723 Then Error 9983, "Bare SEARCH_BREADTH was not bound as an AST constant"
+    If NotesConst.REPLICA_CANDIDATE <> 1245 Then Error 9984, "REPLICA_CANDIDATE value drifted"
+    If NotesConst.TEMPLATE_CANDIDATE <> 1246 Then Error 9985, "TEMPLATE_CANDIDATE value drifted"
+    If NotesConst.DATABASE <> 1247 Then Error 9986, "DATABASE value drifted"
+    If NotesConst.TEMPLATE <> 1248 Then Error 9987, "TEMPLATE value drifted"
+    If NotesConst.DBMOD_DOC_DATA <> 1 Then Error 9988, "DBMOD_DOC_DATA value drifted"
+    If NotesConst.VIEW <> 8 Then Error 9989, "VIEW value drifted"
+    If NotesConst.ICON <> 16 Then Error 9990, "ICON value drifted"
+    If NotesConst.ACL <> 64 Then Error 9991, "ACL value drifted"
+    If NotesConst.HELP <> 256 Then Error 9992, "HELP value drifted"
+    If NotesConst.AGENT <> 512 Then Error 9993, "AGENT value drifted"
+    If NotesConst.SHAREDFIELD <> 1024 Then Error 9994, "SHAREDFIELD value drifted"
+    If NotesConst.REPLFORMULA <> 2048 Then Error 9995, "REPLFORMULA value drifted"
+    If NotesConst.DBMOD_DOC_ALL <> 32767 Then Error 9996, "DBMOD_DOC_ALL value drifted"
+    If NotesConst.DATA <> 1 Then Error 9997, "DATA value drifted"
+    If NotesConst.SEARCH_DEPTH <> 1724 Then Error 9998, "NotesConst.SEARCH_DEPTH value drifted"
+    If NotesConst.SEARCH_BREADTH <> 1723 Then Error 9999, "NotesConst.SEARCH_BREADTH value drifted"
+
+    Print "NOTES_CONST_AST_OK"
+End Sub

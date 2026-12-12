@@ -21,7 +21,7 @@ internal static class NotesAgentNotFoundPostProcessor
         if (nativeSignature is null)
         {
             if (!source.Contains("NIFFindDesignNote(agent)", StringComparison.Ordinal))
-                return RemoveLegacyAgentResultSurface(DeduplicateTimeDateCollateDelegate(source));
+                return DeduplicateTimeDateCollateDelegate(source);
             throw new CompilerException("Unable to apply Notes agent not-found patch (native-runagent-nullable).");
         }
 
@@ -57,36 +57,7 @@ internal static class NotesAgentNotFoundPostProcessor
             newFindAgent,
             "native-runagent-not-found");
 
-        source = DeduplicateTimeDateCollateDelegate(source);
-        return RemoveLegacyAgentResultSurface(source);
-    }
-
-    private static string RemoveLegacyAgentResultSurface(string source)
-    {
-        const string firstMethod = "    public XPScriptNotesAgentResult? RunAgent(object? nameValue)";
-        const string releaseAnchor = "    protected override void ReleaseNative()";
-        var methodStart = source.IndexOf(firstMethod, StringComparison.Ordinal);
-        if (methodStart >= 0)
-        {
-            var methodEnd = source.IndexOf(releaseAnchor, methodStart, StringComparison.Ordinal);
-            if (methodEnd < 0)
-                throw new CompilerException("Unable to remove legacy NotesDatabase.RunAgent surface.");
-            source = source[..methodStart] + source[methodEnd..];
-        }
-
-        const string resultClass = "internal sealed class XPScriptNotesAgentResult : XPScriptNotesOwnedObject";
-        var classStart = source.IndexOf(resultClass, StringComparison.Ordinal);
-        if (classStart >= 0)
-        {
-            var nextClass = source.IndexOf("internal static class XPScriptNotesConvert", classStart, StringComparison.Ordinal);
-            if (nextClass < 0)
-                throw new CompilerException("Unable to remove legacy NotesAgentResult class.");
-            source = source[..classStart] + source[nextClass..];
-        }
-
-        if (source.Contains("XPScriptNotesAgentResult", StringComparison.Ordinal))
-            throw new CompilerException("Legacy NotesAgentResult references remain in generated runtime.");
-        return source;
+        return DeduplicateTimeDateCollateDelegate(source);
     }
 
     private static string DeduplicateTimeDateCollateDelegate(string source)

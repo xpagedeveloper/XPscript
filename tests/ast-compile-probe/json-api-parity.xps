@@ -1,0 +1,58 @@
+Option Declare
+
+Sub Main()
+    Dim values As New XPJsonArray
+    Dim payload As New XPJsonObject
+    Dim document As XPJsonDocument
+    Dim root As XPJsonObject
+    Dim scalarDocument As XPJsonDocument
+    Dim scalarObject As XPJsonObject
+    Dim scalarArray As XPJsonArray
+    Dim arrayDocument As XPJsonDocument
+    Dim objectArray As XPJsonArray
+    Dim objectDocument As XPJsonDocument
+    Dim arrayObject As XPJsonObject
+    Dim missingValue As Variant
+
+    Call values.Add(1)
+    Call values.Add(2)
+    Call values.Set(0, 7)
+    Call values.RemoveAt(1)
+    Call payload.Set("name", "Åsa")
+    Call payload.Set("values", values)
+    Call payload.Set("active", True)
+    Print JsonStringify(payload)
+
+    Set document = XPJsonDocument.Parse(JsonEncode(payload))
+    Set root = document.Root.AsObject()
+    Print root.Get("name")
+    Print document.Root.Type
+    Print root.Contains("active")
+    Call root.Remove("active")
+    Print root.Count
+    Print values.Get(0)
+    Print values.Count
+    Print document.Stringify()
+
+    Set scalarDocument = XPJsonDocument.Parse("123")
+    Print scalarDocument.Root.Type
+    Print scalarDocument.Root.Value
+    Set scalarObject = scalarDocument.Root.AsObject()
+    Print scalarObject Is Nothing
+    Set scalarArray = scalarDocument.Root.AsArray()
+    Print scalarArray Is Nothing
+
+    Set arrayDocument = XPJsonDocument.Parse("[]")
+    Set arrayObject = arrayDocument.Root.AsObject()
+    Print arrayObject Is Nothing
+
+    Set objectDocument = XPJsonDocument.Parse("{}")
+    Set objectArray = objectDocument.Root.AsArray()
+    Print objectArray Is Nothing
+
+    On Error Resume Next
+    missingValue = values.Get(99)
+    Print Error$
+    Set document = JsonParse("invalid")
+    Print Error$
+End Sub

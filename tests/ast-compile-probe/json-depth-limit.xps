@@ -1,0 +1,11 @@
+Sub Main()
+    Dim nested As String
+    Dim document As XPJsonDocument
+    nested = String(65, "[") & "0" & String(65, "]")
+    On Error Resume Next
+    Set document = XPJsonDocument.Parse(nested)
+    If Err <> 5 Then Error 9940, "JSON depth limit was not enforced"
+    If Error$ <> "Invalid JSON input." Then Error 9941, "JSON depth error message changed"
+    On Error GoTo 0
+    Print "JSON_DEPTH_LIMIT_OK"
+End Sub

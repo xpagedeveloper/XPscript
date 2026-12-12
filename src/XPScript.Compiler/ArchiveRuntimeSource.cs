@@ -37,6 +37,9 @@ internal sealed class XPScriptArchive
     public long UncompressedSize => Snapshots().Sum(x => x.Size);
     public LSArray Entries => Pack(Snapshots().Cast<object?>());
 
+    public XPScriptArchiveEntry? GetFirstEntry() => XPScriptArchiveIteratorRuntime.GetFirstEntry(this) as XPScriptArchiveEntry;
+    public XPScriptArchiveEntry? GetNextEntry(object? previousEntry) => XPScriptArchiveIteratorRuntime.GetNextEntry(this, previousEntry) as XPScriptArchiveEntry;
+
     public void Open()
     {
         EnsurePath();
@@ -553,7 +556,17 @@ internal sealed class XPScriptArchive
         }
         catch (Exception ex)
         {
-            try { if (System.IO.File.Exists(temp)) System.IO.File.Delete(temp); } catch { }
+            try
+            {
+                if (System.IO.File.Exists(temp))
+                {
+                    var attributes = System.IO.File.GetAttributes(temp);
+                    if ((attributes & System.IO.FileAttributes.ReadOnly) != 0)
+                        System.IO.File.SetAttributes(temp, attributes & ~System.IO.FileAttributes.ReadOnly);
+                    System.IO.File.Delete(temp);
+                }
+            }
+            catch { }
             if (ex is XPScriptRuntimeException) throw;
             throw new XPScriptRuntimeException(5, "Archive save or replacement failed without replacing the original archive: " + ex.Message);
         }
@@ -1039,6 +1052,8 @@ internal sealed class XPScriptArchiveEntry
     public DateTime Created { get; }
     public DateTime Modified { get; }
     public bool IsDirectory { get; }
+    public bool IsFile => !IsDirectory;
+    public bool IsFolder => IsDirectory;
     public bool IsEncrypted { get; }
     public string CRC { get; }
 

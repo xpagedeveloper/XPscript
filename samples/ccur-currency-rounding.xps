@@ -1,0 +1,21 @@
+Option Declare
+
+Const CurrencyConstant As Currency = 1.23456
+
+Sub Main()
+    Dim emptyValue As Variant
+    Dim decimalSeparator As String
+    Dim maximum As Currency
+    Dim minimum As Currency
+    decimalSeparator = Mid(CStr(1.5), 2, 1)
+    maximum = CCur("922337203685477" & decimalSeparator & "5807")
+    minimum = CCur("-922337203685477" & decimalSeparator & "5807")
+    Print "CCUR_POSITIVE_PRECISION=" & CStr(CCur(1.23456) = CCur(1.2346))
+    Print "CCUR_NEGATIVE_PRECISION=" & CStr(CCur(-1.23456) = CCur(-1.2346))
+    Print "CCUR_TIES_TO_EVEN=" & CStr((CCur(1.23445) = CCur(1.2344)) And (CCur(1.23455) = CCur(1.2346)))
+    Print "CCUR_STRING=" & CStr(CCur(CStr(1.23456)) = CCur(1.2346))
+    Print "CCUR_EMPTY=" & CStr(CCur(emptyValue) = 0)
+    Print "CCUR_CONSTANT=" & CStr(CCur(CurrencyConstant) = CCur(1.2346))
+    Print "CCUR_CURRENCY_BOUNDARIES=" & CStr((CStr(maximum) = "922337203685477" & decimalSeparator & "5807") And (CStr(minimum) = "-922337203685477" & decimalSeparator & "5807"))
+    Print "CCUR_TYPE=" & TypeName(CCur(12))
+End Sub

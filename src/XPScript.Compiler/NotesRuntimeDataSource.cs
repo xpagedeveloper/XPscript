@@ -93,30 +93,6 @@ internal sealed class XPScriptNotesDatabase : XPScriptNotesObject
         return new XPScriptNotesDocumentCollection(Session, this, ids);
     }
 
-    public XPScriptNotesAgentResult? RunAgent(object? nameValue)
-    {
-        EnsureAlive();
-        if (!IsOpen) return null;
-        return RunAgentCore(nameValue, null);
-    }
-
-    public XPScriptNotesAgentResult? RunAgent(object? nameValue, object? documentValue)
-    {
-        EnsureAlive();
-        if (!IsOpen) return null;
-        if (documentValue is not XPScriptNotesDocument document)
-            throw new XPScriptRuntimeException(13, "RunAgent document context must be a NotesDocument.");
-        return RunAgentCore(nameValue, document);
-    }
-
-    private XPScriptNotesAgentResult RunAgentCore(object? nameValue, XPScriptNotesDocument? document)
-    {
-        var name = XPScriptRuntime.CStr(nameValue).Trim();
-        if (name.Length == 0) throw new XPScriptRuntimeException(5, "Notes agent name cannot be empty.");
-        var output = Session.Api.RunAgent(_handle, name, document?.NativeHandle ?? 0);
-        return new XPScriptNotesAgentResult(Session, this, output);
-    }
-
     protected override void ReleaseNative()
     {
         while (true)
@@ -418,19 +394,6 @@ internal sealed class XPScriptNotesDocument : XPScriptNotesOwnedObject
         var handle = Interlocked.Exchange(ref _handle, 0);
         if (handle != 0) Session.Api.CloseNote(handle);
     }
-}
-
-internal sealed class XPScriptNotesAgentResult : XPScriptNotesOwnedObject
-{
-    internal XPScriptNotesAgentResult(XPScriptNotesSession session, XPScriptNotesDatabase database, string output) : base(session, database)
-        => Output = System.Text.RegularExpressions.Regex.Replace(
-            output ?? "",
-            @"\[[^\]\r\n]+\]\s+[^\r\n]*?\bAgent printing:\s*",
-            "");
-    public bool Success => true;
-    public int Status => 0;
-    public string Output { get; }
-    protected override void ReleaseOwnedNative() { }
 }
 
 internal static class XPScriptNotesConvert
