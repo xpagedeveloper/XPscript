@@ -5,6 +5,7 @@ Sub Main()
     Dim payload As New XPJsonObject
     Dim document As XPJsonDocument
     Dim root As XPJsonObject
+    Dim scalarDocument As XPJsonDocument
 
     Call values.Add(1)
     Call values.Add(2)
@@ -25,4 +26,8 @@ Sub Main()
     Print values.Get(0)
     Print values.Count
     Print document.Stringify()
+
+    Set scalarDocument = XPJsonDocument.Parse("123")
+    Print scalarDocument.Root.Type
+    Print scalarDocument.Root.Value
 End Sub
