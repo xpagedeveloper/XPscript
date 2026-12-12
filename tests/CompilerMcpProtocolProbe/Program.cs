@@ -719,6 +719,7 @@ if (focusedFixture is not null)
     {
         "http-mcp-runtime" => new[] { "HTTP_MCP_RUNTIME_OK" },
         "csv-parity" => new[] { "utf-8-bom", "Åsa", "False", "windows-1252", "utf-8-bom", "001", "CSV_PARITY_OK" },
+        "xml-security" => new[] { "Invalid XML input.", "Invalid XML input.", "Invalid XML input.", "XML input exceeds the 8 MiB parse limit.", "External DTD identifiers and external entities are not supported.", "DTD input exceeds the 1 MiB limit.", "XML operation requires an element node.", "XML_SECURITY_OK" },
         "regex-runtime" => new[] { "REGEX_NO_MATCH_EMPTY=OK", "REGEX_RUNTIME=OK", "REGEX_MAX_LENGTH=OK" },
         "reference-runtime-batch3" => new[] { "ABS_FRACTION=True", "INT_NEGATIVE=-4", "ROUND_DEFAULT=3", "ROUND_DIGITS=True", "ROUND_TIES_TO_EVEN=True", "ROUND_NEGATIVE_PLACES=True", "ROUND_FRACTIONAL_PLACES=True", "FORMAT_DEFAULT=12345", "FORMAT_MASK=012345" },
         "reference-runtime-batch5" => new[] { "TIMER_RANGE=True", "TIMER_TYPE=SINGLE", "RANDOMIZE_NO_SEED=True", "RND_ZERO_REPEAT=True", "RND_NEGATIVE_REPEAT=True", "RND_POSITIVE_RANGE=True", "RND_SEEDED_SEQUENCE=True", "RND_SEEDED_NEXT=True", "RND_NUMERIC_PROMOTION=True", "RND_TYPE=SINGLE", "RANDOMIZE_EXPLICIT_TIMER_REPLAY=True" },

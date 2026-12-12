@@ -893,6 +893,8 @@ if (Should-Run 'runtime') {
   if ($xmlNativeParity.Output.Trim().Replace("`r`n", "`n") -ne "root`nÅsa & Anna`n43`nFalse`n<root id=`"43`"><child>Åsa &amp; Anna</child></root>`nreplaced`n5 &lt; 10 &amp; 20 &gt; 10`nXML_PARITY_OK") { throw 'Native XML document/node/attribute parity failed.' }
   $xmlDtd = Run-Xps ./samples/native-xml-regression.xps native-xml-regression
   if ($xmlDtd.Output -notmatch 'VALID=True' -or $xmlDtd.Output -notmatch 'INVALID=False' -or $xmlDtd.Output -notmatch 'ERRORSEVERITY=Error') { throw 'Native XML DTD validation regression failed.' }
+  $xmlSecurityMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xml-security') $compileTimeoutMilliseconds 'XML security CLI/MCP runtime parity'
+  if ($xmlSecurityMcp.ExitCode -ne 0 -or $xmlSecurityMcp.TimedOut -or $xmlSecurityMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xml-security') { throw "XML security MCP artifact execution failed (tests/ast-compile-probe/xml-security.xps).`n$($xmlSecurityMcp.Output)" }
   $r = Run-Xps ./samples/xpai-structured-output.xps xpai-structured
   if ($r.Output -notmatch 'XPAI-STRUCTURED-RUNTIME=OK') { throw 'XPAi structured output runtime regression did not complete.' }
   Write-Host 'XP_RUNTIME_FULLTEST: passed'
