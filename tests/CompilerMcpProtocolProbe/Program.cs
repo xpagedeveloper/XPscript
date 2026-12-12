@@ -687,6 +687,7 @@ if (focusedFixture is not null)
         "application-crypto" => new[] { "APPLICATION_CRYPTO_OK" },
         "xml-parity" => new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" },
         "json-runtime" => new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range." },
+        "json-api-parity" => new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "{\"name\":\"\\u00C5sa\",\"values\":[7]}" },
         "json-reference" => new[] { "4", "8", "2", "1", "2", "true", "null", "null", "19", "names are ordinary variables" },
         "native-json-regression" => new[] { "DOCUMENT={\"name\":\"Alice\",\"active\":true}", "OBJCOUNT=2", "OBJNAME=Fredrik", "OBJHAS=True", "OBJCOUNT2=1", "ARRAYCOUNT=2", "ARRAYVALUE=TWO", "ARRAYCOUNT2=1", "ARRAYFIRST=TWO", "ELEMENTTYPE=Number", "ELEMENTVALUE=123", "STRINGIFY={\"name\":\"Fredrik\"}", "ENCODE=[\"TWO\"]", "CLASSJSON={\"name\":\"USER-ANNA\",\"id\":7}", "ALIASJSON={\"api-key\":\"secret\",\"end\":\"done\"}", "ALIASREAD=incoming|finished", "ALIASROUNDTRIP={\"api-key\":\"incoming\",\"end\":\"finished\"}", "DECODE={\"ok\":true}", "EMPTYJSON=null", "NULLJSON=null", "NOTHINGJSON=null" },
         "date-runtime-api" => new[] { "DATE_RUNTIME_API_OK" },
@@ -1302,6 +1303,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "application-crypto.xps", SourcePath: "samples/application-crypto.xps", Expected: new[] { "APPLICATION_CRYPTO_OK" }),
     (FileName: "xml-parity.xps", SourcePath: "tests/ast-compile-probe/xml-parity.xps", Expected: new[] { "root", "Åsa & Anna", "43", "False", "<root id=\"43\"><child>Åsa &amp; Anna</child></root>", "replaced", "5 &lt; 10 &amp; 20 &gt; 10", "XML_PARITY_OK" }),
     (FileName: "json-runtime.xps", SourcePath: "tests/ast-compile-probe/json-runtime.xps", Expected: new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "7", "[null,false,3]", "Invalid JSON input.", "JSON array index out of range." }),
+    (FileName: "json-api-parity.xps", SourcePath: "tests/ast-compile-probe/json-api-parity.xps", Expected: new[] { "{\"name\":\"\\u00C5sa\",\"values\":[7],\"active\":true}", "Åsa", "Object", "True", "2", "7", "1", "{\"name\":\"\\u00C5sa\",\"values\":[7]}" }),
     (FileName: "date-runtime-api-next.xps", SourcePath: "tests/ast-compile-probe/date-runtime-api-next.xps", Expected: new[] { "DATE_RUNTIME_API_OK" }),
     (FileName: "date-values-next.xps", SourcePath: "tests/ast-compile-probe/date-values-next.xps", Expected: new[] { "DATE_VALUES_OK" }),
     (FileName: "date-builtins-next.xps", SourcePath: "tests/ast-compile-probe/date-builtins-next.xps", Expected: new[] { "DATE_BUILTINS_OK" }),
@@ -2181,7 +2183,7 @@ if (resumeRuntimeProcess.ExitCode != 0 || resumeRuntimeActual != resumeRuntimeEx
 var resumeUnknownValidation = await CallAsync(new {jsonrpc="2.0",id=37_2,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source="Sub Main()\n    On Error GoTo missing\nEnd Sub",filename="resume-unknown-label.xps"}}});
 var resumeUnknownError = resumeUnknownValidation.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
 if (resumeUnknownError.GetProperty("line").GetInt32() != 2 || !resumeUnknownError.GetProperty("description").GetString()!.Contains("Unknown label 'missing'")) throw new Exception("MCP lost unknown error-handler label diagnostics.");
-foreach (var jsonFixture in new[] { "json-runtime", "json-reference" })
+foreach (var jsonFixture in new[] { "json-runtime", "json-reference", "json-api-parity" })
 {
     var jsonSource = await File.ReadAllTextAsync(Path.Combine(repo, "tests", "ast-compile-probe", jsonFixture + ".xps"));
     var jsonValidation = await CallAsync(new {jsonrpc="2.0",id=3700 + jsonFixture.Length,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=jsonSource,filename=jsonFixture + ".xps"}}});
