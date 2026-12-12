@@ -120,7 +120,8 @@ Set serverDb = session.OpenDatabase("CN=Domino01/O=Example", "apps\customers.nsf
 | `TemplateName` | String | read-only | Template name stored by the database. |
 | `DesignTemplateName` | String | read-only | Design template name stored by the database. |
 | `ReplicaID` | String | read-only | Database replica ID. |
-| `Size` | Long | read-only | Database space usage size returned by the C API. |
+| `Size` | Long | read-only | Compatibility alias for database storage bytes. |
+| `SizeBytes` | Long | read-only | Database space usage in bytes returned by the C API. |
 | `PercentUsed` | Double | read-only | Percentage of allocated database space currently used. |
 | `CurrentAccessLevel` | Integer | read-only | Current user's numeric Notes database access level. |
 | `IsRecycled` | Boolean | read-only | `True` after the wrapper has been recycled. |
@@ -271,6 +272,8 @@ A `NotesDocument` owns an open native note handle and is created from a database
 | `NoteId` | Long-compatible numeric value | read-only to XPscript | Native Note ID value. |
 | `NoteIdHex` | String | read-only | Note ID formatted as 8 hexadecimal digits. |
 | `UniversalId` | String | read-only | Document Universal ID. |
+| `Size` | Long | read-only | Compatibility alias for document storage size in bytes. Use `SizeBytes`. |
+| `SizeBytes` | Long | read-only | Document storage size in bytes returned by the C API. |
 | `Items` | String array | read-only | Array containing the name of every item in native item order. Duplicate item names are preserved. No `NotesItem` wrappers are allocated by this property. |
 | `IsRecycled` | Boolean | read-only | `True` after the wrapper has been recycled. |
 

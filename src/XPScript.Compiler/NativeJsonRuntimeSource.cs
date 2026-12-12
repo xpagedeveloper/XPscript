@@ -60,6 +60,9 @@ internal static class XPScriptNativeJson
     internal static long Size(System.Text.Json.Nodes.JsonNode? node)
         => Encoding.UTF8.GetByteCount(node?.ToJsonString() ?? "null");
 
+    internal static int ItemCount(System.Text.Json.Nodes.JsonNode? node)
+        => node switch { null => 0, System.Text.Json.Nodes.JsonObject obj => obj.Count, System.Text.Json.Nodes.JsonArray array => array.Count, _ => 1 };
+
     public static XPScriptJsonDocument CreateDocument() => new(new System.Text.Json.Nodes.JsonObject());
     public static XPScriptJsonObject CreateObject() => new(new System.Text.Json.Nodes.JsonObject());
     public static XPScriptJsonArray CreateArray() => new(new System.Text.Json.Nodes.JsonArray());
@@ -129,7 +132,7 @@ internal sealed class XPScriptJsonDocument
     internal System.Text.Json.Nodes.JsonNode? Node { get; }
     public XPScriptJsonElement Root => new(Node);
     public string Stringify() => XPScriptNativeJson.Stringify(this);
-    public long Size() => XPScriptNativeJson.Size(Node);
+    public int Size => XPScriptNativeJson.ItemCount(Node);
     public long SizeBytes() => XPScriptNativeJson.Size(Node);
     public object? ToObject(object? contract) => XPScriptNativeJson.ToObject(this, contract);
 }
@@ -250,7 +253,7 @@ internal sealed class XPScriptJsonElement
     internal System.Text.Json.Nodes.JsonNode? Node { get; set; }
     private readonly Action<System.Text.Json.Nodes.JsonNode?>? _setter;
     public string Name { get; }
-    public long Size() => XPScriptNativeJson.Size(Node);
+    public int Size => XPScriptNativeJson.ItemCount(Node);
     public long SizeBytes() => XPScriptNativeJson.Size(Node);
     public string Type => Node switch { null => "Null", System.Text.Json.Nodes.JsonObject => "Object", System.Text.Json.Nodes.JsonArray => "Array", System.Text.Json.Nodes.JsonValue value when value.TryGetValue<bool>(out _) => "Boolean", System.Text.Json.Nodes.JsonValue value when value.TryGetValue<string>(out _) => "String", System.Text.Json.Nodes.JsonValue => "Number", _ => "Null" };
     public object? Value
@@ -313,7 +316,7 @@ internal sealed class XPScriptJsonNavigator
         _cursor = oneBased - 1; return ElementAt(_cursor, false);
     }
     public string Stringify() => XPScriptNativeJson.Stringify(Root);
-    public long Size() => XPScriptNativeJson.Size(Root);
+    public int Size => XPScriptNativeJson.ItemCount(Root);
     public long SizeBytes() => XPScriptNativeJson.Size(Root);
     public XPScriptJsonElement AppendElement(object? value, object? name = null)
     {

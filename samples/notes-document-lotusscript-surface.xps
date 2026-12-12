@@ -18,6 +18,7 @@ Sub Main()
     Dim computeErrors As Variant
 
     n = doc.Size
+    n = doc.SizeBytes
     Set responses = doc.Responses
     s = doc.UniversalID
     doc.UniversalID = s

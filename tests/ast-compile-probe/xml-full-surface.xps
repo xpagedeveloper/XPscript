@@ -14,6 +14,8 @@ Sub Main()
     doc.OmitXmlDeclaration = True
     If doc.HasRoot Then Error 9940, "empty document has a root"
     Set root = doc.AddRoot("root")
+    If doc.Size <> 1 Then Error 9981, "XML document Size did not report top-level item count"
+    If root.Size <> 0 Then Error 9982, "XML node Size did not report child item count"
     root.Value = "Å"
     If doc.SizeBytes() <> 15 Then Error 99403, "XML document SizeBytes did not report UTF-8 serialized bytes"
     If root.SizeBytes() <> Len(root.Stringify()) + 1 Then Error 99404, "XML node SizeBytes did not report UTF-8 serialized bytes"
@@ -27,6 +29,7 @@ Sub Main()
     If attrs.Count <> 1 Or Not attrs.Has("id") Then Error 9944, "attribute collection failed"
     Set attr = attrs.First
     If attr.Name <> "id" Or attr.Parent.Name <> "renamed" Or attr.OwnerElement.Name <> "renamed" Then Error 9945, "attribute navigation failed"
+    If attr.Size <> 0 Then Error 9983, "XML attribute Size should report zero contained items"
     If attr.IsNamespaceDeclaration Then Error 99451, "ordinary XML attribute reported as namespace declaration"
     attr.Value = "2"
     If attr.Stringify() <> "id=\"2\"" Then Error 9946, "attribute stringify failed"
@@ -40,6 +43,7 @@ Sub Main()
     Call root.AddText("tail")
     Call root.AddCData("cdata")
     Call root.AddComment("comment")
+    If root.Size <> root.ChildCount Then Error 9984, "XML element Size did not report child item count"
     If root.Count <> 2 Or root.ElementCount <> 2 Then Error 9947, "element counts failed"
     If root.Elements.First.Name <> "first" Or root.Elements.Last.Name <> "child" Then Error 9948, "element collection failed"
     If root.GetElement("child").Value <> "one" Then Error 9949, "GetElement failed"

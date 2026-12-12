@@ -74,6 +74,7 @@ Sub Main()
     Print "DesignTemplateName=" & db.DesignTemplateName
     Print "ReplicaID=" & db.ReplicaID
     Print "Size=" & CStr(db.Size)
+    Print "SizeBytes=" & CStr(db.SizeBytes)
     Print "PercentUsed=" & CStr(db.PercentUsed)
     Print "CurrentAccessLevel=" & CStr(db.CurrentAccessLevel)
     Print "FileFormat=" & CStr(db.FileFormat)

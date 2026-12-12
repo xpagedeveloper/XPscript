@@ -267,7 +267,7 @@ internal class XPScriptXmlNode
         set => Value = value;
     }
     public string OuterXml => Stringify();
-    public long Size() => System.Text.Encoding.UTF8.GetByteCount(Stringify());
+    public int Size => ChildCount;
     public long SizeBytes() => System.Text.Encoding.UTF8.GetByteCount(Stringify());
     public bool HasParent => Node.Parent is not null || Node.Document is not null;
     public bool HasChildNodes => ChildSequence().Any();
@@ -535,7 +535,7 @@ internal sealed class XPScriptXmlAttribute
     public XPScriptXmlElement? OwnerElement => Parent;
     public bool IsNamespaceDeclaration => Attribute.IsNamespaceDeclaration;
     public string Stringify() => Attribute.ToString();
-    public long Size() => System.Text.Encoding.UTF8.GetByteCount(Stringify());
+    public int Size => 0;
     public long SizeBytes() => System.Text.Encoding.UTF8.GetByteCount(Stringify());
 
     public bool Remove()
@@ -594,6 +594,7 @@ internal sealed class XPScriptXmlDocument
     public XPScriptXmlElement? DocumentElement => Root;
     public bool HasRoot => Document.Root is not null;
     public XPScriptXmlNodeCollection ChildNodes => new(Document.Nodes().Select(XPScriptXmlNode.WrapNode));
+    public int Size => Document.Nodes().Count();
 
     public XPScriptXmlElement CreateElement(object? name) => XPScriptNativeXml.CreateElement(name);
 
@@ -714,7 +715,6 @@ internal sealed class XPScriptXmlDocument
         return System.Text.Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    public long Size() => System.Text.Encoding.UTF8.GetByteCount(Stringify());
     public long SizeBytes() => System.Text.Encoding.UTF8.GetByteCount(Stringify());
 
     public byte[] ToBytes(object? encoding, object? includeBom)

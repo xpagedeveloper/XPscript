@@ -80,7 +80,7 @@ Dim doc As New XPXmlDocument("<root><child /></root>")
 Call doc.LoadXml("<newroot><item>1</item></newroot>")
 ```
 
-Normal parsing requires well-formed XML. DTD processing is prohibited, `XmlResolver` is disabled, and external entities are not resolved. XML input is limited to 8 MiB. Text input is parsed as a .NET Unicode string. A `Byte()`/byte-array input is parsed from its XML encoding/BOM, including UTF-8 and UTF-16. `Stringify()` returns a .NET string; when XML declaration output is enabled, the generated declaration is UTF-8 without a BOM. `SizeBytes()` reports the UTF-8 byte count of the corresponding `Stringify()` output, without a BOM. `Size()` remains a compatibility alias; use `SizeBytes()` for byte counts. Use `ToBytes(encoding [, includeBom])` for byte output: `doc.ToBytes("utf-8", False)` creates UTF-8 without a BOM and `doc.ToBytes("utf-8", True)` creates UTF-8 with a BOM. `utf-16` and `utf-16be` are also supported.
+Normal parsing requires well-formed XML. DTD processing is prohibited, `XmlResolver` is disabled, and external entities are not resolved. XML input is limited to 8 MiB. Text input is parsed as a .NET Unicode string. A `Byte()`/byte-array input is parsed from its XML encoding/BOM, including UTF-8 and UTF-16. `Stringify()` returns a .NET string; when XML declaration output is enabled, the generated declaration is UTF-8 without a BOM. Use `SizeBytes()` for the UTF-8 byte count of the corresponding `Stringify()` output, without a BOM. `Size` counts the items exposed by each type: top-level document nodes, child nodes, or zero contained items for an attribute. Use `ToBytes(encoding [, includeBom])` for byte output: `doc.ToBytes("utf-8", False)` creates UTF-8 without a BOM and `doc.ToBytes("utf-8", True)` creates UTF-8 with a BOM. `utf-16` and `utf-16be` are also supported.
 
 ## Build XML
 
@@ -141,7 +141,7 @@ Detached nodes can later be inserted into an element. Insertions clone the suppl
 | `ValidateDTD(dtd)` | Validates against internal DTD declarations. |
 | `IsValidDTD(dtd)` | Boolean DTD validation helper. |
 | `Stringify()` | Serializes the document. |
-| `Size()` | Compatibility alias for `SizeBytes()`. |
+| `Size` | Number of top-level document nodes. |
 | `SizeBytes()` | UTF-8 byte count of the serialized document, without a BOM. |
 
 ## XPXmlNode navigation
@@ -172,6 +172,7 @@ Print node.NextSibling.Name
 | `HasParent` | `True` when attached to an element or document. |
 | `HasChildNodes` | Whether the node contains child nodes. |
 | `ChildCount` | Number of child nodes, including text/comments. |
+| `Size` | Number of child nodes, including text/comments. |
 | `ChildNodes` | Child nodes as `XPXmlNodeCollection`. |
 | `FirstChild` | First child or `Nothing`. |
 | `LastChild` | Last child or `Nothing`. |
@@ -184,7 +185,7 @@ Print node.NextSibling.Name
 | `Remove()` | Removes the node. Returns `False` when already detached. |
 | `Delete()` | Alias for `Remove()`. |
 | `Stringify()` | Serializes the node. |
-| `Size()` | Compatibility alias for `SizeBytes()`. |
+| `Size` | Number of child nodes, including text/comments. |
 | `SizeBytes()` | UTF-8 byte count of the serialized node, without a BOM. |
 
 Sibling insertion follows XML document rules. For example, inserting a second root element beside the document root is invalid.
@@ -279,10 +280,11 @@ Call attr.Delete()
 | `Parent` | Owning element or `Nothing` when detached. |
 | `OwnerElement` | Alias for `Parent`. |
 | `IsNamespaceDeclaration` | Whether this is an XML namespace declaration. |
+| `Size` | Number of items contained by the attribute (always zero). |
 | `Remove()` | Removes the attribute and returns Boolean. |
 | `Delete()` | Alias for `Remove()`. |
 | `Stringify()` | Serializes the attribute. |
-| `Size()` | Compatibility alias for `SizeBytes()`. |
+| `Size` | Number of items contained by the attribute (always zero). |
 | `SizeBytes()` | UTF-8 byte count of the serialized attribute, without a BOM. |
 
 `XPXmlAttributeCollection` exposes `Count`, `First`, `Last`, `Get(index)`, `Get(name)` and `Has(name)`.

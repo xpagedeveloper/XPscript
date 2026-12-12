@@ -76,12 +76,12 @@ and 100000-node structural limit remain in force.
 
 `XPJsonDocument.SizeBytes()`, `XPJsonElement.SizeBytes()` and
 `XPJsonNavigator.SizeBytes()` return UTF-8 byte counts of their serialized
-JSON. `XPJsonObject.SizeBytes()` and `XPJsonArray.SizeBytes()` provide the same
-measure while preserving their existing `Size` item-count properties. JSON
-and XML `Size()` byte-count methods remain compatibility aliases; new code
-should use `SizeBytes()` for all byte counts. XML document/node/attribute
-`SizeBytes()` methods report the UTF-8 byte count of serialized XML. Focused
-AST CLI and MCP artifact checks cover the aliases and explicit methods.
+JSON. `Size` on JSON documents/elements/navigators and collections counts
+immediate items. `XPJsonObject.SizeBytes()` and `XPJsonArray.SizeBytes()`
+provide serialized byte counts. XML `Size` counts top-level/child items (zero
+for attributes); XML document/node/attribute `SizeBytes()` methods report the
+UTF-8 byte count of serialized XML. Focused AST CLI and MCP artifact checks
+cover the explicit methods.
 
 A separate five-iteration end-to-end CLI benchmark completed on Windows 11 Pro
 build 26300, .NET SDK 10.0.404, source SHA `01d9a608fa73d77b61387a629e4ff4f198923ce9`,
