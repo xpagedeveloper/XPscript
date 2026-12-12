@@ -842,6 +842,10 @@ if (Should-Run 'runtime') {
   if ($jsonMcpParity.ExitCode -ne 0 -or $jsonMcpParity.TimedOut -or $jsonMcpParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=json-api-parity') { throw "JSON API MCP artifact execution parity failed (tests/ast-compile-probe/json-api-parity.xps).`n$($jsonMcpParity.Output)" }
   $jsonDepthMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=json-depth-limit') $compileTimeoutMilliseconds 'JSON parse-depth CLI/MCP runtime parity'
   if ($jsonDepthMcp.ExitCode -ne 0 -or $jsonDepthMcp.TimedOut -or $jsonDepthMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=json-depth-limit') { throw "JSON parse-depth MCP artifact execution failed (tests/ast-compile-probe/json-depth-limit.xps).`n$($jsonDepthMcp.Output)" }
+  $jsonMutationBudget = Run-Xps ./tests/ast-compile-probe/json-mutation-budget.xps json-mutation-budget
+  if ($jsonMutationBudget.Output -notmatch 'JSON_MUTATION_BUDGET_OK') { throw 'Native JSON mutation payload budget rollback regression did not complete.' }
+  $jsonMutationBudgetMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=json-mutation-budget') $compileTimeoutMilliseconds 'JSON mutation budget CLI/MCP runtime parity'
+  if ($jsonMutationBudgetMcp.ExitCode -ne 0 -or $jsonMutationBudgetMcp.TimedOut -or $jsonMutationBudgetMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=json-mutation-budget') { throw "JSON mutation budget MCP artifact execution failed (tests/ast-compile-probe/json-mutation-budget.xps).`n$($jsonMutationBudgetMcp.Output)" }
   # Keep the most recently failing regression first so CI surfaces it immediately.
   Write-Host 'FULLTEST_CHECKPOINT=xpspreadsheet-invalid-format-first'
   Compile-Xps ./demo/spreadsheet/xpspreadsheet-invalid-format.xps xpspreadsheet-invalid-format

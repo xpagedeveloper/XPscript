@@ -156,22 +156,29 @@ internal sealed class XPScriptJsonObject
     public XPScriptJsonElement AppendElement(object? value, object? name)
     {
         var key = XPScriptRuntime.CStr(name); if (key.Length == 0) throw new XPScriptRuntimeException(5, "JSON object elements require a name.");
-        Node[key] = XPScriptNativeJson.ToNode(value); return GetElementByName(key)!;
+        var previous = Node[key]?.DeepClone(); var hadPrevious = Node.ContainsKey(key); Node[key] = XPScriptNativeJson.ToNode(value);
+        try { XPScriptNativeJson.ValidateBudget(Node); } catch { if (hadPrevious) Node[key] = previous; else Node.Remove(key); throw; }
+        return GetElementByName(key)!;
     }
     public XPScriptJsonArray AppendArray(object? name)
     {
         var key = XPScriptRuntime.CStr(name); if (key.Length == 0) throw new XPScriptRuntimeException(5, "JSON object arrays require a name.");
-        var array = new System.Text.Json.Nodes.JsonArray(); Node[key] = array; return new XPScriptJsonArray(array);
+        var previous = Node[key]?.DeepClone(); var hadPrevious = Node.ContainsKey(key); var array = new System.Text.Json.Nodes.JsonArray(); Node[key] = array;
+        try { XPScriptNativeJson.ValidateBudget(Node); } catch { if (hadPrevious) Node[key] = previous; else Node.Remove(key); throw; }
+        return new XPScriptJsonArray(array);
     }
     public XPScriptJsonObject AppendObject(object? name)
     {
         var key = XPScriptRuntime.CStr(name); if (key.Length == 0) throw new XPScriptRuntimeException(5, "JSON objects require a name.");
-        var obj = new System.Text.Json.Nodes.JsonObject(); Node[key] = obj; return new XPScriptJsonObject(obj);
+        var previous = Node[key]?.DeepClone(); var hadPrevious = Node.ContainsKey(key); var obj = new System.Text.Json.Nodes.JsonObject(); Node[key] = obj;
+        try { XPScriptNativeJson.ValidateBudget(Node); } catch { if (hadPrevious) Node[key] = previous; else Node.Remove(key); throw; }
+        return new XPScriptJsonObject(obj);
     }
     public void Copy(object? source)
     {
         if (source is not XPScriptJsonObject other) throw new XPScriptRuntimeException(13, "Copy requires XPJsonObject.");
-        Node.Clear(); foreach (var pair in other.Node) Node[pair.Key] = pair.Value?.DeepClone(); _cursor = -1;
+        var candidate = (System.Text.Json.Nodes.JsonObject)other.Node.DeepClone(); XPScriptNativeJson.ValidateBudget(candidate);
+        Node.Clear(); foreach (var pair in candidate) Node[pair.Key] = pair.Value?.DeepClone(); _cursor = -1;
     }
     public void Set(object? name, object? value) { var key = XPScriptRuntime.CStr(name); var hadPrevious = Node.TryGetPropertyValue(key, out var previous); var previousCopy = previous?.DeepClone(); Node[key] = XPScriptNativeJson.ToNode(value); try { XPScriptNativeJson.ValidateBudget(Node); } catch { if (hadPrevious) Node[key] = previousCopy; else Node.Remove(key); throw; } }
     public void SetArray(object? name, XPScriptJsonArray value) => Set(name, value);
@@ -205,8 +212,8 @@ internal sealed class XPScriptJsonArray : System.Collections.IEnumerable
     }
     public void Add(object? value) { Node.Add(XPScriptNativeJson.ToNode(value)); try { XPScriptNativeJson.ValidateBudget(Node); } catch { Node.RemoveAt(Node.Count - 1); throw; } }
     public XPScriptJsonElement AppendElement(object? value) { Add(value); return ElementAt(Node.Count - 1, false)!; }
-    public XPScriptJsonArray AppendArray() { var array = new System.Text.Json.Nodes.JsonArray(); Node.Add(array); return new XPScriptJsonArray(array); }
-    public XPScriptJsonObject AppendObject() { var obj = new System.Text.Json.Nodes.JsonObject(); Node.Add(obj); return new XPScriptJsonObject(obj); }
+    public XPScriptJsonArray AppendArray() { var array = new System.Text.Json.Nodes.JsonArray(); Node.Add(array); try { XPScriptNativeJson.ValidateBudget(Node); } catch { Node.RemoveAt(Node.Count - 1); throw; } return new XPScriptJsonArray(array); }
+    public XPScriptJsonObject AppendObject() { var obj = new System.Text.Json.Nodes.JsonObject(); Node.Add(obj); try { XPScriptNativeJson.ValidateBudget(Node); } catch { Node.RemoveAt(Node.Count - 1); throw; } return new XPScriptJsonObject(obj); }
     public System.Collections.IEnumerator GetEnumerator() => Node.Select(XPScriptNativeJson.FromNode).ToArray().GetEnumerator();
     public object? Get(object? indexValue) { var index = XPScriptRuntime.CInt(indexValue); if (index < 0 || index >= Node.Count) throw new XPScriptRuntimeException(9, "JSON array index out of range."); return XPScriptNativeJson.FromNode(Node[index]); }
     public void Set(object? indexValue, object? value) { var index = XPScriptRuntime.CInt(indexValue); if (index < 0 || index >= Node.Count) throw new XPScriptRuntimeException(9, "JSON array index out of range."); var previous = Node[index]?.DeepClone(); Node[index] = XPScriptNativeJson.ToNode(value); try { XPScriptNativeJson.ValidateBudget(Node); } catch { Node[index] = previous; throw; } }
@@ -214,7 +221,8 @@ internal sealed class XPScriptJsonArray : System.Collections.IEnumerable
     public void Copy(object? source)
     {
         if (source is not XPScriptJsonArray other) throw new XPScriptRuntimeException(13, "Copy requires XPJsonArray.");
-        Node.Clear(); foreach (var item in other.Node) Node.Add(item?.DeepClone()); _cursor = -1;
+        var candidate = (System.Text.Json.Nodes.JsonArray)other.Node.DeepClone(); XPScriptNativeJson.ValidateBudget(candidate);
+        Node.Clear(); foreach (var item in candidate) Node.Add(item?.DeepClone()); _cursor = -1;
     }
     public string Stringify() => XPScriptNativeJson.Stringify(this);
     public object? ToObject(object? contract) => XPScriptNativeJson.ToObject(this, contract);
