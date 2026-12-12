@@ -80,7 +80,7 @@ Dim doc As New XPXmlDocument("<root><child /></root>")
 Call doc.LoadXml("<newroot><item>1</item></newroot>")
 ```
 
-Normal parsing requires well-formed XML. DTD processing is prohibited, `XmlResolver` is disabled, and external entities are not resolved. XML input is limited to 8 MiB. Text input is parsed as a .NET Unicode string. A `Byte()`/byte-array input is parsed from its XML encoding/BOM, including UTF-8 and UTF-16. `Stringify()` returns a .NET string; when XML declaration output is enabled, the generated declaration is UTF-8 without a BOM. Use `ToBytes(encoding [, includeBom])` for byte output: `doc.ToBytes("utf-8", False)` creates UTF-8 without a BOM and `doc.ToBytes("utf-8", True)` creates UTF-8 with a BOM. `utf-16` and `utf-16be` are also supported.
+Normal parsing requires well-formed XML. DTD processing is prohibited, `XmlResolver` is disabled, and external entities are not resolved. XML input is limited to 8 MiB. Text input is parsed as a .NET Unicode string. A `Byte()`/byte-array input is parsed from its XML encoding/BOM, including UTF-8 and UTF-16. `Stringify()` returns a .NET string; when XML declaration output is enabled, the generated declaration is UTF-8 without a BOM. `Size()` reports the UTF-8 byte count of the corresponding `Stringify()` output, without a BOM. Use `ToBytes(encoding [, includeBom])` for byte output: `doc.ToBytes("utf-8", False)` creates UTF-8 without a BOM and `doc.ToBytes("utf-8", True)` creates UTF-8 with a BOM. `utf-16` and `utf-16be` are also supported.
 
 ## Build XML
 
@@ -141,6 +141,7 @@ Detached nodes can later be inserted into an element. Insertions clone the suppl
 | `ValidateDTD(dtd)` | Validates against internal DTD declarations. |
 | `IsValidDTD(dtd)` | Boolean DTD validation helper. |
 | `Stringify()` | Serializes the document. |
+| `Size()` | UTF-8 byte count of the serialized document, without a BOM. |
 
 ## XPXmlNode navigation
 
@@ -182,6 +183,7 @@ Print node.NextSibling.Name
 | `Remove()` | Removes the node. Returns `False` when already detached. |
 | `Delete()` | Alias for `Remove()`. |
 | `Stringify()` | Serializes the node. |
+| `Size()` | UTF-8 byte count of the serialized node, without a BOM. |
 
 Sibling insertion follows XML document rules. For example, inserting a second root element beside the document root is invalid.
 
@@ -278,6 +280,7 @@ Call attr.Delete()
 | `Remove()` | Removes the attribute and returns Boolean. |
 | `Delete()` | Alias for `Remove()`. |
 | `Stringify()` | Serializes the attribute. |
+| `Size()` | UTF-8 byte count of the serialized attribute, without a BOM. |
 
 `XPXmlAttributeCollection` exposes `Count`, `First`, `Last`, `Get(index)`, `Get(name)` and `Has(name)`.
 

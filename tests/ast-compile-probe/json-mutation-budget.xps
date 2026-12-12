@@ -7,24 +7,36 @@ Sub Main()
     Dim source As String
     Dim before As String
     Dim huge As String
+    Dim document As XPJsonDocument
+    Dim root As XPJsonObject
+    Dim arrayValue As XPJsonArray
+    Dim element As XPJsonElement
 
     huge = String(16777217, "x")
-    On Error Resume Next
     Call payload.AppendElement(huge, "large")
-    If Err <> 5 Then Error 9944, "Object AppendElement bypassed JSON payload budget"
-    On Error GoTo 0
-    If payload.Count <> 0 Then Error 9945, "Rejected object AppendElement changed data"
+    If payload.Count <> 1 Then Error 9944, "Object AppendElement lost a value larger than the removed payload limit"
+    If Len(payload.Stringify()) < 16777217 Then Error 9945, "JSON stringify truncated a value larger than the removed payload limit"
+    If payload.SizeBytes() < 16777217 Then Error 9946, "XPJsonObject.SizeBytes did not report serialized bytes"
+
+    Set document = JsonParse("{""n"":""Å""}")
+    Set root = document.Root.AsObject()
+    Set element = document.Root
+    If document.Size() <> 14 Then Error 9947, "JSON document Size mismatch"
+    If root.SizeBytes() <> 14 Then Error 9949, "JSON object SizeBytes mismatch"
+    If element.Size() <> 14 Then Error 9950, "JSON element Size mismatch"
+    Dim navigator As New XPJsonNavigator("{""n"":""Å""}")
+    If navigator.Size() <> 14 Then Error 9951, "JSON navigator Size mismatch"
+    Set arrayValue = JsonParse("[""Å""]").Root.AsArray()
+    If arrayValue.SizeBytes() <> 10 Then Error 9948, "XPJsonArray.SizeBytes did not match serialized byte count"
 
     Set parsed = New XPJsonDocument
     Set nested = parsed.Root.AsObject().AppendObject("child")
     Call nested.Set("padding", String(15000000, "x"))
     before = parsed.Stringify()
     huge = String(2000000, "y")
-    On Error Resume Next
     Call nested.Set("oversized", huge)
-    If Err <> 5 Then Error 9952, "Nested JSON mutation bypassed owner-root payload budget"
-    On Error GoTo 0
-    If parsed.Stringify() <> before Then Error 9953, "Rejected nested mutation changed owner root"
+    If Len(parsed.Stringify()) <= Len(before) Then Error 9952, "Nested JSON mutation did not grow the owner root"
+    If Len(nested.Get("oversized")) <> 2000000 Then Error 9953, "Nested JSON mutation lost the new value"
 
     Print "JSON_MUTATION_BUDGET_OK"
 End Sub

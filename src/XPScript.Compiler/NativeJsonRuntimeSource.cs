@@ -55,8 +55,10 @@ internal static class XPScriptNativeJson
     private const int MaxParseBytes = 8 * 1024 * 1024;
     private const int MaxDepth = 64;
     private const int MaxNodes = 100_000;
-    private const long MaxEstimatedPayloadBytes = 16L * 1024 * 1024;
     private static readonly System.Text.Json.JsonSerializerOptions SerializerOptions = new(System.Text.Json.JsonSerializerDefaults.Web) { MaxDepth = MaxDepth, IncludeFields = true, PropertyNameCaseInsensitive = true, Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(), new LSRefJsonConverterFactory(), new LSObjectJsonConverterFactory() } };
+
+    internal static long Size(System.Text.Json.Nodes.JsonNode? node)
+        => Encoding.UTF8.GetByteCount(node?.ToJsonString() ?? "null");
 
     public static XPScriptJsonDocument CreateDocument() => new(new System.Text.Json.Nodes.JsonObject());
     public static XPScriptJsonObject CreateObject() => new(new System.Text.Json.Nodes.JsonObject());
@@ -64,7 +66,7 @@ internal static class XPScriptNativeJson
     public static XPScriptJsonElement CreateElement() => new(null);
     public static XPScriptJsonElement CreateElement(object? value, object? name) => new(ToNode(value), XPScriptRuntime.CStr(name));
     public static XPScriptJsonDocument Parse(object? value) { var text = XPScriptRuntime.CStr(value); if (Encoding.UTF8.GetByteCount(text) > MaxParseBytes) throw new XPScriptRuntimeException(5, "JSON input exceeds the 8 MiB parse limit."); try { var node = System.Text.Json.Nodes.JsonNode.Parse(text, nodeOptions: null, documentOptions: new System.Text.Json.JsonDocumentOptions { MaxDepth = MaxDepth }); ValidateBudget(node); return new XPScriptJsonDocument(node); } catch (System.Text.Json.JsonException) { throw new XPScriptRuntimeException(5, "Invalid JSON input."); } }
-    public static string Stringify(object? value) { var node = ToNode(value); ValidateBudget(node); var text = node?.ToJsonString() ?? "null"; if (Encoding.UTF8.GetByteCount(text) > MaxEstimatedPayloadBytes) throw new XPScriptRuntimeException(5, "JSON output exceeds the 16 MiB limit."); return text; }
+    public static string Stringify(object? value) { var node = ToNode(value); ValidateBudget(node); return node?.ToJsonString() ?? "null"; }
 
     public static object? ToObject(object? jsonValue, object? contract)
     {
@@ -117,8 +119,7 @@ internal static class XPScriptNativeJson
     internal static void ValidateBudget(System.Text.Json.Nodes.JsonNode? node) { try { while (node?.Parent is { } parent) node = parent; var nodes = 0; long payload = 0; Visit(node, 0, ref nodes, ref payload); } catch (OverflowException) { throw new XPScriptRuntimeException(5, "JSON value exceeds the supported resource budget."); } }
     private static System.Text.Json.Nodes.JsonNode CreateFiniteNumber(float value) { if (!float.IsFinite(value)) throw new XPScriptRuntimeException(5, "JSON numeric values must be finite."); return System.Text.Json.Nodes.JsonValue.Create(value)!; }
     private static System.Text.Json.Nodes.JsonNode CreateFiniteNumber(double value) { if (!double.IsFinite(value)) throw new XPScriptRuntimeException(5, "JSON numeric values must be finite."); return System.Text.Json.Nodes.JsonValue.Create(value)!; }
-    private static void Visit(System.Text.Json.Nodes.JsonNode? node, int depth, ref int nodes, ref long payload) { if (node is null) return; if (depth > MaxDepth) throw new XPScriptRuntimeException(5, "JSON nesting exceeds the maximum depth of 64."); nodes = checked(nodes + 1); if (nodes > MaxNodes) throw new XPScriptRuntimeException(5, "JSON value exceeds the maximum node count of 100000."); switch (node) { case System.Text.Json.Nodes.JsonObject obj: foreach (var item in obj) { payload = checked(payload + Encoding.UTF8.GetByteCount(item.Key)); EnsurePayload(payload); Visit(item.Value, depth + 1, ref nodes, ref payload); } break; case System.Text.Json.Nodes.JsonArray array: foreach (var item in array) Visit(item, depth + 1, ref nodes, ref payload); break; case System.Text.Json.Nodes.JsonValue value: if (value.TryGetValue<string>(out var text)) payload = checked(payload + Encoding.UTF8.GetByteCount(text)); else if (value.TryGetValue<bool>(out _)) payload = checked(payload + 5); else payload = checked(payload + 32); EnsurePayload(payload); break; } }
-    private static void EnsurePayload(long payload) { if (payload > MaxEstimatedPayloadBytes) throw new XPScriptRuntimeException(5, "JSON value exceeds the 16 MiB estimated payload limit."); }
+    private static void Visit(System.Text.Json.Nodes.JsonNode? node, int depth, ref int nodes, ref long payload) { if (node is null) return; if (depth > MaxDepth) throw new XPScriptRuntimeException(5, "JSON nesting exceeds the maximum depth of 64."); nodes = checked(nodes + 1); if (nodes > MaxNodes) throw new XPScriptRuntimeException(5, "JSON value exceeds the maximum node count of 100000."); switch (node) { case System.Text.Json.Nodes.JsonObject obj: foreach (var item in obj) { payload = checked(payload + Encoding.UTF8.GetByteCount(item.Key)); Visit(item.Value, depth + 1, ref nodes, ref payload); } break; case System.Text.Json.Nodes.JsonArray array: foreach (var item in array) Visit(item, depth + 1, ref nodes, ref payload); break; case System.Text.Json.Nodes.JsonValue value: if (value.TryGetValue<string>(out var text)) payload = checked(payload + Encoding.UTF8.GetByteCount(text)); else if (value.TryGetValue<bool>(out _)) payload = checked(payload + 5); else payload = checked(payload + 32); break; } }
 }
 
 internal sealed class XPScriptJsonDocument
@@ -128,6 +129,7 @@ internal sealed class XPScriptJsonDocument
     internal System.Text.Json.Nodes.JsonNode? Node { get; }
     public XPScriptJsonElement Root => new(Node);
     public string Stringify() => XPScriptNativeJson.Stringify(this);
+    public long Size() => XPScriptNativeJson.Size(Node);
     public object? ToObject(object? contract) => XPScriptNativeJson.ToObject(this, contract);
 }
 internal sealed class XPScriptJsonObject
@@ -139,6 +141,7 @@ internal sealed class XPScriptJsonObject
     public int Count => Node.Count;
     public object? Get(object? name) => XPScriptNativeJson.FromNode(Node[XPScriptRuntime.CStr(name)]);
     public int Size => Node.Count;
+    public long SizeBytes() => XPScriptNativeJson.Size(Node);
     public XPScriptJsonElement? GetElementByName(object? name)
     {
         var key = XPScriptRuntime.CStr(name);
@@ -203,6 +206,7 @@ internal sealed class XPScriptJsonArray : System.Collections.IEnumerable
     internal System.Text.Json.Nodes.JsonArray Node { get; }
     public int Count => Node.Count;
     public int Size => Node.Count;
+    public long SizeBytes() => XPScriptNativeJson.Size(Node);
     public string Value => Stringify();
     public XPScriptJsonElement? GetFirstElement() { _cursor = 0; return ElementAt(_cursor, true); }
     public XPScriptJsonElement? GetNextElement() { _cursor++; return ElementAt(_cursor, true); }
@@ -245,6 +249,7 @@ internal sealed class XPScriptJsonElement
     internal System.Text.Json.Nodes.JsonNode? Node { get; set; }
     private readonly Action<System.Text.Json.Nodes.JsonNode?>? _setter;
     public string Name { get; }
+    public long Size() => XPScriptNativeJson.Size(Node);
     public string Type => Node switch { null => "Null", System.Text.Json.Nodes.JsonObject => "Object", System.Text.Json.Nodes.JsonArray => "Array", System.Text.Json.Nodes.JsonValue value when value.TryGetValue<bool>(out _) => "Boolean", System.Text.Json.Nodes.JsonValue value when value.TryGetValue<string>(out _) => "String", System.Text.Json.Nodes.JsonValue => "Number", _ => "Null" };
     public object? Value
     {
@@ -306,6 +311,7 @@ internal sealed class XPScriptJsonNavigator
         _cursor = oneBased - 1; return ElementAt(_cursor, false);
     }
     public string Stringify() => XPScriptNativeJson.Stringify(Root);
+    public long Size() => XPScriptNativeJson.Size(Root);
     public XPScriptJsonElement AppendElement(object? value, object? name = null)
     {
         if (Root is System.Text.Json.Nodes.JsonObject obj)

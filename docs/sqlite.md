@@ -90,6 +90,6 @@ Use `Rollback` instead of `Commit` to discard the transaction. `Close` rolls bac
 | `Timeout` | Command timeout in seconds. Default 30, allowed range 0.1 to 300. |
 | `MaxRows` | Maximum rows returned by `Query`. Default 10000, allowed range 1 to 50000. |
 
-SQL text is limited to 1 MiB and parameter objects to 999 entries. Query results also use the native JSON limits of 100000 nodes and a 16 MiB estimated payload. Provider failures raise XPScript runtime error 5 without including SQL text, parameter values or database contents in the error message.
+SQL text is limited to 1 MiB and parameter objects to 999 entries. Query and scalar results are limited to 16 MiB of JSON payload, 100000 JSON nodes. Provider failures raise XPScript runtime error 5 without including SQL text, parameter values or database contents in the error message.
 
 The complete executable regression is [xpdb-sqlite.xps](../samples/xpdb-sqlite.xps).

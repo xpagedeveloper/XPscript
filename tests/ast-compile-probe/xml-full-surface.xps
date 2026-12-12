@@ -14,6 +14,9 @@ Sub Main()
     doc.OmitXmlDeclaration = True
     If doc.HasRoot Then Error 9940, "empty document has a root"
     Set root = doc.AddRoot("root")
+    root.Value = "Å"
+    If doc.Size() <> Len(doc.Stringify()) + 1 Or root.Size() <> Len(root.Stringify()) + 1 Then Error 99401, "XML Size did not report UTF-8 serialized bytes"
+    root.Value = ""
     If doc.DocumentElement.Name <> "root" Then Error 9941, "DocumentElement failed"
     Call root.Rename("renamed")
     If root.Name <> "renamed" Then Error 9942, "Rename failed"

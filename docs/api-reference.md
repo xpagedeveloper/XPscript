@@ -123,12 +123,13 @@ See [HTTP client](http-client.md) for request limits, UIForm helpers and securit
 
 See the runnable [native HTTP/JSON sample](../samples/native-http-json.xps).
 
-Experimental AST compilation uses the same native JSON runtime for `XPJsonDocument`, `XPJsonObject`, `XPJsonArray` and `XPJsonElement`. `New`, `Dim ... As New`, typed parameters (including ByRef replacement), `Root.AsObject()`/`Root.AsArray()`, mutation, serialization and JSON-array `ForAll` are covered by the executable `tests/ast-compile-probe/json-runtime.xps` and `json-reference.xps` regressions. JSON-array `ForAll` is an AST-supported extension; the pre-migration compiler rejects it. Parse/depth/resource limits and invalid-index errors are shared with normal compilation; no additional package is required.
+Experimental AST compilation uses the same native JSON runtime for `XPJsonDocument`, `XPJsonObject`, `XPJsonArray` and `XPJsonElement`. `New`, `Dim ... As New`, typed parameters (including ByRef replacement), `Root.AsObject()`/`Root.AsArray()`, mutation, serialization and JSON-array `ForAll` are covered by the executable `tests/ast-compile-probe/json-runtime.xps` and `json-reference.xps` regressions. JSON-array `ForAll` is an AST-supported extension; the pre-migration compiler rejects it. Parsing is limited to 8 MiB of UTF-8 input; values are limited to 64 levels and 100000 JSON nodes. There is no separate payload-size limit for JSON values or serialized output; available memory and the other structural limits still apply.
 
 | Member | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
 | `XPJsonDocument.Parse` | `XPJsonDocument.Parse(text)` | JSON `text`. | Parses JSON into a `XPJsonDocument`. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonDocument.Stringify` | `document.Stringify()` | none | Serializes the document. | [native-http-json.xps](../samples/native-http-json.xps) |
+| `XPJsonDocument.Size` | `document.Size()` | none | Returns the serialized JSON size in UTF-8 bytes, including JSON escaping. |
 | `XPJsonDocument.Root` | `document.Root` | none | Returns the root as `XPJsonElement`. | [json-reference.xps](../tests/ast-compile-probe/json-reference.xps) |
 | `XPJsonElement.AsObject` | `element.AsObject()` | none | Returns an object wrapper, or Nothing for a non-object element. | [json-reference.xps](../tests/ast-compile-probe/json-reference.xps) |
 | `XPJsonElement.AsArray` | `element.AsArray()` | none | Returns an array wrapper, or Nothing for a non-array element. | [json-reference.xps](../tests/ast-compile-probe/json-reference.xps) |
@@ -137,13 +138,17 @@ Experimental AST compilation uses the same native JSON runtime for `XPJsonDocume
 | `XPJsonObject.Remove` | `obj.Remove(name)` | property `name`. | Removes a property. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonObject.Contains` | `obj.Contains(name)` | property `name`. | Tests whether the property exists. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonObject.Count` | `obj.Count` | none | Number of properties. | [native-http-json.xps](../samples/native-http-json.xps) |
+| `XPJsonObject.SizeBytes` | `obj.SizeBytes()` | none | Returns serialized JSON size in UTF-8 bytes, including JSON escaping; `Size` remains the property count. |
 | `XPJsonArray.Add` | `arr.Add(value)` | JSON-compatible `value`. | Appends a value. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonArray.Get` | `arr.Get(index)` | zero-based `index`. | Returns one array value. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonArray.Set` | `arr.Set(index, value)` | `index`, replacement `value`. | Replaces one array element. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonArray.RemoveAt` | `arr.RemoveAt(index)` | zero-based `index`. | Removes one array element. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonArray.Count` | `arr.Count` | none | Number of array elements. | [native-http-json.xps](../samples/native-http-json.xps) |
+| `XPJsonArray.SizeBytes` | `arr.SizeBytes()` | none | Returns serialized JSON size in UTF-8 bytes, including JSON escaping; `Size` remains the element count. |
 | `XPJsonElement.Type` | `element.Type` | none | Returns the JSON element type name. | [native-json-regression.xps](../samples/native-json-regression.xps) |
 | `XPJsonElement.Value` | `element.Value` | none | Returns the scalar runtime value where applicable. | [native-json-regression.xps](../samples/native-json-regression.xps) |
+| `XPJsonElement.Size` | `element.Size()` | none | Returns serialized JSON size in UTF-8 bytes for this element, including JSON escaping. |
+| `XPJsonNavigator.Size` | `navigator.Size()` | none | Returns serialized JSON size in UTF-8 bytes for the navigator root, including JSON escaping. |
 | `JsonParse` | `JsonParse(text)` | JSON `text`. | Parses JSON. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `JsonStringify` | `JsonStringify(value)` | JSON-compatible `value`. | Serializes a value as JSON. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `JsonEncode` | `JsonEncode(value)` | JSON-compatible `value`. | Serializes with native JSON conversion rules. | [native-http-json.xps](../samples/native-http-json.xps) |
@@ -199,6 +204,8 @@ See [SQLite database](sqlite.md) for path/security rules.
 | `XPDBSQLite.Timeout` | `db.Timeout = seconds` | `seconds`: 0.1 through 300. | Sets command timeout. | [xpdb-sqlite.xps](../samples/xpdb-sqlite.xps) |
 | `XPDBSQLite.MaxRows` | `db.MaxRows = count` | `count`: 1 through 50000. | Bounds rows returned by `Query`. | [xpdb-sqlite.xps](../samples/xpdb-sqlite.xps) |
 
+SQLite query and scalar outputs are limited to 16 MiB of JSON payload and 100000 JSON nodes.
+
 ## SQL Server
 
 See [SQL Server database](mssql.md).
@@ -221,6 +228,8 @@ See [SQL Server database](mssql.md).
 | `XPDbMsSql.InTransaction` | `db.InTransaction` | none | Reports transaction state. | [xpdb-mssql.xps](../samples/xpdb-mssql.xps) |
 | `XPDbMsSql.Timeout` | `db.Timeout = seconds` | `seconds`: 0.1 through 300. | Sets command timeout. | [xpdb-mssql.xps](../samples/xpdb-mssql.xps) |
 | `XPDbMsSql.MaxRows` | `db.MaxRows = count` | `count`: 1 through 50000. | Bounds query row count. | [xpdb-mssql.xps](../samples/xpdb-mssql.xps) |
+
+MySQL and SQL Server query results are limited to 16 MiB of estimated JSON payload and 100000 JSON nodes. Scalar string and binary outputs are limited to 16 MiB. `MaxRows` independently limits row count.
 
 ## Supabase HTTP database
 
@@ -245,6 +254,8 @@ See [HTTP database clients](httpdb.md).
 | `AlterTable` | `db.AlterTable(sql)` | ALTER TABLE SQL. | Convenience SQL administration alias. | [httpdb-supabase.xps](../samples/httpdb-supabase.xps) |
 | `CreateView` | `db.CreateView(sql)` | CREATE VIEW SQL. | Convenience SQL administration alias. | [httpdb-supabase.xps](../samples/httpdb-supabase.xps) |
 | `AlterView` | `db.AlterView(sql)` | CREATE OR REPLACE/ALTER view SQL. | Convenience SQL administration alias. | [httpdb-supabase.xps](../samples/httpdb-supabase.xps) |
+
+Supabase HTTP JSON responses (PostgREST data, RPC, and configured SQL endpoint) are limited to 16 MiB. Direct `XPDbSupabase` query results are limited to 16 MiB of estimated JSON payload, 100000 nodes, 64 levels and the configured `MaxRows`.
 
 ## Domino REST database
 

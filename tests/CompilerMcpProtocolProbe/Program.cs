@@ -719,6 +719,7 @@ if (focusedFixture is not null)
     {
         "http-mcp-runtime" => new[] { "HTTP_MCP_RUNTIME_OK" },
         "json-mutation-budget" => new[] { "JSON_MUTATION_BUDGET_OK" },
+        "xml-full-surface" => new[] { "XML_FULL_SURFACE_AST_OK" },
         "json-depth-limit" => new[] { "JSON_DEPTH_LIMIT_OK" },
         "csv-parity" => new[] { "utf-8-bom", "Åsa", "False", "windows-1252", "utf-8-bom", "001", "CSV_PARITY_OK" },
         "xml-security" => new[] { "Invalid XML input.", "Invalid XML input.", "Invalid XML input.", "XML input exceeds the 8 MiB parse limit.", "External DTD identifiers and external entities are not supported.", "DTD input exceeds the 1 MiB limit.", "XML operation requires an element node.", "XML_SECURITY_OK" },

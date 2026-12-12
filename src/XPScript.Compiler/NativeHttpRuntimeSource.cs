@@ -122,8 +122,10 @@ internal sealed partial class XPScriptHttpClient : IDisposable
     }
 
     public XPScriptHttpResponse Get(object? url) => SendCore(System.Net.Http.HttpMethod.Get, url, null);
+    public XPScriptHttpResponse Get(object? url, object? maxResponseBytes) => SendCore(System.Net.Http.HttpMethod.Get, url, null, maxResponseBytes: ToResponseLimit(maxResponseBytes));
     public XPScriptHttpResponse Delete(object? url) => SendCore(System.Net.Http.HttpMethod.Delete, url, null);
     public XPScriptHttpResponse Post(object? url, object? body) => SendCore(System.Net.Http.HttpMethod.Post, url, body);
+    public XPScriptHttpResponse Post(object? url, object? body, object? maxResponseBytes) => SendCore(System.Net.Http.HttpMethod.Post, url, body, maxResponseBytes: ToResponseLimit(maxResponseBytes));
     public XPScriptHttpResponse Put(object? url, object? body) => SendCore(System.Net.Http.HttpMethod.Put, url, body);
     public XPScriptHttpResponse Patch(object? url, object? body) => SendCore(System.Net.Http.HttpMethod.Patch, url, body);
 
@@ -158,6 +160,15 @@ internal sealed partial class XPScriptHttpClient : IDisposable
         return SendCore(new System.Net.Http.HttpMethod(methodText), urlValue, bodyValue, null);
     }
 
+    public XPScriptHttpResponse Send(object? methodValue, object? urlValue, object? bodyValue, object? maxResponseBytes)
+    {
+        EnsureNotDisposed();
+        var methodText = XPScriptRuntime.CStr(methodValue).Trim().ToUpperInvariant();
+        if (methodText.Length == 0 || methodText.Any(c => !IsHttpMethodTokenCharacter(c)))
+            throw new XPScriptRuntimeException(5, "HTTP method contains an invalid character.");
+        return SendCore(new System.Net.Http.HttpMethod(methodText), urlValue, bodyValue, maxResponseBytes: ToResponseLimit(maxResponseBytes));
+    }
+
     // Encodes one URI path segment. Slashes are encoded deliberately so an OpenAPI path
     // parameter can never change the path structure supplied by the specification.
     public string EncodePath(object? value)
@@ -175,7 +186,7 @@ internal sealed partial class XPScriptHttpClient : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private XPScriptHttpResponse SendCore(System.Net.Http.HttpMethod method, object? urlValue, object? bodyValue, IReadOnlyDictionary<string, string>? requestHeaders = null, IReadOnlyList<XPScriptHttpMultipartPart>? multipartParts = null)
+    private XPScriptHttpResponse SendCore(System.Net.Http.HttpMethod method, object? urlValue, object? bodyValue, IReadOnlyDictionary<string, string>? requestHeaders = null, IReadOnlyList<XPScriptHttpMultipartPart>? multipartParts = null, int? maxResponseBytes = null)
     {
         EnsureNotDisposed();
         _tls.Reset();
@@ -257,7 +268,7 @@ internal sealed partial class XPScriptHttpClient : IDisposable
         {
             using var timeout = new CancellationTokenSource(_timeout);
             using var response = _client.Send(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-            var bodyBytes = ReadResponseBody(response.Content, timeout.Token, out var bodyEncoding);
+            var bodyBytes = ReadResponseBody(response.Content, timeout.Token, out var bodyEncoding, maxResponseBytes);
             var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var header in response.Headers) headers[header.Key] = string.Join(", ", header.Value);
             foreach (var header in response.Content.Headers) headers[header.Key] = string.Join(", ", header.Value);
@@ -348,10 +359,11 @@ internal sealed partial class XPScriptHttpClient : IDisposable
         return true;
     }
 
-    private static byte[] ReadResponseBody(System.Net.Http.HttpContent content, CancellationToken cancellationToken, out Encoding encoding)
+    private static byte[] ReadResponseBody(System.Net.Http.HttpContent content, CancellationToken cancellationToken, out Encoding encoding, int? maxResponseBytes = null)
     {
-        if (content.Headers.ContentLength is long declaredLength && declaredLength > MaxResponseBodyBytes)
-            throw new XPScriptRuntimeException(5, "HTTP response body exceeds the 64 MiB limit.");
+        var maximum = maxResponseBytes ?? MaxResponseBodyBytes;
+        if (content.Headers.ContentLength is long declaredLength && declaredLength > maximum)
+            throw new XPScriptRuntimeException(5, ResponseLimitMessage(maxResponseBytes));
 
         using var stream = content.ReadAsStream(cancellationToken);
         using var buffer = new MemoryStream();
@@ -364,8 +376,8 @@ internal sealed partial class XPScriptHttpClient : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             if (read == 0) break;
             total = checked(total + read);
-            if (total > MaxResponseBodyBytes)
-                throw new XPScriptRuntimeException(5, "HTTP response body exceeds the 64 MiB limit.");
+            if (total > maximum)
+                throw new XPScriptRuntimeException(5, ResponseLimitMessage(maxResponseBytes));
             buffer.Write(chunk, 0, read);
         }
 
@@ -381,6 +393,16 @@ internal sealed partial class XPScriptHttpClient : IDisposable
         }
         return buffer.ToArray();
     }
+
+    private static int ToResponseLimit(object? value)
+    {
+        var limit = XPScriptRuntime.CInt(value);
+        if (limit < 1 || limit > MaxResponseBodyBytes) throw new XPScriptRuntimeException(5, "HTTP response limit must be between 1 byte and 64 MiB.");
+        return limit;
+    }
+
+    private static string ResponseLimitMessage(int? maxResponseBytes)
+        => maxResponseBytes.HasValue ? "HTTP response body exceeds the endpoint response limit." : "HTTP response body exceeds the 64 MiB limit.";
 
     private void EnsureNotDisposed()
     {
