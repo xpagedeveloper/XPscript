@@ -138,13 +138,15 @@ Experimental AST compilation uses the same native JSON runtime for `XPJsonDocume
 | `XPJsonObject.Remove` | `obj.Remove(name)` | property `name`. | Removes a property. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonObject.Contains` | `obj.Contains(name)` | property `name`. | Tests whether the property exists. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonObject.Count` | `obj.Count` | none | Number of properties. | [native-http-json.xps](../samples/native-http-json.xps) |
-| `XPJsonObject.SizeBytes` | `obj.SizeBytes()` | none | Returns serialized JSON size in UTF-8 bytes, including JSON escaping; `Size` remains the property count. |
+| `XPJsonObject.Size` | `obj.Size` | none | Number of properties. |
+| `XPJsonObject.SizeBytes` | `obj.SizeBytes()` | none | Returns serialized JSON size in UTF-8 bytes, including JSON escaping. |
 | `XPJsonArray.Add` | `arr.Add(value)` | JSON-compatible `value`. | Appends a value. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonArray.Get` | `arr.Get(index)` | zero-based `index`. | Returns one array value. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonArray.Set` | `arr.Set(index, value)` | `index`, replacement `value`. | Replaces one array element. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonArray.RemoveAt` | `arr.RemoveAt(index)` | zero-based `index`. | Removes one array element. | [native-http-json.xps](../samples/native-http-json.xps) |
 | `XPJsonArray.Count` | `arr.Count` | none | Number of array elements. | [native-http-json.xps](../samples/native-http-json.xps) |
-| `XPJsonArray.SizeBytes` | `arr.SizeBytes()` | none | Returns serialized JSON size in UTF-8 bytes, including JSON escaping; `Size` remains the element count. |
+| `XPJsonArray.Size` | `arr.Size` | none | Number of array elements. |
+| `XPJsonArray.SizeBytes` | `arr.SizeBytes()` | none | Returns serialized JSON size in UTF-8 bytes, including JSON escaping. |
 | `XPJsonElement.Type` | `element.Type` | none | Returns the JSON element type name. | [native-json-regression.xps](../samples/native-json-regression.xps) |
 | `XPJsonElement.Value` | `element.Value` | none | Returns the scalar runtime value where applicable. | [native-json-regression.xps](../samples/native-json-regression.xps) |
 | `XPJsonElement.Size` | `element.Size()` | none | Returns serialized JSON size in UTF-8 bytes for this element, including JSON escaping. |

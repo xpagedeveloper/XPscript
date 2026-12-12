@@ -868,8 +868,10 @@ if (Should-Run 'runtime') {
   if ($jsonDepthMcp.ExitCode -ne 0 -or $jsonDepthMcp.TimedOut -or $jsonDepthMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=json-depth-limit') { throw "JSON parse-depth MCP artifact execution failed (tests/ast-compile-probe/json-depth-limit.xps).`n$($jsonDepthMcp.Output)" }
   $jsonMutationBudget = Run-Xps ./tests/ast-compile-probe/json-mutation-budget.xps json-mutation-budget
   if ($jsonMutationBudget.Output -notmatch 'JSON_MUTATION_BUDGET_OK') { throw 'Native JSON mutation payload budget rollback regression did not complete.' }
-  $jsonMutationBudgetMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=json-mutation-budget') $compileTimeoutMilliseconds 'JSON mutation budget CLI/MCP runtime parity'
-  if ($jsonMutationBudgetMcp.ExitCode -ne 0 -or $jsonMutationBudgetMcp.TimedOut -or $jsonMutationBudgetMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=json-mutation-budget') { throw "JSON mutation budget MCP artifact execution failed (tests/ast-compile-probe/json-mutation-budget.xps).`n$($jsonMutationBudgetMcp.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=json-sizebytes-cli-mcp-start'
+  $jsonMutationBudgetMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=json-mutation-budget') $compileTimeoutMilliseconds 'JSON SizeBytes CLI/MCP runtime parity'
+  if ($jsonMutationBudgetMcp.ExitCode -ne 0 -or $jsonMutationBudgetMcp.TimedOut -or $jsonMutationBudgetMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=json-mutation-budget') { throw "JSON SizeBytes MCP artifact execution failed (tests/ast-compile-probe/json-mutation-budget.xps).`n$($jsonMutationBudgetMcp.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=json-sizebytes-cli-mcp-complete'
   $xmlSurface = Run-Xps ./tests/ast-compile-probe/xml-full-surface.xps xml-full-surface
   if ($xmlSurface.Output -notmatch 'XML_FULL_SURFACE_AST_OK') { throw 'AST XML Size/full-surface regression did not complete.' }
   $xmlSurfaceMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xml-full-surface') $compileTimeoutMilliseconds 'XML Size CLI/MCP runtime parity'
@@ -996,6 +998,7 @@ if (Should-Run 'platform') {
       }
       $replacementHashAfter = (Get-FileHash $replacementPath -Algorithm SHA256).Hash
       if ($replacementHashAfter -ne $replacementHashBefore) { throw 'Failed Archive replacement changed the original archive.' }
+      if (Get-ChildItem -LiteralPath $fullTestOutputRoot -Filter 'archive-replacement-failure.zip.*.tmp' -File) { throw 'Failed Archive replacement left an operation-owned temporary archive behind.' }
     } finally {
       if (Test-Path $replacementPath) { (Get-Item $replacementPath).IsReadOnly = $false }
     }
@@ -1016,6 +1019,7 @@ if (Should-Run 'platform') {
   Compile-Xps ./demo/archive/archive-extraction-rollback-regression.xps archive-extraction-rollback-regression
   $rollbackFailure = Invoke-CompiledXps 'archive-extraction-rollback-regression' @((Resolve-Path $rollbackArchive).Path,(Resolve-Path $rollbackTarget).Path) 'archive extraction commit rollback'
   if ($rollbackFailure.ExitCode -eq 0 -or [string]::IsNullOrWhiteSpace($rollbackFailure.Output) -or
+      $rollbackFailure.Output -notmatch 'Cannot create a file when that file already exists\.' -or
       $rollbackFailure.Output -match 'not found|ZIP only|SharpCompress') {
     throw 'Archive rollback probe failed before reaching the destination conflict.'
   }
