@@ -877,6 +877,7 @@ if (focusedDiagnosticFixture is not null)
         "deftype-class-function-result-mismatch" => (Code: "XPS2001", Line: 5, Column: 18),
         "core-unsupported-parameter-error" => (Code: "XPS1012", Line: 1, Column: 10),
         "json-name-outside-class-error" => (Code: "XPS1012", Line: 1, Column: 1),
+        "json-member-error" => (Code: "XPS2009", Line: 3, Column: 16),
         "reserved-identifier-error" => (Code: "XPS1012", Line: 2, Column: 9),
         "reserved-identifier-application-local-error" => (Code: "XPS1012", Line: 2, Column: 9),
         "reserved-identifier-body-parameter-error" => (Code: "XPS1012", Line: 1, Column: 10),

@@ -846,6 +846,8 @@ if (Should-Run 'runtime') {
   if ($jsonMutationBudget.Output -notmatch 'JSON_MUTATION_BUDGET_OK') { throw 'Native JSON mutation payload budget rollback regression did not complete.' }
   $jsonMutationBudgetMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=json-mutation-budget') $compileTimeoutMilliseconds 'JSON mutation budget CLI/MCP runtime parity'
   if ($jsonMutationBudgetMcp.ExitCode -ne 0 -or $jsonMutationBudgetMcp.TimedOut -or $jsonMutationBudgetMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=json-mutation-budget') { throw "JSON mutation budget MCP artifact execution failed (tests/ast-compile-probe/json-mutation-budget.xps).`n$($jsonMutationBudgetMcp.Output)" }
+  $jsonMemberDiagnostic = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=json-member-error') $compileTimeoutMilliseconds 'JSON unknown-member CLI/MCP diagnostic parity'
+  if ($jsonMemberDiagnostic.ExitCode -ne 0 -or $jsonMemberDiagnostic.TimedOut -or $jsonMemberDiagnostic.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=json-member-error') { throw "JSON unknown-member CLI/MCP diagnostic parity failed (tests/ast-compile-probe/json-member-error.xps).`n$($jsonMemberDiagnostic.Output)" }
   # Keep the most recently failing regression first so CI surfaces it immediately.
   Write-Host 'FULLTEST_CHECKPOINT=xpspreadsheet-invalid-format-first'
   Compile-Xps ./demo/spreadsheet/xpspreadsheet-invalid-format.xps xpspreadsheet-invalid-format
