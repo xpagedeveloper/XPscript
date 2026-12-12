@@ -884,6 +884,8 @@ if (Should-Run 'runtime') {
   Run-Xps ./samples/native-csv-regression.xps native-csv-regression | Out-Null
   $csvNativeParity = Run-Xps ./tests/ast-compile-probe/csv-parity.xps csv-native-parity
   if ($csvNativeParity.Output.Trim().Replace("`r`n", "`n") -ne "utf-8-bom`nÅsa`nFalse`nwindows-1252`nutf-8-bom`n001`nCSV_PARITY_OK") { throw 'Native CSV file loading or reference replacement parity failed.' }
+  $csvMcpParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=csv-parity') $compileTimeoutMilliseconds 'CSV CLI/MCP runtime parity'
+  if ($csvMcpParity.ExitCode -ne 0 -or $csvMcpParity.TimedOut -or $csvMcpParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=csv-parity') { throw "CSV CLI/MCP artifact execution parity failed (tests/ast-compile-probe/csv-parity.xps).`n$($csvMcpParity.Output)" }
   $csvJson = Run-Xps ./samples/csv-json-roundtrip.xps csv-json-roundtrip
   if ($csvJson.Output -notmatch 'CSV-JSON-ROUNDTRIP=OK') { throw 'CSV JSON round-trip regression did not complete.' }
   Run-Xps ./samples/native-xml-dom-regression.xps native-xml-dom-regression | Out-Null
