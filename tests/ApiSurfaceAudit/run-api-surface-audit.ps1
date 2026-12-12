@@ -48,20 +48,23 @@ if ($PropertySmokeOnly) {
             throw "API property smoke failed: family=$name source=$relativePath expected=$marker`n$($result.Output)"
         }
         Write-Host "API_PROPERTY_SMOKE_OK family=$name marker=$marker"
+        $script:propertySmokePassed++
         Write-Host "END API_PROPERTY_SMOKE family=$name"
     }
     function Test-PropertySmokeFamily([string]$name) {
         return [string]::IsNullOrWhiteSpace($PropertySmokeFamily) -or $PropertySmokeFamily -eq $name
     }
+    $script:propertySmokePassed = 0
 
     try {
-        Invoke-PropertyFixture 'process-execution' 'samples/shellexecute-basic.xps' 'SHELLEXECUTE-BASIC=OK'
-        Invoke-PropertyFixture 'application-runtime' 'tests/ast-compile-probe/application-native.xps' 'APPLICATION_NATIVE_OK' @('--Args','Åsa "two words"')
+        if (Test-PropertySmokeFamily 'process-execution') { Invoke-PropertyFixture 'process-execution' 'samples/shellexecute-basic.xps' 'SHELLEXECUTE-BASIC=OK' }
+        if (Test-PropertySmokeFamily 'application-runtime') { Invoke-PropertyFixture 'application-runtime' 'tests/ast-compile-probe/application-native.xps' 'APPLICATION_NATIVE_OK' @('--Args','Åsa "two words"') }
         if (Test-PropertySmokeFamily 'native-http-and-response') {
             $httpProject = Join-Path $Root 'tests/AstHttpRuntimeProbe/AstHttpRuntimeProbe.csproj'
-            $http = Invoke-PropertyProcess 'native-http-and-response' 'dotnet' @('run','--project',$httpProject,'-c','Release','--no-restore') 180000
+            $http = Invoke-PropertyProcess 'native-http-and-response' 'dotnet' @('run','--project',$httpProject,'-c','Release') 180000
             if ($http.ExitCode -ne 0 -or $http.Output -notmatch 'AST_HTTP_ACCESSORS_OK') { throw "Native HTTP property smoke failed.`n$($http.Output)" }
             Write-Host 'API_PROPERTY_SMOKE_OK family=native-http-and-response marker=AST_HTTP_ACCESSORS_OK'
+            $script:propertySmokePassed++
         }
         Invoke-PropertyFixture 'native-json' 'tests/ast-compile-probe/json-runtime.xps' 'Invalid JSON input.'
         Invoke-PropertyFixture 'database-apis' 'tests/ApiSurfaceAudit/xpdbsqlite-full-surface.xps' 'XPDBSQLITE_FULL_SURFACE=OK'
@@ -73,6 +76,7 @@ if ($PropertySmokeOnly) {
             $image = Invoke-PropertyProcess 'xpimage' 'pwsh' @('-NoProfile','-File',(Join-Path $Root 'tests/ast-compile-probe/run-ast-image-get.ps1')) 300000
             if ($image.ExitCode -ne 0 -or $image.Output -notmatch 'AST_IMAGE_GETTERS_OK' -or $image.Output -notmatch 'AST_IMAGE_SETTERS_OK' -or $image.Output -notmatch 'AST_IMAGE_INDEXED_PROPERTY_OK') { throw "XPImage property smoke failed.`n$($image.Output)" }
             Write-Host 'API_PROPERTY_SMOKE_OK family=xpimage marker=AST_IMAGE_GETTERS_OK+AST_IMAGE_SETTERS_OK+AST_IMAGE_INDEXED_PROPERTY_OK'
+            $script:propertySmokePassed++
             Write-Host 'END API_PROPERTY_SMOKE family=xpimage'
         }
         if (Test-PropertySmokeFamily 'notes-domino') {
@@ -85,8 +89,13 @@ if ($PropertySmokeOnly) {
                 if ($compile.ExitCode -ne 0) { throw "Notes property surface compile failed: $relative`n$($compile.Output)" }
             }
             Write-Host 'API_PROPERTY_SMOKE_OK family=notes-domino marker=compile-surface-only'
+            $script:propertySmokePassed++
         }
-        $summary = if ($PropertySmokeFamily) { "API_PROPERTY_SMOKE_SUMMARY passed=1 total=1 family=$PropertySmokeFamily" } else { 'API_PROPERTY_SMOKE_SUMMARY passed=10 total=10 notes=compile-surface-only' }
+        $expectedSmokeCount = if ($PropertySmokeFamily) { 1 } else { 10 }
+        if ($script:propertySmokePassed -ne $expectedSmokeCount) {
+            throw "API property smoke selected $expectedSmokeCount family/families but passed $script:propertySmokePassed."
+        }
+        $summary = if ($PropertySmokeFamily) { "API_PROPERTY_SMOKE_SUMMARY passed=$script:propertySmokePassed total=$expectedSmokeCount family=$PropertySmokeFamily" } else { "API_PROPERTY_SMOKE_SUMMARY passed=$script:propertySmokePassed total=$expectedSmokeCount notes=compile-surface-only" }
         Write-Host $summary
     } finally {
         Remove-Item Env:XPSCRIPT_TEST_OUTPUT_ROOT -ErrorAction SilentlyContinue

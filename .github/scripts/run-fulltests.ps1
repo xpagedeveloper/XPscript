@@ -777,6 +777,11 @@ if (Should-Run 'runtime') {
   $apiPropertySmoke = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ApiSurfaceAudit/run-api-surface-audit.ps1','-PropertySmokeOnly','-PropertySmokeOutputRoot',$apiPropertyOutput) 900000 'focused runtime API property smoke across 10 families'
   if ($apiPropertySmoke.ExitCode -ne 0 -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_SUMMARY passed=10 total=10' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=xpimage' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=notes-domino') { throw "Focused runtime API property smoke failed.`n$($apiPropertySmoke.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=api-property-smoke-complete'
+  Write-Host 'FULLTEST_CHECKPOINT=api-property-family-selector-start'
+  $apiPropertyFamilyOutput = Join-Path $fullTestOutputRoot 'api-property-smoke-native-json'
+  $apiPropertyFamilySmoke = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ApiSurfaceAudit/run-api-surface-audit.ps1','-PropertySmokeOnly','-PropertySmokeFamily','native-json','-PropertySmokeOutputRoot',$apiPropertyFamilyOutput) 180000 'selected runtime API family property smoke'
+  if ($apiPropertyFamilySmoke.ExitCode -ne 0 -or $apiPropertyFamilySmoke.TimedOut -or $apiPropertyFamilySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=native-json' -or $apiPropertyFamilySmoke.Output -notmatch 'API_PROPERTY_SMOKE_SUMMARY passed=1 total=1 family=native-json' -or $apiPropertyFamilySmoke.Output -match 'API_PROPERTY_SMOKE_OK family=(process-execution|application-runtime)') { throw "Selected API property-family smoke did not run exactly native-json.`n$($apiPropertyFamilySmoke.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=api-property-family-selector-complete'
   $applicationDebug = Invoke-Bounded 'dotnet' @('run','--project','./tests/ApplicationDebugRuntimeProbe','-c','Release') 180000 'Application.Debug AST emission'
   if ($applicationDebug.ExitCode -ne 0 -or $applicationDebug.Output -notmatch 'APPLICATION-DEBUG-RUNTIME=OK') {
     throw 'ApplicationDebugRuntimeProbe failed.'
