@@ -70,6 +70,19 @@ explicitly agreed maximum regression tolerance. Keep the threshold unset until
 that tolerance is chosen and the measurements support applying it; do not infer
 one from the fastest run or a single fixture.
 
+A separate five-iteration end-to-end CLI benchmark completed on Windows 11 Pro
+build 26300, .NET SDK 10.0.404, source SHA `01d9a608fa73d77b61387a629e4ff4f198923ce9`,
+using the pinned pre-migration compiler `394720a6` and the synthetic
+500-line `string-number-array-500.xps` workload. Every generated artifact
+executed and printed `CLI_BENCHMARK_OK`. AST compile median was 5,250.086 ms
+(range 5,001.475–8,837.574); pinned 0.9.3 median was 9,720.423 ms (range
+9,029.765–12,123.996). The AST artifact was 236,544 bytes versus 162,816 bytes
+for pinned 0.9.3. Raw per-iteration CSV is in the ignored machine-local
+`out/cli-compiler-benchmark-current/cli-compiler-benchmark.csv`. This single-host
+synthetic comparison is not representative enough to set an acceptance
+threshold; Linux results and measurements across the documented corpus remain
+open.
+
 Normal CLI `compile`/`run` and MCP compilation call `AstCompiler`; the protocol probe verifies this route and matching CLI/MCP validation for its checked-in compatibility fixtures, plus selected runtime parity cases including relative and absolute Include, `Rem`, `Application.NewLine` and GoSub error recovery. The broader published-language syntax/runtime inventory remains open in `todo/ast-compiler-migration-todo.md`; temporary historical-source comparisons are isolated test references and are not shipped.
 
 ## Incremental and cross-file cache evidence
