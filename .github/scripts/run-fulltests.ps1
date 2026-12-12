@@ -368,6 +368,12 @@ if ($Suite -eq 'language') {
     throw "AST numbered On Error handler routing failed.`n$($numberedErrorHandlers.Output)"
   }
   Write-Host 'END AST numbered On Error handler routing'
+  Write-Host 'BEGIN AST Resume label runtime CLI/MCP regression'
+  $resumeLabel = Run-Xps ./tests/ast-compile-probe/resume-label-runtime.xps resume-label-runtime
+  if ($resumeLabel.Output -notmatch '(?m)^RESUME_LABEL_RUNTIME=OK\r?$') { throw "AST Resume label runtime regression failed (tests/ast-compile-probe/resume-label-runtime.xps).`n$($resumeLabel.Output)" }
+  $resumeLabelMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-label-runtime') $compileTimeoutMilliseconds 'Resume label CLI/MCP runtime parity'
+  if ($resumeLabelMcp.ExitCode -ne 0 -or $resumeLabelMcp.TimedOut -or $resumeLabelMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-label-runtime') { throw "AST Resume label MCP runtime regression failed (tests/ast-compile-probe/resume-label-runtime.xps).`n$($resumeLabelMcp.Output)" }
+  Write-Host 'END AST Resume label runtime CLI/MCP regression'
   Write-Host 'BEGIN AST Notes runtime text-only dependency gate'
   $notesTextOnly = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-runtime-text-only-next') $compileTimeoutMilliseconds 'AST Notes runtime text-only CLI/MCP parity'
   if ($notesTextOnly.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=notes-runtime-text-only-next') { throw 'AST Notes runtime text-only dependency check did not complete.' }
