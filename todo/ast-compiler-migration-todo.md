@@ -3798,6 +3798,8 @@ Incremental AST/bound-tree caching, selective generated-C# emission and edit-com
 
 - 2026-12-12 focused pinned-reference date API check: `pwsh -NoProfile -File tests/ast-compat/run-ast-compat.ps1 -PublishedCompilerPath out/ast-compat-baseline-394720a6/src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll -OnlyName date-runtime-api` passed (`LEGACY_COMPAT=OK`, AST artifact executed). AST output matched the pinned pre-migration compiler for the assertions in `date-runtime-api-next.xps`. This expands the tested date slice only; full Date/runtime member boundaries and the behavioral compatibility gate remain open.
 
+- 2026-12-12 focused pinned-reference ArraySort recheck: `pwsh -NoProfile -File tests/ast-compat/run-ast-compat.ps1 -PublishedCompilerPath out/ast-compat-baseline-394720a6/src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll -OnlyName array-sort` passed (`LEGACY_COMPAT=OK`, AST artifact executed). `samples/array-sort-regression.xps` matched the pinned compiler assertions for case-insensitive strings and Integer, Long, Double and Date arrays. This refreshes one API behavior slice; it does not close ArraySort boundaries or the behavioral compatibility gate.
+
 ### Compact AST compiler DoD checklist
 
 Treat these as the release checklist; the longer gate history above is supporting detail.
