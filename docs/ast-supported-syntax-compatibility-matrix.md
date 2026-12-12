@@ -165,6 +165,20 @@ bucket; Notes live execution remains separate and local Windows only. This
 bounded run supports the property slices called out above; it does not close
 any entire API family or the 14-row language/runtime Partial backlog.
 
+For faster iteration, the same harness accepts `-PropertySmokeFamily` with one
+of `process-execution`, `application-runtime`, `native-http-and-response`,
+`native-json`, `database-apis`, `xpai-and-tools`, `ui-form-and-list`,
+`web-state-and-response`, `xpimage`, or `notes-domino`. For example:
+`pwsh -NoProfile -File tests/ApiSurfaceAudit/run-api-surface-audit.ps1
+-PropertySmokeOnly -PropertySmokeFamily native-json
+-PropertySmokeOutputRoot out/api-property-smoke-native-json-focused`.
+It prints a `passed=1 total=1` summary and skips all other families. Windows
+focused reruns on 2026-12-12 passed the native JSON and native HTTP property
+families separately; `CompilerMcpProtocolProbe --fixture-only=http-mcp-runtime`
+also passed the HTTP MCP artifact runtime against its loopback mock. These
+selection-mode checks shorten development feedback and do not replace the
+default ten-family smoke invoked by XP Runtime FullTest or its release evidence.
+
 This family list is derived from the current top-level headings in
 `docs/api-reference.md`. If reference sections are added, split, or renamed,
 update this inventory and the cross-links in the same change.
