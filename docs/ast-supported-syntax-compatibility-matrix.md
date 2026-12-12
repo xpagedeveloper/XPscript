@@ -282,3 +282,5 @@ function names listed in the language-reference tables across checked-in
 samples, demos, and AST probes. This is only an inventory signal: it does not
 prove that every overload, boundary, expected result, or CLI/MCP route is
 asserted.
+
+Focused verification repeat on Windows, 2026-12-12: `pwsh -NoProfile -File tests/ApiSurfaceAudit/run-api-surface-audit.ps1 -PropertySmokeOnly -PropertySmokeOutputRoot out/api-property-smoke-ast-dod` passed with `API_PROPERTY_SMOKE_SUMMARY passed=10 total=10`. It exercised the same nine runtime property buckets and compiled the two Notes/Domino samples for the tenth compile/surface-only bucket. This is a fresh repeat of the bounded slices above; remaining per-family inventories, live Notes/Domino runtime and MCP HTTP execution are still open.
