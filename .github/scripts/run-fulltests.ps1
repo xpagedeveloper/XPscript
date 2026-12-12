@@ -374,6 +374,12 @@ if ($Suite -eq 'language') {
   $resumeLabelMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-label-runtime') $compileTimeoutMilliseconds 'Resume label CLI/MCP runtime parity'
   if ($resumeLabelMcp.ExitCode -ne 0 -or $resumeLabelMcp.TimedOut -or $resumeLabelMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-label-runtime') { throw "AST Resume label MCP runtime regression failed (tests/ast-compile-probe/resume-label-runtime.xps).`n$($resumeLabelMcp.Output)" }
   Write-Host 'END AST Resume label runtime CLI/MCP regression'
+  Write-Host 'BEGIN AST Resume Next loop runtime CLI/MCP regression'
+  $resumeLoops = Run-Xps ./tests/ast-compile-probe/resume-loops.xps resume-loops
+  if ($resumeLoops.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('3','11','12'))) { throw "AST Resume Next loop runtime regression failed (tests/ast-compile-probe/resume-loops.xps).`n$($resumeLoops.Output)" }
+  $resumeLoopsMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-loops') $compileTimeoutMilliseconds 'Resume Next loop CLI/MCP runtime parity'
+  if ($resumeLoopsMcp.ExitCode -ne 0 -or $resumeLoopsMcp.TimedOut -or $resumeLoopsMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-loops') { throw "AST Resume Next loop MCP runtime regression failed (tests/ast-compile-probe/resume-loops.xps).`n$($resumeLoopsMcp.Output)" }
+  Write-Host 'END AST Resume Next loop runtime CLI/MCP regression'
   Write-Host 'BEGIN AST Notes runtime text-only dependency gate'
   $notesTextOnly = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-runtime-text-only-next') $compileTimeoutMilliseconds 'AST Notes runtime text-only CLI/MCP parity'
   if ($notesTextOnly.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=notes-runtime-text-only-next') { throw 'AST Notes runtime text-only dependency check did not complete.' }

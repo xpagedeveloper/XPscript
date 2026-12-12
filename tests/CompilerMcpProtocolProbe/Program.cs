@@ -732,6 +732,7 @@ if (focusedFixture is not null)
         "resume-next-rearm" => new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" },
         "resume-current-next-runtime" => new[] { "RESUME_NEXT_RUNTIME=OK" },
         "resume-label-runtime" => new[] { "RESUME_LABEL_RUNTIME=OK" },
+        "resume-loops" => new[] { "3", "11", "12" },
         "nested-resume-targets" => new[] { "outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after" },
         "gosub-parity-audit" => new[] { "worker", "2", "after" },
         "gosub-on-error-goto" => new[] { "handled", "recovered", "after" },
@@ -1213,7 +1214,7 @@ foreach (var toolName in new[] { "xpscript_ast_validate", "xpscript_virtual_comp
 }
 Mark("absolute-include-validation-and-runtime-ok");
 var compatibilitySources = Directory.GetFiles(Path.Combine(repo, "tests", "ast-compat"), "*.xps")
-    .Concat(new[] { "gosub-parity-audit", "gosub-on-error-goto", "resume-current-next-runtime", "resume-label-runtime", "resume-next-rearm", "resume-handler-error", "list-byref-copyback", "array-storage-bounds", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-membership", "list-erase" }
+    .Concat(new[] { "gosub-parity-audit", "gosub-on-error-goto", "resume-current-next-runtime", "resume-label-runtime", "resume-loops", "resume-next-rearm", "resume-handler-error", "list-byref-copyback", "array-storage-bounds", "static-local-baseline", "forall-list-alias", "list-membership-baseline", "list-membership", "list-erase" }
         .Select(name => Path.Combine(repo, "tests", "ast-compile-probe", name + ".xps")))
     .Append(Path.Combine(repo, "samples", "if-layouts.xps"))
     .Append(Path.Combine(repo, "samples", "nested-resume-targets.xps"))
@@ -1373,6 +1374,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "nested-resume-targets.xps", SourcePath: "samples/nested-resume-targets.xps", Expected: new[] { "outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after" }),
     (FileName: "resume-current-next-runtime.xps", SourcePath: "tests/ast-compile-probe/resume-current-next-runtime.xps", Expected: new[] { "RESUME_NEXT_RUNTIME=OK" }),
     (FileName: "resume-label-runtime.xps", SourcePath: "tests/ast-compile-probe/resume-label-runtime.xps", Expected: new[] { "RESUME_LABEL_RUNTIME=OK" }),
+    (FileName: "resume-loops.xps", SourcePath: "tests/ast-compile-probe/resume-loops.xps", Expected: new[] { "3", "11", "12" }),
     (FileName: "resume-next-rearm.xps", SourcePath: "tests/ast-compile-probe/resume-next-rearm.xps", Expected: new[] { "AFTER_FIRST_ERROR", "AFTER_SECOND_ERROR", "AFTER_THIRD_ERROR", "RESUME_NEXT_REARM=OK" }),
     (FileName: "list-byref-copyback.xps", SourcePath: "tests/ast-compile-probe/list-byref-copyback.xps", Expected: new[] { "TAG_EVALUATED_ONCE", "11", "hello!" }),
     (FileName: "forall-list-alias.xps", SourcePath: "tests/ast-compile-probe/forall-list-alias.xps", Expected: new[] { "a", "b", "11", "12", "one:BLUE", "two:GREEN", "a", "a", "b", "b", "12", "13", "5", "1", "2", "2" }),
