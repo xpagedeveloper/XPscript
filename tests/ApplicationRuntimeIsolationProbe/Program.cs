@@ -116,29 +116,15 @@ internal static class Program
 
     await File.WriteAllTextAsync(Path.Combine(tempRoot, "Program.cs"), probeSource);
 
-    var start = new ProcessStartInfo
-    {
-        FileName = "dotnet",
-        WorkingDirectory = tempRoot,
-        UseShellExecute = false,
-        RedirectStandardOutput = true,
-        RedirectStandardError = true
-    };
-    start.ArgumentList.Add("run");
-    start.ArgumentList.Add("--project");
-    start.ArgumentList.Add("Probe.csproj");
-    start.ArgumentList.Add("-c");
-    start.ArgumentList.Add("Release");
+    var build = await RunDotnetAsync(tempRoot, "build", "Probe.csproj", "-c", "Release", "--nologo");
+    if (build.ExitCode != 0)
+        throw new Exception($"Application runtime isolation probe build failed with exit code {build.ExitCode}.\n{build.Output}");
 
-    using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start Application runtime isolation probe.");
-    var stdoutTask = process.StandardOutput.ReadToEndAsync();
-    var stderrTask = process.StandardError.ReadToEndAsync();
-    await process.WaitForExitAsync();
-    var stdout = await stdoutTask;
-    var stderr = await stderrTask;
-
-    if (process.ExitCode != 0)
-        throw new Exception($"Application runtime isolation probe failed with exit code {process.ExitCode}.\n{stdout}\n{stderr}");
+    var run = await RunDotnetAsync(tempRoot, Path.Combine("bin", "Release", "net10.0", "Probe.dll"));
+    if (run.ExitCode != 0)
+        throw new Exception($"Application runtime isolation probe failed with exit code {run.ExitCode}.\n{run.Output}");
+    var stdout = run.StandardOutput;
+    var stderr = run.StandardError;
     if (!stdout.Contains("APPLICATION-DOTNET-ARGS-COPY=OK", StringComparison.Ordinal))
         throw new Exception("Application runtime isolation probe did not verify the .NET argument copy.\n" + stdout + "\n" + stderr);
     if (!stdout.Contains("APPLICATION-FULL-ARGS-DETACHED=OK", StringComparison.Ordinal))
@@ -149,4 +135,39 @@ internal static class Program
 finally
 {
     try { Directory.Delete(tempRoot, recursive: true); } catch { }
+}
+
+static async Task<(int ExitCode, string StandardOutput, string StandardError, string Output)> RunDotnetAsync(string workingDirectory, params string[] arguments)
+{
+    var start = new ProcessStartInfo
+    {
+        FileName = "dotnet",
+        WorkingDirectory = workingDirectory,
+        UseShellExecute = false,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true
+    };
+    foreach (var argument in arguments)
+        start.ArgumentList.Add(argument);
+
+    using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start dotnet for Application runtime isolation probe.");
+    var stdoutTask = process.StandardOutput.ReadToEndAsync();
+    var stderrTask = process.StandardError.ReadToEndAsync();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+    try
+    {
+        await process.WaitForExitAsync(timeout.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        try { process.Kill(entireProcessTree: true); } catch { }
+        await process.WaitForExitAsync();
+        var partialOutput = await stdoutTask;
+        var partialError = await stderrTask;
+        throw new TimeoutException($"dotnet {string.Join(' ', arguments)} timed out after 3 minutes.\n{partialOutput}\n{partialError}");
+    }
+
+    var stdout = await stdoutTask;
+    var stderr = await stderrTask;
+    return (process.ExitCode, stdout, stderr, stdout + stderr);
 }
