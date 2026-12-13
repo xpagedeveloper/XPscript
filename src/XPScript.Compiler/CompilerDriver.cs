@@ -1137,6 +1137,9 @@ public sealed class CompilerDriver
     internal static CompileDiagnostic CreateFailureDiagnosticForCommand(Exception exception, string sourcePath, string operation) =>
         CreateFailureDiagnostic(exception, sourcePath, operation, sourceLoaded: operation is "ast-compile" or "ast-run");
 
+    internal static CompileDiagnostic CreateFailureDiagnosticForMcp(Exception exception, string sourcePath, string operation) =>
+        CreateFailureDiagnostic(exception, sourcePath, operation, sourceLoaded: operation is "ast-compile" or "ast-run");
+
     private static CompileDiagnostic CreateFailureDiagnostic(Exception exception, string sourcePath, string operation, bool sourceLoaded)
     {
         var (code, category, path) = exception switch

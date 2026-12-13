@@ -28,6 +28,56 @@ try
     Require(outputError.Properties is not null && outputError.Properties.Any(property => property.Name == "path" && property.Value.Contains("blocked-parent", StringComparison.OrdinalIgnoreCase)), "output creation failure path property");
     Require(outputError.Description.Contains("blocked-parent", StringComparison.OrdinalIgnoreCase), "output creation failure human-readable path");
 
+    var mcpOutput = await new CompilerDriver().CompileWithResultAsync(diagnosticSource,
+        Path.Combine(blockedParent, "program.exe"), selfContained: false, CompilerDriver.CurrentRuntimeIdentifier());
+    Require(mcpOutput.Errors.Single().DiagnosticCode == outputError.DiagnosticCode, "CLI/MCP filesystem diagnostic code parity");
+    Require(mcpOutput.Errors.Single().Properties!.Any(property => property.Name == "path" && property.Value.Contains("blocked-parent", StringComparison.OrdinalIgnoreCase)), "CLI/MCP filesystem path property parity");
+    Require(mcpOutput.Errors.Single().Properties!.Any(property => property.Name == "operation" && property.Value is "compile" or "create-output-directory"), "CLI/MCP filesystem operation property parity");
+
+    var mcpServerStart = new System.Diagnostics.ProcessStartInfo("dotnet")
+    {
+        RedirectStandardInput = true,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
+        UseShellExecute = false
+    };
+    mcpServerStart.ArgumentList.Add(Path.Combine(root, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll"));
+    mcpServerStart.ArgumentList.Add("mcp");
+    using var mcpServer = System.Diagnostics.Process.Start(mcpServerStart) ?? throw new InvalidOperationException("Could not start MCP server for filesystem diagnostics.");
+    var mcpStderr = mcpServer.StandardError.ReadToEndAsync();
+    try
+    {
+        await mcpServer.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"filesystem-diagnostic-probe\",\"version\":\"1\"}}}");
+        var initializeResponse = await mcpServer.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30))
+            ?? throw new InvalidOperationException("MCP server closed before initialize response.");
+        using (JsonDocument.Parse(initializeResponse)) { }
+        await mcpServer.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+        var mcpCompileRequest = JsonSerializer.Serialize(new
+        {
+            jsonrpc = "2.0", id = 2, method = "tools/call",
+            @params = new
+            {
+                name = "xpscript_compile",
+                arguments = new { source = "Sub Main()\nEnd Sub\n", filename = "source.xps", outputDirectory = Path.Combine(blockedParent, "child") }
+            }
+        });
+        await mcpServer.StandardInput.WriteLineAsync(mcpCompileRequest);
+        using var mcpResponse = JsonDocument.Parse(await mcpServer.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30))
+            ?? throw new InvalidOperationException("MCP server closed before filesystem diagnostic response."));
+        var mcpDiagnostic = mcpResponse.RootElement.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
+        Require(mcpDiagnostic.GetProperty("diagnosticCode").GetString() == outputError.DiagnosticCode, "actual CLI/MCP filesystem diagnostic code parity: CLI=" + outputError.DiagnosticCode + " MCP=" + mcpDiagnostic.GetRawText());
+        Require(mcpDiagnostic.GetProperty("properties").EnumerateArray().Any(property => property.GetProperty("name").GetString() == "path" && property.GetProperty("value").GetString()!.Contains("blocked-parent", StringComparison.OrdinalIgnoreCase)), "actual MCP filesystem path property");
+        Require(mcpDiagnostic.GetProperty("properties").EnumerateArray().Any(property => property.GetProperty("name").GetString() == "operation" && property.GetProperty("value").GetString() is "compile" or "create-output-directory"), "actual MCP filesystem operation property: " + mcpDiagnostic.GetRawText());
+        mcpServer.StandardInput.Close();
+        await mcpServer.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        if (mcpServer.ExitCode != 0) throw new InvalidOperationException("MCP filesystem diagnostic process failed: " + await mcpStderr);
+    }
+    catch (TimeoutException)
+    {
+        mcpServer.Kill(entireProcessTree: true);
+        throw new InvalidOperationException("MCP filesystem diagnostic probe exceeded its 30-second response bound.");
+    }
+
     var directoryOutput = await new CompilerDriver().CompileWithResultAsync(diagnosticSource,
         diagnosticOutputRoot, selfContained: false, CompilerDriver.CurrentRuntimeIdentifier());
     var directoryOutputError = directoryOutput.Errors.Single();
@@ -907,7 +957,7 @@ Require(xmlRoundTrip.Errors[0].SourceCode == "value = text", "XML source code ro
 
 try { Directory.Delete(outputRoot, recursive: true); } catch { }
 
-Console.WriteLine("CompilerMachineInterfaceProbe OK");
+    Console.WriteLine("CompilerMachineInterfaceProbe OK");
 return 0;
 
 static void Require([DoesNotReturnIf(false)] bool condition, string message)

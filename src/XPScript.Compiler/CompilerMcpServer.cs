@@ -151,8 +151,9 @@ public static class CompilerMcpServer
         }
         catch (Exception exception)
         {
+            var diagnostic = CompilerDriver.CreateFailureDiagnosticForMcp(exception, filename, "validate");
             return new { result = "error", source = new { entryPoint = filename }, compiler = "ast",
-                errors = new[] { new { file = filename, line = 0, position = 0, endLine = 0, endColumn = 0, description = exception.Message, diagnosticCode = CompilerDiagnosticCodes.InternalCompilationFailed, severity = "error", category = "compiler" } },
+                errors = new[] { diagnostic },
                 warnings = warnings.Select(description => new { file = filename, severity = "warning", description }).ToArray() };
         }
         finally { try { CompilerPathSecurity.DeleteOwnedTemporaryDirectory(root); } catch { } }
@@ -220,7 +221,11 @@ public static class CompilerMcpServer
             IEnumerable<CompileDiagnostic> errors = ex.GeneratedDiagnostics.Count > 0 ? ex.GeneratedDiagnostics : [new CompileDiagnostic { File = filename, Description = ex.Message, DiagnosticCode = ex.DiagnosticCode, Category = ex.Category }];
             return new { result = "error", compiler = "ast", source = new { entryPoint = filename }, errors, info = BuildInfo("compile", filename, GetOptionalString(arguments, "runtimeIdentifier"), outputDirectory, true) };
         }
-        catch (Exception ex) { return new { result = "error", compiler = "ast", source = new { entryPoint = filename }, errors = new[] { new CompileDiagnostic { File = filename, Description = ex.Message, DiagnosticCode = CompilerDiagnosticCodes.InternalCompilationFailed, Category = "compiler" } }, info = BuildInfo("compile", filename, GetOptionalString(arguments, "runtimeIdentifier"), outputDirectory, true) }; }
+        catch (Exception ex)
+        {
+            var diagnostic = CompilerDriver.CreateFailureDiagnosticForMcp(ex, filename, "compile");
+            return new { result = "error", compiler = "ast", source = new { entryPoint = filename }, errors = new[] { diagnostic }, info = BuildInfo("compile", filename, GetOptionalString(arguments, "runtimeIdentifier"), outputDirectory, true) };
+        }
         finally { try { CompilerPathSecurity.DeleteOwnedTemporaryDirectory(root); } catch { } }
     }
 
@@ -330,7 +335,7 @@ public static class CompilerMcpServer
     private static object AstInternalError(string filename, string operation, Exception exception) => new
     {
         result = "error", source = new { entryPoint = filename }, compiler = "ast",
-        errors = new[] { new CompileDiagnostic { File = filename, Description = exception.Message, DiagnosticCode = CompilerDiagnosticCodes.InternalCompilationFailed, Category = "compiler" } },
+        errors = new[] { CompilerDriver.CreateFailureDiagnosticForMcp(exception, filename, operation) },
         info = BuildInfo(operation, filename, null, null, true)
     };
 

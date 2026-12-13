@@ -125,7 +125,7 @@ These diagnostics identify compiler file-operation failures and include `path` a
 - `XPS9006`: access to a required path was denied.
 - `XPS9007`: another filesystem operation failed; debug output may include the platform I/O code as `upstreamCode`.
 
-The human-readable description includes the affected path and operation. Structured diagnostics include `path` and `operation`; output directory creation reports `create-output-directory`, and temporary compiler workspace creation reports `create-build-directory`. Malformed source paths are validated before existence checks, so they report `XPS9005` instead of being mistaken for a missing source. A missing source file continues to use `XPS8003`; a missing required file during a later operation uses `XPS9007`. Supplying a directory where an output filename is required uses `XPS9005` and identifies that path.
+The human-readable description includes the affected path and operation. Structured diagnostics include `path` and `operation`; output directory creation reports `create-output-directory`, and temporary compiler workspace creation reports `create-build-directory`. The CLI and MCP compile/validate error surfaces use the same filesystem mapping, preserving the diagnostic code and structured properties. Malformed source paths are validated before existence checks, so they report `XPS9005` instead of being mistaken for a missing source. A missing source file continues to use `XPS8003`; a missing required file during a later operation uses `XPS9007`. Supplying a directory where an output filename is required uses `XPS9005` and identifies that path.
 
 ### XPS9001-XPS9002: compiler fallback/internal diagnostics
 

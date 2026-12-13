@@ -16,6 +16,11 @@ mutation, and failure semantics remain open.
 These are focused array behavior slices; the AST Definition of Done and
 broader array/List behavior inventory remain open.
 
+Filesystem failure diagnostics also have focused CLI/MCP parity coverage:
+an output-directory creation failure preserves XPS9007 and the same `path`
+and `operation=create-output-directory` properties through MCP compile. Invalid
+source/output paths remain separately covered by XPS9005.
+
 The previous complete local Windows Language FullTest passed on 2026-12-10
 with the coverage recorded below.
 
