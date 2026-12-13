@@ -212,9 +212,18 @@ internal static class RunCompiler
                     await File.WriteAllTextAsync(programPath, DisableSourceMappings(generatedSource), cancellationToken).ConfigureAwait(false);
                     CompilerPathSecurity.HardenTemporaryFile(programPath);
                     var generatedBuild = await ExecuteBuildAsync(tempRoot, projectPath, outputRoot, cancellationToken, runtimeIdentifier, generatedSdk).ConfigureAwait(false);
-                    if (diagnosticText.Length == 0)
-                        diagnosticText = (generatedBuild.Stdout + Environment.NewLine + generatedBuild.Stderr).Trim();
-                    generatedDiagnostics = ParseGeneratedBuildDiagnostics(generatedBuild.Stdout + Environment.NewLine + generatedBuild.Stderr);
+                    var generatedBuildText = (generatedBuild.Stdout + Environment.NewLine + generatedBuild.Stderr).Trim();
+                    if (generatedBuildText.Length > 0)
+                    {
+                        diagnosticText = string.IsNullOrWhiteSpace(diagnosticText)
+                            ? generatedBuildText
+                            : diagnosticText + Environment.NewLine + Environment.NewLine +
+                              "Generated-source retry build output:" + Environment.NewLine + generatedBuildText;
+                    }
+                    generatedDiagnostics = ParseGeneratedBuildDiagnostics(build.Stdout + Environment.NewLine + build.Stderr)
+                        .Concat(ParseGeneratedBuildDiagnostics(generatedBuild.Stdout + Environment.NewLine + generatedBuild.Stderr))
+                        .DistinctBy(diagnostic => (diagnostic.File, diagnostic.Line, diagnostic.Position, diagnostic.UpstreamCode, diagnostic.Description))
+                        .ToArray();
                 }
 
                 throw new CompilerException(
