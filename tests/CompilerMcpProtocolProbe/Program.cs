@@ -1310,7 +1310,29 @@ for (var index = 0; index < compatibilitySources.Length; index++)
     var cliOutput = await cliStdoutTask;
     var cliError = await cliStderrTask;
     if (cliValidation.ExitCode != 0)
-        throw new Exception($"CLI rejected compatibility fixture {filename} (exit {cliValidation.ExitCode}).\n{cliOutput}\n{cliError}");
+    {
+        var debugPsi = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            WorkingDirectory = repo
+        };
+        debugPsi.Environment["XPSCRIPT_TEMP_ROOT"] = probeRoot;
+        foreach (var argument in new[] { compiler, "validate", sourcePath, "--result-format", "json", "--debug" })
+            debugPsi.ArgumentList.Add(argument);
+        using var debugValidation = Process.Start(debugPsi) ?? throw new Exception($"Could not start debug CLI validation for {filename}.");
+        var debugStdoutTask = debugValidation.StandardOutput.ReadToEndAsync();
+        var debugStderrTask = debugValidation.StandardError.ReadToEndAsync();
+        try { await debugValidation.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)); }
+        catch (TimeoutException)
+        {
+            debugValidation.Kill(entireProcessTree: true);
+            throw new Exception($"CLI debug validation exceeded 30 seconds for {filename}; initial exit was {cliValidation.ExitCode}.\n{cliOutput}\n{cliError}");
+        }
+        await Task.WhenAll(debugStdoutTask, debugStderrTask);
+        throw new Exception($"CLI rejected compatibility fixture {filename} (exit {cliValidation.ExitCode}). Debug retry exit {debugValidation.ExitCode}.\nInitial output:\n{cliOutput}\n{cliError}\nDebug output:\n{await debugStdoutTask}\n{await debugStderrTask}");
+    }
     JsonElement cliValidationResult;
     try
     {

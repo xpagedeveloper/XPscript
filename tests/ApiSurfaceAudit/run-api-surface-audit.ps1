@@ -69,7 +69,7 @@ if ($PropertySmokeOnly) {
         Invoke-PropertyFixture 'native-json' 'tests/ast-compile-probe/json-mutation-budget.xps' 'JSON_MUTATION_BUDGET_OK'
         Invoke-PropertyFixture 'database-apis' 'tests/ApiSurfaceAudit/xpdbsqlite-full-surface.xps' 'XPDBSQLITE_FULL_SURFACE=OK'
         Invoke-PropertyFixture 'xpai-and-tools' 'tests/ast-compile-probe/ai-api-surface-missing-next.xps' 'AST_AI_API_SURFACE_OK'
-        Invoke-PropertyFixture 'ui-form-and-list' 'tests/ApiSurfaceAudit/uiform-uijson-combined.xps' 'UIFORM_UILISTVIEW_XPJSON_COMBINED=OK'
+        Invoke-PropertyFixture 'ui-form-and-list' 'tests/ApiSurfaceAudit/uiform-uijson-combined.xps' 'UIFORM_UILISTVIEW_XPJSON_COMBINED=OK rows=2 selection=1 removal=1 columns=2'
         Invoke-PropertyFixture 'web-state-and-response' 'tests/ApiSurfaceAudit/application-session-combined.xps' 'APPLICATION_SESSION_COMBINED=OK'
         if (Test-PropertySmokeFamily 'xpimage') {
             Write-Host 'BEGIN API_PROPERTY_SMOKE family=xpimage harness=run-ast-image-get.ps1'

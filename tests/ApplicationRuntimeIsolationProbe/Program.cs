@@ -116,9 +116,12 @@ internal static class Program
 
     await File.WriteAllTextAsync(Path.Combine(tempRoot, "Program.cs"), probeSource);
 
-    var build = await RunDotnetAsync(tempRoot, "build", "Probe.csproj", "-c", "Release", "--nologo");
+    var build = await RunDotnetAsync(tempRoot, "build", "Probe.csproj", "-c", "Release", "--nologo", "--ignore-failed-sources");
     if (build.ExitCode != 0)
-        throw new Exception($"Application runtime isolation probe build failed with exit code {build.ExitCode}.\n{build.Output}");
+    {
+        var sdk = await RunDotnetAsync(tempRoot, "--version");
+        throw new Exception($"Application runtime isolation probe build failed with exit code {build.ExitCode} (SDK {sdk.StandardOutput.Trim()}).\nCommand: dotnet build Probe.csproj -c Release --nologo --ignore-failed-sources\nstdout:\n{build.StandardOutput}\nstderr:\n{build.StandardError}");
+    }
 
     var run = await RunDotnetAsync(tempRoot, Path.Combine("bin", "Release", "net10.0", "Probe.dll"));
     if (run.ExitCode != 0)

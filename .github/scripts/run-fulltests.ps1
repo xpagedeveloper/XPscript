@@ -793,7 +793,7 @@ if (Should-Run 'runtime') {
   Write-Host 'FULLTEST_CHECKPOINT=api-property-smoke-start'
   $apiPropertyOutput = Join-Path $fullTestOutputRoot 'api-property-smoke'
   $apiPropertySmoke = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ApiSurfaceAudit/run-api-surface-audit.ps1','-PropertySmokeOnly','-PropertySmokeOutputRoot',$apiPropertyOutput) 900000 'focused runtime API property smoke across 10 families'
-  if ($apiPropertySmoke.ExitCode -ne 0 -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_SUMMARY passed=10 total=10' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=xpimage' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=notes-domino') { throw "Focused runtime API property smoke failed.`n$($apiPropertySmoke.Output)" }
+  if ($apiPropertySmoke.ExitCode -ne 0 -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_SUMMARY passed=10 total=10' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=xpimage' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=notes-domino' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=ui-form-and-list marker=UIFORM_UILISTVIEW_XPJSON_COMBINED=OK rows=2 selection=1 removal=1 columns=2') { throw "Focused runtime API property smoke failed.`n$($apiPropertySmoke.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=api-property-smoke-complete'
   Write-Host 'FULLTEST_CHECKPOINT=api-property-family-selector-start'
   $apiPropertyFamilyOutput = Join-Path $fullTestOutputRoot 'api-property-smoke-native-json'
