@@ -616,7 +616,9 @@ public sealed class CompilerDriver
             ? Path.Combine(defaultRoot, "XPScript")
             : Path.Combine(Path.GetFullPath(configuredRoot), "XPScript");
         var tempRoot = Path.Combine(baseRoot, Guid.NewGuid().ToString("N")[..12]);
-        Directory.CreateDirectory(tempRoot);
+        try { Directory.CreateDirectory(tempRoot); }
+        catch (IOException exception) { exception.Data["Path"] = tempRoot; exception.Data["Operation"] = "create-build-directory"; throw; }
+        catch (UnauthorizedAccessException exception) { exception.Data["Path"] = tempRoot; exception.Data["Operation"] = "create-build-directory"; throw; }
         return tempRoot;
     }
 
@@ -1136,7 +1138,8 @@ public sealed class CompilerDriver
     {
         var (code, category, path) = exception switch
         {
-            IOException ioPathException when ioPathException.Data["Path"] is string blockedPath => (CompilerDiagnosticCodes.FileOperationFailed, "filesystem-io", blockedPath),
+            IOException ioPathException when ioPathException.Data["Path"] is string blockedPath && ioPathException.Data["Operation"] as string != "validate-output-path" => (CompilerDiagnosticCodes.FileOperationFailed, "filesystem-io", blockedPath),
+            IOException ioPathException when ioPathException.Data["Path"] is string invalidOutputPath => (CompilerDiagnosticCodes.FilePathInvalid, "filesystem-path", invalidOutputPath),
             UnauthorizedAccessException accessPathException when accessPathException.Data["Path"] is string accessPath => (CompilerDiagnosticCodes.FileAccessDenied, "filesystem-access", accessPath),
             UnauthorizedAccessException => (CompilerDiagnosticCodes.FileAccessDenied, "filesystem-access", TryGetExceptionPath(exception, sourcePath)),
             FileNotFoundException when !sourceLoaded && operation is not ("ast-compile" or "ast-run") => (CompilerDiagnosticCodes.SourceFileNotFound, "input", TryGetExceptionPath(exception, sourcePath)),

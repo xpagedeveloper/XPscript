@@ -28,6 +28,13 @@ try
     Require(outputError.Properties is not null && outputError.Properties.Any(property => property.Name == "path" && property.Value.Contains("blocked-parent", StringComparison.OrdinalIgnoreCase)), "output creation failure path property");
     Require(outputError.Description.Contains("blocked-parent", StringComparison.OrdinalIgnoreCase), "output creation failure human-readable path");
 
+    var directoryOutput = await new CompilerDriver().CompileWithResultAsync(diagnosticSource,
+        diagnosticOutputRoot, selfContained: false, CompilerDriver.CurrentRuntimeIdentifier());
+    var directoryOutputError = directoryOutput.Errors.Single();
+    Require(directoryOutputError.DiagnosticCode == "XPS9005", "directory supplied as output file path diagnostic code");
+    Require(directoryOutputError.Description.Contains(diagnosticOutputRoot, StringComparison.OrdinalIgnoreCase), "directory supplied as output file path in description");
+    Require(directoryOutputError.Properties is not null && directoryOutputError.Properties.Any(property => property.Name == "path" && property.Value.Equals(diagnosticOutputRoot, StringComparison.OrdinalIgnoreCase)), "directory supplied as output file path property");
+
     var missingSource = await new CompilerDriver().ValidateWithResultAsync(Path.Combine(diagnosticOutputRoot, "missing.xps"));
     Require(missingSource.Errors.Single().DiagnosticCode == "XPS8003", "missing source retains XPS8003");
 

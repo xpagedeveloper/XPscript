@@ -199,7 +199,12 @@ internal static class CompilerOutputPublisher
         var outputFullPath = Path.GetFullPath(outputPath);
         RejectProtectedCompilerTarget(outputFullPath);
         if (Directory.Exists(outputFullPath))
-            throw new CompilerException("Compiler output path identifies a directory; a file path is required.");
+        {
+            var exception = new IOException($"Compiler output path identifies a directory; a file path is required: '{outputFullPath}'");
+            exception.Data["Path"] = outputFullPath;
+            exception.Data["Operation"] = "validate-output-path";
+            throw exception;
+        }
 
         var outputDirectory = Path.GetDirectoryName(outputFullPath) ?? Environment.CurrentDirectory;
         EnsureOutputDirectoryCanBeCreated(outputDirectory);
