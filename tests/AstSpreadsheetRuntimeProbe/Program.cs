@@ -259,7 +259,19 @@ async Task<string> RunNormalArtifact(string program, string directory)
 async Task<string> Run(string file, string[] commandArguments, string directory)
 {
     var result = await Execute(file, commandArguments, directory);
-    if (result.Exit != 0) throw new Exception($"Process failed ({result.Exit}): {result.Text}");
+    if (result.Exit != 0)
+    {
+        if (file.EndsWith("xpscriptc.dll", StringComparison.OrdinalIgnoreCase) &&
+            commandArguments.Length >= 3 && commandArguments[0] is "ast-compile" or "compile")
+        {
+            var sourcePath = commandArguments[1];
+            var debugArguments = commandArguments.Append("--debug").ToArray();
+            var debugResult = await Execute(file, debugArguments, directory);
+            throw new Exception($"Compiler command failed ({result.Exit}) for source '{sourcePath}' (XPscript line details follow). Debug retry exit: {debugResult.Exit}.\nCommand output:\n{result.Text}\nDebug command output:\n{debugResult.Text}");
+        }
+
+        throw new Exception($"Process failed ({result.Exit}): {result.Text}");
+    }
     return result.Text;
 }
 async Task<(int Exit, string Text)> Execute(string file, string[] commandArguments, string directory)
