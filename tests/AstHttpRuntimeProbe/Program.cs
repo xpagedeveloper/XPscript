@@ -107,7 +107,9 @@ try
     Console.WriteLine("AST_HTTP_ACCESSORS_OK");
     if (args.Contains("--accessors-only")) return;
     var source = Path.Combine(repo, "tests/ast-compile-probe/http-runtime.xps");
-    await Run("dotnet", [compiler, "ast-compile", source, "-o", Path.Combine(output, "ast")]);
+    Console.WriteLine("AST_HTTP_TLS_COMPILE_START source=tests/ast-compile-probe/http-runtime.xps");
+    await Run("dotnet", [compiler, "ast-compile", source, "-o", Path.Combine(output, "ast"), "--debug"]);
+    Console.WriteLine("AST_HTTP_TLS_COMPILE_COMPLETE");
     var assembly = System.Reflection.Assembly.LoadFile(Path.Combine(output, "ast", "Generated.dll"));
     if (assembly.GetType("XPScriptHttpClient") is null || assembly.GetType("XPScriptTlsValidationState") is null)
         throw new Exception("Native HTTP/TLS runtime missing.");
@@ -448,6 +450,7 @@ async Task<string> Run(string file, string[] commandArguments, IReadOnlyDictiona
     try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(90)); }
     catch { process.Kill(true); throw; }
     var text = await stdout;
-    if (process.ExitCode != 0) throw new Exception($"Process failed ({process.ExitCode}): {text}{await stderr}");
+    var error = await stderr;
+    if (process.ExitCode != 0) throw new Exception($"Process failed ({process.ExitCode}) running '{file} {string.Join(' ', commandArguments)}'. stdout:{Environment.NewLine}{text}{Environment.NewLine}stderr:{Environment.NewLine}{error}");
     return text;
 }

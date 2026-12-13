@@ -862,12 +862,13 @@ if (Should-Run 'runtime') {
   $spreadsheetMcpFileIo = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=spreadsheet-mcp-file-io') $compileTimeoutMilliseconds 'MCP-generated Spreadsheet file roundtrip'
   if ($spreadsheetMcpFileIo.ExitCode -ne 0 -or $spreadsheetMcpFileIo.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=spreadsheet-mcp-file-io') { throw "MCP-generated Spreadsheet file roundtrip failed (tests/ast-compile-probe/spreadsheet-mcp-file-io.xps).`n$($spreadsheetMcpFileIo.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=mcp-spreadsheet-file-io-complete'
+  Write-Host 'FULLTEST_CHECKPOINT=http-runtime-probe-start'
   $httpAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstHttpRuntimeProbe','-c','Release') 180000 'native HTTP accessor reference/multipart/disposal/security coverage and HTTP/TLS AST/normal parity'
-  if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_STREAM_OK') { throw 'XPAI streaming regression failed.' }
-  if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_CANCEL_OK') { throw 'XPAI active-stream cancellation regression failed.' }
-  if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_XPAI_PROVIDER_TOOL_OK') { throw 'XPAI provider/tool regression failed.' }
-  if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_NOTES_HTTP_REQUEST_OK') { throw 'NotesHTTPRequest regression failed.' }
-  if ($httpAst.ExitCode -ne 0 -or $httpAst.Output -notmatch 'AST_HTTP_ACCESSORS_OK' -or $httpAst.Output -notmatch 'AST_HTTP_TLS_RUNTIME_OK') { throw 'Native HTTP accessor/TLS runtime regression failed.' }
+  if ($httpAst.ExitCode -ne 0) { throw "Native HTTP/XPAI/Notes HTTP runtime probe failed; inspect the named source fixture and captured compiler/runtime diagnostics.`n$($httpAst.Output)" }
+  foreach ($marker in @('AST_XPAI_STREAM_OK','AST_XPAI_CANCEL_OK','AST_XPAI_PROVIDER_TOOL_OK','AST_NOTES_HTTP_REQUEST_OK','AST_HTTP_ACCESSORS_OK','AST_HTTP_TLS_RUNTIME_OK')) {
+    if ($httpAst.Output -notmatch [regex]::Escape($marker)) { throw "Native HTTP/XPAI/Notes HTTP runtime probe omitted expected marker $marker.`n$($httpAst.Output)" }
+  }
+  Write-Host 'FULLTEST_CHECKPOINT=http-runtime-probe-complete'
   Write-Host 'FULLTEST_CHECKPOINT=mcp-http-runtime-start'
   $httpMcpRuntime = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=http-mcp-runtime') $compileTimeoutMilliseconds 'MCP-generated native HTTP runtime against loopback mock'
   if ($httpMcpRuntime.ExitCode -ne 0 -or $httpMcpRuntime.TimedOut -or $httpMcpRuntime.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=http-mcp-runtime') { throw "MCP-generated HTTP runtime failed (tests/ast-compile-probe/http-mcp-runtime.xps).`n$($httpMcpRuntime.Output)" }
