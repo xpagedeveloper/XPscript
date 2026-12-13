@@ -7,6 +7,7 @@ var codeField = runtimeSourceType.GetField("CoreCode", BindingFlags.Static | Bin
     ?? throw new InvalidOperationException("ApplicationRuntimeSource.CoreCode was not found.");
 var runtimeSource = codeField.GetRawConstantValue() as string
     ?? throw new InvalidOperationException("ApplicationRuntimeSource.Code was not a constant string.");
+var repositoryRoot = Path.GetFullPath(".");
 
 var tempRoot = Path.Combine(Path.GetTempPath(), "XPScriptApplicationIsolation", Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(tempRoot);
@@ -116,14 +117,15 @@ internal static class Program
 
     await File.WriteAllTextAsync(Path.Combine(tempRoot, "Program.cs"), probeSource);
 
-    var build = await RunDotnetAsync(tempRoot, "build", "Probe.csproj", "-c", "Release", "--nologo", "--ignore-failed-sources");
+    var projectPath = Path.Combine(tempRoot, "Probe.csproj");
+    var build = await RunDotnetAsync(repositoryRoot, "build", projectPath, "-c", "Release", "--nologo", "--ignore-failed-sources");
     if (build.ExitCode != 0)
     {
-        var sdk = await RunDotnetAsync(tempRoot, "--version");
-        throw new Exception($"Application runtime isolation probe build failed with exit code {build.ExitCode} (SDK {sdk.StandardOutput.Trim()}).\nCommand: dotnet build Probe.csproj -c Release --nologo --ignore-failed-sources\nstdout:\n{build.StandardOutput}\nstderr:\n{build.StandardError}");
+        var sdk = await RunDotnetAsync(repositoryRoot, "--version");
+        throw new Exception($"Application runtime isolation probe build failed with exit code {build.ExitCode} (SDK {sdk.StandardOutput.Trim()}).\nCommand: dotnet build {projectPath} -c Release --nologo --ignore-failed-sources\nstdout:\n{build.StandardOutput}\nstderr:\n{build.StandardError}");
     }
 
-    var run = await RunDotnetAsync(tempRoot, Path.Combine("bin", "Release", "net10.0", "Probe.dll"));
+    var run = await RunDotnetAsync(repositoryRoot, Path.Combine(tempRoot, "bin", "Release", "net10.0", "Probe.dll"));
     if (run.ExitCode != 0)
         throw new Exception($"Application runtime isolation probe failed with exit code {run.ExitCode}.\n{run.Output}");
     var stdout = run.StandardOutput;
