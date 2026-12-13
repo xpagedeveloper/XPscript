@@ -151,7 +151,10 @@ if (Should-RunRuntimeSection 'spreadsheet') {
   }
 }
 
-if ($Suite -eq 'all' -or $Suite -eq 'language-runtime' -or $Suite -eq 'language') {
+$runLanguageRuntime = $Suite -eq 'all' -or $Suite -eq 'language-runtime' -or
+  ($Suite -eq 'language' -and $env:XPSCRIPT_LANGUAGE_RUNTIME_EXTERNAL -ne 'true')
+
+if ($runLanguageRuntime) {
   Write-Host 'BEGIN AST debugger source map, breakpoints, stepping and value history'
   $astDebuggerRestore = Invoke-Bounded 'dotnet' @('restore','./tests/DebuggerCoreProbe/DebuggerCoreProbe.csproj') 300000 'AST debugger probe NuGet restore'
   if ($astDebuggerRestore.ExitCode -ne 0 -or $astDebuggerRestore.TimedOut) {
