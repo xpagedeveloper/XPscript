@@ -42,8 +42,9 @@ checklist.
 The reproducible measurement entry point is the manual
 [`CLI Compiler Benchmark`](../.github/workflows/cli-compiler-benchmark.yml)
 workflow. It builds the candidate compiler and the pinned pre-migration source,
-runs five fresh-process/fresh-output CLI builds per compiler on Windows and
-Ubuntu, executes every generated artifact and requires `CLI_BENCHMARK_OK`,
+runs five fresh-process/fresh-output CLI builds per compiler on Windows, Ubuntu
+and macOS, executes every generated artifact and requires a case-specific
+runtime marker,
 uploads the raw CSV measurements, and separately records five AST phase runs
 for `hello.xps`, `reference-runtime-batch5.xps` and the generated
 `string-number-array-500.xps` workload. Reproduce the local CLI comparison with
@@ -51,7 +52,9 @@ for `hello.xps`, `reference-runtime-batch5.xps` and the generated
 <path-to-pinned-xpscriptc.dll> -Iterations 5`; the historical source commit is
 `394720a6a7fd7ee3c9be1dba78d051682758306f`.
 
-The recorded measurements are Windows-only observations from one machine.
+The recorded measurements below are Windows-only observations from one
+machine. The manual workflow's cross-platform matrix is configured but has not
+yet produced hosted results for the expanded representative corpus.
 On 2026-12-12, the five-iteration AST phase benchmark passed for the
 representative `hello.xps`, `reference-runtime-batch5.xps` and synthetic
 500-line `string-number-array-500.xps` workloads. Total phase medians were
@@ -61,6 +64,24 @@ respectively. The Roslyn generated-C# build phase dominated each measurement.
 Raw per-iteration observations were written to
 `out/ast-phase-benchmark/ast-phase-benchmark.csv` on the test machine; that
 output directory is ignored and is not committed.
+
+On 2026-12-13, the CLI benchmark harness was expanded to five fresh-output
+iterations for each of three real deterministic fixtures plus the existing
+synthetic 500-line workload. Every AST and pinned `394720a6` artifact executed
+and printed its case-specific marker. The date comparison, ArraySort and
+JSON API cases also passed the independent pinned-reference compatibility
+runner (`LEGACY_COMPAT=OK`). On Windows 11 Pro build 26300/.NET SDK 10.0.404,
+AST versus pinned median compile times (min–max) were: date comparisons
+2,694.730 ms (2,406.368–2,944.234) vs 5,028.023 ms
+(4,959.391–5,164.640); ArraySort 2,914.534 ms (2,812.326–3,363.090) vs
+5,584.565 ms (5,474.043–6,403.194); JSON API 3,356.817 ms
+(3,193.129–3,702.327) vs 5,838.965 ms (5,737.316–5,953.762); and the
+synthetic workload 3,331.438 ms (3,244.357–3,482.699) vs 8,135.211 ms
+(8,094.460–8,466.936). Each legacy artifact passed runtime validation.
+The harness now generates the synthetic source under its output root rather
+than overwriting the checked-in fixture, and bounds compiler processes at five
+minutes with named progress markers. These are single-host observations only;
+they do not set a release threshold or close Linux/Ubuntu evidence.
 
 These phase timings do not compare AST against the pinned compiler and do not
 justify a pass/fail threshold. Release evidence still needs current-candidate
