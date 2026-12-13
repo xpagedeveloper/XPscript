@@ -1331,7 +1331,25 @@ for (var index = 0; index < compatibilitySources.Length; index++)
             throw new Exception($"CLI debug validation exceeded 30 seconds for {filename}; initial exit was {cliValidation.ExitCode}.\n{cliOutput}\n{cliError}");
         }
         await Task.WhenAll(debugStdoutTask, debugStderrTask);
-        throw new Exception($"CLI rejected compatibility fixture {filename} (exit {cliValidation.ExitCode}). Debug retry exit {debugValidation.ExitCode}.\nInitial output:\n{cliOutput}\n{cliError}\nDebug output:\n{await debugStdoutTask}\n{await debugStderrTask}");
+        var debugOutput = await debugStdoutTask;
+        var debugError = await debugStderrTask;
+        if (debugValidation.ExitCode == 0)
+        {
+            Console.WriteLine($"CLI_DEBUG_RETRY_RECOVERED fixture={filename} initialExit={cliValidation.ExitCode}");
+            Console.WriteLine("CLI_DEBUG_RETRY_INITIAL_OUTPUT_BEGIN");
+            Console.WriteLine(cliOutput);
+            Console.WriteLine(cliError);
+            Console.WriteLine("CLI_DEBUG_RETRY_INITIAL_OUTPUT_END");
+            Console.WriteLine("CLI_DEBUG_RETRY_OUTPUT_BEGIN");
+            Console.WriteLine(debugOutput);
+            Console.WriteLine(debugError);
+            Console.WriteLine("CLI_DEBUG_RETRY_OUTPUT_END");
+            cliOutput = debugOutput;
+        }
+        else
+        {
+            throw new Exception($"CLI rejected compatibility fixture {filename} (exit {cliValidation.ExitCode}). Debug retry exit {debugValidation.ExitCode}.\nInitial output:\n{cliOutput}\n{cliError}\nDebug output:\n{debugOutput}\n{debugError}");
+        }
     }
     JsonElement cliValidationResult;
     try

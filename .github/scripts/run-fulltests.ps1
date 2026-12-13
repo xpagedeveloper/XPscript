@@ -538,6 +538,10 @@ if ($Suite -eq 'notes' -and -not $IsWindows -and $env:GITHUB_ACTIONS -ne 'true')
 
 if (Should-Run 'language') {
   Write-Host '=== LANGUAGE FULLTEST ==='
+  Write-Host 'BEGIN AST filesystem diagnostic regression'
+  $filesystemDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMachineInterfaceProbe/CompilerMachineInterfaceProbe.csproj','-c','Release','--','.') $compileTimeoutMilliseconds 'AST filesystem path/access/create diagnostic regression'
+  if ($filesystemDiagnostics.ExitCode -ne 0 -or $filesystemDiagnostics.TimedOut -or $filesystemDiagnostics.Output -notmatch 'CompilerMachineInterfaceProbe OK') { throw "AST filesystem diagnostic regression failed.`n$($filesystemDiagnostics.Output)" }
+  Write-Host 'END AST filesystem diagnostic regression'
   Write-Host 'BEGIN AST generated-build failure diagnostics'
   $generatedBuildDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--generated-build-failure-diagnostics-only') $compileTimeoutMilliseconds 'AST generated-build failure diagnostics'
   if ($generatedBuildDiagnostics.ExitCode -ne 0 -or $generatedBuildDiagnostics.TimedOut -or $generatedBuildDiagnostics.Output -notmatch 'AST_GENERATED_BUILD_FAILURE_DIAGNOSTICS_OK') { throw "AST generated-build failure diagnostics failed.`n$($generatedBuildDiagnostics.Output)" }
@@ -851,7 +855,7 @@ if (Should-Run 'runtime') {
   $spreadsheetFixturesRestore = Invoke-Bounded 'dotnet' @('restore','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj') $compileTimeoutMilliseconds 'Spreadsheet security fixture restore'
   if ($spreadsheetFixturesRestore.ExitCode -ne 0) { exit $spreadsheetFixturesRestore.ExitCode }
   $sheetAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstSpreadsheetRuntimeProbe','-c','Release') 300000 'native spreadsheet AST/normal, XLSX safety and CSV parity'
-  if ($sheetAst.ExitCode -ne 0 -or $sheetAst.Output -notmatch 'AST_SPREADSHEET_RUNTIME_OK') { throw 'Native spreadsheet runtime parity failed.' }
+  if ($sheetAst.ExitCode -ne 0 -or $sheetAst.Output -notmatch 'AST_SPREADSHEET_RUNTIME_OK') { throw "Native spreadsheet runtime parity failed.`n$($sheetAst.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=mcp-spreadsheet-file-io-start'
   $spreadsheetMcpFileIo = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=spreadsheet-mcp-file-io') $compileTimeoutMilliseconds 'MCP-generated Spreadsheet file roundtrip'
   if ($spreadsheetMcpFileIo.ExitCode -ne 0 -or $spreadsheetMcpFileIo.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=spreadsheet-mcp-file-io') { throw "MCP-generated Spreadsheet file roundtrip failed (tests/ast-compile-probe/spreadsheet-mcp-file-io.xps).`n$($spreadsheetMcpFileIo.Output)" }

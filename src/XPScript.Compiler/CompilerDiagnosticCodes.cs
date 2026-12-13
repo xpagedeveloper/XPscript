@@ -65,4 +65,7 @@ internal static class CompilerDiagnosticCodes
     public const string InternalCompilationFailed = "XPS9002";
     public const string ValidationBuildTimedOut = "XPS9003";
     public const string GeneratedRuntimeDependencyMissing = "XPS9004";
+    public const string FilePathInvalid = "XPS9005";
+    public const string FileAccessDenied = "XPS9006";
+    public const string FileOperationFailed = "XPS9007";
 }

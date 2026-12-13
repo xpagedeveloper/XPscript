@@ -329,7 +329,7 @@ public static class XPScriptCompilerCommandLine
         catch (Exception ex)
         {
             CompleteProgress("Compilation failed");
-            var result = CompileResult.Error([new CompileDiagnostic { Description = debug ? ex.ToString() : ex.Message }]);
+            var result = CompileResult.Error([CompilerDriver.CreateFailureDiagnosticForCommand(ex, sourcePath, "compile")]);
             WriteResult(result, resultFormat is "json" or "xml" ? resultFormat : "text");
             return 1;
         }
@@ -499,17 +499,16 @@ public static class XPScriptCompilerCommandLine
         }
         catch (Exception ex)
         {
+            var failure = CompilerDriver.CreateFailureDiagnosticForCommand(ex, sourcePath, "compile");
             if (resultFormat is "json" or "xml")
             {
-                var result = CompileResult.Error([new CompileDiagnostic { Description = debug ? ex.ToString() : ex.Message }])
+                var result = CompileResult.Error([failure])
                     .WithOperation("ast-compile")
                     .WithContext(sourcePath, runtimeIdentifier);
                 WriteResult(result, resultFormat);
                 return 1;
             }
-            Console.Error.WriteLine(debug
-                ? ex.ToString()
-                : "Compilation failed. Run with --debug for technical diagnostics.");
+            Console.Error.WriteLine(failure.Description);
             return 1;
         }
     }
@@ -643,12 +642,13 @@ public static class XPScriptCompilerCommandLine
         }
         catch (Exception ex)
         {
+            var failure = CompilerDriver.CreateFailureDiagnosticForCommand(ex, sourceArgument ?? "", "run");
             if (resultFormat is "json" or "xml")
             {
-                WriteResult(CompileResult.Error([new CompileDiagnostic { Description = debug ? ex.ToString() : ex.Message }]).WithOperation("ast-run"), resultFormat);
+                WriteResult(CompileResult.Error([failure]).WithOperation("ast-run"), resultFormat);
             }
             else
-                Console.Error.WriteLine(debug ? ex : ex.Message);
+                Console.Error.WriteLine(failure.Description);
             return 1;
         }
     }
@@ -659,6 +659,7 @@ public static class XPScriptCompilerCommandLine
         var resultFormat = "text";
         var debug = false;
         string? stdinRoot = null;
+        string? failurePath = null;
         try
         {
             var useStdin = args.Any(x => x.Equals("--stdin", StringComparison.OrdinalIgnoreCase));
@@ -704,6 +705,7 @@ public static class XPScriptCompilerCommandLine
                 stdinRoot = Path.Combine(Path.GetTempPath(), "XPScript", "stdin", Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(stdinRoot);
                 sourcePath = Path.Combine(stdinRoot, virtualFileName);
+                failurePath = sourcePath;
                 await File.WriteAllTextAsync(sourcePath, source).ConfigureAwait(false);
             }
             else
@@ -716,6 +718,7 @@ public static class XPScriptCompilerCommandLine
                 if (virtualFileName is not null)
                     throw new ArgumentException("--filename is only valid with --stdin.");
                 sourcePath = Path.GetFullPath(sourceArgument);
+                failurePath = sourcePath;
             }
 
             using var diagnosticMode = CompilerDiagnosticMode.Push(debug);
@@ -735,7 +738,7 @@ public static class XPScriptCompilerCommandLine
         }
         catch (Exception ex)
         {
-            var result = CompileResult.Error([new CompileDiagnostic { Description = debug ? ex.ToString() : ex.Message }]).WithOperation("validate");
+            var result = CompileResult.Error([CompilerDriver.CreateFailureDiagnosticForCommand(ex, failurePath ?? "", "validate")]).WithOperation("validate");
             WriteResult(result, resultFormat is "json" or "xml" ? resultFormat : "text");
             return 1;
         }
@@ -1088,7 +1091,7 @@ public static class XPScriptCompilerCommandLine
         catch (Exception ex)
         {
             if (progressLineWidth > 0) CompleteProgress("Run failed");
-            WriteResult(CompileResult.Error([new CompileDiagnostic { Description = debug ? ex.ToString() : ex.Message }]), resultFormat);
+            WriteResult(CompileResult.Error([CompilerDriver.CreateFailureDiagnosticForCommand(ex, "", "run")]), resultFormat);
             return 1;
         }
         finally

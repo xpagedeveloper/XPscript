@@ -49,6 +49,7 @@ public sealed class CompilerDriver
     public async Task<CompileResult> CompileWithResultAsync(string sourcePath, string outputPath, bool selfContained, string runtimeIdentifier, bool embedAssets)
     {
         string source = "";
+        var sourceLoaded = false;
         try
         {
             if (!Path.GetExtension(sourcePath).Equals(".xps", StringComparison.OrdinalIgnoreCase))
@@ -59,6 +60,7 @@ public sealed class CompilerDriver
 
             EnsureSourceSize(sourcePath);
             source = await File.ReadAllTextAsync(sourcePath);
+            sourceLoaded = true;
             await CompileAsync(sourcePath, outputPath, selfContained, runtimeIdentifier, embedAssets);
             return CompileResult.Ok(outputPath).WithContext(sourcePath, runtimeIdentifier);
         }
@@ -75,14 +77,14 @@ public sealed class CompilerDriver
         }
         catch (Exception ex)
         {
-            var description = CompilerDiagnosticMode.Debug ? ex.ToString() : "Compilation failed.";
-            return CompileResult.Error([CreateDiagnostic(0, 0, description, "", "", DiagnosticFileName(sourcePath), CompilerDiagnosticCodes.InternalCompilationFailed, "compiler")]).WithContext(sourcePath, runtimeIdentifier);
+            return CompileResult.Error([CreateFailureDiagnostic(ex, sourcePath, "compile", sourceLoaded)]).WithContext(sourcePath, runtimeIdentifier);
         }
     }
 
     internal async Task<CompileResult> CompileForRunWithResultAsync(string sourcePath, string outputDirectory, string runtimeIdentifier)
     {
         string source = "";
+        var sourceLoaded = false;
         try
         {
             if (!Path.GetExtension(sourcePath).Equals(".xps", StringComparison.OrdinalIgnoreCase))
@@ -93,6 +95,7 @@ public sealed class CompilerDriver
 
             EnsureSourceSize(sourcePath);
             source = await File.ReadAllTextAsync(sourcePath);
+            sourceLoaded = true;
             var executablePath = await CompileForRunAsync(sourcePath, outputDirectory, runtimeIdentifier);
             return CompileResult.Ok(executablePath);
         }
@@ -107,9 +110,9 @@ public sealed class CompilerDriver
                 diagnostics.AddRange(ex.GeneratedDiagnostics);
             return CompileResult.Error(diagnostics);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            return CompileResult.Error([CreateDiagnostic(0, 0, "Compilation failed.", "", "", DiagnosticFileName(sourcePath), CompilerDiagnosticCodes.InternalCompilationFailed, "compiler")]);
+            return CompileResult.Error([CreateFailureDiagnostic(exception, sourcePath, "compile", sourceLoaded)]);
         }
     }
 
@@ -119,6 +122,7 @@ public sealed class CompilerDriver
     public async Task<CompileResult> ValidateWithResultAsync(string sourcePath, string runtimeIdentifier)
     {
         string source = "";
+        var sourceLoaded = false;
         IDisposable? sourceContext = null;
         SourceMap? diagnosticSourceMap = null;
         try
@@ -132,6 +136,7 @@ public sealed class CompilerDriver
             var rid = NormalizeRuntimeIdentifier(runtimeIdentifier);
             EnsureSourceSize(sourcePath);
             source = await File.ReadAllTextAsync(sourcePath);
+            sourceLoaded = true;
             var includeResult = new IncludeSourcePreprocessor().Transform(source, sourcePath);
             var preprocessorResult = new SourcePreprocessorPipeline().Transform(
                 includeResult.Source,
@@ -179,8 +184,7 @@ public sealed class CompilerDriver
         }
         catch (Exception exception)
         {
-            var description = CompilerDiagnosticMode.Debug ? exception.ToString() : "Validation failed.";
-            return CompileResult.Error([CreateDiagnostic(0, 0, description, "", "", DiagnosticFileName(sourcePath), CompilerDiagnosticCodes.InternalCompilationFailed, "compiler")]).WithOperation("validate").WithContext(sourcePath, runtimeIdentifier);
+            return CompileResult.Error([CreateFailureDiagnostic(exception, sourcePath, "validate", sourceLoaded)]).WithOperation("validate").WithContext(sourcePath, runtimeIdentifier);
         }
         finally
         {
@@ -1120,5 +1124,55 @@ public sealed class CompilerDriver
         DiagnosticCode = diagnosticCode,
         Category = category
     };
+
+    internal static CompileDiagnostic CreateFailureDiagnosticForCommand(Exception exception, string sourcePath, string operation) =>
+        CreateFailureDiagnostic(exception, sourcePath, operation, sourceLoaded: operation is "ast-compile" or "ast-run");
+
+    private static CompileDiagnostic CreateFailureDiagnostic(Exception exception, string sourcePath, string operation, bool sourceLoaded)
+    {
+        var (code, category, path) = exception switch
+        {
+            UnauthorizedAccessException => (CompilerDiagnosticCodes.FileAccessDenied, "filesystem-access", TryGetExceptionPath(exception, sourcePath)),
+            FileNotFoundException when !sourceLoaded && operation is not ("ast-compile" or "ast-run") => (CompilerDiagnosticCodes.SourceFileNotFound, "input", TryGetExceptionPath(exception, sourcePath)),
+            FileNotFoundException or DirectoryNotFoundException => (CompilerDiagnosticCodes.FileOperationFailed, "filesystem-io", TryGetExceptionPath(exception, sourcePath)),
+            ArgumentException or NotSupportedException or PathTooLongException => (CompilerDiagnosticCodes.FilePathInvalid, "filesystem-path", TryGetExceptionPath(exception, sourcePath)),
+            IOException => (CompilerDiagnosticCodes.FileOperationFailed, "filesystem-io", TryGetExceptionPath(exception, sourcePath)),
+            _ => (CompilerDiagnosticCodes.InternalCompilationFailed, "compiler", "")
+        };
+        var detail = exception.Message;
+        var description = code switch
+        {
+            CompilerDiagnosticCodes.FileAccessDenied => $"Access denied while attempting to {operation} path '{path}': {detail}",
+            CompilerDiagnosticCodes.SourceFileNotFound => $"Source file was not found: '{path}'. {detail}",
+            CompilerDiagnosticCodes.FilePathInvalid => $"Invalid path while attempting to {operation}: '{path}'. {detail}",
+            CompilerDiagnosticCodes.FileOperationFailed => $"Filesystem operation failed while attempting to {operation} path '{path}': {detail}",
+            _ => CompilerDiagnosticMode.Debug ? detail : $"{operation} failed. Run with --debug for technical diagnostics."
+        };
+        var diagnostic = CreateDiagnostic(0, 0, description, "", "", DiagnosticFileName(sourcePath), code, category);
+        if (!string.IsNullOrWhiteSpace(path))
+            diagnostic.Properties = [new CompileDiagnosticProperty { Name = "path", Value = path }];
+        diagnostic.Properties ??= [];
+        diagnostic.Properties.Add(new CompileDiagnosticProperty { Name = "operation", Value = operation });
+        if (CompilerDiagnosticMode.Debug && exception is IOException ioException)
+            diagnostic.Properties.Add(new CompileDiagnosticProperty { Name = "upstreamCode", Value = ioException.HResult.ToString("X8", System.Globalization.CultureInfo.InvariantCulture) });
+        if (CompilerDiagnosticMode.Debug)
+            diagnostic.Properties.Add(new CompileDiagnosticProperty { Name = "debugDetails", Value = exception.ToString() });
+        return diagnostic;
+    }
+
+    private static string TryGetExceptionPath(Exception exception, string fallback)
+    {
+        var path = exception is FileNotFoundException fileNotFound ? fileNotFound.FileName :
+            exception.Data["Path"] as string ?? ExtractPathFromMessage(exception.Message);
+        if (!string.IsNullOrWhiteSpace(path)) return path;
+        try { return Path.GetFullPath(fallback); }
+        catch { return fallback; }
+    }
+
+    private static string? ExtractPathFromMessage(string message)
+    {
+        var matches = System.Text.RegularExpressions.Regex.Matches(message, "['\u0022](?<path>(?:[A-Za-z]:[\\\\/]|\\\\\\\\|/)[^'\u0022]+)['\u0022]");
+        return matches.Count == 0 ? null : matches[^1].Groups["path"].Value;
+    }
 
 }

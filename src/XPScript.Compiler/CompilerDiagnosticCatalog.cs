@@ -58,7 +58,11 @@ public static class CompilerDiagnosticCatalog
             Define("XPS8008", "preprocessing", "A configured source preprocessor failed.", "preprocessor"),
             Define("XPS8009", "input", "The XPScript source exceeds the compiler source-size limit.", "maximumBytes", "actualBytes"),
             Define("XPS9001", "compilation", "Compilation failed without a more specific stable XPScript diagnostic."),
-            Define("XPS9002", "internal", "The compiler encountered an internal compilation failure.")
+            Define("XPS9002", "internal", "The compiler encountered an internal compilation failure."),
+            Define("XPS9003", "compilation", "The generated C# validation build exceeded its time limit."),
+            Define("XPS9005", "filesystem-path", "A compiler input or output path is invalid or could not be resolved.", "path", "operation"),
+            Define("XPS9006", "filesystem-access", "The compiler does not have permission to access a required path.", "path", "operation", "debugDetails"),
+            Define("XPS9007", "filesystem-io", "A filesystem operation required by compilation failed.", "path", "operation", "upstreamCode", "debugDetails")
         }.ToDictionary(x => x.DiagnosticCode, StringComparer.OrdinalIgnoreCase);
 
     public static CompilerDiagnosticDefinition? Find(string diagnosticCode)

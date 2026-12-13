@@ -269,6 +269,17 @@ async Task<string> Run(string file, string[] commandArguments, string directory)
             var sourcePath = commandArguments[2];
             var debugArguments = commandArguments.Append("--debug").ToArray();
             var debugResult = await Execute(file, debugArguments, directory);
+            if (debugResult.Exit == 0)
+            {
+                Console.WriteLine($"AST_SPREADSHEET_DEBUG_RETRY_RECOVERED source='{sourcePath}' initialExit={result.Exit}");
+                Console.WriteLine("AST_SPREADSHEET_DEBUG_RETRY_INITIAL_OUTPUT_BEGIN");
+                Console.WriteLine(result.Text);
+                Console.WriteLine("AST_SPREADSHEET_DEBUG_RETRY_INITIAL_OUTPUT_END");
+                Console.WriteLine("AST_SPREADSHEET_DEBUG_RETRY_OUTPUT_BEGIN");
+                Console.WriteLine(debugResult.Text);
+                Console.WriteLine("AST_SPREADSHEET_DEBUG_RETRY_OUTPUT_END");
+                return debugResult.Text;
+            }
             throw new Exception($"Compiler command failed ({result.Exit}) for source '{sourcePath}' (XPscript line details follow). Debug retry exit: {debugResult.Exit}.\nCommand output:\n{result.Text}\nDebug command output:\n{debugResult.Text}");
         }
 

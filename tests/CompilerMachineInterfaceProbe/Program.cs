@@ -10,6 +10,32 @@ if (args.Length != 1)
 }
 
 var root = Path.GetFullPath(args[0]);
+var diagnosticOutputRoot = Path.Combine(root, "out", "filesystem-diagnostic-probe");
+if (Directory.Exists(diagnosticOutputRoot)) Directory.Delete(diagnosticOutputRoot, recursive: true);
+Directory.CreateDirectory(diagnosticOutputRoot);
+try
+{
+    var diagnosticSource = Path.Combine(diagnosticOutputRoot, "source.xps");
+    await File.WriteAllTextAsync(diagnosticSource, "Sub Main()\nEnd Sub\n");
+    var blockedParent = Path.Combine(diagnosticOutputRoot, "blocked-parent");
+    await File.WriteAllTextAsync(blockedParent, "file");
+    var outputResult = await new CompilerDriver().CompileWithResultAsync(diagnosticSource,
+        Path.Combine(blockedParent, "program.exe"), selfContained: false, CompilerDriver.CurrentRuntimeIdentifier());
+    var outputError = outputResult.Errors.Single();
+    Require(outputError.DiagnosticCode == "XPS9007", "output creation failure diagnostic code");
+    Require(outputError.Description.Contains("blocked-parent", StringComparison.OrdinalIgnoreCase), "output creation failure path in description");
+    Require(outputError.Properties is not null && outputError.Properties.Any(property => property.Name == "operation" && property.Value == "compile"), "output creation failure operation property");
+    Require(outputError.Properties is not null && outputError.Properties.Any(property => property.Name == "path" && property.Value.Contains("blocked-parent", StringComparison.OrdinalIgnoreCase)), "output creation failure path property");
+
+    var missingSource = await new CompilerDriver().ValidateWithResultAsync(Path.Combine(diagnosticOutputRoot, "missing.xps"));
+    Require(missingSource.Errors.Single().DiagnosticCode == "XPS8003", "missing source retains XPS8003");
+
+}
+finally
+{
+    if (Directory.Exists(diagnosticOutputRoot)) Directory.Delete(diagnosticOutputRoot, recursive: true);
+}
+
 var targetDefinition = CompilerDiagnosticCatalog.Find("XPS3002");
 Require(targetDefinition is not null, "XPS3002 diagnostic definition");
 Require(targetDefinition!.Category == "execution-context", "XPS3002 definition category");
@@ -34,6 +60,18 @@ var unterminatedStringDefinition = CompilerDiagnosticCatalog.Find("XPS1006");
 Require(unterminatedStringDefinition is not null, "XPS1006 diagnostic definition");
 Require(unterminatedStringDefinition!.Category == "syntax", "XPS1006 category");
 Require(unterminatedStringDefinition.Properties.SequenceEqual(["foundToken", "expectedConstruct"]), "XPS1006 properties");
+foreach (var (code, category, properties) in new[]
+{
+    ("XPS9005", "filesystem-path", new[] { "path", "operation" }),
+    ("XPS9006", "filesystem-access", new[] { "path", "operation", "debugDetails" }),
+    ("XPS9007", "filesystem-io", new[] { "path", "operation", "upstreamCode", "debugDetails" })
+})
+{
+    var definition = CompilerDiagnosticCatalog.Find(code);
+    Require(definition is not null, code + " diagnostic definition");
+    Require(definition!.Category == category, code + " category");
+    Require(definition.Properties.SequenceEqual(properties), code + " properties");
+}
 
 var auditFindings = ApplicationSecurityAudit.Parse("""
 warning NU1902: Package 'Moderate.Package' 1.2.3 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-moderate

@@ -117,6 +117,16 @@ These cover missing/invalid source input (8001-8003), unsupported runtime identi
 
 Repair project/configuration failures at the configuration boundary rather than rewriting valid application semantics to hide them.
 
+### XPS9005-XPS9007: filesystem diagnostics
+
+These diagnostics identify compiler file-operation failures and include `path` and `operation` properties when available. With `--debug`, `debugDetails` contains the original exception and stack trace:
+
+- `XPS9005`: the path is invalid or could not be resolved.
+- `XPS9006`: access to a required path was denied.
+- `XPS9007`: another filesystem operation failed; debug output may include the platform I/O code as `upstreamCode`.
+
+The human-readable description includes the affected path and operation. A missing source file continues to use `XPS8003`; a missing required file during a later operation uses `XPS9007`.
+
 ### XPS9001-XPS9002: compiler fallback/internal diagnostics
 
 `XPS9001` is a compilation-failed fallback when no more specific stable diagnostic is available. Prefer accompanying specific diagnostics.
