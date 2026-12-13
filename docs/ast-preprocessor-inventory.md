@@ -154,6 +154,13 @@ shapes and compare CLI/MCP behavior before removing each fallback.
 These are individually tracked audit items, not justifications to keep
 source-based ownership permanently.
 
+Notes database/document `Size` is an explicit compatibility exception to the
+JSON/XML collection convention: it continues to return the existing C API
+storage-byte value for LotusScript compatibility. `SizeBytes` remains the
+explicitly named byte-count property on those Notes objects. `Size` item-count
+semantics apply to XPJson and XPXml only; the local Windows Notes surface audit
+asserts both Notes `Size` and `SizeBytes` implementations.
+
 The unused legacy `UIExtensionDesktopPostProcessor.Transform` composite was
 removed after a production and test caller audit found no invocations. AST
 compilation already installs its UIForm model, lifecycle, field, callback, and

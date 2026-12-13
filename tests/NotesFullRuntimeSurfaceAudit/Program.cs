@@ -78,10 +78,12 @@ if (!source.Contains("TryResolve<NSPingServerDelegate>(\"NSPingServer\"", String
     !source.Contains("error == ServerUnavailableStatus || error == ServerRestrictedStatus", StringComparison.Ordinal))
     throw new InvalidOperationException("NotesSession.PingServer must pass the original server name as null-terminated LMBCS, pass null for unused optional outputs, and treat busy/restricted statuses as reachable.");
 Console.WriteLine("NotesSession PingServer C API binding and reachable status handling: OK");
-if (!source.Contains("public long SizeBytes { get { EnsureAlive(); RequireOpenNoteHandle(); return Session.Api.GetDocumentSize(_handle); } }", StringComparison.Ordinal) ||
+if (!source.Contains("public long Size { get { EnsureAlive(); RequireOpenNoteHandle(); return Session.Api.GetDocumentSize(_handle); } }", StringComparison.Ordinal) ||
+    !source.Contains("public long SizeBytes { get { EnsureAlive(); RequireOpenNoteHandle(); return Session.Api.GetDocumentSize(_handle); } }", StringComparison.Ordinal) ||
+    !source.Contains("public long Size { get { EnsureAlive(); return IsOpen ? Session.Api.GetDatabaseSpaceUsage(_handle).Size : 0L; } }", StringComparison.Ordinal) ||
     !source.Contains("public long SizeBytes { get { EnsureAlive(); return IsOpen ? Session.Api.GetDatabaseSpaceUsage(_handle).Size : 0L; } }", StringComparison.Ordinal))
-    throw new InvalidOperationException("NotesDocument and NotesDatabase must expose explicit SizeBytes properties.");
-Console.WriteLine("Notes document/database SizeBytes compatibility properties: OK");
+    throw new InvalidOperationException("NotesDocument.Size and NotesDatabase.Size must retain their C API storage-byte behavior alongside explicit SizeBytes properties.");
+Console.WriteLine("Notes document/database Size and SizeBytes storage-byte compatibility: OK");
 
 var notesPreprocessor = compiler.GetType("XPScript.Compiler.NotesRuntimePreprocessor", throwOnError: true)!;
 var transformNotes = notesPreprocessor.GetMethod("Transform")!;
