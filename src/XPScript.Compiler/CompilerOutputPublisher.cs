@@ -68,7 +68,10 @@ internal static class CompilerOutputPublisher
             throw new CompilerException("Generated executable is outside the compiler publish directory.");
 
         var outputDirectory = Path.GetDirectoryName(outputFullPath) ?? Environment.CurrentDirectory;
-        Directory.CreateDirectory(outputDirectory);
+        EnsureOutputDirectoryCanBeCreated(outputDirectory);
+        try { Directory.CreateDirectory(outputDirectory); }
+        catch (UnauthorizedAccessException exception) { throw WithPath(exception, outputDirectory); }
+        catch (IOException exception) { throw WithPath(exception, outputDirectory); }
         RejectLinkedDestinationPath(outputDirectory);
         RejectLinkedTarget(outputFullPath);
 
@@ -199,7 +202,10 @@ internal static class CompilerOutputPublisher
             throw new CompilerException("Compiler output path identifies a directory; a file path is required.");
 
         var outputDirectory = Path.GetDirectoryName(outputFullPath) ?? Environment.CurrentDirectory;
-        Directory.CreateDirectory(outputDirectory);
+        EnsureOutputDirectoryCanBeCreated(outputDirectory);
+        try { Directory.CreateDirectory(outputDirectory); }
+        catch (UnauthorizedAccessException exception) { throw WithPath(exception, outputDirectory); }
+        catch (IOException exception) { throw WithPath(exception, outputDirectory); }
         RejectLinkedDestinationPath(outputDirectory);
         RejectLinkedTarget(outputFullPath);
 
@@ -382,6 +388,34 @@ internal static class CompilerOutputPublisher
         Path.GetFullPath(left).Equals(
             Path.GetFullPath(right),
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    private static void EnsureOutputDirectoryCanBeCreated(string directory)
+    {
+        for (var current = directory; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
+        {
+            if (File.Exists(current))
+            {
+                var exception = new IOException($"Cannot create output file because a required directory path is a file: '{current}'");
+                exception.Data["Path"] = current;
+                exception.Data["Operation"] = "create-output-directory";
+                throw exception;
+            }
+        }
+    }
+
+    private static IOException WithPath(IOException exception, string path)
+    {
+        exception.Data["Path"] = path;
+        exception.Data["Operation"] = "create-output-directory";
+        return exception;
+    }
+
+    private static UnauthorizedAccessException WithPath(UnauthorizedAccessException exception, string path)
+    {
+        exception.Data["Path"] = path;
+        exception.Data["Operation"] = "create-output-directory";
+        return exception;
+    }
 
     private static void DeleteStageDirectory(string stageDirectory)
     {

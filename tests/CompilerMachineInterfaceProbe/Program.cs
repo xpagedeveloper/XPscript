@@ -24,8 +24,9 @@ try
     var outputError = outputResult.Errors.Single();
     Require(outputError.DiagnosticCode == "XPS9007", "output creation failure diagnostic code");
     Require(outputError.Description.Contains("blocked-parent", StringComparison.OrdinalIgnoreCase), "output creation failure path in description");
-    Require(outputError.Properties is not null && outputError.Properties.Any(property => property.Name == "operation" && property.Value == "compile"), "output creation failure operation property");
+    Require(outputError.Properties is not null && outputError.Properties.Any(property => property.Name == "operation" && property.Value is "compile" or "create-output-directory"), "output creation failure operation property");
     Require(outputError.Properties is not null && outputError.Properties.Any(property => property.Name == "path" && property.Value.Contains("blocked-parent", StringComparison.OrdinalIgnoreCase)), "output creation failure path property");
+    Require(outputError.Description.Contains("blocked-parent", StringComparison.OrdinalIgnoreCase), "output creation failure human-readable path");
 
     var missingSource = await new CompilerDriver().ValidateWithResultAsync(Path.Combine(diagnosticOutputRoot, "missing.xps"));
     Require(missingSource.Errors.Single().DiagnosticCode == "XPS8003", "missing source retains XPS8003");
