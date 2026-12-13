@@ -38,6 +38,11 @@ try
     var missingSource = await new CompilerDriver().ValidateWithResultAsync(Path.Combine(diagnosticOutputRoot, "missing.xps"));
     Require(missingSource.Errors.Single().DiagnosticCode == "XPS8003", "missing source retains XPS8003");
 
+    var invalidPathSource = await new CompilerDriver().ValidateWithResultAsync("\0invalid.xps");
+    var invalidPathError = invalidPathSource.Errors.Single();
+    Require(invalidPathError.DiagnosticCode == "XPS9005", "invalid source path diagnostic code");
+    Require(invalidPathError.Properties is not null && invalidPathError.Properties.Any(property => property.Name == "operation" && property.Value is "validate" or "read-source"), "invalid source path operation property");
+
 }
 finally
 {

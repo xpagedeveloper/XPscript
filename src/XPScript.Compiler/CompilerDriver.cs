@@ -52,6 +52,7 @@ public sealed class CompilerDriver
         var sourceLoaded = false;
         try
         {
+            ValidateFileSystemPath(sourcePath, "read-source");
             if (!Path.GetExtension(sourcePath).Equals(".xps", StringComparison.OrdinalIgnoreCase))
                 return CompileResult.Error([CreateDiagnostic(0, 0, "XPScript source files must use the .xps extension.", "", "", DiagnosticFileName(sourcePath), CompilerDiagnosticCodes.SourceExtensionInvalid, "configuration")]).WithContext(sourcePath, runtimeIdentifier);
 
@@ -87,6 +88,7 @@ public sealed class CompilerDriver
         var sourceLoaded = false;
         try
         {
+            ValidateFileSystemPath(sourcePath, "read-source");
             if (!Path.GetExtension(sourcePath).Equals(".xps", StringComparison.OrdinalIgnoreCase))
                 return CompileResult.Error([CreateDiagnostic(0, 0, "XPScript source files must use the .xps extension.", "", "", DiagnosticFileName(sourcePath), CompilerDiagnosticCodes.SourceExtensionInvalid, "configuration")]);
 
@@ -127,6 +129,7 @@ public sealed class CompilerDriver
         SourceMap? diagnosticSourceMap = null;
         try
         {
+            ValidateFileSystemPath(sourcePath, "read-source");
             if (!Path.GetExtension(sourcePath).Equals(".xps", StringComparison.OrdinalIgnoreCase))
                 return CompileResult.Error([CreateDiagnostic(0, 0, "XPScript source files must use the .xps extension.", "", "", DiagnosticFileName(sourcePath), CompilerDiagnosticCodes.SourceExtensionInvalid, "configuration")]).WithOperation("validate").WithContext(sourcePath, runtimeIdentifier);
 
@@ -1170,6 +1173,21 @@ public sealed class CompilerDriver
         if (CompilerDiagnosticMode.Debug)
             diagnostic.Properties.Add(new CompileDiagnosticProperty { Name = "debugDetails", Value = exception.ToString() });
         return diagnostic;
+    }
+
+    private static void ValidateFileSystemPath(string path, string operation)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Path is empty or whitespace.", nameof(path));
+            _ = Path.GetFullPath(path);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            exception.Data["Path"] = path;
+            exception.Data["Operation"] = operation;
+            throw;
+        }
     }
 
     private static string TryGetExceptionPath(Exception exception, string fallback)
