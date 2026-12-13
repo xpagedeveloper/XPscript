@@ -86,3 +86,22 @@ Split the monolithic language FullTest into smaller, focused test suites based o
 - [ ] Compare test coverage/count before and after the split so no existing tests disappear accidentally.
 - [ ] Verify a deliberately failing focused test fails only its relevant suite while unrelated suites continue.
 - [ ] Update repository testing documentation/knowledge with the final suite structure.
+
+## Current inventory and evidence before regrouping
+
+The permanent Language FullTest is currently selected by `-Suite language` as one block in `.github/scripts/run-fulltests.ps1`; the workflow has one Ubuntu/macOS matrix job. The runner invokes `run-ast-cli.ps1 -Shard 1` and then the separate shard 2–6 scripts. `run-ast-cli.ps1` executes a large shared prefix before its shard-1 early completion at about line 434, so that prefix reruns on each invocation of the script and is not one shard’s exclusive coverage. Do not equate the six existing AST CLI shards with compiler-subsystem suites: their contents cross categories and several only compile their fixtures.
+
+| Current execution group | Observed scope | Split caution |
+| --- | --- | --- |
+| Top-level focused checks before shards | Filesystem and generated-build diagnostics; reserved identifier/parser syntax and CLI/MCP diagnostics; escaped-quote lexer; size literals; DefType diagnostics; JsonParse scope; default-ByRef `Not`; Variant `ForAll`; ByRef and array signatures | These checks are mixed but individually named. Keep currently failing/latest focused cases early and preserve each CLI/MCP distinction. |
+| CLI “shard 1” | First invocation of `run-ast-cli.ps1 -Shard 1`; the script still runs the shared pre-shard prefix first, including object-route/API audits, XPHttp network sample, class/CLI option cases, result formats, dependency reporting, WebIIS packaging and nested GoSub. | The `-Shard 1` branch returns only after the nested GoSub section. Prefix checks run in every invocation of this script and are not unique to shard 1; count them separately and avoid multiplying them into six semantic suites. Inspect remaining post-boundary cases separately. |
+| CLI shard 2 | Operators, arrays, file runtime and aliases, runtime globals, date/JSON-array spellings, static storage and array parameter/method/constructor cases | Crosses operators, types/arrays and standard library. |
+| CLI shard 3 | Native JSON/XML/HTTP/CSV samples and JSON Schema | Primarily data/runtime APIs; many entries assert compilation only, while dedicated Runtime probes cover execution. |
+| CLI shard 4 | Class method and property behavior: optional/ByRef parameters, inheritance, indexed/virtual/setter dispatch | Runtime object lifecycle and function/parameter semantics overlap. |
+| CLI shard 5 | Constructor, destructor and XPImage harnesses | XPImage runtime has separate Runtime coverage; avoid duplicate lifecycle assertions unless intentional. |
+| CLI shard 6 | UIForm JSON-schema runtime and exclusion checks, parser/source-map diagnostics, final CLI sample, transitive runtime fixtures for JSON Schema, HTTP/JSON, filesystem, database and CSV | Deliberately cross-cutting; assign each assertion individually, and document intentional cross-suite runtime parity. |
+| Focused probe projects | AST lexer, binder, emitter, compile, machine interface, MCP protocol, inheritance/diagnostics and compatibility corpus checks | Map each probe to the behavior it asserts, not just its project name. |
+
+Before adding language selectors, inventory the actual invoked fixtures/assertions from the runner, six shard scripts, nested helper scripts and focused probe projects. Record one destination suite per assertion (or the explicit reason for intentional overlap), current order/checkpoints, timeout, source-path diagnostics, OS condition, and whether the evidence is parse, compile, runtime, CLI/MCP parity, pinned-reference comparison, or host integration. Capture the pre-split assertion/fixture counts and compare after regrouping. Then extract suites without changing assertions, run every selector independently, and run the combined Language suite. Notes remains local Windows only; Linux Language tests follow the documented Codex Cloud policy and macOS uses GitHub Actions.
+
+The runtime section split in the XP Runtime FullTest is separate work and does not check off any item here. No language assertions have yet been re-assigned, and this migration todo remains open.
