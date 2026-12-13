@@ -64,6 +64,20 @@ the binder now accepts them. Windows CLI/MCP verification passed, and the
 The Linux job also passed the focused comparison against the pre-migration
 compiler; both jobs passed the AST CLI/MCP operator fixtures.
 
+<a id="identifier-scopes-and-reserved-names"></a>
+<a id="numeric-literals"></a>
+<a id="deftype-default-typing-and-ranges"></a>
+<a id="expressions-operators-precedence-conversion-strings-and-built-ins"></a>
+<a id="declarations-scopes-procedures-parameters-and-return-behavior"></a>
+<a id="source-structure-comments-continuation-include"></a>
+<a id="branching-loops-labels-and-error-flow"></a>
+<a id="arrays-lists-and-iteration"></a>
+<a id="classes-inheritance-constructors-destructors-and-properties"></a>
+<a id="runtime-statements-and-host-apis-console-files-process-dates-xmljson-databases-images-ui"></a>
+<a id="compiler-commands-target-selection-and-runtime-options"></a>
+<a id="notes-object-construction-and-runtime-apis"></a>
+<a id="web-rest-parameter-binding-annotations"></a>
+
 | Language-reference area | AST implementation path | Permanent regression evidence | Published 0.9.3 comparison | CLI/MCP evidence | Status / next audit |
 | --- | --- | --- | --- | --- | --- |
 | Identifier scopes and reserved names | `DeclarationParser` builds declaration and statement syntax before persistent cache lookup; `ReservedIdentifierPreprocessor` validates parsed declaration/local/parameter nodes and reports the identifier token span. Minimal module-field declarator and Enum-header nodes cover declaration forms not otherwise represented in the tree. | Existing restricted-name fixtures cover generated-name, runtime-value, runtime-type, module-global, Enum, Function and Property declarations. `AstCompileProbe --reserved-identifier-syntax-only` checks parsed node scopes and the legal-member case. `CompilerMcpProtocolProbe --diagnostic-fixture-only=reserved-identifier-*` exercises CLI/MCP source, token and location parity, and the syntax ownership probe, eight restricted-scope CLI/MCP diagnostic comparisons, and allowed member-scope CLI/MCP runtime case are wired into the permanent Language FullTest. | The independent source-built 0.9.3 compiler at `394720a6` matches AST XPS1012/file/line/column for all eight covered restricted declarations. AST accepts `Application` and `Body` as receiver-based class and Type members; 0.9.3 rejects the positive member-scope fixture at `Public Application`, an intentional correction to the documented scope rule. | The Windows parser probe passed. Eight focused CLI/MCP diagnostics passed with matching code, filename, line and column. The mixed-type comma declaration comparison also matches output `42` through AST and 0.9.3. The positive member-scope fixture runs through AST CLI; the 0.9.3 rejection is recorded above. | Partial. Syntax-based validation and these restricted-scope comparisons are verified. FullTest wiring covers allowed Enum member syntax and CLI/MCP runtime values; this workflow runs on Ubuntu and macOS, with this revision’s results still pending. Preserve pre-cache diagnostics. |
