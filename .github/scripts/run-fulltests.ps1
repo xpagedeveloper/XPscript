@@ -562,30 +562,43 @@ if ((Should-Run 'language' -and $Suite -ne 'language-runtime' -and $Suite -ne 'l
     $deftypeRuntime = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--no-build','--','.', '--deftype-runtime-only', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'DefType CLI/MCP runtime parity'
     if ($deftypeRuntime.ExitCode -ne 0 -or $deftypeRuntime.TimedOut -or $deftypeRuntime.Output -notmatch 'DEFTYPE_CLI_MCP_RUNTIME_OK') { throw "DefType CLI/MCP runtime parity failed (tests/ast-compile-probe/deftype-native-defaults.xps).`n$($deftypeRuntime.Output)" }
     Write-Host 'END DefType CLI and MCP runtime parity'
+    Write-Host 'BEGIN AST reserved-identifier syntax ownership'
+    $reservedSyntax = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--no-build','--','--reserved-identifier-syntax-only') $compileTimeoutMilliseconds 'AST reserved-identifier syntax ownership'
+    if ($reservedSyntax.ExitCode -ne 0 -or $reservedSyntax.TimedOut -or $reservedSyntax.Output -notmatch 'AST_RESERVED_IDENTIFIER_SYNTAX_OK') { throw "AST reserved-identifier syntax ownership failed.`n$($reservedSyntax.Output)" }
+    Write-Host 'END AST reserved-identifier syntax ownership'
+    $reservedFixtures = @('reserved-identifier-error','reserved-identifier-application-local-error','reserved-identifier-body-parameter-error','reserved-identifier-type-error','reserved-identifier-module-global-error','reserved-identifier-enum-error','reserved-identifier-function-error','reserved-identifier-property-error')
+    foreach ($fixture in $reservedFixtures) {
+      Write-Host "BEGIN AST reserved-identifier CLI/MCP diagnostic $fixture"
+      $reservedDiagnostic = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--no-build','--','.', "--diagnostic-fixture-only=$fixture") $compileTimeoutMilliseconds "AST reserved-identifier CLI/MCP $fixture"
+      if ($reservedDiagnostic.ExitCode -ne 0 -or $reservedDiagnostic.TimedOut -or $reservedDiagnostic.Output -notmatch "MCP_FOCUSED_DIAGNOSTIC_OK fixture=$fixture") { throw "AST reserved-identifier diagnostic failed for $fixture.`n$($reservedDiagnostic.Output)" }
+      Write-Host "END AST reserved-identifier CLI/MCP diagnostic $fixture"
+    }
+    Write-Host 'BEGIN AST escaped quote lexer and CLI/MCP parity'
+    $escapedQuote = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--no-build','--','.', '--diagnostic-fixture-only=string-quote-invalid-variable') $compileTimeoutMilliseconds 'AST escaped quote CLI/MCP diagnostic parity'
+    if ($escapedQuote.ExitCode -ne 0 -or $escapedQuote.TimedOut -or $escapedQuote.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=string-quote-invalid-variable') { throw "AST escaped quote diagnostic parity failed.`n$($escapedQuote.Output)" }
+    Write-Host 'END AST escaped quote lexer and CLI/MCP parity'
+    Write-Host 'BEGIN AST DefType syntax diagnostics'
+    $invalidDefType = Invoke-Bounded 'dotnet' @($compilerDll, 'ast-compile', './samples/core-invalid-deftype-range-error.xps', '-o', (Join-Path $fullTestOutputRoot 'core-invalid-deftype-range-error'), '--runtime=false', '--debug') $compileTimeoutMilliseconds 'AST invalid DefType range'
+    if ($invalidDefType.TimedOut -or $invalidDefType.ExitCode -eq 0 -or
+        $invalidDefType.Output -notmatch 'XPS1012' -or
+        $invalidDefType.Output -notmatch 'core-invalid-deftype-range-error\.xps:1:' -or
+        $invalidDefType.Output -notmatch 'A-1') {
+      throw "Invalid DefType range did not produce the expected AST syntax diagnostic.`n$($invalidDefType.Output)"
+    }
+    Write-Host 'END AST DefType syntax diagnostics'
+    Write-Host 'BEGIN AST size-literal invalid diagnostics CLI/MCP'
+    $sizeLiteralDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--no-build','--','.', '--size-literals-diagnostics-only', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST size-literal invalid diagnostics CLI/MCP parity'
+    if ($sizeLiteralDiagnostics.ExitCode -ne 0 -or $sizeLiteralDiagnostics.TimedOut -or $sizeLiteralDiagnostics.Output -notmatch 'SIZE_LITERAL_DIAGNOSTICS_OK') { throw "AST size-literal invalid diagnostics CLI/MCP parity failed.`n$($sizeLiteralDiagnostics.Output)" }
+    Write-Host 'END AST size-literal invalid diagnostics CLI/MCP'
   }
   if ($Suite -eq 'language-diagnostics') {
     Write-Host 'LANGUAGE_DIAGNOSTICS_FULLTEST: passed'
     return
   }
-  Write-Host 'BEGIN AST reserved-identifier syntax ownership'
-  $reservedSyntax = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--reserved-identifier-syntax-only') $compileTimeoutMilliseconds 'AST reserved-identifier syntax ownership'
-  if ($reservedSyntax.ExitCode -ne 0 -or $reservedSyntax.Output -notmatch 'AST_RESERVED_IDENTIFIER_SYNTAX_OK') { throw "AST reserved-identifier syntax ownership failed.`n$($reservedSyntax.Output)" }
-  Write-Host 'END AST reserved-identifier syntax ownership'
-  $reservedFixtures = @('reserved-identifier-error','reserved-identifier-application-local-error','reserved-identifier-body-parameter-error','reserved-identifier-type-error','reserved-identifier-module-global-error','reserved-identifier-enum-error','reserved-identifier-function-error','reserved-identifier-property-error')
-  foreach ($fixture in $reservedFixtures) {
-    Write-Host "BEGIN AST reserved-identifier CLI/MCP diagnostic $fixture"
-    $reservedDiagnostic = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', "--diagnostic-fixture-only=$fixture") $compileTimeoutMilliseconds "AST reserved-identifier CLI/MCP $fixture"
-    if ($reservedDiagnostic.ExitCode -ne 0 -or $reservedDiagnostic.TimedOut -or $reservedDiagnostic.Output -notmatch "MCP_FOCUSED_DIAGNOSTIC_OK fixture=$fixture") { throw "AST reserved-identifier diagnostic failed for $fixture.`n$($reservedDiagnostic.Output)" }
-    Write-Host "END AST reserved-identifier CLI/MCP diagnostic $fixture"
-  }
   Write-Host 'BEGIN AST allowed reserved-name member-scope CLI runtime'
   $reservedMemberScope = Invoke-Bounded 'dotnet' @($compilerDll,'ast-run','./tests/ast-compile-probe/reserved-identifier-member-scope.xps','--debug') $compileTimeoutMilliseconds 'AST allowed reserved-name member-scope CLI runtime'
   if ($reservedMemberScope.ExitCode -ne 0 -or $reservedMemberScope.TimedOut -or $reservedMemberScope.Output -notmatch 'RESERVED_IDENTIFIER_MEMBER_SCOPE_OK') { throw "AST allowed reserved-name member-scope CLI runtime failed.`n$($reservedMemberScope.Output)" }
   Write-Host 'END AST allowed reserved-name member-scope CLI runtime'
-  Write-Host 'BEGIN AST escaped quote lexer and CLI/MCP parity'
-  $escapedQuote = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=string-quote-invalid-variable') $compileTimeoutMilliseconds 'AST escaped quote CLI/MCP diagnostic parity'
-  if ($escapedQuote.ExitCode -ne 0 -or $escapedQuote.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=string-quote-invalid-variable') { throw "AST escaped quote diagnostic parity failed: $($escapedQuote.Output)" }
-  Write-Host 'END AST escaped quote lexer and CLI/MCP parity'
   Write-Host 'BEGIN AST size-literal positive CLI runtime'
   $sizeLiteralRuntime = Run-Xps './tests/ast-compile-probe/size-literals.xps' 'size-literals'
   if ($sizeLiteralRuntime.Output -notmatch '(?m)^SIZE_LITERALS_OK=2048:104857600:3221225472\r?$') { throw 'AST size-literal positive CLI runtime failed.' }
@@ -594,19 +607,6 @@ if ((Should-Run 'language' -and $Suite -ne 'language-runtime' -and $Suite -ne 'l
   $sizeLiteralMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=size-literals', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST size-literal positive CLI/MCP runtime parity'
   if ($sizeLiteralMcp.ExitCode -ne 0 -or $sizeLiteralMcp.TimedOut -or $sizeLiteralMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=size-literals') { throw "AST size-literal positive MCP runtime failed.`n$($sizeLiteralMcp.Output)" }
   Write-Host 'END AST size-literal positive MCP runtime'
-  Write-Host 'BEGIN AST size-literal invalid diagnostics CLI/MCP'
-  $sizeLiteralDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--size-literals-diagnostics-only', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST size-literal invalid diagnostics CLI/MCP parity'
-  if ($sizeLiteralDiagnostics.ExitCode -ne 0 -or $sizeLiteralDiagnostics.TimedOut -or $sizeLiteralDiagnostics.Output -notmatch 'SIZE_LITERAL_DIAGNOSTICS_OK') { throw "AST size-literal invalid diagnostics CLI/MCP parity failed.`n$($sizeLiteralDiagnostics.Output)" }
-  Write-Host 'END AST size-literal invalid diagnostics CLI/MCP'
-  Write-Host 'BEGIN AST DefType syntax diagnostics'
-  $invalidDefType = Invoke-Bounded 'dotnet' @($compilerDll, 'ast-compile', './samples/core-invalid-deftype-range-error.xps', '-o', (Join-Path $fullTestOutputRoot 'core-invalid-deftype-range-error'), '--runtime=false', '--debug') $compileTimeoutMilliseconds 'AST invalid DefType range'
-  if ($invalidDefType.TimedOut -or $invalidDefType.ExitCode -eq 0 -or
-      $invalidDefType.Output -notmatch 'XPS1012' -or
-      $invalidDefType.Output -notmatch 'core-invalid-deftype-range-error\.xps:1:' -or
-      $invalidDefType.Output -notmatch 'A-1') {
-    throw "Invalid DefType range did not produce the expected AST syntax diagnostic.`n$($invalidDefType.Output)"
-  }
-  Write-Host 'END AST DefType syntax diagnostics'
   $jsonParseScope = Invoke-Bounded 'dotnet' @($compilerDll,'ast-run','./tests/ast-compile-probe/jsonparse-member-scope.xps','--no-daemon','--debug') $compileTimeoutMilliseconds 'AST JsonParse member scope'
   if ($jsonParseScope.ExitCode -ne 0 -or $jsonParseScope.Output -notmatch '(?m)^JSONPARSE_MEMBER_SCOPE_OK\r?$') { throw "JsonParse member scope regression: $($jsonParseScope.Output)" }
   $functionNotByRef = Run-Xps ./samples/function-not-byref-regression.xps function-not-byref-regression
