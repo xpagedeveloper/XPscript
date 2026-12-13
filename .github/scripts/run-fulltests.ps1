@@ -615,13 +615,17 @@ if (Should-Run 'language') {
     @{ Name = 'shard-5'; Script = 'run-ast-cli-shard-5.ps1'; Arguments = @(); Completion = 'AST_CLI_CHECKPOINT=shard-5-complete' },
     @{ Name = 'shard-6'; Script = 'run-ast-cli-shard-6.ps1'; Arguments = @(); Completion = 'AST_CLI_CHECKPOINT=shard-6-complete' }
   )
-  foreach ($shard in $astCliShards) {
-    $shardArguments = @('-NoProfile', '-File', "./tests/ast-compile-probe/$($shard.Script)") + $shard.Arguments
-    $shardResult = Invoke-Bounded 'pwsh' $shardArguments 1800000 "AST CLI $($shard.Name)"
-    if ($shardResult.ExitCode -ne 0 -or $shardResult.Output -notmatch [regex]::Escape($shard.Completion)) {
-      throw "AST CLI $($shard.Name) failed or omitted its completion marker.`n$($shardResult.Output)"
+  if ($env:XPSCRIPT_LANGUAGE_CLI_SHARDS_EXTERNAL -eq 'true') {
+    Write-Host 'AST_CLI_SHARDS_DELEGATED_TO_LANGUAGE_WORKFLOW_MATRIX=OK'
+  } else {
+    foreach ($shard in $astCliShards) {
+      $shardArguments = @('-NoProfile', '-File', "./tests/ast-compile-probe/$($shard.Script)") + $shard.Arguments
+      $shardResult = Invoke-Bounded 'pwsh' $shardArguments 1800000 "AST CLI $($shard.Name)"
+      if ($shardResult.ExitCode -ne 0 -or $shardResult.Output -notmatch [regex]::Escape($shard.Completion)) {
+        throw "AST CLI $($shard.Name) failed or omitted its completion marker.`n$($shardResult.Output)"
+      }
+      Write-Host "AST_CLI_SHARD_OK=$($shard.Name)"
     }
-    Write-Host "AST_CLI_SHARD_OK=$($shard.Name)"
   }
   Write-Host 'BEGIN AST runtime-feature selection CLI/MCP runtime'
   $runtimeFeatureSelection = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.','--fixture-only=runtime-feature-selection',"--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST runtime-feature selection CLI/MCP runtime'

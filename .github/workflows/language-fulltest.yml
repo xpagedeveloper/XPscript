@@ -35,6 +35,7 @@ jobs:
   language:
     env:
       XPSCRIPT_AST_COMPAT_BASELINE_REF: 394720a6a7fd7ee3c9be1dba78d051682758306f
+      XPSCRIPT_LANGUAGE_CLI_SHARDS_EXTERNAL: 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -137,3 +138,35 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: dotnet run --project tests/ast-compile-probe -c Release -- --source-emission-only
+
+  ast-cli-shards:
+    name: Language CLI shard ${{ matrix.shard }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        shard: [1, 2, 3, 4, 5, 6]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore and build compiler
+        shell: pwsh
+        run: |
+          dotnet restore ./src/XPScript.Compiler/XPScript.Compiler.csproj
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run AST CLI shard ${{ matrix.shard }}
+        shell: pwsh
+        run: |
+          $shard = ${{ matrix.shard }}
+          if ($shard -eq 1) {
+            pwsh -NoProfile -File ./tests/ast-compile-probe/run-ast-cli.ps1 -Shard 1
+          } else {
+            pwsh -NoProfile -File ./tests/ast-compile-probe/run-ast-cli-shard-$shard.ps1
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

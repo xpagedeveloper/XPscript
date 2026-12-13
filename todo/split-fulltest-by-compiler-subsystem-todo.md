@@ -13,6 +13,17 @@ Split the monolithic language FullTest into smaller, focused test suites based o
 
 ## Proposed suites
 
+### Current findings
+
+- XP Runtime FullTest has five bounded selectors (`runtime-core`, `runtime-http`, `runtime-objects`, `runtime-data`, `runtime-spreadsheet`) and a macOS matrix with `fail-fast: false`.
+- The non-CLI Language FullTest remains one `-Suite language` body. The permanent Language workflow now runs its six existing CLI shards as independent matrix jobs on Ubuntu and macOS with `fail-fast: false`; the aggregate Language job delegates these shards only in CI. Local `-Suite language` continues to run all six shards and their completion markers as before.
+- The shard boundaries are execution groups, not a finished compiler-subsystem taxonomy. In particular shard 1 runs a long shared CLI/API prefix before returning, while shard 2 groups operators, arrays, files, runtime globals, date, and JSON array fixtures. Smaller syntax/operators/files/class/runtime groups still need a fixture-level extraction with coverage parity.
+- The permanent Language workflow matrix now runs shard 1 via `run-ast-cli.ps1 -Shard 1` and shards 2–6 via their existing scripts on both Ubuntu and macOS. Local Windows checks passed for shards 1–4 and 6; the standalone constructor/destructor probes also passed. Shard 5's initial combined invocation was interrupted during destructor coverage, then `run-ast-destructor.ps1` passed independently; the full matrix still needs to confirm all six jobs on both OSes.
+- Initial line-pattern inventory on 2026-12-13 found 225 fixture/assertion call patterns in `run-fulltests.ps1` and 177 fixture/checkpoint call patterns across AST CLI shard scripts 2–6 (counts include checkpoints and invocation helpers, so use the named fixture manifest as the authoritative coverage count). Shard 1 exits near line 433 of `run-ast-cli.ps1`, after its shared prefix; the prefix runs once in shard 1 and is not repeated by shard scripts 2–6.
+- Keep the latest macOS Spreadsheet failure in view: four runtime sections passed and Spreadsheet failed in run [49134784727](https://github.com/xpagedeveloper/XPscript/actions/runs/49134784727). The patched diagnostic-retention code is being rechecked by run [49136018562](https://github.com/xpagedeveloper/XPscript/actions/runs/49136018562), which was queued at the time of this inventory.
+- Before splitting Language FullTest, enumerate the actual assertion/fixture invocations across `run-fulltests.ps1`, `run-ast-cli.ps1`, shard scripts, and focused probe projects. Record one destination per assertion, current prerequisites and order, timeout/source diagnostic behavior, OS constraints, output/temp roots, and the test mode (parse, compile, runtime, CLI/MCP, baseline comparison, or host integration).
+- Extract additional bounded subsystem selectors only after that inventory exists. Ensure each existing assertion has exactly one destination unless overlap is documented, independent jobs use isolated output/temp roots, and aggregate coverage matches the pre-split count.
+
 ### Parser / Syntax
 
 - [ ] Create a Parser/Syntax suite.
