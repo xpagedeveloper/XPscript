@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('all','language','language-runtime','language-diagnostics','language-pipeline','language-functions','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
+  [ValidateSet('all','language','language-runtime','language-diagnostics','language-pipeline','language-functions','language-runtime-semantics','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
   [string] $Suite = 'all'
 )
 
@@ -544,7 +544,7 @@ if ($Suite -eq 'notes' -and -not $IsWindows -and $env:GITHUB_ACTIONS -ne 'true')
   throw 'Notes FullTest is local Windows-only.'
 }
 
-if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-diagnostics','language-pipeline','language-functions')) -or $Suite -in @('language-diagnostics','language-pipeline','language-functions')) {
+if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-diagnostics','language-pipeline','language-functions','language-runtime-semantics')) -or $Suite -in @('language-diagnostics','language-pipeline','language-functions','language-runtime-semantics')) {
   Write-Host '=== LANGUAGE FULLTEST ==='
   if ($Suite -eq 'language-diagnostics') { Write-Host '=== LANGUAGE DIAGNOSTICS FULLTEST ===' }
   $runLanguageDiagnostics = $Suite -eq 'language-diagnostics' -or
@@ -615,7 +615,7 @@ if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-dia
     if ($emission.ExitCode -ne 0 -or $emission.TimedOut -or $emission.Output -notmatch 'AST_EMISSION_OK') { throw "Bound C# emission regression failed.`n$($emission.Output)" }
     Write-Host 'END bound C# emission regression'
     Write-Host 'BEGIN AST XPscript compile probe'
-    $astCompile = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--pipeline-compile-probe-only') $compileTimeoutMilliseconds 'AST XPscript compile probe'
+    $astCompile = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release') 600000 'AST XPscript compile probe'
     if ($astCompile.ExitCode -ne 0 -or $astCompile.TimedOut -or $astCompile.Output -notmatch 'AST_XPS_COMPILE_OK' -or $astCompile.Output -notmatch 'AST_COMPILATION_UNIT_OK') { throw "AST XPscript compile probe failed.`n$($astCompile.Output)" }
     Write-Host 'END AST XPscript compile probe'
     Write-Host 'LANGUAGE_PIPELINE_FULLTEST: passed'
@@ -647,6 +647,20 @@ if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-dia
     Write-Host 'LANGUAGE_FUNCTIONS_FULLTEST: passed'
   }
   if ($Suite -eq 'language-functions') { return }
+  $runLanguageRuntimeSemantics = $Suite -eq 'language-runtime-semantics' -or
+    ($Suite -in @('all','language') -and $env:XPSCRIPT_LANGUAGE_RUNTIME_SEMANTICS_EXTERNAL -ne 'true')
+  if ($runLanguageRuntimeSemantics) {
+    Write-Host 'BEGIN JsonParse member scope regression'
+    $jsonParseScope = Invoke-Bounded 'dotnet' @($compilerDll,'ast-run','./tests/ast-compile-probe/jsonparse-member-scope.xps','--no-daemon','--debug') $compileTimeoutMilliseconds 'AST JsonParse member scope'
+    if ($jsonParseScope.ExitCode -ne 0 -or $jsonParseScope.TimedOut -or $jsonParseScope.Output -notmatch '(?m)^JSONPARSE_MEMBER_SCOPE_OK\r?$') { throw "JsonParse member scope regression failed.`n$($jsonParseScope.Output)" }
+    Write-Host 'END JsonParse member scope regression'
+    Write-Host 'BEGIN MCP runtime feature selection regression'
+    $runtimeFeatureSelection = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.','--fixture-only=runtime-feature-selection',"--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST runtime-feature selection CLI/MCP runtime'
+    if ($runtimeFeatureSelection.ExitCode -ne 0 -or $runtimeFeatureSelection.TimedOut -or $runtimeFeatureSelection.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=runtime-feature-selection') { throw "AST runtime-feature selection CLI/MCP runtime regression failed.`n$($runtimeFeatureSelection.Output)" }
+    Write-Host 'END MCP runtime feature selection regression'
+    Write-Host 'LANGUAGE_RUNTIME_SEMANTICS_FULLTEST: passed'
+  }
+  if ($Suite -eq 'language-runtime-semantics') { return }
   Write-Host 'BEGIN AST allowed reserved-name member-scope CLI runtime'
   $reservedMemberScope = Invoke-Bounded 'dotnet' @($compilerDll,'ast-run','./tests/ast-compile-probe/reserved-identifier-member-scope.xps','--debug') $compileTimeoutMilliseconds 'AST allowed reserved-name member-scope CLI runtime'
   if ($reservedMemberScope.ExitCode -ne 0 -or $reservedMemberScope.TimedOut -or $reservedMemberScope.Output -notmatch 'RESERVED_IDENTIFIER_MEMBER_SCOPE_OK') { throw "AST allowed reserved-name member-scope CLI runtime failed.`n$($reservedMemberScope.Output)" }
@@ -659,8 +673,6 @@ if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-dia
   $sizeLiteralMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=size-literals', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST size-literal positive CLI/MCP runtime parity'
   if ($sizeLiteralMcp.ExitCode -ne 0 -or $sizeLiteralMcp.TimedOut -or $sizeLiteralMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=size-literals') { throw "AST size-literal positive MCP runtime failed.`n$($sizeLiteralMcp.Output)" }
   Write-Host 'END AST size-literal positive MCP runtime'
-  $jsonParseScope = Invoke-Bounded 'dotnet' @($compilerDll,'ast-run','./tests/ast-compile-probe/jsonparse-member-scope.xps','--no-daemon','--debug') $compileTimeoutMilliseconds 'AST JsonParse member scope'
-  if ($jsonParseScope.ExitCode -ne 0 -or $jsonParseScope.Output -notmatch '(?m)^JSONPARSE_MEMBER_SCOPE_OK\r?$') { throw "JsonParse member scope regression: $($jsonParseScope.Output)" }
   $astCliShards = @(
     @{ Name = 'shard-1'; Script = 'run-ast-cli.ps1'; Arguments = @('-Shard', '1'); Completion = 'AST_CLI_CHECKPOINT=shard-1-complete' },
     @{ Name = 'shard-2'; Script = 'run-ast-cli-shard-2.ps1'; Arguments = @(); Completion = 'AST_CLI_CHECKPOINT=shard-2-complete' },
@@ -681,12 +693,6 @@ if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-dia
       Write-Host "AST_CLI_SHARD_OK=$($shard.Name)"
     }
   }
-  Write-Host 'BEGIN AST runtime-feature selection CLI/MCP runtime'
-  $runtimeFeatureSelection = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.','--fixture-only=runtime-feature-selection',"--compiler=$compilerDll") $compileTimeoutMilliseconds 'AST runtime-feature selection CLI/MCP runtime'
-  if ($runtimeFeatureSelection.ExitCode -ne 0 -or $runtimeFeatureSelection.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=runtime-feature-selection') {
-    throw "AST runtime-feature selection CLI/MCP runtime regression failed.`n$($runtimeFeatureSelection.Output)"
-  }
-  Write-Host 'END AST runtime-feature selection CLI/MCP runtime'
   Write-Host 'FULLTEST_CHECKPOINT=ast-finalizer-seam-start'
   $finalizerFixture = (Resolve-Path './tests/ast-compile-probe/class-lifecycle.xps').Path
   $finalizerTestTarget = Join-Path $env:XPSCRIPT_TEMP_ROOT 'ast-finalizer-seam'

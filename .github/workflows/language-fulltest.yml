@@ -183,7 +183,7 @@ jobs:
           dotnet build ./tests/ast-compile-probe/AstCompileProbe.csproj -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run language compiler pipeline FullTest
-        timeout-minutes: 20
+        timeout-minutes: 30
         shell: pwsh
         run: |
           $env:XPSCRIPT_TEST_OUTPUT_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-language-pipeline-output'
@@ -211,6 +211,38 @@ jobs:
           ./.github/scripts/run-fulltests.ps1 -Suite language-functions
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+  language-runtime-semantics:
+    name: Language runtime semantics (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+      - uses: actions/setup-dotnet@v5
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build compiler and MCP probe
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        shell: pwsh
+        run: |
+          dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build ./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run language runtime semantics FullTest
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $env:XPSCRIPT_TEST_OUTPUT_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-language-runtime-semantics-output'
+          $env:XPSCRIPT_TEMP_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-language-runtime-semantics-temp'
+          ./.github/scripts/run-fulltests.ps1 -Suite language-runtime-semantics
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   language:
     env:
       XPSCRIPT_AST_COMPAT_BASELINE_REF: 394720a6a7fd7ee3c9be1dba78d051682758306f
@@ -219,6 +251,7 @@ jobs:
       XPSCRIPT_LANGUAGE_DIAGNOSTICS_EXTERNAL: 'true'
       XPSCRIPT_LANGUAGE_PIPELINE_EXTERNAL: 'true'
       XPSCRIPT_LANGUAGE_FUNCTIONS_EXTERNAL: 'true'
+      XPSCRIPT_LANGUAGE_RUNTIME_SEMANTICS_EXTERNAL: 'true'
     strategy:
       fail-fast: false
       matrix:
