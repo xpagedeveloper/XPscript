@@ -104,6 +104,14 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . --deftype-runtime-only
+      - name: Verify MCP protocol, concurrent requests and AST compilation
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.webiis_only || inputs.ast_lexer_only)) }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $env:XPSCRIPT_TEMP_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-mcp-fulltest'
+          dotnet run --project tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj -c Release -- .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run Language FullTest, including field and method name coexistence
         if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.skip_language_fulltest || inputs.webiis_only || inputs.ast_lexer_only)) }}
         shell: pwsh
@@ -129,11 +137,3 @@ jobs:
         shell: pwsh
         timeout-minutes: 5
         run: dotnet run --project tests/ast-compile-probe -c Release -- --source-emission-only
-      - name: Verify MCP protocol, concurrent requests and AST compilation
-        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.webiis_only || inputs.ast_lexer_only)) }}
-        timeout-minutes: 10
-        shell: pwsh
-        run: |
-          $env:XPSCRIPT_TEMP_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-mcp-fulltest'
-          dotnet run --project tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj -c Release -- .
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
