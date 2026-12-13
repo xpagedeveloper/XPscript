@@ -846,7 +846,7 @@ if (Should-Run 'runtime') {
   Write-Host 'FULLTEST_CHECKPOINT=application-ui-metadata-complete'
   foreach ($applicationProbe in @('ApplicationRuntimeIsolationProbe','ApplicationRuntimeConcurrencyProbe')) {
     $probe = Invoke-Bounded 'dotnet' @('run','--project',"./tests/$applicationProbe",'-c','Release') 180000 $applicationProbe
-    if ($probe.ExitCode -ne 0) { throw "$applicationProbe failed." }
+    if ($probe.ExitCode -ne 0) { throw "$applicationProbe failed.`n$($probe.Output)" }
   }
   $spreadsheetFixturesRestore = Invoke-Bounded 'dotnet' @('restore','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj') $compileTimeoutMilliseconds 'Spreadsheet security fixture restore'
   if ($spreadsheetFixturesRestore.ExitCode -ne 0) { exit $spreadsheetFixturesRestore.ExitCode }
