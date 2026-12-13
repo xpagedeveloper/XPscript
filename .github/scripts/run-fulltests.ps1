@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('all','language','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
+  [ValidateSet('all','language','language-runtime','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
   [string] $Suite = 'all'
 )
 
@@ -151,7 +151,7 @@ if (Should-RunRuntimeSection 'spreadsheet') {
   }
 }
 
-if ($Suite -eq 'language') {
+if ($Suite -eq 'all' -or $Suite -eq 'language-runtime' -or $Suite -eq 'language') {
   Write-Host 'BEGIN AST debugger source map, breakpoints, stepping and value history'
   $astDebuggerRestore = Invoke-Bounded 'dotnet' @('restore','./tests/DebuggerCoreProbe/DebuggerCoreProbe.csproj') 300000 'AST debugger probe NuGet restore'
   if ($astDebuggerRestore.ExitCode -ne 0 -or $astDebuggerRestore.TimedOut) {
@@ -541,7 +541,7 @@ if ($Suite -eq 'notes' -and -not $IsWindows -and $env:GITHUB_ACTIONS -ne 'true')
   throw 'Notes FullTest is local Windows-only.'
 }
 
-if (Should-Run 'language') {
+if (Should-Run 'language' -and $Suite -ne 'language-runtime') {
   Write-Host '=== LANGUAGE FULLTEST ==='
   Write-Host 'BEGIN AST filesystem diagnostic regression'
   $filesystemDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMachineInterfaceProbe/CompilerMachineInterfaceProbe.csproj','-c','Release','--','.') $compileTimeoutMilliseconds 'AST filesystem path/access/create diagnostic regression'
@@ -729,7 +729,7 @@ if (Should-Run 'language') {
   Write-Host 'LANGUAGE_FULLTEST: passed'
 }
 
-if (Should-Run 'notes') {
+if ((Should-Run 'notes') -and $Suite -ne 'language-runtime') {
   Write-Host '=== NOTES FULLTEST ==='
   $notesCollectionCountSource = './tests/ast-compile-probe/notes-document-collection-count-arithmetic.xps'
   $r = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$notesCollectionCountSource,'-o',(Join-Path $fullTestOutputRoot 'notes-document-collection-count-arithmetic'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'Notes collection Count Long arithmetic'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
@@ -1173,4 +1173,5 @@ if (Should-Run 'platform') {
   Write-Host 'PLATFORM_FULLTEST: passed'
 }
 
+if ($Suite -eq 'language-runtime') { Write-Host 'LANGUAGE_RUNTIME_FULLTEST: passed' }
 if ($Suite -eq 'all') { Write-Host 'ALL_FULLTESTS: passed' } else { Write-Host "FULLTEST_SUITE_PASSED=$Suite" }
