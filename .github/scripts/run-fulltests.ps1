@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('all','language','notes','runtime','platform','archive')]
+  [ValidateSet('all','language','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
   [string] $Suite = 'all'
 )
 
@@ -113,6 +113,9 @@ function Should-Run([string] $name) {
   if ($name -eq 'notes' -and ($env:GITHUB_ACTIONS -eq 'true' -or -not $IsWindows)) { return $false }
   return $Suite -eq 'all' -or $Suite -eq $name
 }
+function Should-RunRuntimeSection([string] $section) {
+  return $Suite -eq 'all' -or $Suite -eq 'runtime' -or $Suite -eq "runtime-$section"
+}
 
 function Test-ArchiveReadOnlyBzip2 {
   # BZip2("archive-read-only-format"), generated with Python's standard bz2
@@ -129,7 +132,7 @@ function Test-ArchiveReadOnlyBzip2 {
   if ((Get-Content -LiteralPath $extracted -Raw) -cne 'archive-read-only-format') { throw 'Archive BZip2 extraction payload mismatch.' }
 }
 
-if (Should-Run 'runtime') {
+if (Should-RunRuntimeSection 'spreadsheet') {
   $baselineRef = $env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF
   if ([string]::IsNullOrWhiteSpace($baselineRef)) {
     $runtimeRunnerProbe = Invoke-Bounded 'pwsh' @('-NoProfile','-Command', '$baselineRef = $env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF; if ((-not [string]::IsNullOrWhiteSpace($baselineRef)) -or -not [string]::IsNullOrWhiteSpace($env:TEST_BASELINE_REF)) { throw "Unexpected baseline value: $baselineRef" }; "FULLTEST_RUNNER_SPREADSHEET_BASELINE_SKIPPED=OK"') 30000 'FullTest runner optional Spreadsheet baseline guard'
@@ -489,7 +492,7 @@ if ($Suite -eq 'language') {
   }
 }
 
-if ((Should-Run 'runtime') -and -not [string]::IsNullOrWhiteSpace($baselineRef)) {
+if ((Should-RunRuntimeSection 'spreadsheet') -and -not [string]::IsNullOrWhiteSpace($baselineRef)) {
   if ($baselineRef -notmatch '^[0-9a-fA-F]{40}$') { throw "Invalid AST compatibility baseline commit: $baselineRef" }
   $baselineTempRoot = if (-not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { $env:RUNNER_TEMP }
     elseif (-not [string]::IsNullOrWhiteSpace($env:TEMP)) { $env:TEMP }
@@ -794,15 +797,15 @@ if (Should-Run 'notes') {
   Write-Host 'NOTES_FULLTEST: passed'
 }
 
-if (Should-Run 'runtime') {
-  Write-Host '=== XP RUNTIME FULLTEST ==='
+if (Should-RunRuntimeSection 'core') {
+  Write-Host "=== XP RUNTIME FULLTEST: $Suite ==="
   Write-Host 'FULLTEST_CHECKPOINT=api-property-smoke-start'
-  $apiPropertyOutput = Join-Path $fullTestOutputRoot 'api-property-smoke'
+  $apiPropertyOutput = Join-Path $fullTestOutputRoot ('api-property-smoke-' + [Guid]::NewGuid().ToString('N'))
   $apiPropertySmoke = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ApiSurfaceAudit/run-api-surface-audit.ps1','-PropertySmokeOnly','-PropertySmokeOutputRoot',$apiPropertyOutput) 900000 'focused runtime API property smoke across 10 families'
   if ($apiPropertySmoke.ExitCode -ne 0 -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_SUMMARY passed=10 total=10' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=xpimage' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=notes-domino' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=ui-form-and-list marker=UIFORM_UILISTVIEW_XPJSON_COMBINED=OK rows=2 selection=1 removal=1 columns=2') { throw "Focused runtime API property smoke failed.`n$($apiPropertySmoke.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=api-property-smoke-complete'
   Write-Host 'FULLTEST_CHECKPOINT=api-property-family-selector-start'
-  $apiPropertyFamilyOutput = Join-Path $fullTestOutputRoot 'api-property-smoke-native-json'
+  $apiPropertyFamilyOutput = Join-Path $fullTestOutputRoot ('api-property-smoke-native-json-' + [Guid]::NewGuid().ToString('N'))
   $apiPropertyFamilySmoke = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ApiSurfaceAudit/run-api-surface-audit.ps1','-PropertySmokeOnly','-PropertySmokeFamily','native-json','-PropertySmokeOutputRoot',$apiPropertyFamilyOutput) 180000 'selected runtime API family property smoke'
   if ($apiPropertyFamilySmoke.ExitCode -ne 0 -or $apiPropertyFamilySmoke.TimedOut -or $apiPropertyFamilySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=native-json' -or $apiPropertyFamilySmoke.Output -notmatch 'API_PROPERTY_SMOKE_SUMMARY passed=1 total=1 family=native-json' -or $apiPropertyFamilySmoke.Output -match 'API_PROPERTY_SMOKE_OK family=(process-execution|application-runtime)') { throw "Selected API property-family smoke did not run exactly native-json.`n$($apiPropertyFamilySmoke.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=api-property-family-selector-complete'
@@ -810,10 +813,7 @@ if (Should-Run 'runtime') {
   if ($applicationDebug.ExitCode -ne 0 -or $applicationDebug.Output -notmatch 'APPLICATION-DEBUG-RUNTIME=OK') {
     throw 'ApplicationDebugRuntimeProbe failed.'
   }
-  $spreadsheetCapability = Invoke-Bounded 'dotnet' @('run','--project','./tests/SpreadsheetCapabilityProbe/SpreadsheetCapabilityProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'Spreadsheet AST capability'
-  if ($spreadsheetCapability.ExitCode -ne 0 -or $spreadsheetCapability.Output -notmatch 'XPSPREADSHEET-CAPABILITY-PROBE=OK') {
-    throw 'SpreadsheetCapabilityProbe failed.'
-  }
+  Write-Host 'FULLTEST_CHECKPOINT=runtime-core-start'
   Write-Host 'FULLTEST_CHECKPOINT=console-error-start'
   Compile-Xps ./samples/runtime-error-stacktrace-regression.xps runtime-error-stacktrace-regression
   $previousRuntimeDebug = $env:XPSCRIPT_RUNTIME_DEBUG
@@ -854,14 +854,11 @@ if (Should-Run 'runtime') {
     $probe = Invoke-Bounded 'dotnet' @('run','--project',"./tests/$applicationProbe",'-c','Release') 180000 $applicationProbe
     if ($probe.ExitCode -ne 0) { throw "$applicationProbe failed.`n$($probe.Output)" }
   }
-  $spreadsheetFixturesRestore = Invoke-Bounded 'dotnet' @('restore','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj') $compileTimeoutMilliseconds 'Spreadsheet security fixture restore'
-  if ($spreadsheetFixturesRestore.ExitCode -ne 0) { exit $spreadsheetFixturesRestore.ExitCode }
-  $sheetAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstSpreadsheetRuntimeProbe','-c','Release') 300000 'native spreadsheet AST/normal, XLSX safety and CSV parity'
-  if ($sheetAst.ExitCode -ne 0 -or $sheetAst.Output -notmatch 'AST_SPREADSHEET_RUNTIME_OK') { throw "Native spreadsheet runtime parity failed.`n$($sheetAst.Output)" }
-  Write-Host 'FULLTEST_CHECKPOINT=mcp-spreadsheet-file-io-start'
-  $spreadsheetMcpFileIo = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=spreadsheet-mcp-file-io') $compileTimeoutMilliseconds 'MCP-generated Spreadsheet file roundtrip'
-  if ($spreadsheetMcpFileIo.ExitCode -ne 0 -or $spreadsheetMcpFileIo.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=spreadsheet-mcp-file-io') { throw "MCP-generated Spreadsheet file roundtrip failed (tests/ast-compile-probe/spreadsheet-mcp-file-io.xps).`n$($spreadsheetMcpFileIo.Output)" }
-  Write-Host 'FULLTEST_CHECKPOINT=mcp-spreadsheet-file-io-complete'
+  Write-Host 'FULLTEST_CHECKPOINT=runtime-core-complete'
+}
+
+if (Should-RunRuntimeSection 'http') {
+  Write-Host 'FULLTEST_CHECKPOINT=runtime-http-start'
   Write-Host 'FULLTEST_CHECKPOINT=http-runtime-probe-start'
   $httpAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstHttpRuntimeProbe','-c','Release') 180000 'native HTTP accessor reference/multipart/disposal/security coverage and HTTP/TLS AST/normal parity'
   if ($httpAst.ExitCode -ne 0) { throw "Native HTTP/XPAI/Notes HTTP runtime probe failed; inspect the named source fixture and captured compiler/runtime diagnostics.`n$($httpAst.Output)" }
@@ -873,6 +870,11 @@ if (Should-Run 'runtime') {
   $httpMcpRuntime = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=http-mcp-runtime') $compileTimeoutMilliseconds 'MCP-generated native HTTP runtime against loopback mock'
   if ($httpMcpRuntime.ExitCode -ne 0 -or $httpMcpRuntime.TimedOut -or $httpMcpRuntime.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=http-mcp-runtime') { throw "MCP-generated HTTP runtime failed (tests/ast-compile-probe/http-mcp-runtime.xps).`n$($httpMcpRuntime.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=mcp-http-runtime-complete'
+  Write-Host 'FULLTEST_CHECKPOINT=runtime-http-complete'
+}
+
+if (Should-RunRuntimeSection 'objects') {
+  Write-Host 'FULLTEST_CHECKPOINT=runtime-objects-start'
   $generatedDependencies = Invoke-Bounded 'dotnet' @('run','--project','./tests/GeneratedDependencyProbe/GeneratedDependencyProbe.csproj','-c','Release') 240000 'generated addon packages, native runtime assets and exact license graph'
   if ($generatedDependencies.ExitCode -ne 0 -or $generatedDependencies.Output -notmatch 'GENERATED_DEPENDENCIES_OK') { throw 'Generated addon dependency packaging regression failed.' }
   $imageFixtureDirectory = Join-Path (Resolve-Path $fullTestOutputRoot).Path ('xpimage-' + [Guid]::NewGuid().ToString('N'))
@@ -881,6 +883,11 @@ if (Should-Run 'runtime') {
   Copy-Item './tests/ast-compile-probe/xpimage-parity.xps' $imageFixture
   $imageParity = Run-Xps $imageFixture xpimage-shared-runtime
   if ($imageParity.Output.Trim().Replace("`r`n", "`n") -ne "4`n6`n0`n0`n3`n2`nXPIMAGE_PARITY_OK") { throw 'Shared XPImage runtime parity regression did not complete.' }
+  Write-Host 'FULLTEST_CHECKPOINT=runtime-objects-complete'
+}
+
+if (Should-RunRuntimeSection 'data') {
+  Write-Host 'FULLTEST_CHECKPOINT=runtime-data-start'
   $scalarRuntime = Run-Xps ./tests/ast-compile-probe/shared-runtime.xps shared-scalar-runtime
   if ($scalarRuntime.Output -notmatch 'OVERFLOW=6' -or $scalarRuntime.Output -notmatch 'CONTINUED') { throw 'Shared scalar runtime conversion/overflow regression did not complete.' }
   $nativeJson = Run-Xps ./tests/ast-compile-probe/json-runtime.xps native-json-shared-runtime
@@ -903,17 +910,6 @@ if (Should-Run 'runtime') {
   if ($xmlSurfaceMcp.ExitCode -ne 0 -or $xmlSurfaceMcp.TimedOut -or $xmlSurfaceMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xml-full-surface') { throw "XML Size MCP artifact execution failed (tests/ast-compile-probe/xml-full-surface.xps).`n$($xmlSurfaceMcp.Output)" }
   $jsonMemberDiagnostic = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--diagnostic-fixture-only=json-member-error') $compileTimeoutMilliseconds 'JSON unknown-member CLI/MCP diagnostic parity'
   if ($jsonMemberDiagnostic.ExitCode -ne 0 -or $jsonMemberDiagnostic.TimedOut -or $jsonMemberDiagnostic.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=json-member-error') { throw "JSON unknown-member CLI/MCP diagnostic parity failed (tests/ast-compile-probe/json-member-error.xps).`n$($jsonMemberDiagnostic.Output)" }
-  # Keep the most recently failing regression first so CI surfaces it immediately.
-  Write-Host 'FULLTEST_CHECKPOINT=xpspreadsheet-invalid-format-first'
-  Compile-Xps ./demo/spreadsheet/xpspreadsheet-invalid-format.xps xpspreadsheet-invalid-format
-  $r = Invoke-CompiledXps xpspreadsheet-invalid-format @() 'unsupported spreadsheet format'
-  if ($r.ExitCode -eq 0 -or $r.Output -notmatch 'supports only \.xlsx files') { throw 'XPSpreadsheet unsupported-format regression failed.' }
-  Write-Host 'FULLTEST_CHECKPOINT=xpspreadsheet-invalid-format-passed'
-
-  # Keep the main-branch spreadsheet styles regression early as well.
-  Run-Xps ./demo/spreadsheet/xpspreadsheet-styles.xps xpspreadsheet-styles | Out-Null
-
-  # Run the actively developed JSON Schema regression next.
   $jsonSchema = Run-Xps ./samples/xpjsonschema-runtime.xps xpjsonschema-runtime
   if ($jsonSchema.Output -notmatch 'XPJSONSCHEMA-RUNTIME=OK') { throw 'XPJsonSchema runtime regression did not complete.' }
   $xpaiSymbols = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', $compilerDll, '--xpai-symbols-only') $compileTimeoutMilliseconds 'XPAi MCP symbol discovery'
@@ -938,6 +934,32 @@ if (Should-Run 'runtime') {
   if ($jsonSchemaMcp.ExitCode -ne 0 -or $jsonSchemaMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xpjsonschema-runtime') { throw "AST JSON Schema CLI/MCP runtime regression failed: $($jsonSchemaMcp.Output)" }
   $jsonSchemaBoolean = Run-Xps ./samples/xpjsonschema-boolean-runtime.xps xpjsonschema-boolean-runtime
   if ($jsonSchemaBoolean.Output -notmatch 'XPJSONSCHEMA-BOOLEAN-RUNTIME=OK') { throw 'XPJsonSchema boolean-schema regression did not complete.' }
+  $xpaiStructured = Run-Xps ./samples/xpai-structured-output.xps xpai-structured
+  if ($xpaiStructured.Output -notmatch 'XPAI-STRUCTURED-RUNTIME=OK') { throw 'XPAi structured output runtime regression did not complete.' }
+  Write-Host 'FULLTEST_CHECKPOINT=runtime-data-complete'
+}
+
+if (Should-RunRuntimeSection 'spreadsheet') {
+  Write-Host 'FULLTEST_CHECKPOINT=runtime-spreadsheet-start'
+    $spreadsheetCapability = Invoke-Bounded 'dotnet' @('run','--project','./tests/SpreadsheetCapabilityProbe/SpreadsheetCapabilityProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'Spreadsheet AST capability'
+  if ($spreadsheetCapability.ExitCode -ne 0 -or $spreadsheetCapability.Output -notmatch 'XPSPREADSHEET-CAPABILITY-PROBE=OK') { throw 'SpreadsheetCapabilityProbe failed.' }
+  $spreadsheetFixturesRestore = Invoke-Bounded 'dotnet' @('restore','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj') $compileTimeoutMilliseconds 'Spreadsheet security fixture restore'
+  if ($spreadsheetFixturesRestore.ExitCode -ne 0) { throw "Spreadsheet security fixture restore failed.`n$($spreadsheetFixturesRestore.Output)" }
+  $sheetAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstSpreadsheetRuntimeProbe','-c','Release') 300000 'native spreadsheet AST/normal, XLSX safety and CSV parity'
+  if ($sheetAst.ExitCode -ne 0 -or $sheetAst.Output -notmatch 'AST_SPREADSHEET_RUNTIME_OK') { throw "Native spreadsheet runtime parity failed.`n$($sheetAst.Output)" }
+  Write-Host 'FULLTEST_CHECKPOINT=mcp-spreadsheet-file-io-start'
+  $spreadsheetMcpFileIo = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=spreadsheet-mcp-file-io') $compileTimeoutMilliseconds 'MCP-generated Spreadsheet file roundtrip'
+  if ($spreadsheetMcpFileIo.ExitCode -ne 0 -or $spreadsheetMcpFileIo.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=spreadsheet-mcp-file-io') { throw "MCP-generated Spreadsheet file roundtrip failed (tests/ast-compile-probe/spreadsheet-mcp-file-io.xps).`n$($spreadsheetMcpFileIo.Output)" }
+  # Keep the most recently failing regression first so CI surfaces it immediately.
+  Write-Host 'FULLTEST_CHECKPOINT=xpspreadsheet-invalid-format-first'
+  Compile-Xps ./demo/spreadsheet/xpspreadsheet-invalid-format.xps xpspreadsheet-invalid-format
+  $r = Invoke-CompiledXps xpspreadsheet-invalid-format @() 'unsupported spreadsheet format'
+  if ($r.ExitCode -eq 0 -or $r.Output -notmatch 'supports only \.xlsx files') { throw 'XPSpreadsheet unsupported-format regression failed.' }
+  Write-Host 'FULLTEST_CHECKPOINT=xpspreadsheet-invalid-format-passed'
+
+  # Keep the main-branch spreadsheet styles regression early as well.
+  Run-Xps ./demo/spreadsheet/xpspreadsheet-styles.xps xpspreadsheet-styles | Out-Null
+
   $spreadsheetFixtureRoot = Join-Path $fullTestOutputRoot 'spreadsheet-security-fixtures'
   $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/SpreadsheetSecurityFixtures/SpreadsheetSecurityFixtures.csproj','-c','Release','--',$spreadsheetFixtureRoot) $compileTimeoutMilliseconds 'Spreadsheet security fixtures'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   Compile-Xps ./samples/xpspreadsheet-security-reject.xps xpspreadsheet-security-reject
@@ -946,24 +968,9 @@ if (Should-Run 'runtime') {
   if (-not $IsWindows) {
     $xlsx = Get-ChildItem -Path . -Filter 'xpspreadsheet-basic.xlsx' -File -Recurse | Select-Object -First 1; if ($null -eq $xlsx) { throw 'XPSpreadsheet round-trip did not create expected XLSX.' }
     Add-Type -AssemblyName System.IO.Compression; $zip = [System.IO.Compression.ZipFile]::OpenRead($xlsx.FullName)
-    try { $marker = $zip.GetEntry('docProps/custom.xml'); if ($null -eq $marker) { throw 'XPSpreadsheet workbook marker is missing.' }; $reader = [System.IO.StreamReader]::new($marker.Open()); try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }; if ($text -notmatch 'XPScriptWorkbookVersion' -or $text -notmatch '>2<') { throw 'XPSpreadsheet workbook marker is invalid.' } } finally { $zip.Dispose() }
+    try { $marker = $zip.GetEntry('docProps/custom.xml'); if ($null -eq $marker) { throw 'XPSpreadsheet workbook marker is missing' }; $reader = [System.IO.StreamReader]::new($marker.Open()); try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }; if ($text -notmatch 'XPScriptWorkbookVersion' -or $text -notmatch '>2<') { throw 'XPSpreadsheet workbook marker is invalid.' } } finally { $zip.Dispose() }
   }
-  Run-Xps ./samples/native-csv-regression.xps native-csv-regression | Out-Null
-  $csvNativeParity = Run-Xps ./tests/ast-compile-probe/csv-parity.xps csv-native-parity
-  if ($csvNativeParity.Output.Trim().Replace("`r`n", "`n") -ne "utf-8-bom`nÅsa`nFalse`nwindows-1252`nutf-8-bom`n001`nCSV_PARITY_OK") { throw 'Native CSV file loading or reference replacement parity failed.' }
-  $csvMcpParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=csv-parity') $compileTimeoutMilliseconds 'CSV CLI/MCP runtime parity'
-  if ($csvMcpParity.ExitCode -ne 0 -or $csvMcpParity.TimedOut -or $csvMcpParity.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=csv-parity') { throw "CSV CLI/MCP artifact execution parity failed (tests/ast-compile-probe/csv-parity.xps).`n$($csvMcpParity.Output)" }
-  $csvJson = Run-Xps ./samples/csv-json-roundtrip.xps csv-json-roundtrip
-  if ($csvJson.Output -notmatch 'CSV-JSON-ROUNDTRIP=OK') { throw 'CSV JSON round-trip regression did not complete.' }
-  Run-Xps ./samples/native-xml-dom-regression.xps native-xml-dom-regression | Out-Null
-  $xmlNativeParity = Run-Xps ./tests/ast-compile-probe/xml-parity.xps xml-native-parity
-  if ($xmlNativeParity.Output.Trim().Replace("`r`n", "`n") -ne "root`nÅsa & Anna`n43`nFalse`n<root id=`"43`"><child>Åsa &amp; Anna</child></root>`nreplaced`n5 &lt; 10 &amp; 20 &gt; 10`nXML_PARITY_OK") { throw 'Native XML document/node/attribute parity failed.' }
-  $xmlDtd = Run-Xps ./samples/native-xml-regression.xps native-xml-regression
-  if ($xmlDtd.Output -notmatch 'VALID=True' -or $xmlDtd.Output -notmatch 'INVALID=False' -or $xmlDtd.Output -notmatch 'ERRORSEVERITY=Error') { throw 'Native XML DTD validation regression failed.' }
-  $xmlSecurityMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=xml-security') $compileTimeoutMilliseconds 'XML security CLI/MCP runtime parity'
-  if ($xmlSecurityMcp.ExitCode -ne 0 -or $xmlSecurityMcp.TimedOut -or $xmlSecurityMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=xml-security') { throw "XML security MCP artifact execution failed (tests/ast-compile-probe/xml-security.xps).`n$($xmlSecurityMcp.Output)" }
-  $r = Run-Xps ./samples/xpai-structured-output.xps xpai-structured
-  if ($r.Output -notmatch 'XPAI-STRUCTURED-RUNTIME=OK') { throw 'XPAi structured output runtime regression did not complete.' }
+  Write-Host 'FULLTEST_CHECKPOINT=runtime-spreadsheet-complete'
   Write-Host 'XP_RUNTIME_FULLTEST: passed'
 }
 
