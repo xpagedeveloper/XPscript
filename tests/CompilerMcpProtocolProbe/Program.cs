@@ -719,6 +719,7 @@ if (focusedFixture is not null)
     var expected = focusedFixture switch
     {
         "http-mcp-runtime" => new[] { "HTTP_MCP_RUNTIME_OK" },
+        "reference-runtime-batch1" => new[] { "INSTRB=3", "LEFTB=abc", "RIGHTB=def", "MIDB=bcd", "STRLEFT=one", "STRLEFTBACK=one/two", "STRRIGHT=two/three", "STRRIGHTBACK=three", "STRTOKEN=two", "LSET=abc  !", "RSET=  abc!", "UCHR=☃", "UNI=65", "CVDATE=2026", "ISLIST=True", "ISUNKNOWN=True", "ISNUMERIC=True", "REGEXVALIDATE=True", "REGEXINVALID=False", "REGEXMATCHV=12,345,7", "REGEXMATCHS=9,88", "B64ENC=RnJlZHJpaw==", "B64DEC=Fredrik" },
         "json-mutation-budget" => new[] { "JSON_MUTATION_BUDGET_OK" },
         "xml-full-surface" => new[] { "XML_FULL_SURFACE_AST_OK" },
         "json-depth-limit" => new[] { "JSON_DEPTH_LIMIT_OK" },

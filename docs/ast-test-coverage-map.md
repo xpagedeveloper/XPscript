@@ -62,6 +62,13 @@ function-shaped entries, each with at least one `.xps` call in `samples/`,
 prove runtime assertions, FullTest wiring, overload/edge coverage, or legacy
 parity for every entry.
 
+On 2026-12-13, `samples/reference-runtime-batch1.xps` gained MCP-generated
+artifact execution with assertions for all 23 existing CLI output lines. The
+focused `CompilerMcpProtocolProbe --fixture-only=reference-runtime-batch1`
+passed on Windows. The Language FullTest now runs it after the CLI assertion;
+this adds runtime parity for those calls without closing the wider function
+overload and edge-case inventory.
+
 On 2026-12-10, the Currency coverage audit found that integral assignments and
 mixed Currency/integer arithmetic and comparisons were not lowered consistently
 after Currency moved to decimal storage. The `currency-integral-interop.xps`

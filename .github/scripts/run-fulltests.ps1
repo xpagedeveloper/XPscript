@@ -171,6 +171,8 @@ if ($Suite -eq 'language') {
   if ($referenceRuntimeBatch.Output.Trim() -cne $expectedReferenceRuntimeBatch) {
     throw "Documented callable runtime batch output mismatch for ./samples/reference-runtime-batch1.xps.`n$($referenceRuntimeBatch.Output)"
   }
+  $referenceRuntimeBatchMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=reference-runtime-batch1') $compileTimeoutMilliseconds 'Documented callable batch 1 CLI/MCP runtime parity'
+  if ($referenceRuntimeBatchMcp.ExitCode -ne 0 -or $referenceRuntimeBatchMcp.TimedOut -or $referenceRuntimeBatchMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=reference-runtime-batch1') { throw "Documented callable batch 1 CLI/MCP runtime parity failed (samples/reference-runtime-batch1.xps).`n$($referenceRuntimeBatchMcp.Output)" }
   Write-Host 'REFERENCE_RUNTIME_BATCH_OK'
   Write-Host 'END documented reference runtime callable batch'
   Write-Host 'BEGIN additional documented built-in runtime batch'

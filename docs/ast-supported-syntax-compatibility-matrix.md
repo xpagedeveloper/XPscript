@@ -234,6 +234,13 @@ wrappers that ignored charsets; those wrappers now use the shared text-I/O
 charset resolver. The complete local Windows Language FullTest passed with all
 90 compatibility fixtures and six CLI shards.
 
+`reference-runtime-batch1.xps` also now runs as an MCP-generated artifact in
+the permanent Language FullTest. Its focused MCP probe asserts the same 23
+exact outputs as the CLI fixture (byte/string helpers, regex, Base64, date and
+type predicates); the Windows probe passed on 2026-12-13. This closes runtime
+execution parity for the listed batch-1 calls only, not their complete
+overload/boundary matrix or the built-in family as a whole.
+
 This closes those specific invocation gaps only. Remaining documented built-in
 overloads, boundary behavior, CLI/MCP consistency and other runtime API members
 still need function-by-function evidence; the AST Definition of Done remains
