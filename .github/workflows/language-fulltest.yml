@@ -117,11 +117,48 @@ jobs:
           ./.github/scripts/run-fulltests.ps1 -Suite language-runtime
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+  language-diagnostics:
+    name: Language diagnostics (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+      - uses: actions/setup-dotnet@v5
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build compiler and diagnostic probe
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        shell: pwsh
+        run: |
+          dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build ./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build ./tests/CompilerMachineInterfaceProbe/CompilerMachineInterfaceProbe.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build ./tests/ast-compile-probe/AstCompileProbe.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run early language diagnostic FullTest
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $env:XPSCRIPT_TEST_OUTPUT_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-language-diagnostics-output'
+          $env:XPSCRIPT_TEMP_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-language-diagnostics-temp'
+          ./.github/scripts/run-fulltests.ps1 -Suite language-diagnostics
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   language:
     env:
       XPSCRIPT_AST_COMPAT_BASELINE_REF: 394720a6a7fd7ee3c9be1dba78d051682758306f
       XPSCRIPT_LANGUAGE_CLI_SHARDS_EXTERNAL: 'true'
       XPSCRIPT_LANGUAGE_RUNTIME_EXTERNAL: 'true'
+      XPSCRIPT_LANGUAGE_DIAGNOSTICS_EXTERNAL: 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -146,11 +183,6 @@ jobs:
             dotnet restore $_.FullName
             if ($LASTEXITCODE -ne 0) { throw "Restore failed: $($_.FullName)" }
           }
-      - name: Verify DefType CLI and MCP runtime parity
-        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.skip_language_fulltest || inputs.webiis_only || inputs.ast_lexer_only)) }}
-        timeout-minutes: 5
-        shell: pwsh
-        run: dotnet tests/CompilerMcpProtocolProbe/bin/Release/net10.0/CompilerMcpProtocolProbe.dll . --deftype-runtime-only
       - name: Verify MCP protocol, concurrent requests and AST compilation
         if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.skip_macos && matrix.os == 'macos-latest' || inputs.webiis_only || inputs.ast_lexer_only)) }}
         timeout-minutes: 10

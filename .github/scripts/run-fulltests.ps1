@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('all','language','language-runtime','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
+  [ValidateSet('all','language','language-runtime','language-diagnostics','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
   [string] $Suite = 'all'
 )
 
@@ -544,16 +544,29 @@ if ($Suite -eq 'notes' -and -not $IsWindows -and $env:GITHUB_ACTIONS -ne 'true')
   throw 'Notes FullTest is local Windows-only.'
 }
 
-if (Should-Run 'language' -and $Suite -ne 'language-runtime') {
+if ((Should-Run 'language' -and $Suite -ne 'language-runtime' -and $Suite -ne 'language-diagnostics') -or $Suite -eq 'language-diagnostics') {
   Write-Host '=== LANGUAGE FULLTEST ==='
-  Write-Host 'BEGIN AST filesystem diagnostic regression'
-  $filesystemDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMachineInterfaceProbe/CompilerMachineInterfaceProbe.csproj','-c','Release','--','.') $compileTimeoutMilliseconds 'AST filesystem path/access/create diagnostic regression'
-  if ($filesystemDiagnostics.ExitCode -ne 0 -or $filesystemDiagnostics.TimedOut -or $filesystemDiagnostics.Output -notmatch 'CompilerMachineInterfaceProbe OK') { throw "AST filesystem diagnostic regression failed.`n$($filesystemDiagnostics.Output)" }
-  Write-Host 'END AST filesystem diagnostic regression'
-  Write-Host 'BEGIN AST generated-build failure diagnostics'
-  $generatedBuildDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--generated-build-failure-diagnostics-only') $compileTimeoutMilliseconds 'AST generated-build failure diagnostics'
-  if ($generatedBuildDiagnostics.ExitCode -ne 0 -or $generatedBuildDiagnostics.TimedOut -or $generatedBuildDiagnostics.Output -notmatch 'AST_GENERATED_BUILD_FAILURE_DIAGNOSTICS_OK') { throw "AST generated-build failure diagnostics failed.`n$($generatedBuildDiagnostics.Output)" }
-  Write-Host 'END AST generated-build failure diagnostics'
+  if ($Suite -eq 'language-diagnostics') { Write-Host '=== LANGUAGE DIAGNOSTICS FULLTEST ===' }
+  $runLanguageDiagnostics = $Suite -eq 'language-diagnostics' -or
+    ($Suite -in @('all','language') -and $env:XPSCRIPT_LANGUAGE_DIAGNOSTICS_EXTERNAL -ne 'true')
+  if ($runLanguageDiagnostics) {
+    Write-Host 'BEGIN AST filesystem diagnostic regression'
+    $filesystemDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMachineInterfaceProbe/CompilerMachineInterfaceProbe.csproj','-c','Release','--','.') $compileTimeoutMilliseconds 'AST filesystem path/access/create diagnostic regression'
+    if ($filesystemDiagnostics.ExitCode -ne 0 -or $filesystemDiagnostics.TimedOut -or $filesystemDiagnostics.Output -notmatch 'CompilerMachineInterfaceProbe OK') { throw "AST filesystem diagnostic regression failed.`n$($filesystemDiagnostics.Output)" }
+    Write-Host 'END AST filesystem diagnostic regression'
+    Write-Host 'BEGIN AST generated-build failure diagnostics'
+    $generatedBuildDiagnostics = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--generated-build-failure-diagnostics-only') $compileTimeoutMilliseconds 'AST generated-build failure diagnostics'
+    if ($generatedBuildDiagnostics.ExitCode -ne 0 -or $generatedBuildDiagnostics.TimedOut -or $generatedBuildDiagnostics.Output -notmatch 'AST_GENERATED_BUILD_FAILURE_DIAGNOSTICS_OK') { throw "AST generated-build diagnostic regression failed.`n$($generatedBuildDiagnostics.Output)" }
+    Write-Host 'END AST generated-build failure diagnostics'
+    Write-Host 'BEGIN DefType CLI and MCP runtime parity'
+    $deftypeRuntime = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--no-build','--','.', '--deftype-runtime-only', "--compiler=$compilerDll") $compileTimeoutMilliseconds 'DefType CLI/MCP runtime parity'
+    if ($deftypeRuntime.ExitCode -ne 0 -or $deftypeRuntime.TimedOut -or $deftypeRuntime.Output -notmatch 'DEFTYPE_CLI_MCP_RUNTIME_OK') { throw "DefType CLI/MCP runtime parity failed (tests/ast-compile-probe/deftype-native-defaults.xps).`n$($deftypeRuntime.Output)" }
+    Write-Host 'END DefType CLI and MCP runtime parity'
+  }
+  if ($Suite -eq 'language-diagnostics') {
+    Write-Host 'LANGUAGE_DIAGNOSTICS_FULLTEST: passed'
+    return
+  }
   Write-Host 'BEGIN AST reserved-identifier syntax ownership'
   $reservedSyntax = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--reserved-identifier-syntax-only') $compileTimeoutMilliseconds 'AST reserved-identifier syntax ownership'
   if ($reservedSyntax.ExitCode -ne 0 -or $reservedSyntax.Output -notmatch 'AST_RESERVED_IDENTIFIER_SYNTAX_OK') { throw "AST reserved-identifier syntax ownership failed.`n$($reservedSyntax.Output)" }
