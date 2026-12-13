@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('all','language','language-runtime','language-diagnostics','language-pipeline','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
+  [ValidateSet('all','language','language-runtime','language-diagnostics','language-pipeline','language-functions','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
   [string] $Suite = 'all'
 )
 
@@ -544,7 +544,7 @@ if ($Suite -eq 'notes' -and -not $IsWindows -and $env:GITHUB_ACTIONS -ne 'true')
   throw 'Notes FullTest is local Windows-only.'
 }
 
-if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-diagnostics','language-pipeline')) -or $Suite -in @('language-diagnostics','language-pipeline')) {
+if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-diagnostics','language-pipeline','language-functions')) -or $Suite -in @('language-diagnostics','language-pipeline','language-functions')) {
   Write-Host '=== LANGUAGE FULLTEST ==='
   if ($Suite -eq 'language-diagnostics') { Write-Host '=== LANGUAGE DIAGNOSTICS FULLTEST ===' }
   $runLanguageDiagnostics = $Suite -eq 'language-diagnostics' -or
@@ -621,6 +621,32 @@ if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-dia
     Write-Host 'LANGUAGE_PIPELINE_FULLTEST: passed'
   }
   if ($Suite -eq 'language-pipeline') { return }
+  $runLanguageFunctions = $Suite -eq 'language-functions' -or
+    ($Suite -in @('all','language') -and $env:XPSCRIPT_LANGUAGE_FUNCTIONS_EXTERNAL -ne 'true')
+  if ($runLanguageFunctions) {
+    Write-Host 'BEGIN default-ByRef Not function regression'
+    $functionNotByRef = Run-Xps ./samples/function-not-byref-regression.xps function-not-byref-regression
+    if ($functionNotByRef.Output -notmatch 'FUNCTION-NOT-BYREF=OK') { throw 'Boolean default-ByRef function under Not regression failed.' }
+    Write-Host 'END default-ByRef Not function regression'
+    Write-Host 'BEGIN Variant ForAll array runtime regression'
+    $variantForAllArray = Run-Xps ./tests/ast-compile-probe/variant-forall-array.xps variant-forall-array
+    if ($variantForAllArray.Output -notmatch '(?m)^VARIANT_FORALL_OK\r?$') { throw "AST Variant ForAll array CLI runtime failed.`n$($variantForAllArray.Output)" }
+    Write-Host 'END Variant ForAll array runtime regression'
+    if ($IsWindows) {
+      Write-Host 'BEGIN AST ByRef focused regression matrix'
+      $byrefFocused = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1') 600000 'AST ByRef focused regression'
+      if ($byrefFocused.ExitCode -ne 0 -or $byrefFocused.TimedOut -or $byrefFocused.Output -notmatch 'AST_CLI_CHECKPOINT=byref-cross-platform-complete') { throw "AST ByRef focused regression failed: $($byrefFocused.Output)" }
+      Write-Host 'END AST ByRef focused regression matrix'
+    } else {
+      Write-Host 'AST_BYREF_FOCUSED_REGRESSION_SKIPPED=dependency-free Windows coverage is authoritative'
+    }
+    Write-Host 'BEGIN AST array signature regression matrix'
+    $arraySignatures = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ast-compile-probe/run-ast-array-signature.ps1') 180000 'AST array parameter syntax and explicit migration guards'
+    if ($arraySignatures.ExitCode -ne 0 -or $arraySignatures.TimedOut -or $arraySignatures.Output -notmatch 'AST_ARRAY_SIGNATURES_OK') { throw "AST array signature regression failed.`n$($arraySignatures.Output)" }
+    Write-Host 'END AST array signature regression matrix'
+    Write-Host 'LANGUAGE_FUNCTIONS_FULLTEST: passed'
+  }
+  if ($Suite -eq 'language-functions') { return }
   Write-Host 'BEGIN AST allowed reserved-name member-scope CLI runtime'
   $reservedMemberScope = Invoke-Bounded 'dotnet' @($compilerDll,'ast-run','./tests/ast-compile-probe/reserved-identifier-member-scope.xps','--debug') $compileTimeoutMilliseconds 'AST allowed reserved-name member-scope CLI runtime'
   if ($reservedMemberScope.ExitCode -ne 0 -or $reservedMemberScope.TimedOut -or $reservedMemberScope.Output -notmatch 'RESERVED_IDENTIFIER_MEMBER_SCOPE_OK') { throw "AST allowed reserved-name member-scope CLI runtime failed.`n$($reservedMemberScope.Output)" }
@@ -635,20 +661,6 @@ if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-dia
   Write-Host 'END AST size-literal positive MCP runtime'
   $jsonParseScope = Invoke-Bounded 'dotnet' @($compilerDll,'ast-run','./tests/ast-compile-probe/jsonparse-member-scope.xps','--no-daemon','--debug') $compileTimeoutMilliseconds 'AST JsonParse member scope'
   if ($jsonParseScope.ExitCode -ne 0 -or $jsonParseScope.Output -notmatch '(?m)^JSONPARSE_MEMBER_SCOPE_OK\r?$') { throw "JsonParse member scope regression: $($jsonParseScope.Output)" }
-  $functionNotByRef = Run-Xps ./samples/function-not-byref-regression.xps function-not-byref-regression
-  if ($functionNotByRef.Output -notmatch 'FUNCTION-NOT-BYREF=OK') { throw 'Boolean default-ByRef function under Not regression failed.' }
-  Write-Host 'BEGIN AST Variant ForAll array CLI runtime'
-  $variantForAllArray = Run-Xps ./tests/ast-compile-probe/variant-forall-array.xps variant-forall-array
-  if ($variantForAllArray.Output -notmatch '(?m)^VARIANT_FORALL_OK\r?$') { throw "AST Variant ForAll array CLI runtime failed.`n$($variantForAllArray.Output)" }
-  Write-Host 'END AST Variant ForAll array CLI runtime'
-  if ($IsWindows) {
-    $byrefFocused = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1') 600000 'AST ByRef focused regression'
-    if ($byrefFocused.ExitCode -ne 0 -or $byrefFocused.Output -notmatch 'AST_CLI_CHECKPOINT=byref-cross-platform-complete') { throw "AST ByRef focused regression failed: $($byrefFocused.Output)" }
-  } else {
-    Write-Host 'AST_BYREF_FOCUSED_REGRESSION_SKIPPED=dependency-free Windows coverage is authoritative'
-  }
-  $arraySignatures = Invoke-Bounded 'pwsh' @('-File','./tests/ast-compile-probe/run-ast-array-signature.ps1') 180000 'AST array parameter syntax and explicit migration guards'
-  if ($arraySignatures.ExitCode -ne 0 -or $arraySignatures.Output -notmatch 'AST_ARRAY_SIGNATURES_OK') { throw 'AST array signature regression failed.' }
   $astCliShards = @(
     @{ Name = 'shard-1'; Script = 'run-ast-cli.ps1'; Arguments = @('-Shard', '1'); Completion = 'AST_CLI_CHECKPOINT=shard-1-complete' },
     @{ Name = 'shard-2'; Script = 'run-ast-cli-shard-2.ps1'; Arguments = @(); Completion = 'AST_CLI_CHECKPOINT=shard-2-complete' },

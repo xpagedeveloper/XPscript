@@ -191,6 +191,26 @@ jobs:
           ./.github/scripts/run-fulltests.ps1 -Suite language-pipeline
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+  language-functions:
+    name: Language functions and parameters (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build compiler
+        run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
+      - name: Run language functions and parameters FullTest
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $env:XPSCRIPT_TEST_OUTPUT_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-language-functions-output'
+          $env:XPSCRIPT_TEMP_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-language-functions-temp'
+          ./.github/scripts/run-fulltests.ps1 -Suite language-functions
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   language:
     env:
       XPSCRIPT_AST_COMPAT_BASELINE_REF: 394720a6a7fd7ee3c9be1dba78d051682758306f
@@ -198,6 +218,7 @@ jobs:
       XPSCRIPT_LANGUAGE_RUNTIME_EXTERNAL: 'true'
       XPSCRIPT_LANGUAGE_DIAGNOSTICS_EXTERNAL: 'true'
       XPSCRIPT_LANGUAGE_PIPELINE_EXTERNAL: 'true'
+      XPSCRIPT_LANGUAGE_FUNCTIONS_EXTERNAL: 'true'
     strategy:
       fail-fast: false
       matrix:
