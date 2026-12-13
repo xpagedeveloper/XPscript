@@ -196,6 +196,7 @@ $tests = @(
     @{ Name = "redim-array"; File = "../ast-compile-probe/redim-array.xps"; Expected = @("2", "9", "9") },
     @{ Name = "redim-preserve-bounds"; File = "../ast-compile-probe/redim-preserve-bounds.xps"; Expected = @("REDIM_PRESERVE_BOUNDS_OK") },
     @{ Name = "redim-preserve-nonzero-lower-bound"; File = "../ast-compile-probe/redim-preserve-nonzero-lower-bound.xps"; Expected = @("REDIM_PRESERVE_NONZERO_LOWER_BOUND_OK") },
+    @{ Name = "redim-preserve-multidimensional"; File = "../ast-compile-probe/redim-preserve-multidimensional.xps"; Expected = @("REDIM_PRESERVE_MULTIDIMENSIONAL_OK") },
     @{ Name = "redim-fixed-array-next"; File = "../ast-compile-probe/redim-fixed-array-next.xps"; Expected = @("0", "3", "7", "REDIM_FIXED_ARRAY=OK") },
     @{ Name = "native-unicode-declaration"; File = "../../samples/native-unicode-declaration.xps"; LegacyCompatible = $false; LegacyNote = "pre-migration parser rejects Alias after Unicode; AST supports the declared syntax"; Expected = @("NATIVE-UNICODE-COMPILE-OK") },
     @{ Name = "redim-dynamic-nonzero-runtime"; File = "../ast-compile-probe/redim-dynamic-nonzero-runtime.xps"; Expected = @("REDIM_DYNAMIC_NONZERO_PRESERVE_RUNTIME=OK") },

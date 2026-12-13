@@ -3,15 +3,16 @@
 ## Latest Windows Language FullTest — 2026-12-13
 
 The complete local Windows Language FullTest passed with
-`FULLTEST_SUITE_PASSED=language`. It included all 97 AST compatibility corpus
-fixtures across seven bounded sections and all six AST CLI shards. Focused
-`redim-preserve-bounds.xps` and `redim-preserve-nonzero-lower-bound.xps`
-regressions pass AST CLI and MCP artifact execution. Both match the pinned
-independent pre-migration compiler `394720a6`; they assert one-dimensional
-growth/shrinkage, updated upper bounds, retained overlapping Long values, and
-default values for new elements. The nonzero case confirms the `-2` lower
-bound stays fixed. The full run passed after the nonzero fixture was added,
-including its CLI and MCP checks.
+`FULLTEST_SUITE_PASSED=language`. It included all 99 AST compatibility corpus
+fixtures across eight bounded sections and all six AST CLI shards. The three
+`ReDim Preserve` fixtures cover one-dimensional growth/shrinkage with lower
+bounds `1` and `-2`, plus two-dimensional growth/shrinkage changing only the
+last dimension. They assert bounds, retained overlapping Long values and
+default values for new elements. Each fixture matches the pinned independent
+pre-migration compiler `394720a6` and runs through AST CLI and MCP artifact
+execution. The multidimensional Preserve case now has permanent Language
+FullTest CLI/MCP checkpoints; multidimensional `Erase` and broader rank,
+mutation, and failure semantics remain open.
 These are focused array behavior slices; the AST Definition of Done and
 broader array/List behavior inventory remain open.
 
