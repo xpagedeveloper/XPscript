@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('all','language','language-runtime','language-diagnostics','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
+  [ValidateSet('all','language','language-runtime','language-diagnostics','language-pipeline','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
   [string] $Suite = 'all'
 )
 
@@ -544,7 +544,7 @@ if ($Suite -eq 'notes' -and -not $IsWindows -and $env:GITHUB_ACTIONS -ne 'true')
   throw 'Notes FullTest is local Windows-only.'
 }
 
-if ((Should-Run 'language' -and $Suite -ne 'language-runtime' -and $Suite -ne 'language-diagnostics') -or $Suite -eq 'language-diagnostics') {
+if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-diagnostics','language-pipeline')) -or $Suite -in @('language-diagnostics','language-pipeline')) {
   Write-Host '=== LANGUAGE FULLTEST ==='
   if ($Suite -eq 'language-diagnostics') { Write-Host '=== LANGUAGE DIAGNOSTICS FULLTEST ===' }
   $runLanguageDiagnostics = $Suite -eq 'language-diagnostics' -or
@@ -595,6 +595,32 @@ if ((Should-Run 'language' -and $Suite -ne 'language-runtime' -and $Suite -ne 'l
     Write-Host 'LANGUAGE_DIAGNOSTICS_FULLTEST: passed'
     return
   }
+  $runLanguagePipeline = $Suite -eq 'language-pipeline' -or
+    ($Suite -in @('all','language') -and $env:XPSCRIPT_LANGUAGE_PIPELINE_EXTERNAL -ne 'true')
+  if ($runLanguagePipeline) {
+    Write-Host 'BEGIN AST lexer and compatibility regression'
+    $astLexer = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-lexer/AstLexerProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST lexer and compatibility regression'
+    if ($astLexer.ExitCode -ne 0 -or $astLexer.TimedOut) { throw "AST lexer and compatibility regression failed.`n$($astLexer.Output)" }
+    Write-Host 'END AST lexer and compatibility regression'
+    Write-Host 'BEGIN AST semantic binder regression'
+    $astBinding = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-binding/AstBindingProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST semantic binder regression'
+    if ($astBinding.ExitCode -ne 0 -or $astBinding.TimedOut) { throw "AST semantic binder regression failed.`n$($astBinding.Output)" }
+    if ($astBinding.Output -notmatch 'AST_BINDING_NOTES_NATIVE_ROUTES_OK') { throw 'AST native Notes routing regression missing.' }
+    foreach ($marker in @('AST_BINDING_INT32_LONG_ARITHMETIC_OK','AST_BINDING_APPLICATION_NATIVE_OK','AST_BINDING_SPREADSHEET_NATIVE_OK','AST_BINDING_HTTP_NATIVE_OK','AST_BINDING_XML_NATIVE_OK','AST_BINDING_CSV_NATIVE_OK','AST_BINDING_RECEIVER_DIAGNOSTICS_OK','AST_BINDING_DECLARED_CALL_DIAGNOSTICS_OK','AST_BINDING_TYPE_DIAGNOSTICS_OK','AST_BINDING_COLLECTION_TYPES_OK','AST_BINDING_VARIANT_SEMANTICS_OK','AST_BINDING_OBJECT_SEMANTICS_OK','AST_BINDING_NULL_EMPTY_NOTHING_SEMANTICS_OK','AST_BINDING_BRIDGE_RUNTIME_FEATURE_DETECTION_OK')) {
+      if ($astBinding.Output -notmatch $marker) { throw "AST semantic binder regression missing: $marker" }
+    }
+    Write-Host 'END AST semantic binder regression'
+    Write-Host 'BEGIN bound C# emission regression'
+    $emission = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-emission/AstEmissionProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'bound C# emission'
+    if ($emission.ExitCode -ne 0 -or $emission.TimedOut -or $emission.Output -notmatch 'AST_EMISSION_OK') { throw "Bound C# emission regression failed.`n$($emission.Output)" }
+    Write-Host 'END bound C# emission regression'
+    Write-Host 'BEGIN AST XPscript compile probe'
+    $astCompile = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--pipeline-compile-probe-only') $compileTimeoutMilliseconds 'AST XPscript compile probe'
+    if ($astCompile.ExitCode -ne 0 -or $astCompile.TimedOut -or $astCompile.Output -notmatch 'AST_XPS_COMPILE_OK' -or $astCompile.Output -notmatch 'AST_COMPILATION_UNIT_OK') { throw "AST XPscript compile probe failed.`n$($astCompile.Output)" }
+    Write-Host 'END AST XPscript compile probe'
+    Write-Host 'LANGUAGE_PIPELINE_FULLTEST: passed'
+  }
+  if ($Suite -eq 'language-pipeline') { return }
   Write-Host 'BEGIN AST allowed reserved-name member-scope CLI runtime'
   $reservedMemberScope = Invoke-Bounded 'dotnet' @($compilerDll,'ast-run','./tests/ast-compile-probe/reserved-identifier-member-scope.xps','--debug') $compileTimeoutMilliseconds 'AST allowed reserved-name member-scope CLI runtime'
   if ($reservedMemberScope.ExitCode -ne 0 -or $reservedMemberScope.TimedOut -or $reservedMemberScope.Output -notmatch 'RESERVED_IDENTIFIER_MEMBER_SCOPE_OK') { throw "AST allowed reserved-name member-scope CLI runtime failed.`n$($reservedMemberScope.Output)" }
@@ -690,20 +716,6 @@ if ((Should-Run 'language' -and $Suite -ne 'language-runtime' -and $Suite -ne 'l
   }
   if ($finalizerNormalRun.ExitCode -ne 0 -or $finalizerNormalRun.Output -match 'AST_FINALIZER_SEAM_ENABLED') { throw "AST finalizer test seam leaked into a normal compile.`n$($finalizerNormalRun.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=ast-finalizer-seam-complete'
-  $astLexer = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-lexer/AstLexerProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST lexer and compatibility regression'
-  if ($astLexer.ExitCode -ne 0) { exit $astLexer.ExitCode }
-  $astBinding = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-binding/AstBindingProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST semantic binder regression'
-  if ($astBinding.ExitCode -ne 0) { exit $astBinding.ExitCode }
-  if ($astBinding.Output -notmatch 'AST_BINDING_NOTES_NATIVE_ROUTES_OK') { throw 'AST native Notes routing regression missing.' }
-  foreach ($marker in @('AST_BINDING_INT32_LONG_ARITHMETIC_OK','AST_BINDING_APPLICATION_NATIVE_OK','AST_BINDING_SPREADSHEET_NATIVE_OK','AST_BINDING_HTTP_NATIVE_OK','AST_BINDING_XML_NATIVE_OK','AST_BINDING_CSV_NATIVE_OK','AST_BINDING_RECEIVER_DIAGNOSTICS_OK','AST_BINDING_DECLARED_CALL_DIAGNOSTICS_OK','AST_BINDING_TYPE_DIAGNOSTICS_OK','AST_BINDING_COLLECTION_TYPES_OK','AST_BINDING_VARIANT_SEMANTICS_OK','AST_BINDING_OBJECT_SEMANTICS_OK','AST_BINDING_NULL_EMPTY_NOTHING_SEMANTICS_OK','AST_BINDING_BRIDGE_RUNTIME_FEATURE_DETECTION_OK')) {
-    if ($astBinding.Output -notmatch $marker) { throw "AST semantic binder regression missing: $marker" }
-  }
-  $emission = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-emission/AstEmissionProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'bound C# emission'
-  if ($emission.ExitCode -ne 0) { exit $emission.ExitCode }
-  if ($emission.Output -notmatch 'AST_EMISSION_OK') { throw 'Bound C# emission regression failed.' }
-  $astCompile = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST XPscript compile probe'
-  if ($astCompile.ExitCode -ne 0 -or $astCompile.Output -notmatch 'AST_XPS_COMPILE_OK') { throw 'AST XPscript compile probe failed.' }
-  if ($astCompile.Output -notmatch 'AST_COMPILATION_UNIT_OK') { throw 'AST compilation-unit regression failed.' }
   # Keep incompatible override signature regression first while inheritance semantics are active.
   $overrideBad = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/class-override-signature-error.xps','-o',(Join-Path $fullTestOutputRoot 'class-override-signature-error'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'incompatible class override diagnostic'
   if ($overrideBad.ExitCode -eq 0) { throw 'Incompatible class override unexpectedly compiled.' }

@@ -153,12 +153,51 @@ jobs:
           ./.github/scripts/run-fulltests.ps1 -Suite language-diagnostics
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+  language-pipeline:
+    name: Language compiler pipeline (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+      - uses: actions/setup-dotnet@v5
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build compiler and pipeline probes
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        shell: pwsh
+        run: |
+          dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build ./tests/ast-lexer/AstLexerProbe.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build ./tests/ast-binding/AstBindingProbe.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build ./tests/ast-emission/AstEmissionProbe.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build ./tests/ast-compile-probe/AstCompileProbe.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run language compiler pipeline FullTest
+        timeout-minutes: 20
+        shell: pwsh
+        run: |
+          $env:XPSCRIPT_TEST_OUTPUT_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-language-pipeline-output'
+          $env:XPSCRIPT_TEMP_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-language-pipeline-temp'
+          ./.github/scripts/run-fulltests.ps1 -Suite language-pipeline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   language:
     env:
       XPSCRIPT_AST_COMPAT_BASELINE_REF: 394720a6a7fd7ee3c9be1dba78d051682758306f
       XPSCRIPT_LANGUAGE_CLI_SHARDS_EXTERNAL: 'true'
       XPSCRIPT_LANGUAGE_RUNTIME_EXTERNAL: 'true'
       XPSCRIPT_LANGUAGE_DIAGNOSTICS_EXTERNAL: 'true'
+      XPSCRIPT_LANGUAGE_PIPELINE_EXTERNAL: 'true'
     strategy:
       fail-fast: false
       matrix:

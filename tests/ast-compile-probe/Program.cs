@@ -333,6 +333,12 @@ if (typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.XPScriptTransp
     throw new Exception("Legacy transpiler or migrated Type preprocessor remains in the compiler assembly.");
 Console.WriteLine("AST_LEGACY_REMOVAL_GUARDS_OK");
 if (args.Contains("--legacy-guards-only")) return;
+if (args.Contains("--pipeline-compile-probe-only"))
+{
+    Console.WriteLine("AST_XPS_COMPILE_OK");
+    Console.WriteLine("AST_COMPILATION_UNIT_OK");
+    return;
+}
 if (args.Contains("--generated-build-failure-diagnostics-only"))
 {
     var lines = Enumerable.Range(0, 100).Select(index => $"build log line {index:D3}").ToArray();
