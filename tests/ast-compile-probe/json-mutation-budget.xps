@@ -47,6 +47,7 @@ Sub Main()
     Call nested.Set("oversized", huge)
     If Len(parsed.Stringify()) <= Len(before) Then Error 9952, "Nested JSON mutation did not grow the owner root"
     If Len(nested.Get("oversized")) <> 2000000 Then Error 9953, "Nested JSON mutation lost the new value"
+    If parsed.SizeBytes() <= 16777216 Then Error 9966, "JSON document rejected or truncated a value larger than 16 MiB"
 
     Print "JSON_MUTATION_BUDGET_OK"
 End Sub

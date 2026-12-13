@@ -123,7 +123,7 @@ See [HTTP client](http-client.md) for request limits, UIForm helpers and securit
 
 See the runnable [native HTTP/JSON sample](../samples/native-http-json.xps).
 
-Experimental AST compilation uses the same native JSON runtime for `XPJsonDocument`, `XPJsonObject`, `XPJsonArray` and `XPJsonElement`. `New`, `Dim ... As New`, typed parameters (including ByRef replacement), `Root.AsObject()`/`Root.AsArray()`, mutation, serialization and JSON-array `ForAll` are covered by the executable `tests/ast-compile-probe/json-runtime.xps` and `json-reference.xps` regressions. JSON-array `ForAll` is an AST-supported extension; the pre-migration compiler rejects it. Parsing is limited to 8 MiB of UTF-8 input; values are limited to 64 levels and 100000 JSON nodes. There is no separate payload-size limit for JSON values or serialized output; available memory and the other structural limits still apply.
+Experimental AST compilation uses the same native JSON runtime for `XPJsonDocument`, `XPJsonObject`, `XPJsonArray` and `XPJsonElement`. `New`, `Dim ... As New`, typed parameters (including ByRef replacement), `Root.AsObject()`/`Root.AsArray()`, mutation, serialization and JSON-array `ForAll` are covered by the executable `tests/ast-compile-probe/json-runtime.xps` and `json-reference.xps` regressions. JSON-array `ForAll` is an AST-supported extension; the pre-migration compiler rejects it. Parsing is limited to 8 MiB of UTF-8 input; values are limited to 64 levels and 100000 JSON nodes. There is no separate payload-size limit for JSON values or serialized output; available memory and the other structural limits still apply. `Size` reports item counts. Use `SizeBytes()` to measure serialized UTF-8 bytes.
 
 | Member | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
@@ -209,7 +209,7 @@ See [SQLite database](sqlite.md) for path/security rules.
 | `XPDBSQLite.Timeout` | `db.Timeout = seconds` | `seconds`: 0.1 through 300. | Sets command timeout. | [xpdb-sqlite.xps](../samples/xpdb-sqlite.xps) |
 | `XPDBSQLite.MaxRows` | `db.MaxRows = count` | `count`: 1 through 50000. | Bounds rows returned by `Query`. | [xpdb-sqlite.xps](../samples/xpdb-sqlite.xps) |
 
-SQLite query and scalar outputs are limited to 16 MiB of JSON payload and 100000 JSON nodes.
+SQLite query and scalar outputs are limited to 16 MiB of JSON payload and 100000 JSON nodes. This is a runtime result safeguard; it does not cap general XPJson values.
 
 ## SQL Server
 
@@ -234,7 +234,7 @@ See [SQL Server database](mssql.md).
 | `XPDbMsSql.Timeout` | `db.Timeout = seconds` | `seconds`: 0.1 through 300. | Sets command timeout. | [xpdb-mssql.xps](../samples/xpdb-mssql.xps) |
 | `XPDbMsSql.MaxRows` | `db.MaxRows = count` | `count`: 1 through 50000. | Bounds query row count. | [xpdb-mssql.xps](../samples/xpdb-mssql.xps) |
 
-MySQL and SQL Server query results are limited to 16 MiB of estimated JSON payload and 100000 JSON nodes. Scalar string and binary outputs are limited to 16 MiB. `MaxRows` independently limits row count.
+MySQL and SQL Server query results are limited by this runtime to 16 MiB of estimated JSON payload and 100000 JSON nodes. Scalar string and binary outputs are limited by this runtime to 16 MiB. These are result conversion safeguards, not server/provider request limits. `MaxRows` independently limits row count.
 
 ## Supabase HTTP database
 
@@ -260,7 +260,7 @@ See [HTTP database clients](httpdb.md).
 | `CreateView` | `db.CreateView(sql)` | CREATE VIEW SQL. | Convenience SQL administration alias. | [httpdb-supabase.xps](../samples/httpdb-supabase.xps) |
 | `AlterView` | `db.AlterView(sql)` | CREATE OR REPLACE/ALTER view SQL. | Convenience SQL administration alias. | [httpdb-supabase.xps](../samples/httpdb-supabase.xps) |
 
-Supabase HTTP JSON responses (PostgREST data, RPC, and configured SQL endpoint) are limited to 16 MiB. Direct `XPDbSupabase` query results are limited to 16 MiB of estimated JSON payload, 100000 nodes, 64 levels and the configured `MaxRows`.
+Supabase HTTP JSON responses (PostgREST data, RPC, and configured SQL endpoint) are limited to 16 MiB by this runtime. Direct `XPDbSupabase` query results are limited to 16 MiB of estimated JSON payload, 100000 nodes, 64 levels and the configured `MaxRows`. These runtime safeguards are distinct from any service plan, proxy, or deployment limits.
 
 ## Domino REST database
 

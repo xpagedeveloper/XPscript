@@ -66,7 +66,7 @@ if ($PropertySmokeOnly) {
             Write-Host 'API_PROPERTY_SMOKE_OK family=native-http-and-response marker=AST_HTTP_ACCESSORS_OK'
             $script:propertySmokePassed++
         }
-        Invoke-PropertyFixture 'native-json' 'tests/ast-compile-probe/json-runtime.xps' 'Invalid JSON input.'
+        Invoke-PropertyFixture 'native-json' 'tests/ast-compile-probe/json-mutation-budget.xps' 'JSON_MUTATION_BUDGET_OK'
         Invoke-PropertyFixture 'database-apis' 'tests/ApiSurfaceAudit/xpdbsqlite-full-surface.xps' 'XPDBSQLITE_FULL_SURFACE=OK'
         Invoke-PropertyFixture 'xpai-and-tools' 'tests/ast-compile-probe/ai-api-surface-missing-next.xps' 'AST_AI_API_SURFACE_OK'
         Invoke-PropertyFixture 'ui-form-and-list' 'tests/ApiSurfaceAudit/uiform-uijson-combined.xps' 'UIFORM_UILISTVIEW_XPJSON_COMBINED=OK'

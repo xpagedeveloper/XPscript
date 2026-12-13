@@ -80,8 +80,9 @@ JSON. `Size` on JSON documents/elements/navigators and collections counts
 immediate items. `XPJsonObject.SizeBytes()` and `XPJsonArray.SizeBytes()`
 provide serialized byte counts. XML `Size` counts top-level/child items (zero
 for attributes); XML document/node/attribute `SizeBytes()` methods report the
-UTF-8 byte count of serialized XML. Focused AST CLI and MCP artifact checks
-cover the explicit methods.
+UTF-8 byte count of serialized XML. Notes objects retain LotusScript-compatible
+`Size` storage-byte behavior and expose `SizeBytes` as an explicit alias.
+Focused AST CLI and MCP artifact checks cover the JSON/XML byte-size methods.
 
 A separate five-iteration end-to-end CLI benchmark completed on Windows 11 Pro
 build 26300, .NET SDK 10.0.404, source SHA `01d9a608fa73d77b61387a629e4ff4f198923ce9`,

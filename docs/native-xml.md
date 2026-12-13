@@ -280,7 +280,6 @@ Call attr.Delete()
 | `Parent` | Owning element or `Nothing` when detached. |
 | `OwnerElement` | Alias for `Parent`. |
 | `IsNamespaceDeclaration` | Whether this is an XML namespace declaration. |
-| `Size` | Number of items contained by the attribute (always zero). |
 | `Remove()` | Removes the attribute and returns Boolean. |
 | `Delete()` | Alias for `Remove()`. |
 | `Stringify()` | Serializes the attribute. |
