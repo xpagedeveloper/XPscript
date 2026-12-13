@@ -34,7 +34,6 @@ permissions:
 jobs:
   language-probes:
     name: Language focused compiler probes (${{ matrix.os }})
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
     strategy:
       fail-fast: false
       matrix:
@@ -43,10 +42,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
       - uses: actions/setup-dotnet@v5
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
         with:
           dotnet-version: '10.0.x'
       - name: Build compiler
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
         run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
       - name: Verify AST Type declaration parser
         timeout-minutes: 5
