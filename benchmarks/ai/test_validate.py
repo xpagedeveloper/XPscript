@@ -64,5 +64,33 @@ class BenchmarkTests(unittest.TestCase):
             validate_result(self.dataset, self.record)
 
 
+    def test_structured_diagnostic_repair(self):
+        failed = copy.deepcopy(self.record["attempts"][0]["compilerResults"][0])
+        failed.update(result="error", totalDiagnostics=1, errors=[dict(
+            file="program.xps", line=1, position=1, description="Fixture error",
+            severity="error", category="compiler", code="", markedCode="",
+            diagnosticCode="XPS1234")])
+        self.record["attempts"].insert(0, dict(source="initial", compilerResults=[failed]))
+        validate_result(self.dataset, self.record)
+
+    def test_compile_after_failed_validation(self):
+        first = self.record["attempts"][0]["compilerResults"][0]
+        first.update(result="error", totalDiagnostics=1, errors=[dict(
+            file="program.xps", line=1, position=1, description="Fixture error",
+            severity="error", category="compiler", code="", markedCode="")])
+        with self.assertRaisesRegex(ValueError, "requires successful validation"):
+            validate_result(self.dataset, self.record)
+
+    def test_compiler_version_mismatch(self):
+        self.record["attempts"][0]["compilerResults"][0]["compilerVersion"] = "other"
+        with self.assertRaisesRegex(ValueError, "Compiler version"):
+            validate_result(self.dataset, self.record)
+
+    def test_not_run_with_observations(self):
+        self.record["behavior"]["status"] = "not-run"
+        with self.assertRaisesRegex(ValueError, "Not-run"):
+            validate_result(self.dataset, self.record)
+
+
 if __name__ == "__main__":
     unittest.main()
