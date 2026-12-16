@@ -569,7 +569,7 @@ if ($Suite -eq 'notes' -and -not $IsWindows -and $env:GITHUB_ACTIONS -ne 'true')
 if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-diagnostics','language-pipeline','language-functions','language-runtime-semantics')) -or $Suite -in @('language-diagnostics','language-pipeline','language-functions','language-runtime-semantics')) {
   Write-Host '=== LANGUAGE FULLTEST ==='
   Write-Host 'FULLTEST_CHECKPOINT=option-charset-source-encoding-start'
-  $charsetSourceProbe = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ast-compile-probe/option-charset-source-encoding.ps1','-CompilerPath',$compilerDll) 180000 'Option Charset source decoding and BOM'
+  $charsetSourceProbe = Invoke-Bounded 'pwsh' @('-NoProfile','-File',(Resolve-Path './tests/ast-compile-probe/option-charset-source-encoding.ps1').Path,'-CompilerPath',$compilerDll) 180000 'Option Charset source decoding and BOM'
   if ($charsetSourceProbe.ExitCode -ne 0 -or $charsetSourceProbe.TimedOut -or $charsetSourceProbe.Output -notmatch 'OPTION_CHARSET_SOURCE_ENCODING_OK') { throw "Option Charset source encoding regression failed.`n$($charsetSourceProbe.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=option-charset-source-encoding-complete'
   Write-Host 'BEGIN AST Android SDK/JDK and adb path resolution'
