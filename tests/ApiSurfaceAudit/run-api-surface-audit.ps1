@@ -16,10 +16,10 @@ if ($HttpDatabaseFixtureOnly) {
     $fixture = [IO.Path]::GetFullPath($HttpDatabaseFixturePath)
     $output = [IO.Path]::GetFullPath($HttpDatabaseOutputPath)
     Write-Host "BEGIN API_PROPERTY_SMOKE family=http-database-integrations source=$fixture"
-    $staleServers = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like '*tests/httpdb_mock_server.py*' }
-    foreach ($stale in $staleServers) { Stop-Process -Id $stale.ProcessId -Force -ErrorAction SilentlyContinue }
     $mockPath = Join-Path $rootPath 'tests/httpdb_mock_server.py'
-    $server = Start-Process -FilePath 'python' -ArgumentList @($mockPath) -PassThru -WindowStyle Hidden
+    $python = @('python','python3') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+    if (-not $python) { throw 'Python is required for the HTTP database mock server.' }
+    $server = Start-Process -FilePath $python -ArgumentList @($mockPath) -PassThru -WindowStyle Hidden
     try {
         $deadline = [DateTime]::UtcNow.AddSeconds(10)
         $ready = $false
