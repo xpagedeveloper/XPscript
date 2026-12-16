@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "xpscript.ai-benchmark"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "datasetVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "behavior": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "stdout"
+              },
+              "expected": {
+                "type": "string"
+              },
+              "exitCode": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "expected",
+              "exitCode"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "target",
+          "capabilities",
+          "prompt",
+          "behavior"
+        ]
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "schema",
+    "schemaVersion",
+    "datasetVersion",
+    "tasks"
+  ]
+}
