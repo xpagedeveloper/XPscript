@@ -121,6 +121,20 @@ function relativeDisplay(path) {
   return relative(repoRoot, path).split(sep).join("/");
 }
 
+function resolveRepositoryTarget(url) {
+  const sitePath = stripBase(url.pathname, base);
+  if (sitePath === null) return null;
+  let repositoryPath;
+  try {
+    repositoryPath = decodeURIComponent(sitePath).replace(/^\/+/, "");
+  } catch {
+    return null;
+  }
+  const target = resolve(repoRoot, repositoryPath);
+  if (target !== repoRoot && !target.startsWith(`${repoRoot}${sep}`)) return null;
+  return target;
+}
+
 const base = normalizeBase(process.env.DOCS_BASE ?? "/XPscript");
 
 if (!await exists(siteRoot)) {
@@ -180,6 +194,14 @@ for (const sourceFile of htmlFiles) {
       absoluteInternalLinks += 1;
       errors.push(`${relativeDisplay(sourceFile)}: documentation URL must be relative from the current page: ${raw}`);
       continue;
+    }
+
+    if (url.hostname === "docs.local") {
+      const repositoryTarget = resolveRepositoryTarget(url);
+      if (repositoryTarget && await exists(repositoryTarget)) {
+        repoLinksChecked += 1;
+        continue;
+      }
     }
 
     if (url.hostname === "github.com" && url.pathname.startsWith("/xpagedeveloper/XPscript/blob/main/")) {
