@@ -12,8 +12,9 @@ const data = entry.data;
 const isReference = data.type === "function" || data.type === "object" || data.type === "property";
 const parameters = data.parameters ?? [];
 const showParameterTypes = parameters.some((parameter) => Boolean(parameter.type));
+const repositoryBranch = import.meta.env.DOCS_REPOSITORY_BRANCH ?? "main";
 const exampleUrl = data.example
-  ? `https://github.com/xpagedeveloper/XPscript/blob/main${data.example}`
+  ? `https://github.com/xpagedeveloper/XPscript/blob/${repositoryBranch}${data.example}`
   : null;
 const exampleName = data.example?.split("/").filter(Boolean).at(-1);
 const access = displayAccess(data.access);
