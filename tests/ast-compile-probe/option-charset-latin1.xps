@@ -1,0 +1,9 @@
+Option Declare
+Option Charset "latin-1"
+
+Sub Main()
+    If LenB("?") <> 1 Then Error 1311, "Latin-1 LenB must count one byte"
+    If InstrB("?x", "x") <> 2 Then Error 1312, "Latin-1 InstrB byte offset mismatch"
+    If LeftB("?x", 1) <> "?" Then Error 1313, "Latin-1 LeftB mismatch"
+    Print "OPTION_CHARSET_LATIN1_OK"
+End Sub

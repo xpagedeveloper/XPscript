@@ -1,0 +1,9 @@
+Option Declare
+Option Charset "Windows-1252"
+
+Sub Main()
+    If LenB("€") <> 1 Then Error 1321, "Windows-1252 LenB must count one byte"
+    If InstrB("€x", "x") <> 2 Then Error 1322, "Windows-1252 InstrB byte offset mismatch"
+    If LeftB("€x", 1) <> "€" Then Error 1323, "Windows-1252 LeftB mismatch"
+    Print "OPTION_CHARSET_WINDOWS1252_OK"
+End Sub

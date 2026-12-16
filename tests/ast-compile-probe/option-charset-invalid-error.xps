@@ -1,0 +1,3 @@
+Option Charset "not-a-real-encoding"
+Sub Main()
+End Sub
