@@ -222,8 +222,6 @@ public static class AstCompiler
         bool allowDynamicMembers = true)
     {
         var phaseTiming = new AstPhaseTiming();
-        if (runtimeIdentifier is not null)
-            TargetPrerequisiteValidator.Validate(runtimeIdentifier.Trim().ToLowerInvariant());
         using var securityScope = ApplicationSecurityModeContext.Push(securityMode);
         using var includeScope = restricted
             ? IncludeSecurityContext.Push(sourceRoots is { Count: > 0 } ? sourceRoots : [Path.GetDirectoryName(sourcePath) ?? Environment.CurrentDirectory])
@@ -366,6 +364,11 @@ public static class AstCompiler
         var targetRestriction = runtimeFeatures.UnavailableFor(activeTarget).FirstOrDefault();
         if (!string.IsNullOrWhiteSpace(targetRestriction.Symbol))
             throw TargetUnavailable(targetRestriction.Symbol, activeTarget, targetRestriction.AllowedTargets, targetRestriction.Detail);
+        // Report source-level target API restrictions before checking SDK workloads.
+        // Invalid source should receive its actionable compiler diagnostic even when
+        // the selected target's toolchain is not installed on this machine.
+        if (runtimeIdentifier is not null)
+            TargetPrerequisiteValidator.Validate(runtimeIdentifier.Trim().ToLowerInvariant());
         var usesAi = runtimeFeatures.Ai;
         var usesJsonSchemaRuntime = AstJsonValidationSupport.UsesRuntime(runtimeSyntax);
         var usesUIFormSchema = usesJsonSchemaRuntime || AstJsonValidationSupport.UsesUiFormSchema(runtimeSyntax);
