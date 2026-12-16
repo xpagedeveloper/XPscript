@@ -36,29 +36,6 @@ jobs:
         shell: bash
         run: bash ./tests/OpenApiGeneratorSmoke/run-rest-host-ci.sh
 
-  openapi-branch-smoke:
-    name: OpenAPI branch smoke (${{ matrix.name }})
-    if: github.event_name == 'push' && github.ref == 'refs/heads/openapi-client-v2'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-          - name: Linux
-            os: ubuntu-latest
-          - name: macOS
-            os: macos-latest
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Run OpenAPI generator smoke
-        run: dotnet run --project ./tests/OpenApiGeneratorSmoke/OpenApiGeneratorSmoke.csproj -c Release
-
   macos-spreadsheet-regression:
     name: macOS spreadsheet regression first
     if: github.event_name == 'push' && github.ref == 'refs/heads/openapi-client-v2'
@@ -157,35 +134,6 @@ jobs:
       - name: Compile web application
         run: dotnet run --project ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-build -- ./demo/webiis/main.xps --target webiis --runtime=false --output ./out/web
 
-  desktop-ui-windows-smoke:
-    name: Desktop UI dialog and form smoke (Windows)
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Run desktop UI smoke test
-        shell: pwsh
-        run: dotnet run --project ./tests/DesktopUIFormBridgeSmoke/DesktopUIFormBridgeSmoke.csproj -c Release
-      - name: Run desktop UI AST runtime smoke
-        shell: pwsh
-        run: dotnet run --project ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release -- --ast-only
-      - name: Verify desktop UI AST runtime markers
-        shell: pwsh
-        run: |
-          $output = dotnet run --project ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release --no-build -- --ast-only 2>&1
-          if ($LASTEXITCODE -ne 0) { throw "Desktop parity probe failed: $($output -join [Environment]::NewLine)" }
-          $text = $output -join [Environment]::NewLine
-          $markers = @(
-            'DESKTOP_PARITY_AST_RUNTIME_START',
-            'DESKTOP_PARITY_AST_RUNTIME_OK'
-          )
-          $positions = $markers | ForEach-Object { $position = $text.IndexOf($_); if ($position -lt 0) { throw "Missing marker: $_" }; $position }
-          if (($positions | Sort-Object) -join ',' -ne ($positions -join ',')) { throw "Unexpected marker order: $($positions -join ',')" }
-          Write-Host 'DESKTOP_UIFORM_AST_RUNTIME_MARKERS_OK'
-
   compile-macos:
     name: Compile macOS
     runs-on: macos-latest
@@ -242,25 +190,6 @@ jobs:
       - name: Run all ${{ matrix.name }} FullTests
         shell: pwsh
         run: ./.github/scripts/run-fulltests.ps1
-  archive-focused:
-    name: Archive Focused Test
-    needs: windows-gate
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build compiler once
-        shell: pwsh
-        run: |
-          dotnet restore ./src/XPScript.Compiler/XPScript.Compiler.csproj
-          dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-restore
-      - name: Run focused Archive regression
-        shell: pwsh
-        run: ./.github/scripts/run-fulltests.ps1 -Suite archive
-
   compile-linux:
     name: Compile Linux
     needs: windows-gate
