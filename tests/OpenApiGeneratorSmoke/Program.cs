@@ -10,6 +10,15 @@ if (args is ["--write-digitalocean-regression", var regressionPath])
     return;
 }
 
+if (args is ["--write-digitalocean-regression-client", var regressionClientDefinitionPath, var regressionClientOutputPath])
+{
+    var specification = await File.ReadAllTextAsync(regressionClientDefinitionPath);
+    var regression = DigitalOceanRegressionSpecification.Create(specification);
+    var client = new XpsOpenApiClientGenerator().Generate(regression, Path.GetFileName(regressionClientDefinitionPath));
+    await File.WriteAllTextAsync(regressionClientOutputPath, client.Source);
+    return;
+}
+
 if (args is ["--verify-definition", var definitionPath])
 {
     await VerifyDefinition(definitionPath, true, true);

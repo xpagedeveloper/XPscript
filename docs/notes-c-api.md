@@ -286,8 +286,8 @@ A `NotesDocument` owns an open native note handle and is created from a database
 | `ReplaceItemValue(itemName, value)` | `NotesItem` | Creates the item if necessary, replaces its value, and returns the resulting item wrapper. |
 | `HasItem(itemName)` | Boolean | Tests whether an item exists. |
 | `GetValue(itemName)` | Variant | Returns the native item value through the basic V1 value conversion. |
-| `GetItemValue(itemName)` | Variant array | XPscript indexed-value surface. Returns all values as a one-dimensional array. |
-| `GetItemValue(itemName)(index)` | Variant | Returns one zero-based value from a text, number, time, or corresponding list/range item. Out-of-range access raises runtime error 9. |
+| `NotesDocument.GetItemValue` | Variant array | XPscript indexed-value surface. Returns all values as a one-dimensional array. |
+| `NotesDocument.GetItemValue(indexed)` | Variant | Returns one zero-based value from a text, number, time, or corresponding list/range item. Out-of-range access raises runtime error 9. |
 | `GetString(itemName)` | String | Returns a text value. |
 | `GetNumber(itemName)` | Double | Returns a numeric value. |
 | `GetDateTime(itemName)` | `NotesDateTime` | Returns a Notes time/date item as a new `NotesDateTime` wrapper. |

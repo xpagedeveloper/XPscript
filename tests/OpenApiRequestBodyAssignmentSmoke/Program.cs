@@ -110,9 +110,11 @@ try
     foreach (var marker in new[] { "Public Class clear_actor_limits", "As connection_create", "As default", "As RequestPayload" })
         if (!modelClient.Source.Contains(marker, StringComparison.Ordinal))
             throw new Exception("Client schema references must use the declared model name: " + marker);
+    var modelClientPath = Path.Combine(referencedModelRoot, "client.xps");
+    await File.WriteAllTextAsync(modelClientPath, modelClient.Source + "\nSub Main()\nEnd Sub\n");
     _ = await AstCompiler.GenerateRestrictedSourceAsync(
-        modelClient.Source + "\nSub Main()\nEnd Sub\n",
-        Path.Combine(referencedModelRoot, "client.xps"),
+        await File.ReadAllTextAsync(modelClientPath),
+        modelClientPath,
         Path.Combine(referencedModelRoot, "ast-client"),
         CompilerDriver.CurrentRuntimeIdentifier(), [referencedModelRoot]);
     Console.WriteLine("OPENAPI-SERVER-REFERENCED-MODEL-NAMES=OK");

@@ -357,7 +357,8 @@ jobs:
           }
 
       - name: Install browser WASM workload
-        run: dotnet workload install wasm-tools
+        shell: pwsh
+        run: dotnet workload install wasm-tools --skip-manifest-update
 
       - name: Verify XPImage Browser-WASM ServerSide boundary
         shell: pwsh

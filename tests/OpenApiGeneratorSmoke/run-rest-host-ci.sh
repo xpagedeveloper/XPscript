@@ -36,7 +36,7 @@ dotnet run --project ./src/XPScript.Cli/XPScript.Cli.csproj -c Release -p:SkipUn
 dotnet run --project ./tests/OpenApiGeneratorSmoke/OpenApiGeneratorSmoke.csproj -c Release -- --write-digitalocean-regression "$digitalocean_out/regression.yaml"
 dotnet run --project ./src/XPScript.Cli/XPScript.Cli.csproj -c Release -p:SkipUnifiedPublish=true -- openapi generate "$digitalocean_out/regression.yaml" -o "$digitalocean_out/server.xps"
 dotnet run --project ./src/XPScript.Cli/XPScript.Cli.csproj -c Release -p:SkipUnifiedPublish=true -- openapi import "$digitalocean_out/regression.yaml" -o "$digitalocean_out/imported-server.xps"
-dotnet run --project ./src/XPScript.Cli/XPScript.Cli.csproj -c Release -p:SkipUnifiedPublish=true -- openapi client generate "$digitalocean_out/regression.yaml" -o "$digitalocean_out/client.xps"
+dotnet run --project ./tests/OpenApiGeneratorSmoke/OpenApiGeneratorSmoke.csproj -c Release -- --write-digitalocean-regression-client "$digitalocean_out/regression.yaml" "$digitalocean_out/client.xps"
 cp "$digitalocean_out/client.xps" "$digitalocean_out/client-host.xps"
 printf '\nSub Main()\nEnd Sub\n' >> "$digitalocean_out/client-host.xps"
 dotnet run --project ./src/XPScript.Cli/XPScript.Cli.csproj -c Release -p:SkipUnifiedPublish=true -- compile "$digitalocean_out/client-host.xps" -o "$digitalocean_out/client-host" --runtime false

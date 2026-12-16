@@ -714,8 +714,11 @@ public sealed class CompilerDriver
 
             if (process.ExitCode != 0)
             {
-                var diagnosticText = SanitizeBuildDiagnostics(stdout + Environment.NewLine + stderr, tempRoot, sourcePath);
-                var generatedDiagnostics = ParseGeneratedCompilerDiagnostics(stdout + Environment.NewLine + stderr, sourcePath, tempRoot);
+                var buildOutput = stdout + Environment.NewLine + stderr;
+                var diagnosticText = SanitizeBuildDiagnostics(buildOutput, tempRoot, sourcePath);
+                var generatedDiagnostics = ParseGeneratedCompilerDiagnostics(buildOutput, sourcePath, tempRoot);
+                if (CompilerDiagnosticMode.Debug && generatedDiagnostics.Count == 0)
+                    diagnosticText += Environment.NewLine + FormatBuildFailureExcerpt(diagnosticText);
                 throw new CompilerException("Generated code failed to compile." + Environment.NewLine + diagnosticText, generatedDiagnostics);
             }
         }

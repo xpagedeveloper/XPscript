@@ -1166,6 +1166,14 @@ if (args.Contains("--generated-build-failure-diagnostics-only"))
     var largeExcerpt = CompilerDriver.FormatBuildFailureExcerpt(new string('x', 20 * 1024));
     if (largeExcerpt.Length > 12 * 1024 + 128)
         throw new InvalidOperationException("Generated build failure diagnostic excerpt exceeded its character bound.");
+    var unparsedBuildOutput = "The name 'UnknownGeneratedThing' does not exist in this compiler invocation.";
+    var unparsedFailure = new CompilerException("Generated code failed to compile." + Environment.NewLine +
+        CompilerDriver.FormatBuildFailureExcerpt(unparsedBuildOutput));
+    var unparsedDetails = XPScriptCompilerCommandLine.AddDebugDetails(unparsedFailure).Single()
+        .Properties!.Single(property => property.Name == "debugDetails").Value;
+    if (!unparsedDetails.Contains("UnknownGeneratedThing", StringComparison.Ordinal) ||
+        !unparsedDetails.Contains("CompilerException", StringComparison.Ordinal))
+        throw new InvalidOperationException("--debug must preserve the bounded generated build output when no Roslyn diagnostics were parsed.");
     Console.WriteLine("AST_GENERATED_BUILD_FAILURE_DIAGNOSTICS_OK");
     Console.WriteLine("AST_DEBUG_GENERATED_EXCEPTION_DETAILS_OK");
     return;
