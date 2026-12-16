@@ -680,6 +680,9 @@ public sealed class CompilerDriver
             psi.ArgumentList.Add(runtimeIdentifier);
             psi.ArgumentList.Add("--self-contained");
             psi.ArgumentList.Add("false");
+            psi.ArgumentList.Add("-p:UseSharedCompilation=false");
+            psi.ArgumentList.Add("-p:BuildInParallel=false");
+            psi.ArgumentList.Add("-m:1");
             CompilerBuildEnvironment.Configure(psi, tempRoot);
 
             using var process = Process.Start(psi) ?? throw new InvalidOperationException("Unable to start validation build.");

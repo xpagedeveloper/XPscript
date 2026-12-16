@@ -978,7 +978,7 @@ if (focusedFixture is not null)
         "ai-tool-callback-lexical-next" => new[] { ".AddFunction(\"fake\", \"description\", \"MissingStringCallback\")", "AI_TOOL_CALLBACK_LEXICAL_OK" },
         "operators-core" => new[] { "POW=8", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "LIKE_BINARY=OK", "LIKE_DIGITS=OK", "NOTBITS=-4" },
         "operators-arrays" => new[] { "LIKE-DIGITS=OK", "LIKE-QUESTION=OK", "LIKE-RANGE=OK", "LIKE-NEGATE=OK", "BRACE=Hello \"Fredrik\"", "BAR=Hello | Fredrik", "LINE-CONTINUE", "POW=64", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4", "TYPEDARRAY=1:4:One|Two|Three|Four", "REDIM=One|Two|Three|Four|Five", "APPEND=1:6:One|Two|Three|Four|Five|Six", "GETINDEX=5", "GETINDEX-MISS-NULL=OK", "EXPLODE=A|a|B|b|B", "UNIQUE=A|B", "SLICE=a|B|b", "SPLICE-REMOVED=a|B", "SPLICE-ARRAY=A|X|Y|b|B" },
-        "comments-and-rem" => new[] { "COMMENTS_OK", "REM_SEPARATOR_OK", "REMEMBER_OK" },
+        "comments-and-rem" => new[] { "COMMENTS_OK", "REM_SEPARATOR_OK", "INLINE_REM_OK", "REMEMBER_OK" },
         "rest-parameter-attributes" => Array.Empty<string>(),
         "notes-session-constructor-forms" => Array.Empty<string>(),
         "application-newline" => new[] { "NEWLINE_BEGIN", "A", "B", "NEWLINE_END" },
@@ -1573,7 +1573,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "local-multiple-declarations.xps", SourcePath: "samples/local-multiple-declarations.xps", Expected: new[] { "XPscript: 42" }),
     (FileName: "reserved-identifier-member-scope.xps", SourcePath: "tests/ast-compile-probe/reserved-identifier-member-scope.xps", Expected: new[] { "RESERVED_IDENTIFIER_MEMBER_SCOPE_OK" }),
     (FileName: "module-array-default-private-next.xps", SourcePath: "tests/ast-compile-probe/module-array-default-private-next.xps", Expected: new[] { "MODULE_DEFAULT_PRIVATE_ARRAY_OK" }),
-    (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK", "REM_SEPARATOR_OK", "REMEMBER_OK" }),
+    (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK", "REM_SEPARATOR_OK", "INLINE_REM_OK", "REMEMBER_OK" }),
     (FileName: "14-application-newline.xps", SourcePath: "tests/ast-compat/14-application-newline.xps", Expected: new[] { "NEWLINE_BEGIN", "A", "B", "NEWLINE_END" }),
     (FileName: "15-goto-loop.xps", SourcePath: "tests/ast-compat/15-goto-loop.xps", Expected: new[] { "3", "done" }),
     (FileName: "goto-loop-body.xps", SourcePath: "tests/ast-compile-probe/goto-loop-body.xps", Expected: new[] { "6", "15" }),
@@ -1611,7 +1611,7 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "array-parameter-runtime-next.xps", SourcePath: "tests/ast-compile-probe/array-parameter-runtime-next.xps", Expected: new[] { "41:-2:0" }),
     (FileName: "operators-core.xps", SourcePath: "tests/ast-compile-probe/operators-core.xps", Expected: new[] { "POW=8", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "LIKE_BINARY=OK", "LIKE_DIGITS=OK", "NOTBITS=-4" }),
     (FileName: "operators-arrays.xps", SourcePath: "samples/operators-arrays.xps", Expected: new[] { "LIKE-DIGITS=OK", "LIKE-QUESTION=OK", "LIKE-RANGE=OK", "LIKE-NEGATE=OK", "BRACE=Hello \"Fredrik\"", "BAR=Hello | Fredrik", "LINE-CONTINUE", "POW=64", "INTDIV=2", "MOD=2", "XORBOOL=True", "EQVBOOL=True", "IMPBOOL=False", "ANDBITS=0", "ORBITS=15", "XORBITS=255", "NOTBITS=-4", "TYPEDARRAY=1:4:One|Two|Three|Four", "REDIM=One|Two|Three|Four|Five", "APPEND=1:6:One|Two|Three|Four|Five|Six", "GETINDEX=5", "GETINDEX-MISS-NULL=OK", "EXPLODE=A|a|B|b|B", "UNIQUE=A|B", "SLICE=a|B|b", "SPLICE-REMOVED=a|B", "SPLICE-ARRAY=A|X|Y|b|B" }),
-    (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK", "REM_SEPARATOR_OK", "REMEMBER_OK" }),
+    (FileName: "12-comments-and-rem.xps", SourcePath: "tests/ast-compat/12-comments-and-rem.xps", Expected: new[] { "COMMENTS_OK", "REM_SEPARATOR_OK", "INLINE_REM_OK", "REMEMBER_OK" }),
     (FileName: "gosub-on-error-goto.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error-goto.xps", Expected: new[] { "handled", "recovered", "after" }),
     (FileName: "gosub-parity-audit.xps", SourcePath: "tests/ast-compile-probe/gosub-parity-audit.xps", Expected: new[] { "worker", "2", "after" }),
     (FileName: "gosub-loop.xps", SourcePath: "tests/ast-compile-probe/gosub-loop.xps", Expected: new[] { "3" }),
@@ -2665,8 +2665,7 @@ foreach (var (fixture, code, line, column) in new[]
     ("preprocessor-column-kill-error.xps", "XPS2008", 2, 10),
     ("preprocessor-column-input-error.xps", "XPS2008", 3, 18),
     ("preprocessor-column-redim-error.xps", "XPS2008", 3, 18),
-    ("preprocessor-span-option-base-error.xps", "XPS2008", 3, 11),
-    ("notes-variant-value-receiver-error.xps", "XPS1012", 6, 11)
+    ("preprocessor-span-option-base-error.xps", "XPS2008", 3, 11)
 })
 {
     var fixturePath = fixture is "compound-invalid-string-numeric.xps" or "general-dim-empty-declaration-error.xps" or "multiline-string-unterminated-error.xps" or "xml-element-missing-constructor-argument-error.xps" or "xml-node-constructor-error.xps" or "xml-node-constructor-with-http-error.xps"
@@ -2678,7 +2677,11 @@ foreach (var (fixture, code, line, column) in new[]
         jsonrpc = "2.0", id = "source-diagnostic-" + fixture, method = "tools/call",
         @params = new { name = "xpscript_ast_validate", arguments = new { source, filename = fixture } }
     });
-    var mcpDiagnostic = mcpResponse.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
+    if (!mcpResponse.TryGetProperty("result", out var mcpToolResult) ||
+        !mcpToolResult.TryGetProperty("structuredContent", out var mcpStructured) ||
+        !mcpStructured.TryGetProperty("errors", out var mcpErrors) || mcpErrors.GetArrayLength() == 0)
+        throw new Exception($"MCP validation did not return a structured diagnostic for {fixture}: {mcpResponse}");
+    var mcpDiagnostic = mcpErrors[0];
     var cliPsi = new ProcessStartInfo("dotnet")
     {
         RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,

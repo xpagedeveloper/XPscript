@@ -72,6 +72,8 @@ tests/ast-compile-probe/size-literal-overflow-error.xps
 !/tests/ast-compile-probe/option-charset-latin1.xps
 !/tests/ast-compile-probe/option-charset-windows1252.xps
 !/tests/ast-compile-probe/option-charset-invalid-error.xps
+!/tests/ast-compile-probe/gosub-resume-current.xps
+!/tests/ast-compile-probe/gosub-goto-regular-label.xps
 /tests/ast-binding
 tests/ast-binding/Program.cs
 tests/ast-compile-probe/run-ast-cli-shard-6.ps1
