@@ -1,6 +1,6 @@
 # Platform testing strategy
 
-- Windows: execute tests on the local development machine.
+- Windows: execute tests on the local development machine. GitHub Actions must not execute Windows tests; keep GitHub test matrices on Linux and/or macOS as appropriate. Windows build/compile-only validation may remain in GitHub Actions.
 - Web: execute tests locally, including web integration and browser verification.
 - WASM: execute tests locally.
 - Linux: execute tests in Codex Cloud against a committed GitHub revision. Record the tested SHA and results in `todo/CodexLinuxtest.json`.

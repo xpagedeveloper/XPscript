@@ -60,31 +60,6 @@ jobs:
           echo "android=$android" >> "$GITHUB_OUTPUT"
           echo "wasm=$wasm" >> "$GITHUB_OUTPUT"
 
-  desktop-windows:
-    needs: changes
-    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.desktop == 'true'
-    name: AST UIForm Show Hide (Windows)
-    runs-on: windows-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build and run AST desktop lifecycle probe
-        shell: pwsh
-        run: |
-          dotnet build ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release
-          $process = Start-Process dotnet -ArgumentList @('run', '--project', './tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj', '-c', 'Release', '--no-build', '--', '--ast-only') -PassThru -NoNewWindow
-          if (-not $process.WaitForExit(180000)) {
-            Stop-Process -Id $process.Id -Force
-            throw 'AST Windows UIForm probe timed out after 180 seconds.'
-          }
-          if ($process.ExitCode -ne 0) { throw "AST Windows UIForm probe failed with exit code $($process.ExitCode)." }
-          dotnet run --project ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release --no-build -- --headless-host-probe
-          dotnet run --project ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release --no-build -- --headless-uiform-custom-result
-          dotnet run --project ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release --no-build -- --headless-uilistview
-
   desktop-linux:
     needs: changes
     if: needs.changes.outputs.all == 'true' || needs.changes.outputs.desktop == 'true'
@@ -204,7 +179,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -231,23 +206,12 @@ jobs:
       - name: Install Playwright Chromium on macOS
         if: matrix.os == 'macos-latest'
         run: pwsh -File tests/WebBrowserWasmBrowserSmoke/bin/Release/net10.0/playwright.ps1 install chromium
-      - name: Install Playwright Chromium on Windows
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
-        run: ./tests/WebBrowserWasmBrowserSmoke/bin/Release/net10.0/playwright.ps1 install chromium
       - name: Build browser WASM smoke probe
         run: dotnet build tests/WebBrowserWasmSmoke/WebBrowserWasmSmoke.csproj -c Release
       - name: Run browser WASM probe
-        if: matrix.os != 'windows-latest'
         run: |
           set -o pipefail
           python3 -c 'import subprocess; subprocess.run(["dotnet", "run", "--project", "tests/WebBrowserWasmSmoke/WebBrowserWasmSmoke.csproj", "-c", "Release", "--no-build", "--no-restore"], timeout=900, check=True)' 2>&1 | tee wasm-smoke.log
-      - name: Run browser WASM probe on Windows
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
-        run: |
-          dotnet run --project tests/WebBrowserWasmSmoke/WebBrowserWasmSmoke.csproj -c Release --no-build --no-restore 2>&1 | Tee-Object wasm-smoke.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload WASM smoke log
         if: always()
         uses: actions/upload-artifact@v4

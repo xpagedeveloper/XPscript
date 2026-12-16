@@ -24,9 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Windows
-            os: windows-latest
-            output: ./out/application-crypto.exe
           - name: Ubuntu
             os: ubuntu-latest
             output: ./out/application-crypto

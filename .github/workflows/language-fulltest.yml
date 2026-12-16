@@ -18,7 +18,7 @@ on:
         default: false
         type: boolean
       webiis_only:
-        description: 'Run the focused WebIIS packaging probe on Windows only'
+        description: 'Run the focused WebIIS packaging probe on Ubuntu'
         required: false
         default: false
         type: boolean
@@ -107,7 +107,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Install browser-WASM workload
-        if: matrix.os != 'windows-latest' && !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest')
+        if: !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest')
         run: dotnet workload install wasm-tools --skip-manifest-update
       - name: Build compiler
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
@@ -136,7 +136,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Install browser-WASM workload
-        if: ${{ matrix.os != 'windows-latest' && !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
         run: dotnet workload install wasm-tools --skip-manifest-update
       - name: Build compiler and diagnostic probe
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
@@ -175,7 +175,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Install browser-WASM workload
-        if: ${{ matrix.os != 'windows-latest' && !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
         run: dotnet workload install wasm-tools --skip-manifest-update
       - name: Build compiler and pipeline probes
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
@@ -200,26 +200,6 @@ jobs:
           ./.github/scripts/run-fulltests.ps1 -Suite language-pipeline
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  language-functions:
-    name: Language functions and parameters (windows-latest)
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build compiler
-        run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release
-      - name: Run language functions and parameters FullTest
-        timeout-minutes: 10
-        shell: pwsh
-        run: |
-          $env:XPSCRIPT_TEST_OUTPUT_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-language-functions-output'
-          $env:XPSCRIPT_TEMP_ROOT = Join-Path $env:RUNNER_TEMP 'xpscript-language-functions-temp'
-          ./.github/scripts/run-fulltests.ps1 -Suite language-functions
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
   language-runtime-semantics:
     name: Language runtime semantics (${{ matrix.os }})
     strategy:
@@ -236,7 +216,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Install browser-WASM workload
-        if: ${{ matrix.os != 'windows-latest' && !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
         run: dotnet workload install wasm-tools --skip-manifest-update
       - name: Build compiler and MCP probe
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
@@ -278,7 +258,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Install browser-WASM workload
-        if: ${{ matrix.os != 'windows-latest' && !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
         run: dotnet workload install wasm-tools --skip-manifest-update
       - name: Build compiler
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos && matrix.os == 'macos-latest') }}
@@ -308,7 +288,7 @@ jobs:
         shell: pwsh
         run: dotnet run --project ./tests/ast-lexer/AstLexerProbe.csproj -c Release
       - name: Verify WebIIS package isolation
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.webiis_only && matrix.os == 'windows-latest' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.webiis_only && matrix.os == 'ubuntu-latest' }}
         shell: pwsh
         run: dotnet run --project ./tests/WebIisPackageProbe/WebIisPackageProbe.csproj -c Release
       - name: Verify CLI command-line compatibility
