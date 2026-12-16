@@ -1,0 +1,10 @@
+Sub Main()
+    On Error Resume Next
+    GoSub worker
+    Print "CALLER_CONTINUED"
+    Print "GOSUB_CALLER_RESUME_NEXT_OK"
+    Exit Sub
+worker:
+    Error 5, "caller handles this"
+    Return
+End Sub
