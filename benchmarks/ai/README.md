@@ -22,4 +22,16 @@ Do not store secrets or private project data in source or diagnostics. Keep run 
 
 Task IDs must be unique within a dataset. Preserve published prompts and expected behavior. Add tasks in a new dataset version; changed requirements or expected behavior require a new task ID and version. Keep historical datasets available for longitudinal comparisons.
 
-The initial eight tasks are a seed corpus, not a measured baseline. Expected outputs are specifications, not observed test results. A runner, schema validation checks, capability checks and expanded category coverage remain to be implemented.
+The initial eight tasks are a seed corpus, not a measured baseline. Expected outputs are specifications, not observed test results. Offline schema and result validation is implemented. A compiler-integrated runner, capability checks and expanded category coverage remain to be implemented.
+
+## Offline validation
+
+From the repository root, using Python 3.10 or later:
+
+```sh
+python -m pip install -r benchmarks/ai/requirements.txt
+python benchmarks/ai/validate.py benchmarks/ai/v1/tasks.json
+python -m unittest discover -s benchmarks/ai -p 'test_*.py'
+```
+
+Pass result JSON paths after the dataset path to validate recorded attempts and compare observed stdout and exit codes against the task. This checks record consistency, not authenticity. The validator never runs the compiler, generated programs, or a model. Test records are synthetic fixtures, not measured benchmark results.
