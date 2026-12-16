@@ -1180,20 +1180,28 @@ if (args.Contains("--generated-build-failure-diagnostics-only"))
 }
 if (args.Contains("--android-prerequisite-validation-only"))
 {
-    var localAppData = Path.Combine(Path.GetTempPath(), "xps-android-prerequisite-probe");
+    var localAppData = Path.Combine(Path.GetTempPath(), "xps-android-prerequisite-probe", Guid.NewGuid().ToString("N"));
     var defaultSdk = Path.Combine(localAppData, "Android", "Sdk");
     Directory.CreateDirectory(defaultSdk);
-    if (TargetPrerequisiteValidator.ResolveAndroidSdkRoot(null, null, localAppData, true) != defaultSdk ||
-        TargetPrerequisiteValidator.ResolveAndroidSdkRoot(null, null, localAppData, false) is not null ||
-        TargetPrerequisiteValidator.ResolveAndroidSdkRoot("explicit-sdk", "android-home", localAppData, true) != "explicit-sdk" ||
-        TargetPrerequisiteValidator.ResolveAndroidToolPath("adb", "C:\\Android\\Sdk", null, true) != "C:\\Android\\Sdk\\platform-tools\\adb.exe" ||
-        TargetPrerequisiteValidator.ResolveAndroidToolPath("java", null, "C:\\Java\\jdk-21", true) != "C:\\Java\\jdk-21\\bin\\java.exe" ||
-        TargetPrerequisiteValidator.ResolveAndroidToolPath("java", null, null, true) != "java" ||
-        TargetPrerequisiteValidator.JavaVersionError("openjdk version \"21.0.4\" 2024-07-16") is not null ||
-        TargetPrerequisiteValidator.JavaVersionError("openjdk version \"25.0.4.1\" 2026-10-15") is null ||
-        TargetPrerequisiteValidator.JavaVersionError("unrecognized Java version") is null)
-        throw new InvalidOperationException("Android SDK discovery or JDK 21 prerequisite validation failed.");
-    Directory.Delete(Path.Combine(localAppData, "Android"), recursive: true);
+    if (TargetPrerequisiteValidator.ResolveAndroidSdkRoot(null, null, localAppData, true) != defaultSdk)
+        throw new InvalidOperationException("Windows default Android SDK discovery failed.");
+    if (TargetPrerequisiteValidator.ResolveAndroidSdkRoot(null, null, localAppData, false) is not null)
+        throw new InvalidOperationException("Unix Android SDK discovery must not use the Windows LocalAppData default.");
+    if (TargetPrerequisiteValidator.ResolveAndroidSdkRoot("explicit-sdk", "android-home", localAppData, true) != "explicit-sdk")
+        throw new InvalidOperationException("ANDROID_SDK_ROOT precedence failed.");
+    if (TargetPrerequisiteValidator.ResolveAndroidToolPath("adb", "C:\\Android\\Sdk", null, true) != "C:\\Android\\Sdk\\platform-tools\\adb.exe")
+        throw new InvalidOperationException("Windows adb path resolution failed.");
+    if (TargetPrerequisiteValidator.ResolveAndroidToolPath("java", null, "C:\\Java\\jdk-21", true) != "C:\\Java\\jdk-21\\bin\\java.exe")
+        throw new InvalidOperationException("Windows JAVA_HOME path resolution failed.");
+    if (TargetPrerequisiteValidator.ResolveAndroidToolPath("java", null, null, true) != "java")
+        throw new InvalidOperationException("Java PATH fallback failed.");
+    if (TargetPrerequisiteValidator.JavaVersionError("openjdk version \"21.0.4\" 2024-07-16") is not null)
+        throw new InvalidOperationException("Valid JDK 21 version was rejected.");
+    if (TargetPrerequisiteValidator.JavaVersionError("openjdk version \"25.0.4.1\" 2026-10-15") is null)
+        throw new InvalidOperationException("Unsupported JDK 25 version was accepted.");
+    if (TargetPrerequisiteValidator.JavaVersionError("unrecognized Java version") is null)
+        throw new InvalidOperationException("Unparseable Java version was accepted.");
+    Directory.Delete(localAppData, recursive: true);
     Console.WriteLine("AST_ANDROID_PREREQUISITE_VALIDATION_OK");
     return;
 }
