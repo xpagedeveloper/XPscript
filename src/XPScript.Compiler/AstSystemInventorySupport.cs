@@ -66,6 +66,16 @@ internal static class AstSystemInventorySupport
                 "warning: SystemInventory executes on the server for this web target. " +
                 "The returned inventory describes the server host, not the client device.");
     }
+
+    internal static void WarnForWebExecution(IncludeSourcePreprocessor.SourcePackage package)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        if (package.Files.Any(file => file.Syntax is not null && Uses(file.Syntax)) &&
+            package.Files.Any(file => WebExecutionMarker.IsMatch(file.Source)))
+            Console.Error.WriteLine(
+                "warning: SystemInventory executes on the server for this web target. " +
+                "The returned inventory describes the server host, not the client device.");
+    }
     internal static string? RuntimeType(string name) => Names.FirstOrDefault(n => n.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } canonical
         ? "XPScript" + canonical : null;
     internal static IEnumerable<CompilerSymbolDefinition> Catalog => AstNativeObjectSurface.Catalog(Names, Members, LanguageType);

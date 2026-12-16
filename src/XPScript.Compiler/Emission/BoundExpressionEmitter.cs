@@ -54,6 +54,8 @@ public sealed class BoundExpressionEmitter
         BoundNameExpression name when name.Symbol is VariableSymbol && name.SemanticType.Name == "Application" => "XPScriptApplicationRuntime.Namespace",
         BoundNameExpression name when name.Symbol is VariableSymbol { Name: "Me" } => "this",
         BoundNameExpression name when name.Symbol is VariableSymbol { Name: "Parent" } => "base",
+        BoundNameExpression name when name.Symbol is TypeSymbol && AstJsonValidationSupport.RuntimeType(name.SemanticType.Name) is { } jsonType => jsonType,
+        BoundNameExpression name when name.Symbol is FieldSymbol { IsModuleField: true } => $"Program.{name.Symbol.Name}",
         BoundNameExpression name => _aliases.TryGetValue(name.Symbol, out var alias) ? alias.Value
             : name.Symbol is LocalSymbol { StaticStorageName: { } storage } ? storage : name.Symbol.Name,
         BoundMemberAccessExpression member when TryGetSystemQualifiedName(member, out var systemName) => systemName,
@@ -407,8 +409,6 @@ public sealed class BoundExpressionEmitter
         }
         if (functionName.Equals("StrTemplate", StringComparison.OrdinalIgnoreCase)) functionName = "Program.StrTemplate";
         if (functionName.Equals("Seek", StringComparison.OrdinalIgnoreCase)) functionName = "Program.Seek";
-        if (call.Target is BoundNameExpression { Symbol: TypeSymbol { Name: "XPJsonSchema" } } && call.Function.Name is "Parse" or "FromJson")
-            return $"XPScriptJsonSchema.{call.Function.Name}({string.Join(", ", arguments)})";
         if (call.Target is null && functionName.Equals("CDate", StringComparison.OrdinalIgnoreCase))
             return $"Program.CDate({string.Join(", ", arguments)})";
         if (call.Target is null && functionName.ToUpperInvariant() is "CSTR" or "CINT" or "CLNG" or "CDBL" or "CBOOL" or "CBYTE" or "CCUR" or "CSNG" or "CVAR" or "CDATE" or "LEN" or "LENB" or "TRIM" or "UCASE" or "LCASE" or "ENVIRON" or "ISARRAY" or "ISDATE" or "ISNUMERIC")

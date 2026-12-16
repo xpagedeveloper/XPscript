@@ -5,10 +5,11 @@ namespace XPScript.Compiler;
 internal sealed class ClassOverloadValidator
 {
     private sealed record Parameter(string Name, string Type, bool IsArray, bool IsOptional, bool IsByRef);
-    private sealed record Method(string ClassName, string Name, bool IsFunction, IReadOnlyList<Parameter> Parameters, int Line);
-    private sealed record InheritanceMember(string Name, string Kind, string Visibility, int Line);
+    private sealed record SourceLocation(string Path, int Line, string Text);
+    private sealed record Method(string ClassName, string Name, bool IsFunction, IReadOnlyList<Parameter> Parameters, SourceLocation Location);
+    private sealed record InheritanceMember(string Name, string Kind, string Visibility, SourceLocation Location);
     private sealed record InheritanceClass(string Name, string? BaseName, Dictionary<string, List<InheritanceMember>> Members);
-    private sealed record OverrideMember(string ClassName, string Name, string Kind, string Visibility, string Signature, int Line);
+    private sealed record OverrideMember(string ClassName, string Name, string Kind, string Visibility, string Signature, SourceLocation Location);
 
     private static readonly Dictionary<string, int> NumericRank = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -17,17 +18,43 @@ internal sealed class ClassOverloadValidator
 
     public void Validate(string source, string sourceName, CompilationUnitSyntax syntax)
     {
-        var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        ValidateMemberConflicts(syntax, source, lines, sourceName);
-        ValidateParentVisibility(syntax, source, lines, sourceName);
-        ValidateOverrideSignatures(syntax, source, lines, sourceName);
-        var methods = CollectMethods(syntax, source);
+        var sourceContexts = BuildSourceContexts(syntax, sourceName, source);
+        SourceLocation Location(SyntaxNode node) => sourceContexts.TryGetValue(node, out var context)
+            ? LocationAt(context.Path, context.Source, node.Span.Start)
+            : LocationAt(sourceName, source, node.Span.Start);
+        ValidateMemberConflicts(syntax, Location);
+        ValidateParentVisibility(syntax, Location, sourceContexts);
+        ValidateOverrideSignatures(syntax, Location);
+        var methods = CollectMethods(syntax, Location);
         if (methods.Count == 0) return;
-        ValidateDuplicateSignatures(methods, source, sourceName);
-        ValidateCalls(syntax, source, methods, sourceName);
+        ValidateDuplicateSignatures(methods);
+        ValidateCalls(syntax, methods, Location, sourceContexts);
     }
 
-    private static void ValidateOverrideSignatures(CompilationUnitSyntax syntax, string source, string[] lines, string sourceName)
+    private sealed record SourceContext(string Path, string Source);
+
+    private static Dictionary<SyntaxNode, SourceContext> BuildSourceContexts(CompilationUnitSyntax syntax, string sourceName, string source)
+    {
+        var contexts = new Dictionary<SyntaxNode, SourceContext>(ReferenceEqualityComparer.Instance);
+        if (syntax.SourceFragments.Count == 0)
+        {
+            foreach (var node in SyntaxNodeTraversal.Descendants(syntax).Append(syntax)) contexts[node] = new SourceContext(sourceName, source);
+            return contexts;
+        }
+        foreach (var fragment in syntax.SourceFragments)
+            foreach (var node in SyntaxNodeTraversal.Descendants(fragment.Syntax).Append(fragment.Syntax))
+                contexts[node] = new SourceContext(fragment.SourcePath, fragment.Source);
+        return contexts;
+    }
+
+    private static SourceLocation LocationAt(string sourceName, string source, int offset)
+    {
+        var line = LineNumberAt(source, offset);
+        var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        return new SourceLocation(sourceName, line, line > 0 && line <= lines.Length ? lines[line - 1] : string.Empty);
+    }
+
+    private static void ValidateOverrideSignatures(CompilationUnitSyntax syntax, Func<SyntaxNode, SourceLocation> location)
     {
         var bases = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var members = new Dictionary<string, List<OverrideMember>>(StringComparer.OrdinalIgnoreCase);
@@ -49,14 +76,14 @@ internal sealed class ClassOverloadValidator
                         classMembers.Add(new OverrideMember(className, sub.Identifier.Text, "Sub",
                             NormalizeVisibilityForInheritance(sub.Visibility?.Text ?? string.Empty),
                             BuildOverrideParameterSignature(ParseParameters(sub.Parameters)) + "->",
-                            LineNumberAt(source, sub.SubKeyword.Span.Start)));
+                            location(sub)));
                         break;
                     case FunctionDeclarationSyntax function when !IsConstructorOrDestructor(function.Identifier.Text):
                         classMembers.Add(new OverrideMember(className, function.Identifier.Text, "Function",
                             NormalizeVisibilityForInheritance(function.Visibility?.Text ?? string.Empty),
                             BuildOverrideParameterSignature(ParseParameters(function.Parameters)) + "->" +
                             NormalizeType(function.ReturnType?.Identifier.Text ?? "Variant"),
-                            LineNumberAt(source, function.FunctionKeyword.Span.Start)));
+                            location(function)));
                         break;
                     case PropertyDeclarationSyntax property:
                         var accessor = property.AccessorKeyword.Text.ToUpperInvariant();
@@ -64,7 +91,7 @@ internal sealed class ClassOverloadValidator
                         var signature = accessor + ":" + BuildOverrideParameterSignature(ParseParameters(property.Parameters)) + "->" + type;
                         classMembers.Add(new OverrideMember(className, property.Identifier.Text, "Property",
                             NormalizeVisibilityForInheritance(property.Visibility?.Text ?? string.Empty), signature,
-                            LineNumberAt(source, property.PropertyKeyword.Span.Start)));
+                            location(property)));
                         break;
                 }
             }
@@ -82,13 +109,13 @@ internal sealed class ClassOverloadValidator
                 if (inherited.Any(parent => parent.Kind.Equals(child.Kind, StringComparison.OrdinalIgnoreCase) && parent.Signature.Equals(child.Signature, StringComparison.OrdinalIgnoreCase)))
                     continue;
 
-                var original = lines[child.Line - 1];
-                var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(original).TrimEnd();
+                var memberLocation = child.Location;
+                var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(memberLocation.Text).TrimEnd();
                 var description = $"Class '{child.ClassName}' has an incompatible override for inherited member '{child.Name}'.";
                 var diagnostic = new CompileDiagnostic
                 {
-                    File = sourceName,
-                    Line = child.Line,
+                    File = Path.GetFileName(memberLocation.Path),
+                    Line = memberLocation.Line,
                     Position = 1,
                     Description = description,
                     DiagnosticCode = CompilerDiagnosticCodes.ConflictingClassMember,
@@ -181,7 +208,8 @@ internal sealed class ClassOverloadValidator
         return [];
     }
 
-    private static void ValidateParentVisibility(CompilationUnitSyntax syntax, string source, string[] lines, string sourceName)
+    private static void ValidateParentVisibility(CompilationUnitSyntax syntax, Func<SyntaxNode, SourceLocation> location,
+        IReadOnlyDictionary<SyntaxNode, SourceContext> sourceContexts)
     {
         var classes = new Dictionary<string, InheritanceClass>(StringComparer.OrdinalIgnoreCase);
         foreach (var declaration in syntax.Declarations.OfType<ClassDeclarationSyntax>())
@@ -196,22 +224,22 @@ internal sealed class ClassOverloadValidator
                     case ConstructorDeclarationSyntax constructor:
                         AddInheritanceMember(current, new InheritanceMember("New", "Constructor",
                             NormalizeVisibilityForInheritance(constructor.Visibility?.Text ?? string.Empty),
-                            LineNumberAt(source, constructor.SubKeyword.Span.Start)));
+                            location(constructor)));
                         break;
                     case SubDeclarationSyntax sub when !sub.Identifier.Text.Equals("Delete", StringComparison.OrdinalIgnoreCase):
                         AddInheritanceMember(current, new InheritanceMember(sub.Identifier.Text, "Sub",
                             NormalizeVisibilityForInheritance(sub.Visibility?.Text ?? string.Empty),
-                            LineNumberAt(source, sub.SubKeyword.Span.Start)));
+                            location(sub)));
                         break;
                     case FunctionDeclarationSyntax function when !function.Identifier.Text.Equals("Delete", StringComparison.OrdinalIgnoreCase):
                         AddInheritanceMember(current, new InheritanceMember(function.Identifier.Text, "Function",
                             NormalizeVisibilityForInheritance(function.Visibility?.Text ?? string.Empty),
-                            LineNumberAt(source, function.FunctionKeyword.Span.Start)));
+                            location(function)));
                         break;
                     case PropertyDeclarationSyntax property:
                         AddInheritanceMember(current, new InheritanceMember(property.Identifier.Text, "Property",
                             NormalizeVisibilityForInheritance(property.Visibility?.Text ?? string.Empty),
-                            LineNumberAt(source, property.PropertyKeyword.Span.Start)));
+                            location(property)));
                         break;
                 }
             }
@@ -237,15 +265,16 @@ internal sealed class ClassOverloadValidator
                     if (name.Equals("New", StringComparison.OrdinalIgnoreCase))
                         continue;
 
-                    var lineNumber = LineNumberAt(source, access.Span.Start);
-                    var position = ColumnNumberAt(source, access.Span.Start);
-                    var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(lines[lineNumber - 1]).TrimEnd();
+                    var sourceLocation = location(access);
+                    var lineNumber = sourceLocation.Line;
+                    var position = ColumnNumberAt(sourceContexts.TryGetValue(access, out var owner) ? owner.Source : string.Empty, access.Span.Start);
+                    var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(sourceLocation.Text).TrimEnd();
                     if (!baseClass.Members.TryGetValue(name, out var members) || members.Count == 0)
                     {
                         var description = $"Parent base type '{baseClass.Name}' has no member '{name}'.";
                         var diagnostic = new CompileDiagnostic
                         {
-                            File = sourceName,
+                            File = Path.GetFileName(sourceLocation.Path),
                             Line = lineNumber,
                             Position = position,
                             Description = description,
@@ -269,7 +298,7 @@ internal sealed class ClassOverloadValidator
                     var privateDescription = $"Parent cannot access Private base member '{baseClass.Name}.{name}'.";
                     var privateDiagnostic = new CompileDiagnostic
                     {
-                        File = sourceName,
+                        File = Path.GetFileName(sourceLocation.Path),
                         Line = lineNumber,
                         Position = position,
                         Description = privateDescription,
@@ -301,23 +330,21 @@ internal sealed class ClassOverloadValidator
     private static string NormalizeVisibilityForInheritance(string value) =>
         value.Equals("Private", StringComparison.OrdinalIgnoreCase) ? "Private" : "Public";
 
-    private static void ValidateMemberConflicts(CompilationUnitSyntax syntax, string source, string[] lines, string sourceName)
+    private static void ValidateMemberConflicts(CompilationUnitSyntax syntax, Func<SyntaxNode, SourceLocation> location)
     {
         foreach (var declaration in syntax.Declarations.OfType<ClassDeclarationSyntax>())
         {
-            var members = new Dictionary<string, (string Kind, int Line)>(StringComparer.OrdinalIgnoreCase);
+            var members = new Dictionary<string, (string Kind, SourceLocation Location)>(StringComparer.OrdinalIgnoreCase);
             foreach (var member in declaration.Members.OrderBy(member => member.Span.Start))
             {
-                var (name, kind, start) = member switch
+                var (name, kind) = member switch
                 {
-                    FieldDeclarationSyntax field => (field.Identifier.Text, "field", field.Span.Start),
-                    PropertyDeclarationSyntax property => (property.Identifier.Text, "property", property.PropertyKeyword.Span.Start),
-                    _ => (string.Empty, string.Empty, -1)
+                    FieldDeclarationSyntax field => (field.Identifier.Text, "field"),
+                    PropertyDeclarationSyntax property => (property.Identifier.Text, "property"),
+                    _ => (string.Empty, string.Empty)
                 };
-                if (start < 0) continue;
-                var lineNumber = LineNumberAt(source, start);
-                ValidateMemberKind(name, kind, declaration.Identifier.Text, lineNumber,
-                    lines[lineNumber - 1], sourceName, members);
+                if (name.Length == 0) continue;
+                ValidateMemberKind(name, kind, declaration.Identifier.Text, location(member), members);
             }
         }
     }
@@ -326,20 +353,18 @@ internal sealed class ClassOverloadValidator
         string name,
         string kind,
         string className,
-        int lineNumber,
-        string original,
-        string sourceName,
-        Dictionary<string, (string Kind, int Line)> members)
+        SourceLocation location,
+        Dictionary<string, (string Kind, SourceLocation Location)> members)
     {
         if (members.TryGetValue(name, out var previous))
         {
             if (previous.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)) return;
-            var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(original).TrimEnd();
-            var description = $"Class '{className}' cannot declare field and property '{name}' with the same name; the conflicting {previous.Kind} was declared on line {previous.Line}.";
+            var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(location.Text).TrimEnd();
+            var description = $"Class '{className}' cannot declare field and property '{name}' with the same name; the conflicting {previous.Kind} was declared in {Path.GetFileName(previous.Location.Path)} on line {previous.Location.Line}.";
             var diagnostic = new CompileDiagnostic
             {
-                File = sourceName,
-                Line = lineNumber,
+                File = Path.GetFileName(location.Path),
+                Line = location.Line,
                 Position = 1,
                 Description = description,
                 DiagnosticCode = CompilerDiagnosticCodes.ConflictingClassMember,
@@ -350,7 +375,8 @@ internal sealed class ClassOverloadValidator
                     new() { Name = "symbol", Value = name },
                     new() { Name = "symbolKind", Value = kind },
                     new() { Name = "conflictingSymbolKind", Value = previous.Kind },
-                    new() { Name = "previousLine", Value = previous.Line.ToString() }
+                    new() { Name = "previousFile", Value = Path.GetFileName(previous.Location.Path) },
+                    new() { Name = "previousLine", Value = previous.Location.Line.ToString() }
                 ],
                 SourceCode = safeSource,
                 MarkedCode = safeSource + Environment.NewLine + "^"
@@ -358,10 +384,10 @@ internal sealed class ClassOverloadValidator
             throw new CompilerException(description, CompilerDiagnosticCodes.ConflictingClassMember, "member-resolution", [diagnostic]);
         }
 
-        members[name] = (kind, lineNumber);
+        members[name] = (kind, location);
     }
 
-    private static List<Method> CollectMethods(CompilationUnitSyntax syntax, string source)
+    private static List<Method> CollectMethods(CompilationUnitSyntax syntax, Func<SyntaxNode, SourceLocation> location)
     {
         var result = new List<Method>();
         foreach (var declaration in syntax.Declarations.OfType<ClassDeclarationSyntax>())
@@ -371,11 +397,11 @@ internal sealed class ClassOverloadValidator
                 var method = member switch
                 {
                     SubDeclarationSyntax sub => new Method(declaration.Identifier.Text, sub.Identifier.Text, false,
-                        ParseParameters(sub.Parameters), LineNumberAt(source, sub.Identifier.Span.Start)),
+                        ParseParameters(sub.Parameters), location(sub)),
                     FunctionDeclarationSyntax function => new Method(declaration.Identifier.Text, function.Identifier.Text, true,
-                        ParseParameters(function.Parameters), LineNumberAt(source, function.Identifier.Span.Start)),
+                        ParseParameters(function.Parameters), location(function)),
                     ConstructorDeclarationSyntax constructor => new Method(declaration.Identifier.Text, "New", false,
-                        ParseParameters(constructor.Parameters), LineNumberAt(source, constructor.NewKeyword.Span.Start)),
+                        ParseParameters(constructor.Parameters), location(constructor)),
                     _ => null
                 };
                 if (method is not null && !IsConstructorOrDestructor(method.Name)) result.Add(method);
@@ -384,9 +410,8 @@ internal sealed class ClassOverloadValidator
         return result;
     }
 
-    private static void ValidateDuplicateSignatures(IReadOnlyList<Method> methods, string source, string sourceName)
+    private static void ValidateDuplicateSignatures(IReadOnlyList<Method> methods)
     {
-        var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         foreach (var group in methods.GroupBy(m => (m.ClassName.ToUpperInvariant(), m.Name.ToUpperInvariant())))
         {
             var seen = new Dictionary<string, Method>(StringComparer.OrdinalIgnoreCase);
@@ -395,12 +420,12 @@ internal sealed class ClassOverloadValidator
                 var signature = string.Join("|", method.Parameters.Select(p => $"{EffectiveClrType(p.Type)}:{p.IsArray}:{p.IsByRef}"));
                 if (seen.TryGetValue(signature, out var previous))
                 {
-                    var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(lines[method.Line - 1]).TrimEnd();
-                    var description = $"Duplicate overload '{method.ClassName}.{method.Name}' has the same effective parameter signature as line {previous.Line}.";
+                    var safeSource = CompilerDiagnosticRedaction.MaskStringLiterals(method.Location.Text).TrimEnd();
+                    var description = $"Duplicate overload '{method.ClassName}.{method.Name}' has the same effective parameter signature as {Path.GetFileName(previous.Location.Path)} line {previous.Location.Line}.";
                     var diagnostic = new CompileDiagnostic
                     {
-                        File = sourceName,
-                        Line = method.Line,
+                        File = Path.GetFileName(method.Location.Path),
+                        Line = method.Location.Line,
                         Position = 1,
                         Description = description,
                         DiagnosticCode = CompilerDiagnosticCodes.DuplicateOverload,
@@ -411,7 +436,8 @@ internal sealed class ClassOverloadValidator
                             new() { Name = "symbol", Value = method.Name },
                             new() { Name = "symbolKind", Value = "method" },
                             new() { Name = "signature", Value = FormatSignature(method) },
-                            new() { Name = "previousLine", Value = previous.Line.ToString() }
+                            new() { Name = "previousFile", Value = Path.GetFileName(previous.Location.Path) },
+                            new() { Name = "previousLine", Value = previous.Location.Line.ToString() }
                         ],
                         SourceCode = safeSource,
                         MarkedCode = safeSource + Environment.NewLine + "^"
@@ -423,9 +449,10 @@ internal sealed class ClassOverloadValidator
         }
     }
 
-    private static void ValidateCalls(CompilationUnitSyntax syntax, string source, IReadOnlyList<Method> methods, string sourceName)
+    private static void ValidateCalls(CompilationUnitSyntax syntax, IReadOnlyList<Method> methods,
+        Func<SyntaxNode, SourceLocation> location,
+        IReadOnlyDictionary<SyntaxNode, SourceContext> sourceContexts)
     {
-        var sourceLines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         foreach (var declaration in syntax.Declarations)
         {
             if (declaration is ClassDeclarationSyntax classDeclaration)
@@ -488,15 +515,15 @@ internal sealed class ClassOverloadValidator
                 if (candidates.Length < 2) continue;
 
                 var arguments = call.Arguments;
-                var lineNumber = LineNumberAt(source, call.Span.Start);
-                var original = lineNumber <= sourceLines.Length ? sourceLines[lineNumber - 1] : string.Empty;
-                ResolveCall(candidates, arguments, variables, sourceName, lineNumber,
-                    CompilerDiagnosticRedaction.MaskStringLiterals(original).TrimEnd(), target + "." + member.NameToken.Text);
+                var callLocation = location(call);
+                ResolveCall(candidates, arguments, variables, callLocation,
+                    CompilerDiagnosticRedaction.MaskStringLiterals(callLocation.Text).TrimEnd(), target + "." + member.NameToken.Text);
             }
         }
     }
 
-    private static void ResolveCall(IReadOnlyList<Method> candidates, IReadOnlyList<ExpressionSyntax> arguments, Dictionary<string, (string Type, bool IsArray)> variables, string sourceName, int lineNumber, string original, string displayName)
+    private static void ResolveCall(IReadOnlyList<Method> candidates, IReadOnlyList<ExpressionSyntax> arguments,
+        Dictionary<string, (string Type, bool IsArray)> variables, SourceLocation location, string original, string displayName)
     {
         var scored = new List<(Method Method, int Score)>();
         foreach (var candidate in candidates)
@@ -522,7 +549,7 @@ internal sealed class ClassOverloadValidator
         {
             var supplied = string.Join(", ", arguments.Select(a => InferType(a, variables)?.Type ?? "Unknown"));
             throw OverloadDiagnosticException(
-                sourceName, lineNumber, safeSource,
+                location, safeSource,
                 $"No overload of '{displayName}' matches supplied signature ({supplied}).",
                 CompilerDiagnosticCodes.NoMatchingOverload,
                 displayName, supplied, candidates);
@@ -531,7 +558,7 @@ internal sealed class ClassOverloadValidator
         var best = scored.Where(x => x.Score == bestScore).ToArray();
         if (best.Length > 1)
             throw OverloadDiagnosticException(
-                sourceName, lineNumber, safeSource,
+                location, safeSource,
                 $"Ambiguous overload call '{displayName}'; {best.Length} overloads are equally specific.",
                 CompilerDiagnosticCodes.AmbiguousOverload,
                 displayName,
@@ -541,8 +568,7 @@ internal sealed class ClassOverloadValidator
 
 
     private static CompilerException OverloadDiagnosticException(
-        string sourceName,
-        int lineNumber,
+        SourceLocation location,
         string safeSource,
         string description,
         string diagnosticCode,
@@ -562,8 +588,8 @@ internal sealed class ClassOverloadValidator
 
         var diagnostic = new CompileDiagnostic
         {
-            File = sourceName,
-            Line = lineNumber,
+            File = Path.GetFileName(location.Path),
+            Line = location.Line,
             Position = 1,
             Description = description,
             DiagnosticCode = diagnosticCode,

@@ -18,6 +18,144 @@ string GetProbeRoot(string repository, string key)
     return root;
 }
 
+if (args.Contains("--debug-diagnostics-only", StringComparer.Ordinal))
+{
+    var repository = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal)) ?? ".");
+    var compilerPath = args.FirstOrDefault(arg => arg.StartsWith("--compiler=", StringComparison.Ordinal)) is { } compilerOverride
+        ? Path.GetFullPath(compilerOverride["--compiler=".Length..])
+        : Path.Combine(repository, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
+    var root = GetProbeRoot(repository, "debug");
+    var start = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        UseShellExecute = false, WorkingDirectory = repository
+    };
+    start.Environment["XPSCRIPT_TEMP_ROOT"] = root;
+    start.ArgumentList.Add(compilerPath);
+    start.ArgumentList.Add("mcp");
+    using var server = Process.Start(start) ?? throw new Exception("Could not start debug diagnostics MCP probe.");
+    var serverError = server.StandardError.ReadToEndAsync();
+    async Task<JsonElement> RequestAsync(object request)
+    {
+        await server.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request));
+        await server.StandardInput.FlushAsync();
+        using var response = JsonDocument.Parse(await server.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15))
+            ?? throw new Exception("Debug diagnostics MCP server closed stdout."));
+        return response.RootElement.Clone();
+    }
+    await RequestAsync(new { jsonrpc="2.0", id=1, method="initialize", @params=new { protocolVersion="2025-06-18", capabilities=new { }, clientInfo=new { name="debug-diagnostics-probe", version="1" } } });
+    await server.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+    await server.StandardInput.FlushAsync();
+    const string source = "Sub Main()\n    Print missingValue\nEnd Sub";
+    async Task<JsonElement> ValidateAsync(bool debug) => await RequestAsync(new
+    {
+        jsonrpc="2.0", id=debug ? 2 : 3, method="tools/call",
+        @params=new { name="xpscript_ast_validate", arguments=new { source, filename="ast-debug-diagnostics.xps", debug } }
+    });
+    var debugResponse = await ValidateAsync(true);
+    if (!debugResponse.TryGetProperty("result", out var debugResult) ||
+        !debugResult.TryGetProperty("structuredContent", out var debugStructured) ||
+        !debugStructured.TryGetProperty("errors", out var debugErrors) || debugErrors.ValueKind != JsonValueKind.Array || debugErrors.GetArrayLength() == 0)
+        throw new Exception("MCP debug validation did not return a structured compiler error. Response: " + debugResponse.GetRawText());
+    var debugError = debugErrors[0];
+    var debugProperties = debugError.TryGetProperty("properties", out var debugPropertyArray) && debugPropertyArray.ValueKind == JsonValueKind.Array
+        ? debugPropertyArray.EnumerateArray()
+        : Enumerable.Empty<JsonElement>();
+    var details = debugProperties.Where(property => property.GetProperty("name").GetString() == "debugDetails")
+        .Select(property => property.GetProperty("value").GetString()).SingleOrDefault();
+    var normalResponse = await ValidateAsync(false);
+    if (!normalResponse.TryGetProperty("result", out var normalResult) ||
+        !normalResult.TryGetProperty("structuredContent", out var normalStructured) ||
+        !normalStructured.TryGetProperty("errors", out var normalErrors) || normalErrors.ValueKind != JsonValueKind.Array || normalErrors.GetArrayLength() == 0)
+        throw new Exception("MCP normal validation did not return a structured compiler error. Response: " + normalResponse.GetRawText());
+    var normalError = normalErrors[0];
+    var normalProperties = normalError.GetProperty("properties");
+    if (debugError.GetProperty("diagnosticCode").GetString() != "XPS2008" || string.IsNullOrWhiteSpace(details) ||
+        !details.Contains("CompilerException", StringComparison.Ordinal) || !details.Contains("Undefined variable 'missingValue'", StringComparison.Ordinal) ||
+        normalProperties.ValueKind != JsonValueKind.Null && normalProperties.EnumerateArray().Any(property => property.GetProperty("name").GetString() == "debugDetails"))
+        throw new Exception("MCP debug mode must return the actual compiler exception while normal mode omits debug details. Response: " + debugResponse.GetRawText());
+    server.StandardInput.Close();
+    await server.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+    if (server.ExitCode != 0) throw new Exception("Debug diagnostics MCP exited with an error: " + await serverError);
+    Console.WriteLine("MCP_DEBUG_EXCEPTION_DETAILS_OK");
+    return;
+}
+
+if (args.Contains("--ast-debug-details-only", StringComparer.Ordinal))
+{
+    var repository = Path.GetFullPath(args.FirstOrDefault(arg => !arg.StartsWith("--", StringComparison.Ordinal)) ?? ".");
+    var compilerPath = args.FirstOrDefault(arg => arg.StartsWith("--compiler=", StringComparison.Ordinal)) is { } compilerOverride
+        ? Path.GetFullPath(compilerOverride["--compiler=".Length..])
+        : Path.Combine(repository, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
+    var start = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        UseShellExecute = false, WorkingDirectory = repository
+    };
+    start.ArgumentList.Add(compilerPath);
+    start.ArgumentList.Add("mcp");
+    using var server = Process.Start(start) ?? throw new Exception("Could not start AST debug details MCP probe.");
+    var serverError = server.StandardError.ReadToEndAsync();
+    async Task<JsonElement> RequestAsync(object request)
+    {
+        await server.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request));
+        await server.StandardInput.FlushAsync();
+        using var response = JsonDocument.Parse(await server.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15))
+            ?? throw new Exception("AST debug details MCP server closed stdout."));
+        return response.RootElement.Clone();
+    }
+    await RequestAsync(new { jsonrpc="2.0", id=1, method="initialize", @params=new { protocolVersion="2025-06-18", capabilities=new { }, clientInfo=new { name="ast-debug-details-probe", version="1" } } });
+    await server.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+    await server.StandardInput.FlushAsync();
+    const string source = "Sub Main()\n    Print missingValue\nEnd Sub";
+    async Task<JsonElement> ValidateAsync(bool debug) => await RequestAsync(new
+    {
+        jsonrpc="2.0", id=debug ? 280 : 281, method="tools/call",
+        @params=new { name="xpscript_ast_validate", arguments=new { source, filename="ast-internal-error.xps", debug } }
+    });
+    var debugResponse = await ValidateAsync(true);
+    var debugError = debugResponse.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
+    var debugDetails = debugError.GetProperty("properties").EnumerateArray()
+        .Single(property => property.GetProperty("name").GetString() == "debugDetails").GetProperty("value").GetString();
+    var normalResponse = await ValidateAsync(false);
+    var normalError = normalResponse.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
+    var normalProperties = normalError.GetProperty("properties");
+    if (debugError.GetProperty("diagnosticCode").GetString() != "XPS2008" ||
+        string.IsNullOrWhiteSpace(debugDetails) || !debugDetails.Contains("CompilerException", StringComparison.Ordinal) ||
+        !debugDetails.Contains("Undefined variable 'missingValue'", StringComparison.Ordinal) ||
+        normalProperties.ValueKind != JsonValueKind.Null && normalProperties.EnumerateArray().Any(property => property.GetProperty("name").GetString() == "debugDetails"))
+        throw new Exception("AST MCP debug details should contain the real compiler exception while normal mode omits them: " + debugResponse.GetRawText());
+    server.StandardInput.Close();
+    await server.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+    if (server.ExitCode != 0) throw new Exception("AST debug details MCP exited with an error: " + await serverError);
+    Console.WriteLine("MCP_AST_DEBUG_DETAILS_OK");
+    return;
+}
+
+if (args.Length > 0 && args[0] != "--fixture-only" && !args.Any(arg => arg.StartsWith("--", StringComparison.Ordinal)))
+{
+    var repository = Path.GetFullPath(args[0]);
+    var compilerPath = Path.Combine(repository, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll");
+    var preflight = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardOutput = true, RedirectStandardError = true,
+        UseShellExecute = false, WorkingDirectory = repository
+    };
+    preflight.ArgumentList.Add(Path.Combine(repository, "tests", "CompilerMcpProtocolProbe", "bin", "Release", "net10.0", "CompilerMcpProtocolProbe.dll"));
+    preflight.ArgumentList.Add(repository);
+    preflight.ArgumentList.Add("--ast-debug-details-only");
+    preflight.ArgumentList.Add("--compiler=" + compilerPath);
+    using var process = Process.Start(preflight) ?? throw new Exception("Could not start MCP AST debug preflight.");
+    var outputTask = process.StandardOutput.ReadToEndAsync();
+    var errorTask = process.StandardError.ReadToEndAsync();
+    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
+    var output = await outputTask;
+    var error = await errorTask;
+    if (process.ExitCode != 0 || !output.Contains("MCP_AST_DEBUG_DETAILS_OK", StringComparison.Ordinal))
+        throw new Exception("MCP AST debug details preflight failed before the protocol matrix. " + output + error);
+    Console.WriteLine("MCP_AST_DEBUG_DETAILS_PREFLIGHT_OK");
+}
+
 async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, string fixtureName, string[] expected, bool execute = true, string? expectedRuntimeFailure = null)
 {
     var root = GetProbeRoot(repository, "runtime");
@@ -89,6 +227,8 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         "application-newline" => Path.Combine("tests", "ast-compat", "14-application-newline.xps"),
         "15-goto-loop" => Path.Combine("tests", "ast-compat", "15-goto-loop.xps"),
         "gosub-resume-next" => Path.Combine("tests", "ast-compile-probe", "gosub-on-error.xps"),
+        "gosub-resume-current" => Path.Combine("tests", "ast-compile-probe", "gosub-resume-current.xps"),
+        "gosub-caller-resume-next" => Path.Combine("tests", "ast-compile-probe", "gosub-caller-resume-next.xps"),
         "gosub-resume-next-loop" => Path.Combine("tests", "ast-compile-probe", "gosub-resume-next-loop.xps"),
         "archive-case-sensitivity-regression" => Path.Combine("demo", "archive", "archive-case-sensitivity-regression.xps"),
         "archive-extended-memory-write" => Path.Combine("demo", "archive", "archive-extended-memory-write.xps"),
@@ -96,6 +236,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
         "notes-session-constructor-forms" => Path.Combine("tests", "ast-compile-probe", "notes-session-constructor-forms.xps"),
         "notes-session-core-next" => Path.Combine("tests", "ast-compile-probe", "notes-session-core-next.xps"),
         "notes-session-identity" => Path.Combine("tests", "ast-compile-probe", "notes-session-identity.xps"),
+        "notes-variant-document-value-read" => Path.Combine("tests", "ast-compile-probe", "notes-variant-document-value-read.xps"),
         "notes-agent-runtime-test" => Path.Combine("samples", "notes-agent-runtime-test.xps"),
         "networktools-local-safe" => Path.Combine("tests", "ast-compile-probe", "networktools-local-safe.xps"),
         "systeminventory-local-smoke" => Path.Combine("samples", "systeminventory-local-smoke.xps"),
@@ -161,7 +302,7 @@ async Task RunFocusedRuntimeProbeAsync(string repository, string compilerPath, s
     foreach (var tool in new[] { "xpscript_ast_validate", "xpscript_compile" })
     {
         var arguments = new Dictionary<string, object?> { ["source"] = source, ["filename"] = fixtureName + ".xps" };
-        if (tool == "xpscript_compile") arguments["outputDirectory"] = Path.Combine(root, "generated");
+        if (tool == "xpscript_compile") arguments["outputDirectory"] = Path.Combine(root, "mcp-artifacts", fixtureName);
         var response = await CallAsync(new { jsonrpc="2.0", id=tool, method="tools/call", @params=new { name=tool, arguments } });
         var content = response.GetProperty("result").GetProperty("structuredContent");
         if (content.GetProperty("result").GetString() != "ok") throw new Exception($"Focused MCP {tool} failed: {response}");
@@ -502,7 +643,7 @@ async Task RunFocusedDeftypeProbeAsync(string repository, string compilerPath)
     await CallAsync(new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "deftype-parity", version = "1" } } });
     await server.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
     await server.StandardInput.FlushAsync();
-    var response = await CallAsync(new { jsonrpc = "2.0", id = 2, method = "tools/call", @params = new { name = "xpscript_compile", arguments = new { source, filename = "deftype-native-defaults.xps", outputDirectory = Path.Combine(root, "generated") } } });
+    var response = await CallAsync(new { jsonrpc = "2.0", id = 2, method = "tools/call", @params = new { name = "xpscript_compile", arguments = new { source, filename = "deftype-native-defaults.xps", outputDirectory = Path.Combine(root, "mcp-artifacts", "deftype-native-defaults") } } });
     var content = response.GetProperty("result").GetProperty("structuredContent");
     if (content.GetProperty("result").GetString() != "ok") throw new Exception("DefType MCP compilation failed: " + response);
     var mcpArtifact = content.GetProperty("output").GetString()!;
@@ -725,7 +866,9 @@ if (focusedFixture is not null)
         "json-depth-limit" => new[] { "JSON_DEPTH_LIMIT_OK" },
         "csv-parity" => new[] { "utf-8-bom", "Åsa", "False", "windows-1252", "utf-8-bom", "001", "CSV_PARITY_OK" },
         "xml-security" => new[] { "Invalid XML input.", "Invalid XML input.", "Invalid XML input.", "XML input exceeds the 8 MiB parse limit.", "External DTD identifiers and external entities are not supported.", "DTD input exceeds the 1 MiB limit.", "XML operation requires an element node.", "XML_SECURITY_OK" },
-        "regex-runtime" => new[] { "REGEX_NO_MATCH_EMPTY=OK", "REGEX_RUNTIME=OK", "REGEX_MAX_LENGTH=OK" },
+        "regex-runtime" => new[] { "REGEX_FULL_MATCH_AND_ANCHORS=OK", "REGEX_NO_MATCH_EMPTY=OK", "REGEX_EMPTY_UNICODE=OK", "REGEX_RUNTIME=OK", "REGEX_MAX_LENGTH=OK" },
+        "multidimensional-erase-runtime" => new[] { "MULTIDIMENSIONAL_ERASE_RUNTIME=OK" },
+        "dynamic-redim-rank-after-erase-error" => Array.Empty<string>(),
         "reference-runtime-batch3" => new[] { "ABS_FRACTION=True", "INT_NEGATIVE=-4", "ROUND_DEFAULT=3", "ROUND_DIGITS=True", "ROUND_TIES_TO_EVEN=True", "ROUND_NEGATIVE_PLACES=True", "ROUND_FRACTIONAL_PLACES=True", "FORMAT_DEFAULT=12345", "FORMAT_MASK=012345" },
         "reference-runtime-batch5" => new[] { "TIMER_RANGE=True", "TIMER_TYPE=SINGLE", "RANDOMIZE_NO_SEED=True", "RND_ZERO_REPEAT=True", "RND_NEGATIVE_REPEAT=True", "RND_POSITIVE_RANGE=True", "RND_SEEDED_SEQUENCE=True", "RND_SEEDED_NEXT=True", "RND_NUMERIC_PROMOTION=True", "RND_TYPE=SINGLE", "RANDOMIZE_EXPLICIT_TIMER_REPLAY=True" },
         "regex-invalid-pattern" or "regex-pattern-too-long" or "regex-control-character" or "regex-timeout" or "asc-empty-error" or "asc-null-error" or "sqr-negative-error" => Array.Empty<string>(),
@@ -736,6 +879,8 @@ if (focusedFixture is not null)
         "resume-label-runtime" => new[] { "RESUME_LABEL_RUNTIME=OK" },
         "resume-loops" => new[] { "3", "11", "12" },
         "gosub-resume-next-loop" => new[] { "recovered", "recovered", "3", "GOSUB_RESUME_NEXT_LOOP_OK" },
+        "gosub-resume-current" => new[] { "42", "GOSUB_RESUME_CURRENT_OK" },
+        "gosub-caller-resume-next" => new[] { "CALLER_CONTINUED", "GOSUB_CALLER_RESUME_NEXT_OK" },
         "nested-resume-targets" => new[] { "outer-before", "middle-before", "middle-handler:7001", "middle-after", "outer-after" },
         "gosub-parity-audit" => new[] { "worker", "2", "after" },
         "gosub-on-error-goto" => new[] { "handled", "recovered", "after" },
@@ -813,6 +958,7 @@ if (focusedFixture is not null)
         "xpjsonschema-runtime" => new[] { "XPJSONSCHEMA-RUNTIME=OK" },
         "ui-dialog-functions" => Array.Empty<string>(),
         "notes-session-identity" => Array.Empty<string>(),
+        "notes-variant-document-value-read" => Array.Empty<string>(),
         "notes-agent-runtime-test" => Array.Empty<string>(),
         "type-value-copy" => new[] { "FIRST=Changed:99", "SECOND=Alice:40" },
         "type-nested-value-copy" => new[] { "NAME=Fredrik", "CITY=Linkoping", "CODE=A", "VALUE=10" },
@@ -841,6 +987,7 @@ if (focusedFixture is not null)
     var execute = !focusedFixture.Equals("notes-session-constructor-forms", StringComparison.OrdinalIgnoreCase) &&
         !focusedFixture.Equals("ui-dialog-functions", StringComparison.OrdinalIgnoreCase) &&
         !focusedFixture.Equals("notes-session-identity", StringComparison.OrdinalIgnoreCase) &&
+        !focusedFixture.Equals("notes-variant-document-value-read", StringComparison.OrdinalIgnoreCase) &&
         !focusedFixture.Equals("notes-agent-runtime-test", StringComparison.OrdinalIgnoreCase);
     var expectedRuntimeFailure = focusedFixture switch
     {
@@ -881,6 +1028,7 @@ if (focusedDiagnosticFixture is not null)
         "byref-readonly-property-error" => (Code: "XPS2004", Line: 13, Column: 10),
         "date-comparison-invalid-next" => (Code: "XPS1007", Line: 4, Column: 26),
         "deftype-invalid-range" => (Code: "XPS1012", Line: 1, Column: 8),
+        "option-charset-invalid-error" => (Code: "XPS1012", Line: 1, Column: 1),
         "deftype-local-mismatch" => (Code: "XPS2001", Line: 5, Column: 14),
         "deftype-function-result-mismatch" => (Code: "XPS2001", Line: 4, Column: 14),
         "deftype-class-function-result-mismatch" => (Code: "XPS2001", Line: 5, Column: 18),
@@ -1043,6 +1191,14 @@ var init=await CallAsync(new {jsonrpc="2.0",id=1,method="initialize",@params=new
 Mark("initialized-response");
 if (init.GetProperty("result").GetProperty("protocolVersion").GetString() != "2025-06-18") throw new Exception("Unexpected MCP protocol version.");
 await p.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new {jsonrpc="2.0",method="notifications/initialized"})); await p.StandardInput.FlushAsync();
+var removedPreprocessor = await CallAsync(new { jsonrpc="2.0", id="removed-preprocessor-early", method="tools/call", @params=new { name="xpscript_virtual_compile", arguments=new { source="Sub Main()\nEnd Sub", filename="removed-preprocessor.xps", sourcePreprocessors=Array.Empty<string>() } } });
+var removedPreprocessorResult = removedPreprocessor.GetProperty("result");
+var removedPreprocessorDiagnostic = removedPreprocessorResult.GetProperty("structuredContent").GetProperty("errors")[0];
+if (!removedPreprocessorResult.GetProperty("isError").GetBoolean() ||
+    removedPreprocessorDiagnostic.GetProperty("diagnosticCode").GetString() != "XPS8010" ||
+    removedPreprocessorDiagnostic.GetProperty("description").GetString()?.Contains("source preprocessor option has been removed", StringComparison.OrdinalIgnoreCase) != true)
+    throw new Exception("MCP did not preserve the removed source preprocessor diagnostic: " + removedPreprocessor);
+Mark("removed-source-preprocessor-diagnostic-early");
 var list=await CallAsync(new {jsonrpc="2.0",id=2,method="tools/list",@params=new{}});
 Mark("tools-list-response");
 var names=list.GetProperty("result").GetProperty("tools").EnumerateArray().Select(x=>x.GetProperty("name").GetString()).ToHashSet();
@@ -1394,6 +1550,8 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "redim-preserve-bounds.xps", SourcePath: "tests/ast-compile-probe/redim-preserve-bounds.xps", Expected: new[] { "REDIM_PRESERVE_BOUNDS_OK" }),
     (FileName: "redim-preserve-nonzero-lower-bound.xps", SourcePath: "tests/ast-compile-probe/redim-preserve-nonzero-lower-bound.xps", Expected: new[] { "REDIM_PRESERVE_NONZERO_LOWER_BOUND_OK" }),
     (FileName: "redim-preserve-multidimensional.xps", SourcePath: "tests/ast-compile-probe/redim-preserve-multidimensional.xps", Expected: new[] { "REDIM_PRESERVE_MULTIDIMENSIONAL_OK" }),
+    (FileName: "multidimensional-erase-runtime.xps", SourcePath: "tests/ast-compile-probe/multidimensional-erase-runtime.xps", Expected: new[] { "MULTIDIMENSIONAL_ERASE_RUNTIME=OK" }),
+    (FileName: "dynamic-redim-rank-after-erase-error.xps", SourcePath: "tests/ast-compile-probe/dynamic-redim-rank-after-erase-error.xps", Expected: Array.Empty<string>()),
     (FileName: "redim-fixed-array-next.xps", SourcePath: "tests/ast-compile-probe/redim-fixed-array-next.xps", Expected: new[] { "0", "3", "7", "REDIM_FIXED_ARRAY=OK" }),
     (FileName: "shellexecute-shell-meta-next.xps", SourcePath: "tests/ast-compile-probe/shellexecute-shell-meta-next.xps", Expected: new[] { "SHELLEXECUTE-SHELL-META=OK" }),
     (FileName: "native-unicode-declaration.xps", SourcePath: "samples/native-unicode-declaration.xps", Expected: new[] { "NATIVE-UNICODE-COMPILE-OK" }),
@@ -1461,6 +1619,8 @@ var mcpRuntimeCompatibility = new[]
     (FileName: "nested-gosub.xps", SourcePath: "tests/ast-compile-probe/nested-gosub.xps", Expected: new[] { "worker", "after" }),
     (FileName: "nested-gosub-helper.xps", SourcePath: "tests/ast-compile-probe/nested-gosub-helper.xps", Expected: new[] { "outer", "inner", "after" }),
     (FileName: "gosub-on-error.xps", SourcePath: "tests/ast-compile-probe/gosub-on-error.xps", Expected: new[] { "recovered", "after" }),
+    (FileName: "gosub-resume-current.xps", SourcePath: "tests/ast-compile-probe/gosub-resume-current.xps", Expected: new[] { "42", "GOSUB_RESUME_CURRENT_OK" }),
+    (FileName: "gosub-caller-resume-next.xps", SourcePath: "tests/ast-compile-probe/gosub-caller-resume-next.xps", Expected: new[] { "CALLER_CONTINUED", "GOSUB_CALLER_RESUME_NEXT_OK" }),
     (FileName: "gosub-resume-next-loop.xps", SourcePath: "tests/ast-compile-probe/gosub-resume-next-loop.xps", Expected: new[] { "recovered", "recovered", "3", "GOSUB_RESUME_NEXT_LOOP_OK" })
 };
 foreach (var fixture in mcpRuntimeCompatibility)
@@ -2422,6 +2582,13 @@ if (astDiagnosticResult.GetProperty("result").GetString()!="error" || astErrors.
 var astDiagnosticDebug=await CallAsync(new {jsonrpc="2.0",id=28,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source="Sub Main(\n    Print 1\nEnd Sub",filename="ast-error.xps",debug=true}}});
 var astDebugError=astDiagnosticDebug.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
 if (astDebugError.GetProperty("diagnosticCode").GetString()!=astErrors[0].GetProperty("diagnosticCode").GetString() || astDebugError.GetProperty("line").GetInt32()!=astErrors[0].GetProperty("line").GetInt32() || astDebugError.GetProperty("position").GetInt32()!=astErrors[0].GetProperty("position").GetInt32()) throw new Exception("AST MCP debug mode changed source diagnostic identity.");
+var astInternalFailureSource="Sub Main()\n    Print missingValue\nEnd Sub";
+var astInternalFailureDebug=await CallAsync(new {jsonrpc="2.0",id=280,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=astInternalFailureSource,filename="ast-internal-error.xps",debug=true}}});
+var astInternalFailure=astInternalFailureDebug.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
+var astInternalDetails=astInternalFailure.GetProperty("properties").EnumerateArray().Single(property=>property.GetProperty("name").GetString()=="debugDetails").GetProperty("value").GetString();
+var astInternalFailureNormal=await CallAsync(new {jsonrpc="2.0",id=281,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source=astInternalFailureSource,filename="ast-internal-error.xps"}}});
+var astNormalProperties=astInternalFailureNormal.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0].GetProperty("properties");
+if (astInternalFailure.GetProperty("diagnosticCode").GetString()!="XPS2008" || string.IsNullOrWhiteSpace(astInternalDetails) || !astInternalDetails.Contains("CompilerException",StringComparison.Ordinal) || !astInternalDetails.Contains("Undefined variable 'missingValue'",StringComparison.Ordinal) || astNormalProperties.ValueKind!=JsonValueKind.Null && astNormalProperties.EnumerateArray().Any(property=>property.GetProperty("name").GetString()=="debugDetails")) throw new Exception("AST MCP debug mode must include the compiler exception while normal mode keeps it private.");
 var astSemanticDiagnostic=await CallAsync(new {jsonrpc="2.0",id=29,method="tools/call",@params=new{name="xpscript_ast_validate",arguments=new{source="Sub Main()\n    Print missingValue\nEnd Sub",filename="ast-semantic-error.xps"}}});
 var astSemanticError=astSemanticDiagnostic.GetProperty("result").GetProperty("structuredContent").GetProperty("errors")[0];
 if (astSemanticError.GetProperty("diagnosticCode").GetString()!="XPS2008" || astSemanticError.GetProperty("category").GetString()!="symbol-resolution" || astSemanticError.GetProperty("file").GetString()!="ast-semantic-error.xps" || astSemanticError.GetProperty("line").GetInt32()!=2 || astSemanticError.GetProperty("position").GetInt32()!=11 || astSemanticError.GetProperty("endColumn").GetInt32()<=astSemanticError.GetProperty("position").GetInt32()) throw new Exception("AST MCP semantic diagnostics lost source mapping.");

@@ -2039,7 +2039,8 @@ paths:
 """, "cookie-server.yaml");
 if (!cookieServer.Source.Contains("[FromCookie:\"client-id\"] pClientId As String", StringComparison.Ordinal))
     throw new Exception("OpenAPI server cookie parameter was not emitted as FromCookie.");
-var cookieParsed = new XpsWebRouteMetadataParser().Parse(cookieServer.Source);
+var cookieSyntax = new XPScript.Compiler.Syntax.DeclarationParser(cookieServer.Source).ParseCompilationUnit();
+var cookieParsed = XpsWebSourceTransforms.ParseRouteMetadata(cookieServer.Source, cookieSyntax);
 var cookieBinding = cookieParsed.Routes["EndpointCookieValue"].ParameterBindings?.SingleOrDefault();
 if (cookieBinding is null || cookieBinding.Source != "COOKIE" || cookieBinding.SourceName != "client-id")
     throw new Exception("Generated OpenAPI FromCookie metadata was not retained.");
@@ -2653,7 +2654,8 @@ End Class
     var sourcePath = Path.Combine(root, "petstore.xps");
     await File.WriteAllTextAsync(sourcePath, result.Source);
 
-    var parsed = new XpsWebRouteMetadataParser().Parse(result.Source);
+    var resultSyntax = new XPScript.Compiler.Syntax.DeclarationParser(result.Source).ParseCompilationUnit();
+    var parsed = XpsWebSourceTransforms.ParseRouteMetadata(result.Source, resultSyntax);
     if (parsed.Routes["EndpointGetPet"].RouteTemplate != "/pets/{petId}")
         throw new Exception("Generated GET route metadata did not match the OpenAPI path.");
     if (parsed.Routes["EndpointGetPet"].ParameterBindings?.Count != 3)

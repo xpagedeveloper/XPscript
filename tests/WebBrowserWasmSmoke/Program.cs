@@ -63,7 +63,9 @@ Sub Main()
 End Sub
 """);
 
-    var parser = new XpsWebRouteMetadataParser().Parse(await File.ReadAllTextAsync(sourcePath));
+    var wasmSource = await File.ReadAllTextAsync(sourcePath);
+    var wasmSyntax = new XPScript.Compiler.Syntax.DeclarationParser(wasmSource).ParseCompilationUnit();
+    var parser = XpsWebSourceTransforms.ParseRouteMetadata(wasmSource, wasmSyntax);
     if (!string.Equals(parser.Platform, "browser-wasm", StringComparison.Ordinal)) throw new Exception("Platform metadata was not detected.");
 
     var resolver = new XpsWebPathResolver(root);

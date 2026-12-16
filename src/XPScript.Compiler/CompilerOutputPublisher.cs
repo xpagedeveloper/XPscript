@@ -9,7 +9,7 @@ internal static class CompilerOutputPublisher
         string outputPath,
         string sourcePath,
         IReadOnlyList<NativeDependencyPackager.Dependency> nativeDependencies,
-        IReadOnlyList<ManagedAssemblyReferencePreprocessor.NativeReference> managedNativeDependencies,
+        IReadOnlyList<AstDependencyDirectiveCollector.NativeReference> managedNativeDependencies,
         bool makeExecutable)
     {
         var sourceFullPath = Path.GetFullPath(sourcePath);
@@ -34,7 +34,7 @@ internal static class CompilerOutputPublisher
             dependencies.Add(new Dependency(sourceFile, Path.GetFileName(sourceFile)));
         }
 
-        var sourceText = File.ReadAllText(sourceFullPath);
+        var sourceText = XPScriptSourceText.ReadFile(sourceFullPath);
         if (sourceText.Contains("NotesMIMEEntity", StringComparison.OrdinalIgnoreCase))
         {
             var mimeKit = Path.Combine(Path.GetDirectoryName(typeof(CompilerOutputPublisher).Assembly.Location) ?? "", "MimeKit.dll");
@@ -51,7 +51,7 @@ internal static class CompilerOutputPublisher
         string outputPath,
         string sourcePath,
         IReadOnlyList<NativeDependencyPackager.Dependency> nativeDependencies,
-        IReadOnlyList<ManagedAssemblyReferencePreprocessor.NativeReference> managedNativeDependencies,
+        IReadOnlyList<AstDependencyDirectiveCollector.NativeReference> managedNativeDependencies,
         bool makeExecutable)
     {
         var sourceFullPath = Path.GetFullPath(sourcePath);

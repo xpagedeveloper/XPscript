@@ -214,8 +214,7 @@ public sealed class XpsWebCompilationCache : IAsyncDisposable
 
     private string BuildEffectiveConfigurationIdentity()
     {
-        var preprocessors = string.Join("\u001f", SourcePreprocessorConfigurationContext.Current);
-        return _options.ConfigurationIdentity + "\u001epreprocessors=" + preprocessors;
+        return _options.ConfigurationIdentity;
     }
 
     private async Task<XpsCompiledWebUnit> CompileMeasuredAsync(

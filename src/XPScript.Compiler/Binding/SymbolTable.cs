@@ -60,6 +60,12 @@ public sealed class SymbolTable
 
     public void ImportCompilerCatalog()
     {
+        // These are compiler lowering targets, not LotusScript NotesDocument
+        // members. Variant-held Notes references have no Notes type declaration
+        // to trigger AstCompiler's typed Notes surface import, but indexed
+        // GetItemValue expressions still lower through these helpers.
+        Declare(new FunctionSymbol("XPScriptNotesValueApi.GetItemValues", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
+        Declare(new FunctionSymbol("XPScriptNotesValueApi.GetItemValueAt", typeof(object), [typeof(object), typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         foreach (var definition in CompilerSymbolCatalog.All)
         {
             if (AstApplicationSupport.OwnsSymbol(definition.Name)) continue;
@@ -142,6 +148,8 @@ public sealed class SymbolTable
         AstMsSqlSupport.Import(this);
         AstSupabaseSupport.Import(this);
         AstHttpDatabaseSupport.Import(this);
+        Declare(new TypeSymbol("XPJsonSchema", typeof(object), XpTypeSymbol.User("XPJsonSchema")));
+        Declare(new TypeSymbol("XPJsonValidationResult", typeof(object), XpTypeSymbol.User("XPJsonValidationResult")));
         AstJsonValidationSupport.Import(this);
         XpsShellResultAstSupport.Import(this);
         AstPathValueSupport.Import(this);

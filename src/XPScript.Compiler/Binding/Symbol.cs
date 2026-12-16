@@ -77,6 +77,7 @@ public sealed record ParameterSymbol(
 
 public sealed record FieldSymbol(string Name, Type FieldType, XpTypeSymbol? SemanticType = null) : Symbol(Name)
 {
+    public bool IsModuleField { get; init; }
     public override SymbolKind Kind => SymbolKind.Field;
 }
 

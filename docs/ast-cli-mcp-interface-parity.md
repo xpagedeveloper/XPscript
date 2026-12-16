@@ -39,7 +39,6 @@ coverage asserts that `-o` creates a file at the requested path.
 | Output format | `--result-format text|json|xml` where supported by the command. | JSON-RPC structured content; no text/XML selection. |
 | Debug and dependency security | `--debug`, `--info`, and `--security=off|warn|strict`. | `debug` and `securityMode` on virtual compile/compile; validation exposes `debug` only. |
 | Restricted includes | `--restricted`, optionally with repeated `--source-root DIR`. | `restricted` and `sourceRoots` on virtual compile/compile. Validation uses the supplied virtual package and does not expose these compile options. |
-| Source preprocessors | Repeated `--preprocessor SPEC`. | `sourcePreprocessors` on virtual compile/compile. |
 
 ## Host-only operations
 

@@ -965,7 +965,9 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         var isDeclaredArray = target is BoundNameExpression { Symbol: LocalSymbol local } &&
             (local.IsDynamicArray || local.Type == typeof(Array) || local.Type.IsArray || local.SemanticType?.IsArray == true) ||
             target is BoundNameExpression { Symbol: VariableSymbol variable } &&
-            (variable.IsDynamicArray || variable.Type == typeof(Array) || variable.Type.IsArray || variable.SemanticType?.IsArray == true);
+            (variable.IsDynamicArray || variable.Type == typeof(Array) || variable.Type.IsArray || variable.SemanticType?.IsArray == true) ||
+            target is BoundNameExpression { Symbol: FieldSymbol field } &&
+            (field.FieldType == typeof(Array) || field.FieldType.IsArray || field.SemanticType?.IsArray == true);
         if (!isDeclaredArray && typeArrayField is null)
         {
             var targetName = syntax.Target switch

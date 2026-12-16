@@ -1,0 +1,7 @@
+Sub Main()
+    Dim values() As Long
+    ReDim values(4 To 5, -1 To 0)
+    values(4, -1) = 22
+    Erase values
+    ReDim values(-2 To -1)
+End Sub

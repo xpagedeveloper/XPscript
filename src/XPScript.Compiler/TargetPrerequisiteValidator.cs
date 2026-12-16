@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 namespace XPScript.Compiler;
 
@@ -106,7 +107,11 @@ internal static class TargetPrerequisiteValidator
 
     private static void ValidateAndroidSdk()
     {
-        var sdkRoot = Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT") ?? Environment.GetEnvironmentVariable("ANDROID_HOME");
+        var sdkRoot = ResolveAndroidSdkRoot(
+            Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT"),
+            Environment.GetEnvironmentVariable("ANDROID_HOME"),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            OperatingSystem.IsWindows());
         if (string.IsNullOrWhiteSpace(sdkRoot) || !Directory.Exists(sdkRoot))
             throw new CompilerException("Android SDK was not found. Set ANDROID_SDK_ROOT or ANDROID_HOME and install Android SDK Platform 36 and Build Tools manually.", "", "configuration");
 
@@ -128,8 +133,51 @@ internal static class TargetPrerequisiteValidator
         if (!hasAapt2)
             throw new CompilerException($"Android SDK Build Tools with aapt2 are required. Install them manually with: sdkmanager \"build-tools;35.0.0\" (SDK root: {sdkRoot})", "", "configuration");
 
-        RequireTool("java", "Install a JDK and ensure java is on PATH");
-        RequireTool("adb", "Install Android SDK Platform Tools and ensure adb is on PATH");
+        var javaExecutable = ResolveAndroidToolPath(
+            "java",
+            sdkRoot,
+            Environment.GetEnvironmentVariable("JAVA_HOME"),
+            OperatingSystem.IsWindows());
+        var java = Run(javaExecutable, "-version");
+        if (!java.Success)
+            throw new CompilerException("Required Android tool 'java' was not found. Install JDK 21 and ensure java is on PATH.", "", "configuration");
+        var versionError = JavaVersionError(java.Output);
+        if (versionError is not null)
+            throw new CompilerException(versionError, "", "configuration");
+        var adbExecutable = ResolveAndroidToolPath("adb", sdkRoot, null, OperatingSystem.IsWindows());
+        RequireTool(adbExecutable, "Install Android SDK Platform Tools");
+    }
+
+    internal static string? ResolveAndroidSdkRoot(string? sdkRoot, string? androidHome, string? localAppData, bool isWindows)
+    {
+        if (!string.IsNullOrWhiteSpace(sdkRoot)) return sdkRoot;
+        if (!string.IsNullOrWhiteSpace(androidHome)) return androidHome;
+        if (!isWindows || string.IsNullOrWhiteSpace(localAppData)) return null;
+        var defaultRoot = Path.Combine(localAppData, "Android", "Sdk");
+        return Directory.Exists(defaultRoot) ? defaultRoot : null;
+    }
+
+    internal static string ResolveAndroidToolPath(string executable, string? sdkRoot, string? javaHome, bool isWindows)
+    {
+        var executableName = isWindows ? executable + ".exe" : executable;
+        var candidate = executable.Equals("adb", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(sdkRoot)
+            ? Path.Combine(sdkRoot, "platform-tools", executableName)
+            : executable.Equals("java", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(javaHome)
+                ? Path.Combine(javaHome, "bin", executableName)
+                : null;
+        return candidate ?? executable;
+    }
+
+    internal static string? JavaVersionError(string output)
+    {
+        var match = Regex.Match(output, "version \\\"(?<version>[^\\\"]+)\\\"", RegexOptions.IgnoreCase);
+        if (!match.Success)
+            return "Unable to determine the Java version required for Android compilation. Install JDK 21 and ensure java is on PATH.";
+
+        var version = match.Groups["version"].Value;
+        var majorText = version.StartsWith("1.", StringComparison.Ordinal) ? version[2..].Split('.')[0] : version.Split(['.', '+', '-'])[0];
+        if (int.TryParse(majorText, out var major) && major == 21) return null;
+        return $"Android compilation requires JDK 21, but java reports version '{version}'. Select a JDK 21 installation and retry.";
     }
 
     private static void RequireTool(string executable, string instruction)

@@ -6,6 +6,36 @@ namespace XPScript.Compiler;
 
 public static class XPScriptCompilerCommandLine
 {
+    internal static CompileDiagnostic[] AddDebugDetails(CompilerException exception)
+    {
+        var diagnostics = exception.GeneratedDiagnostics.Count > 0
+            ? exception.GeneratedDiagnostics.ToArray()
+            : [new CompileDiagnostic { Description = exception.Message }];
+        var debugDetails = exception.ToString();
+        if (debugDetails.Length > 256 * 1024)
+            debugDetails = debugDetails[..(256 * 1024)] + Environment.NewLine + "[debug details truncated]";
+
+        foreach (var diagnostic in diagnostics)
+        {
+            diagnostic.Properties ??= [];
+            diagnostic.Properties.RemoveAll(property => property.Name.Equals("debugDetails", StringComparison.OrdinalIgnoreCase));
+            diagnostic.Properties.Add(new CompileDiagnosticProperty { Name = "debugDetails", Value = debugDetails });
+        }
+        return diagnostics;
+    }
+
+    private static CompilerException RemovedSourcePreprocessorFailure(string option) =>
+        new($"The source preprocessor option has been removed. Edit the XPScript source directly.",
+            CompilerDiagnosticCodes.SourceTransformRemoved,
+            "configuration",
+            [new CompileDiagnostic
+            {
+                DiagnosticCode = CompilerDiagnosticCodes.SourceTransformRemoved,
+                Category = "configuration",
+                Description = "The source preprocessor option has been removed. Edit the XPScript source directly.",
+                Properties = [new CompileDiagnosticProperty { Name = "option", Value = option }]
+            }]);
+
     private static int progressLineWidth;
 
     public static async Task<int> RunAsync(string[] args)
@@ -23,19 +53,46 @@ public static class XPScriptCompilerCommandLine
             return 0;
         }
 
-        if (args[0].Equals("run", StringComparison.OrdinalIgnoreCase))
-            return await AstRunAsync(args[1..]).ConfigureAwait(false);
+        try
+        {
+            if (args[0].Equals("run", StringComparison.OrdinalIgnoreCase))
+                return await AstRunAsync(args[1..]).ConfigureAwait(false);
 
-        if (args[0].Equals("compile", StringComparison.OrdinalIgnoreCase))
-            return await CompileAsync(args[1..]).ConfigureAwait(false);
+            if (args[0].Equals("compile", StringComparison.OrdinalIgnoreCase))
+                return await CompileAsync(args[1..]).ConfigureAwait(false);
 
-        if (args[0].Equals("ast-compile", StringComparison.OrdinalIgnoreCase))
-            return await AstCompileAsync(args[1..]).ConfigureAwait(false);
-        if (args[0].Equals("ast-run", StringComparison.OrdinalIgnoreCase))
-            return await AstRunAsync(args[1..]).ConfigureAwait(false);
+            if (args[0].Equals("ast-compile", StringComparison.OrdinalIgnoreCase))
+                return await AstCompileAsync(args[1..]).ConfigureAwait(false);
+            if (args[0].Equals("ast-run", StringComparison.OrdinalIgnoreCase))
+                return await AstRunAsync(args[1..]).ConfigureAwait(false);
 
-        if (args[0].Equals("validate", StringComparison.OrdinalIgnoreCase))
-            return await ValidateAsync(args[1..]).ConfigureAwait(false);
+            if (args[0].Equals("validate", StringComparison.OrdinalIgnoreCase))
+                return await ValidateAsync(args[1..]).ConfigureAwait(false);
+        }
+        catch (CompilerException exception)
+        {
+            var resultFormat = args.LastOrDefault(argument => argument.Equals("json", StringComparison.OrdinalIgnoreCase) ||
+                argument.Equals("xml", StringComparison.OrdinalIgnoreCase))?.ToLowerInvariant() ?? "text";
+            if (resultFormat is "json" or "xml")
+            {
+                var diagnostics = args.Any(argument => argument.Equals("--debug", StringComparison.OrdinalIgnoreCase))
+                    ? AddDebugDetails(exception)
+                    : exception.GeneratedDiagnostics.Count > 0
+                        ? exception.GeneratedDiagnostics.ToArray()
+                        : [new CompileDiagnostic { Description = exception.Message, DiagnosticCode = exception.DiagnosticCode, Category = exception.Category }];
+                WriteResult(CompileResult.Error(diagnostics).WithOperation(args[0]), resultFormat);
+            }
+            else if (exception.GeneratedDiagnostics.Count > 0)
+            {
+                foreach (var diagnostic in exception.GeneratedDiagnostics)
+                    Console.Error.WriteLine($"{diagnostic.File}:{diagnostic.Line}:{diagnostic.Position}: {diagnostic.DiagnosticCode}: {diagnostic.Description}");
+            }
+            else
+            {
+                Console.Error.WriteLine(exception.DiagnosticCode is { Length: > 0 } code ? $"{code}: {exception.Message}" : exception.Message);
+            }
+            return 2;
+        }
 
         if (args[0].Equals("explain", StringComparison.OrdinalIgnoreCase))
             return Explain(args[1..]);
@@ -63,7 +120,14 @@ public static class XPScriptCompilerCommandLine
         }
 
         if (args[0].EndsWith(".xps", StringComparison.OrdinalIgnoreCase))
-            return await CompileAsync(args).ConfigureAwait(false);
+        {
+            try { return await CompileAsync(args).ConfigureAwait(false); }
+            catch (CompilerException exception)
+            {
+                Console.Error.WriteLine(exception.DiagnosticCode is { Length: > 0 } code ? $"{code}: {exception.Message}" : exception.Message);
+                return 2;
+            }
+        }
 
         Console.Error.WriteLine($"Unknown command: {args[0]}");
         return 2;
@@ -199,7 +263,6 @@ public static class XPScriptCompilerCommandLine
         var embedAssets = false;
         var xamlMcp = false;
         var sourceRoots = new List<string>();
-        var sourcePreprocessors = new List<string>();
         static bool Is(string value, string expected) => value.Equals(expected, StringComparison.OrdinalIgnoreCase);
 
         try
@@ -255,8 +318,8 @@ public static class XPScriptCompilerCommandLine
                     restricted = true;
                     sourceRoots.Add(Path.GetFullPath(args[++i]));
                 }
-                else if (Is(args[i], "--preprocessor") && i + 1 < args.Length)
-                    sourcePreprocessors.Add(args[++i]);
+                else if (Is(args[i], "--preprocessor"))
+                    throw RemovedSourcePreprocessorFailure("--preprocessor");
                 else
                     throw new ArgumentException($"Unknown argument: {args[i]}");
             }
@@ -308,12 +371,11 @@ public static class XPScriptCompilerCommandLine
             // explicit --embed-assets option switches to embedded materialization.
             var effectiveEmbedAssets = embedAssets;
             using var assetScope = UIFormAssetCompileContext.Push(effectiveEmbedAssets);
-            using var preprocessorScope = SourcePreprocessorConfigurationContext.Push(sourcePreprocessors);
             using var includeScope = restricted ? IncludeSecurityContext.Push(sourceRoots) : null;
             var compiler = new CompilerDriver();
             var mode = $"single-file={singleFile.ToString().ToLowerInvariant()}, runtime={selfContained.ToString().ToLowerInvariant()}";
             var result = await WaitWithProgressAsync(
-                compiler.CompileWithResultAsync(sourcePath, outputPath, selfContained, runtimeIdentifier, embedAssets),
+                compiler.CompileWithResultAsync(sourcePath, outputPath, selfContained, runtimeIdentifier, embedAssets, debug),
                 timer,
                 $"Compiling {sourceName} [{runtimeIdentifier}, {mode}]").ConfigureAwait(false);
             if (result.Success && !effectiveEmbedAssets && usesUiFormAssets)
@@ -357,7 +419,6 @@ public static class XPScriptCompilerCommandLine
         var restricted = false;
         ApplicationSecurityMode? securityMode = null;
         var sourceRoots = new List<string>();
-        var sourcePreprocessors = new List<string>();
         var embedAssets = false;
         var xamlMcp = false;
         // Match the legacy CLI contract: option names are case-insensitive while
@@ -412,8 +473,8 @@ public static class XPScriptCompilerCommandLine
                 restricted = true;
                 sourceRoots.Add(Path.GetFullPath(args[++i]));
             }
-            else if (Is(args[i], "--preprocessor") && i + 1 < args.Length)
-                sourcePreprocessors.Add(args[++i]);
+            else if (Is(args[i], "--preprocessor"))
+                throw RemovedSourcePreprocessorFailure("--preprocessor");
             else if (Is(args[i], "--embed-assets"))
                 embedAssets = true;
             else if (Is(args[i], "--XAML_MCP"))
@@ -460,7 +521,7 @@ public static class XPScriptCompilerCommandLine
                 return package.Success ? 0 : 2;
             }
             var assemblyPath = await AstCompiler.CompileAsync(sourcePath, outputDirectory, runtimeIdentifier,
-                securityMode ?? ApplicationSecurityMode.Off, restricted, sourceRoots, sourcePreprocessors, embedAssets).ConfigureAwait(false);
+                securityMode ?? ApplicationSecurityMode.Off, restricted, sourceRoots, embedAssets).ConfigureAwait(false);
             var result = CompileResult.Ok(assemblyPath)
                 .WithOperation("ast-compile")
                 .WithContext(sourcePath, runtimeIdentifier);
@@ -474,9 +535,12 @@ public static class XPScriptCompilerCommandLine
         {
             if (resultFormat is "json" or "xml")
             {
-                var result = CompileResult.Error(ex.GeneratedDiagnostics.Count > 0
-                    ? ex.GeneratedDiagnostics
-                    : [new CompileDiagnostic { Description = ex.Message }])
+                var diagnostics = debug
+                    ? AddDebugDetails(ex)
+                    : ex.GeneratedDiagnostics.Count > 0
+                        ? ex.GeneratedDiagnostics.ToArray()
+                        : [new CompileDiagnostic { Description = ex.Message }];
+                var result = CompileResult.Error(diagnostics)
                     .WithOperation("ast-compile")
                     .WithContext(sourcePath, runtimeIdentifier);
                 WriteResult(result, resultFormat);
@@ -499,7 +563,7 @@ public static class XPScriptCompilerCommandLine
         }
         catch (Exception ex)
         {
-            var failure = CompilerDriver.CreateFailureDiagnosticForCommand(ex, sourcePath, "compile");
+            var failure = CompilerDriver.CreateFailureDiagnosticForCommand(ex, sourcePath, "compile", debug);
             if (resultFormat is "json" or "xml")
             {
                 var result = CompileResult.Error([failure])
@@ -530,7 +594,6 @@ public static class XPScriptCompilerCommandLine
         var restricted = false;
         var scriptArgs = new List<string>();
         var sourceRoots = new List<string>();
-        var sourcePreprocessors = new List<string>();
         ApplicationSecurityMode? securityMode = null;
 
         try
@@ -578,10 +641,7 @@ public static class XPScriptCompilerCommandLine
                     sourceRoots.Add(Path.GetFullPath(args[i]));
                 }
                 else if (value.Equals("--preprocessor", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (++i >= args.Length) throw new ArgumentException("--preprocessor requires a specification.");
-                    sourcePreprocessors.Add(args[i]);
-                }
+                    throw RemovedSourcePreprocessorFailure("--preprocessor");
                 else if (!value.StartsWith("--", StringComparison.Ordinal) && sourceArgument is null)
                     sourceArgument = value;
                 else
@@ -616,11 +676,10 @@ public static class XPScriptCompilerCommandLine
             var navigationPath = Path.Combine(outputDirectory, "navigation.json");
             try
             {
-                using var preprocessorScope = SourcePreprocessorConfigurationContext.Push(sourcePreprocessors);
                 using var includeScope = restricted ? IncludeSecurityContext.Push(sourceRoots) : null;
                 if (info) WriteProgress($"Started to compile {Path.GetFileName(sourcePath)}");
                 var assemblyPath = await AstCompiler.CompileAsync(sourcePath, outputDirectory, runtimeIdentifier,
-                    securityMode ?? ApplicationSecurityMode.Off, restricted, sourceRoots, sourcePreprocessors).ConfigureAwait(false);
+                    securityMode ?? ApplicationSecurityMode.Off, restricted, sourceRoots).ConfigureAwait(false);
                 if (info) WriteProgressLine($"Compiled {Path.GetFileName(sourcePath)}");
                 var startInfo = new ProcessStartInfo
                 {
@@ -774,7 +833,6 @@ public static class XPScriptCompilerCommandLine
             var info = false;
             ApplicationSecurityMode? securityMode = null;
             var sourceRoots = new List<string>();
-            var sourcePreprocessors = new List<string>();
 
             for (var i = argumentStart; i < commandLineArgs.Length; i++)
             {
@@ -855,12 +913,7 @@ public static class XPScriptCompilerCommandLine
                 }
 
                 if (value.Equals("--preprocessor", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (i + 1 >= commandLineArgs.Length)
-                        throw new ArgumentException("--preprocessor requires a specification.");
-                    sourcePreprocessors.Add(commandLineArgs[++i]);
-                    continue;
-                }
+                    throw RemovedSourcePreprocessorFailure("--preprocessor");
 
                 if (!value.StartsWith("--", StringComparison.Ordinal) && sourceArgument is null)
                 {
@@ -919,9 +972,8 @@ public static class XPScriptCompilerCommandLine
             tempRoot = CompilerPathSecurity.CreateOwnedTemporaryDirectory("run-");
             var navigationPath = Path.Combine(tempRoot, "navigation.json");
 
-            using var preprocessorScope = SourcePreprocessorConfigurationContext.Push(sourcePreprocessors);
             using var includeScope = restricted ? IncludeSecurityContext.Push(sourceRoots) : null;
-            var runCache = await RunArtifactCache.CreateAsync(sourcePath, currentRuntimeIdentifier, sourcePreprocessors).ConfigureAwait(false);
+            var runCache = await RunArtifactCache.CreateAsync(sourcePath, currentRuntimeIdentifier).ConfigureAwait(false);
             var timer = Stopwatch.StartNew();
             var sourceName = Path.GetFileName(sourcePath);
             var executablePath = string.Empty;
@@ -962,8 +1014,7 @@ public static class XPScriptCompilerCommandLine
                         info,
                         effectiveSecurityMode,
                         restricted,
-                        sourceRoots,
-                        sourcePreprocessors);
+                        sourceRoots);
                 var compileResult = info
                     ? await WaitWithProgressAsync(
                         compileTask,
@@ -1075,11 +1126,6 @@ public static class XPScriptCompilerCommandLine
                     nextArgs.Add("--source-root");
                     nextArgs.Add(root);
                 }
-            }
-            foreach (var preprocessor in sourcePreprocessors)
-            {
-                nextArgs.Add("--preprocessor");
-                nextArgs.Add(preprocessor);
             }
             if (parameterName.Length > 0)
             {
@@ -1212,12 +1258,12 @@ XPScript Compiler and Runtime
 (c) xpagedeveloper.com 2026
 
 Usage:
-  {compileCommand} <source.xps> [-o output] [--target desktop|console|webiis] [--target-framework 10|11|...] [--platform RID] [--single-file true|false] [--runtime true|false] [--info] [--debug] [--embed-assets] [--result-format text|json|xml] [--security=off|warn|strict] [--restricted] [--source-root DIR ...] [--preprocessor SPEC ...]
+  {compileCommand} <source.xps> [-o output] [--target desktop|console|webiis] [--target-framework 10|11|...] [--platform RID] [--single-file true|false] [--runtime true|false] [--info] [--debug] [--embed-assets] [--result-format text|json|xml] [--security=off|warn|strict] [--restricted] [--source-root DIR ...]
   xpscript validate <source.xps> [--platform RID] [--result-format text|json|xml]
-  xpscript ast-run <source.xps> [--target-framework 10|11|...] [--platform RID] [--security=off|warn|strict] [--restricted] [--source-root DIR ...] [--preprocessor SPEC ...] [--Args "arg1 arg2 ..."]
+  xpscript ast-run <source.xps> [--target-framework 10|11|...] [--platform RID] [--security=off|warn|strict] [--restricted] [--source-root DIR ...] [--Args "arg1 arg2 ..."]
   xpscript mcp
   xpscript mcp install codex|claude [--scope user|project] [--force]
-  {runCommand} <source.xps> [--info] [--security=off|warn|strict] [--platform RID] [--restricted] [--source-root DIR ...] [--preprocessor SPEC ...] [--Args "arg1 arg2 ..."]
+  {runCommand} <source.xps> [--info] [--security=off|warn|strict] [--platform RID] [--restricted] [--source-root DIR ...] [--Args "arg1 arg2 ..."]
 
 Supported runtime identifiers:
   win-x64, win-arm64, linux-x64, linux-arm64, osx-x64, osx-arm64
@@ -1241,7 +1287,6 @@ Without --embed-assets, UIForm assets are copied next to the compiled desktop ex
 UIForm compile and run operations automatically create a sibling assets/ directory when it does not exist.
 --restricted limits Include reads to the root script directory unless one or more --source-root directories are supplied.
 --source-root may be repeated and automatically enables restricted Include processing.
---preprocessor may be repeated and runs after the complete Include graph is expanded.
 The compile command reports live progress on one console line while preserving structured result output on stdout.
 The run command stays quiet by default. Use --info to show live compilation status and runtime lifecycle information.
 --info and --debug automatically enable application dependency security auditing in warn mode. Use --security=off to disable it, or --security=strict to fail on high/critical findings.
@@ -1298,8 +1343,7 @@ The run command uses an in-process Roslyn fast path for eligible scripts, a fram
         bool info,
         ApplicationSecurityMode securityMode,
         bool restricted,
-        IReadOnlyList<string> sourceRoots,
-        IReadOnlyList<string> sourcePreprocessors)
+        IReadOnlyList<string> sourceRoots)
     {
         var result = await CompilerDaemonClient.CompileForRunAsync(
             sourcePath,
@@ -1309,8 +1353,7 @@ The run command uses an in-process Roslyn fast path for eligible scripts, a fram
             info,
             securityMode,
             restricted,
-            sourceRoots,
-            sourcePreprocessors).ConfigureAwait(false);
+            sourceRoots).ConfigureAwait(false);
         return result ?? throw new InvalidOperationException("Compiler daemon disconnected during run compilation.");
     }
 }

@@ -7,6 +7,8 @@ namespace XPScript.Compiler;
 /// <summary>Instance procedure bodies use the same binder/flow validation and emitter as module procedures.</summary>
 internal static class AstClassMethodSupport
 {
+    internal sealed record SourceContext(string SourcePath, string Source, SourceMap SourceMap);
+
     // Managed native families share references; images use their explicit snapshot ownership contract.
     // Other families retain their deferral until their accessor contract is covered.
     private static bool UnsupportedNativeAccessorType(string? name) =>
@@ -133,7 +135,8 @@ internal static class AstClassMethodSupport
     internal static string Emit(ClassDeclarationSyntax declaration, SymbolTable globals, string sourcePath, string source, SourceMap sourceMap,
         HashSet<string> inheritedFamilyFieldNames,
         IReadOnlyDictionary<string, ClassDeclarationSyntax> classes,
-        int optionBase = 0)
+        int optionBase = 0,
+        IReadOnlyDictionary<ClassDeclarationSyntax, SourceContext>? sourceContexts = null)
     {
         var output = new System.Text.StringBuilder();
         var destructorSeen = false;
@@ -142,6 +145,7 @@ internal static class AstClassMethodSupport
         var lineage = new Stack<ClassDeclarationSyntax>();
         for (var owner = declaration; owner is not null; owner = owner.BaseType is { } parent ? classes[parent.Identifier.Text] : null)
             lineage.Push(owner);
+        SourceContext SourceFor(ClassDeclarationSyntax owner) => sourceContexts?.GetValueOrDefault(owner) ?? new SourceContext(sourcePath, source, sourceMap);
         foreach (var group in declaration.Members.OfType<PropertyDeclarationSyntax>().GroupBy(p => p.Identifier.Text, StringComparer.OrdinalIgnoreCase))
         {
             var getter = group.FirstOrDefault(p => p.IsGetter);
@@ -167,6 +171,7 @@ internal static class AstClassMethodSupport
         }
         foreach (var member in declaration.Members.Where(m => m is SubDeclarationSyntax or FunctionDeclarationSyntax or PropertyDeclarationSyntax or DestructorDeclarationSyntax or ConstructorDeclarationSyntax))
         {
+            var memberSource = SourceFor(declaration);
             var sub = member as SubDeclarationSyntax;
             var function = member as FunctionDeclarationSyntax;
             var property = member as PropertyDeclarationSyntax;
@@ -184,7 +189,7 @@ internal static class AstClassMethodSupport
             var syntaxParameters = sub?.Parameters ?? function?.Parameters ?? property?.Parameters ?? constructor?.Parameters ?? Array.Empty<ParameterSyntax>();
             var statements = sub?.Statements ?? function?.Statements ?? property?.Statements ?? destructor?.Statements ?? constructor!.Statements;
             if (constructor is not null)
-                statements = AstClassConstructorSupport.Body(declaration, constructor, sourcePath, source);
+                statements = AstClassConstructorSupport.Body(declaration, constructor, sourcePath, source, sourceContexts);
             var isObjectSetter = property?.AccessorKeyword.Kind == SyntaxKind.SetKeyword;
             if (property?.IsSetter == true && syntaxParameters.Count == 0)
                 syntaxParameters = new[] { new ParameterSyntax(new SyntaxToken(SyntaxKind.ByValKeyword, "ByVal", null, property.Identifier.Span),
@@ -298,10 +303,10 @@ internal static class AstClassMethodSupport
                     var value = syntaxParameters[i].DefaultValue is { } syntax ? binder.Bind(syntax)
                         : new BoundLiteralExpression(type.IsArray || type.IsList ? null : parameters[i].Type == typeof(string) ? "" : Activator.CreateInstance(parameters[i].Type), parameters[i].Type, type);
                     if (binder.Diagnostics.Count > 0)
-                        throw AstCompiler.SyntaxDiagnosticException(binder.Diagnostics[0], sourcePath, source);
+                        throw AstCompiler.SyntaxDiagnosticException(binder.Diagnostics[0], memberSource.SourcePath, memberSource.Source);
                     var conversion = defaultScope.ClassifyConversion(value.SemanticType, type);
                     if (!conversion.IsImplicit)
-                        throw AstCompiler.MappedDiagnostic(syntaxParameters[i].Span, sourcePath, source,
+                        throw AstCompiler.MappedDiagnostic(syntaxParameters[i].Span, memberSource.SourcePath, memberSource.Source,
                             $"Default value for Optional parameter '{parameters[i].Name}' is incompatible with its type.", "XPS2001", "semantic");
                     defaults[i] = conversion.IsIdentity ? value : new BoundConversionExpression(value, type, conversion) { Span = value.Span };
                 }
@@ -316,14 +321,14 @@ internal static class AstClassMethodSupport
             var result = hasResult ? new LocalSymbol("__xps_class_result", returnType, semanticResult) : null;
             var bound = AstCompiler.BindProcedure(statements, scope, parameters,
                 hasResult ? semanticResult : null, hasResult ? name : null, result,
-                declaration.Identifier.Text + "." + name, sourcePath, source, source, allowDynamicConversions: false,
+                declaration.Identifier.Text + "." + name, memberSource.SourcePath, memberSource.Source, memberSource.Source, allowDynamicConversions: false,
                 implicitReceiver: new BoundNameExpression(new VariableSymbol("Me", typeof(object), XpTypeSymbol.User(declaration.Identifier.Text))),
                 optionBase: optionBase);
             var emittedName = constructor is not null ? "__xps_constructor_body" + AstClassConstructorSupport.Suffix(declaration, constructor) : isDestructor ? "__xps_destructor_body" : property is null ? MethodAlias(inheritedFamilyFieldNames, name) ?? name : "__xps_property_" + (property.IsGetter ? "get_" : "let_") + name;
             string body;
             try { body = new BoundMethodEmitter().EmitWithSourceTracking(emittedName, returnType, parameters, bound,
-                false, source, sourcePath, sourceMap, semanticResult); }
-            catch (BoundEmissionException ex) { throw AstCompiler.MappedDiagnostic(ex.Span ?? member.Span, sourcePath, source, ex.Message); }
+                false, memberSource.Source, memberSource.SourcePath, memberSource.SourceMap, semanticResult); }
+            catch (BoundEmissionException ex) { throw AstCompiler.MappedDiagnostic(ex.Span ?? member.Span, memberSource.SourcePath, memberSource.Source, ex.Message); }
             foreach (var staticDeclaration in BoundStatementTraversal.Descendants(bound).OfType<BoundVariableDeclarationStatement>()
                          .Where(item => item.Local.StaticStorageName is not null))
             {

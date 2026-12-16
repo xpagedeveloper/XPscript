@@ -111,9 +111,9 @@ End Function
 
 Do not expose database credentials, AI credentials, Notes server state, or equivalent privileged state to Browser-WASM.
 
-### XPS8001-XPS8008: invocation/configuration diagnostics
+### XPS8001-XPS8006 and XPS8009-XPS8010: invocation/configuration diagnostics
 
-These cover missing/invalid source input (8001-8003), unsupported runtime identifier (8004), Web/IIS entry/output constraints (8005-8006), invalid source preprocessor configuration (8007), and source preprocessor failure (8008).
+These cover missing/invalid source input (8001-8003), unsupported runtime identifier (8004), Web/IIS entry/output constraints (8005-8006), oversized source (8009), and use of the removed source preprocessor option (8010). XPS8010 directs callers to edit XPScript source directly; source rewriting through compiler options and machine interfaces is no longer supported.
 
 Repair project/configuration failures at the configuration boundary rather than rewriting valid application semantics to hide them.
 

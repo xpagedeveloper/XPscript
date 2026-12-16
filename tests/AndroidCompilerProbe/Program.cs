@@ -699,6 +699,11 @@ if ((!compilerCommandLineSource.Contains("else if (args[i] == \"--info\")", Stri
     !compilerCommandLineSource.Contains("Output: {path} ({mib:F2} MiB, {bytes:N0} bytes)", StringComparison.Ordinal))
     throw new Exception("Compile/run --info and --debug must report the produced artifact size.");
 
+var toolResolverSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "CompilerToolResolver.cs"));
+if (!toolResolverSource.Contains("info.ResolveLinkTarget(returnFinalTarget: true)", StringComparison.Ordinal) ||
+    !toolResolverSource.Contains("resolvedPath = Path.GetFullPath(target.FullName);", StringComparison.Ordinal))
+    throw new Exception("Resolved dotnet host paths must point to the final executable target before deriving the SDK root.");
+
 var buildEnvironmentSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "CompilerBuildEnvironment.cs"));
 if (!buildEnvironmentSource.Contains("&& !usesAndroidUi", StringComparison.Ordinal))
     throw new Exception("Android UIForm builds must not inherit desktop Avalonia package references.");

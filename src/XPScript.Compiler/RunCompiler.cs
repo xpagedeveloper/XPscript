@@ -23,7 +23,7 @@ internal static class RunCompiler
             if (!File.Exists(sourcePath))
                 return CompileResult.Error([new CompileDiagnostic { File = Path.GetFileName(sourcePath), Description = "Source file not found.", DiagnosticCode = CompilerDiagnosticCodes.SourceFileNotFound, Category = "configuration" }]);
 
-            source = await File.ReadAllTextAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+            source = XPScriptSourceText.ReadFile(sourcePath);
             var runnable = await CompileAsync(sourcePath, outputDirectory, runtimeIdentifier, debug, cancellationToken).ConfigureAwait(false);
             return CompileResult.Ok(runnable);
         }
@@ -68,10 +68,10 @@ internal static class RunCompiler
             throw new CompilerException("Unsupported runtime identifier '" + runtimeIdentifier + "'.", CompilerDiagnosticCodes.RuntimeIdentifierUnsupported, "configuration");
         TargetPrerequisiteValidator.Validate(rid);
 
-        var originalSource = await File.ReadAllTextAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+        var originalSource = XPScriptSourceText.ReadFile(sourcePath);
         var includeResult = new IncludeSourcePreprocessor().Transform(originalSource, sourcePath);
-        var managedReferences = new ManagedAssemblyReferencePreprocessor(rid).Transform(includeResult.Source, includeResult.Map, sourcePath);
-        var source = managedReferences.Source;
+        var managedReferences = new AstDependencyDirectiveCollector(rid).Collect(includeResult.Package, sourcePath);
+        var source = includeResult.ToExpandedCompatibilitySource();
         var nativeDependencies = await AstCompiler.GetNativeDependenciesAsync(sourcePath, rid, cancellationToken).ConfigureAwait(false);
 
         string generatedSource;
@@ -115,7 +115,7 @@ internal static class RunCompiler
         bool debug,
         CancellationToken cancellationToken,
         string? runtimeIdentifier = null,
-        IReadOnlyList<ManagedAssemblyReferencePreprocessor.ManagedReference>? managedReferences = null,
+        IReadOnlyList<AstDependencyDirectiveCollector.ManagedReference>? managedReferences = null,
         string? referenceSourcePath = null,
         string? startupObject = null)
     {
@@ -123,14 +123,14 @@ internal static class RunCompiler
         Directory.CreateDirectory(outputRoot);
         CompilerPathSecurity.HardenTemporaryDirectory(outputRoot);
         return CompileWithMsBuildAsync(referenceSourcePath ?? Path.Combine(outputRoot, "Program.cs"), outputRoot, generatedSource,
-            new ManagedAssemblyReferencePreprocessor.Result(generatedSource, managedReferences ?? [], []), [], debug, cancellationToken, runtimeIdentifier, startupObject);
+            new AstDependencyDirectiveCollector.Result(managedReferences ?? [], []), [], debug, cancellationToken, runtimeIdentifier, startupObject);
     }
 
     private static async Task<string> CompileWithMsBuildAsync(
         string sourcePath,
         string outputRoot,
         string generatedSource,
-        ManagedAssemblyReferencePreprocessor.Result managedReferences,
+        AstDependencyDirectiveCollector.Result managedReferences,
         IReadOnlyList<NativeDependencyPackager.Dependency> nativeDependencies,
         bool debug,
         CancellationToken cancellationToken,
@@ -337,6 +337,19 @@ internal static class RunCompiler
             psi.ArgumentList.Add("-r");
             psi.ArgumentList.Add(runtimeIdentifier ?? CompilerDriver.CurrentRuntimeIdentifier());
         }
+        if (IsAndroidRuntime(runtimeIdentifier))
+        {
+            var sdkRoot = TargetPrerequisiteValidator.ResolveAndroidSdkRoot(
+                Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT"),
+                Environment.GetEnvironmentVariable("ANDROID_HOME"),
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                OperatingSystem.IsWindows());
+            var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
+            if (!string.IsNullOrWhiteSpace(sdkRoot))
+                psi.ArgumentList.Add("-p:AndroidSdkDirectory=" + sdkRoot);
+            if (!string.IsNullOrWhiteSpace(javaHome))
+                psi.ArgumentList.Add("-p:JavaSdkDirectory=" + javaHome);
+        }
         CompilerBuildEnvironment.Configure(psi, tempRoot);
         if (selectedSdk is not null)
         {
@@ -399,7 +412,7 @@ internal static class RunCompiler
     private static IReadOnlyList<(string Name, string Path)> StageManagedReferences(
         string sourcePath,
         string tempRoot,
-        IReadOnlyList<ManagedAssemblyReferencePreprocessor.ManagedReference> references)
+        IReadOnlyList<AstDependencyDirectiveCollector.ManagedReference> references)
     {
         if (references.Count == 0) return [];
         var sourceDirectory = Path.GetFullPath(Path.GetDirectoryName(Path.GetFullPath(sourcePath)) ?? Environment.CurrentDirectory);
@@ -589,7 +602,7 @@ internal static class RunCompiler
         string sourcePath,
         string outputRoot,
         IReadOnlyList<NativeDependencyPackager.Dependency> dependencies,
-        IReadOnlyList<ManagedAssemblyReferencePreprocessor.NativeReference> references)
+        IReadOnlyList<AstDependencyDirectiveCollector.NativeReference> references)
     {
         var sourceDirectory = Path.GetFullPath(Path.GetDirectoryName(Path.GetFullPath(sourcePath)) ?? Environment.CurrentDirectory);
         var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);

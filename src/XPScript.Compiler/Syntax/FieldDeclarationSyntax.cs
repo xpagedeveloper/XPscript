@@ -1,8 +1,9 @@
 namespace XPScript.Compiler.Syntax;
 
 public sealed class FieldDeclarationSyntax(SyntaxToken? visibility, SyntaxToken identifier, SyntaxToken? arrayOpenParen, int arrayRank, SyntaxToken asKeyword, TypeSyntax type,
-    JsonNameAttributeSyntax? jsonNameAttribute = null) : DeclarationSyntax
+    JsonNameAttributeSyntax? jsonNameAttribute = null, IReadOnlyList<AttributeDeclarationSyntax>? attributes = null) : DeclarationSyntax
 {
+    public IReadOnlyList<AttributeDeclarationSyntax> Attributes { get; } = attributes ?? [];
     public SyntaxToken? Visibility { get; } = visibility;
     public SyntaxToken Identifier { get; } = identifier;
     public SyntaxToken? ArrayOpenParen { get; } = arrayOpenParen;

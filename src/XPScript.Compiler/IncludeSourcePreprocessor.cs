@@ -1,27 +1,69 @@
-using System.Text.RegularExpressions;
+using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
 
 internal sealed class IncludeSourcePreprocessor
 {
-    internal sealed record Result(string Source, SourceMap Map, IReadOnlyList<string> Dependencies);
-    private sealed record IncludeStackEntry(string Path, string Key);
+    internal sealed record ParsedSourceFile(string Path, string Source, CompilationUnitSyntax? Syntax,
+        IReadOnlyList<SourceDirectiveDeclarationSyntax> Directives,
+        IReadOnlyList<SourceMap.IncludeFrame> IncludeTrace,
+        IReadOnlyList<SyntaxDiagnostic>? Diagnostics = null)
+    {
+        public IReadOnlyList<NativeDeclareDeclarationSyntax> NativeDeclarations =>
+            Syntax?.Declarations.OfType<NativeDeclareDeclarationSyntax>().ToArray() ?? [];
+    }
+    internal sealed record CompatibilityLine(string Text, SourceMap.Location Location);
+    internal sealed record SourcePackage(IReadOnlyList<ParsedSourceFile> Files, IReadOnlyList<string> Dependencies)
+    {
+        public IReadOnlyList<CompilationUnitTopLevelStatement> OrderedTopLevelStatements { get; init; } = [];
+        public IEnumerable<SourceDirectiveDeclarationSyntax> Directives =>
+            Files.SelectMany(file => file.Directives);
 
-    private static readonly Regex IncludePattern = new(
-        "^Include\\s+\"([^\"]+)\"\\s*$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    private static readonly Regex UsePattern = new(
-        "^Use\\s+\"([^\"]+)\"\\s*$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    private static readonly Regex WebPlatformPattern = new(
-        @"^\[\s*Platform\s*:\s*browser-wasm\s*\]$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    private static readonly Regex ServerSidePattern = new(
-        @"^\[\s*ServerSide\s*\]$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-    private static readonly Regex CompileDirectivePattern = new(
-        @"^\[\s*Compile\s*:",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        public int OptionBase => Files.SelectMany(file => file.Syntax?.Declarations.OfType<OptionBaseDeclarationSyntax>() ?? [])
+            .Select(declaration => declaration.Value)
+            .FirstOrDefault();
+
+        public IEnumerable<NativeDeclareDeclarationSyntax> NativeDeclarations =>
+            Files.SelectMany(file => file.NativeDeclarations);
+
+        public CompilationUnitSyntax ToCompilationUnit() => ToCompilationUnit(Files, OrderedTopLevelStatements);
+
+        public static CompilationUnitSyntax ToCompilationUnit(IEnumerable<ParsedSourceFile> sourceFiles,
+            IReadOnlyList<CompilationUnitTopLevelStatement>? orderedStatements = null)
+        {
+            var physicalFiles = sourceFiles.Where(file => file.Syntax is not null).ToArray();
+            var fragments = physicalFiles.Select(file => file.Syntax!).ToArray();
+            var declarations = fragments
+                .SelectMany(fragment => fragment.Declarations)
+                .Where(declaration => declaration is not SourceDirectiveDeclarationSyntax directive ||
+                    directive.DirectiveKind is not (SourceDirectiveKind.Include or SourceDirectiveKind.Use))
+                .ToArray();
+            var topLevelStatements = fragments.SelectMany(fragment => fragment.TopLevelStatements).ToArray();
+            var sourceFragments = physicalFiles.Select(file => new CompilationUnitSourceFragment(
+                file.Path,
+                file.Source,
+                file.Syntax!,
+                file.IncludeTrace.Select(frame => frame.SourcePath + "(" + frame.Line.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")")
+                    .ToArray())).ToArray();
+            var orderedTopLevelStatements = orderedStatements ?? [];
+            return new CompilationUnitSyntax(declarations, topLevelStatements, fragments, sourceFragments, orderedTopLevelStatements);
+        }
+    }
+    internal sealed record Result(IReadOnlyList<CompatibilityLine> CompatibilityLines, IReadOnlyList<string> Dependencies, SourcePackage Package)
+    {
+        public SourceMap Map { get; } = new(CompatibilityLines.Select(line => line.Location).ToArray());
+
+        /// <summary>
+        /// Temporary compatibility adapter for compiler phases that still require
+        /// one source buffer. New analysis should consume <see cref="Package"/>
+        /// and its physical syntax fragments directly.
+        /// </summary>
+        public string ToExpandedCompatibilitySource()
+        {
+            return string.Join(Environment.NewLine, CompatibilityLines.Select(line => line.Text));
+        }
+    }
+    private sealed record IncludeStackEntry(string Path, string Key);
 
     public Result Transform(string rootSource, string rootSourcePath)
     {
@@ -30,7 +72,22 @@ internal sealed class IncludeSourcePreprocessor
 
         var prepared = ExpandedSourceContext.Current;
         if (prepared is not null && prepared.Matches(rootSource, rootSourcePath))
-            return new Result(rootSource, prepared.Map, [Path.GetFullPath(rootSourcePath)]);
+        {
+            var preparedPath = Path.GetFullPath(rootSourcePath);
+            var parser = new DeclarationParser(rootSource);
+            var syntax = parser.ParseCompilationUnit();
+            var preparedDirectives = syntax.Declarations.OfType<SourceDirectiveDeclarationSyntax>().ToArray();
+            var preparedTopLevelStatements = syntax.TopLevelStatements.Select(statement =>
+                new CompilationUnitTopLevelStatement(preparedPath, rootSource, statement, [])).ToArray();
+            var preparedPackage = new SourcePackage([new ParsedSourceFile(preparedPath, rootSource, syntax, preparedDirectives, [], parser.Diagnostics)], [preparedPath])
+            {
+                OrderedTopLevelStatements = preparedTopLevelStatements
+            };
+            var preparedLines = NormalizeLines(rootSource);
+            var preparedCompatibilityLines = preparedLines.Select((line, index) => new CompatibilityLine(line,
+                prepared.Map.Resolve(index + 1, preparedPath))).ToArray();
+            return new Result(preparedCompatibilityLines, [preparedPath], preparedPackage);
+        }
 
         var rootPath = Path.GetFullPath(rootSourcePath);
         IncludeSecurityContext.Current?.EnsureAllowed(rootPath, rootPath);
@@ -39,21 +96,34 @@ internal sealed class IncludeSourcePreprocessor
         var included = new HashSet<string>(StringComparer.Ordinal);
         var dependencies = new List<string>();
         var stack = new List<IncludeStackEntry>();
-        var output = new List<string>();
-        var map = new List<SourceMap.Location>();
-        Expand(rootPath, rootSource, pathIdentity, included, dependencies, stack, output, map, []);
+        var compatibilityLines = new List<CompatibilityLine>();
+        var parsedFiles = new List<ParsedSourceFile>();
+        var orderedTopLevelStatements = new List<CompilationUnitTopLevelStatement>();
+        Expand(rootPath, rootSource, pathIdentity, included, dependencies, stack, compatibilityLines, [], parsedFiles,
+            orderedTopLevelStatements, 0);
 
-        var expanded = new Result(string.Join(Environment.NewLine, output), new SourceMap(map), dependencies.ToArray());
-        var specifications = SourcePreprocessorConfigurationContext.Current;
-        if (specifications.Count == 0)
-            return expanded;
-
-        var transformed = new SourcePreprocessorPipeline().Transform(
-            expanded.Source,
-            expanded.Map,
-            rootPath,
-            specifications);
-        return new Result(transformed.Source, transformed.Map, expanded.Dependencies);
+        var optionBase = parsedFiles.SelectMany(file => file.Syntax?.Declarations.OfType<OptionBaseDeclarationSyntax>() ?? [])
+            .Select(declaration => declaration.Value)
+            .FirstOrDefault();
+        if (optionBase != 0)
+        {
+            for (var index = 0; index < parsedFiles.Count; index++)
+            {
+                var file = parsedFiles[index];
+                var parser = new DeclarationParser(file.Source, optionBase: optionBase);
+                var syntax = parser.ParseCompilationUnit();
+                parsedFiles[index] = file with
+                {
+                    Syntax = syntax,
+                    Directives = syntax.Declarations.OfType<SourceDirectiveDeclarationSyntax>().ToArray(),
+                    Diagnostics = parser.Diagnostics
+                };
+            }
+        }
+        var package = new SourcePackage(parsedFiles, dependencies.ToArray());
+        package = package with { OrderedTopLevelStatements = orderedTopLevelStatements.ToArray() };
+        var expanded = new Result(compatibilityLines, dependencies.ToArray(), package);
+        return expanded;
     }
 
     private void Expand(
@@ -63,9 +133,11 @@ internal sealed class IncludeSourcePreprocessor
         HashSet<string> included,
         List<string> dependencies,
         List<IncludeStackEntry> stack,
-        List<string> output,
-        List<SourceMap.Location> map,
-        IReadOnlyList<SourceMap.IncludeFrame> includeTrace)
+        List<CompatibilityLine> compatibilityLines,
+        IReadOnlyList<SourceMap.IncludeFrame> includeTrace,
+        List<ParsedSourceFile> parsedFiles,
+        List<CompilationUnitTopLevelStatement> orderedTopLevelStatements,
+        int inheritedOptionBase)
     {
         sourcePath = Path.GetFullPath(sourcePath);
         var sourceKey = pathIdentity.ComparisonKey(sourcePath);
@@ -83,45 +155,44 @@ internal sealed class IncludeSourcePreprocessor
         stack.Add(new IncludeStackEntry(sourcePath, sourceKey));
         try
         {
+            var parsedFile = ParseSourceFile(sourcePath, source, includeTrace, inheritedOptionBase);
+            parsedFiles.Add(parsedFile);
+            var optionBase = inheritedOptionBase != 0 ? inheritedOptionBase :
+                parsedFile.Syntax?.Declarations.OfType<OptionBaseDeclarationSyntax>().FirstOrDefault()?.Value ?? 0;
             var lines = NormalizeLines(source);
             var sourceDirectory = Path.GetDirectoryName(sourcePath)
                 ?? throw new CompilerException("Unable to resolve Include base directory for " + Path.GetFileName(sourcePath) + ".");
+            var parsedDirectives = parsedFile.Directives;
+            var directivesByLine = parsedDirectives.ToDictionary(directive => SourceTextMap.GetPosition(source, directive.Span.Start).Line);
 
             for (var i = 0; i < lines.Length; i++)
             {
                 var raw = lines[i];
-                var code = StripComment(raw).Trim();
-
-                if (WebPlatformPattern.IsMatch(code) || ServerSidePattern.IsMatch(code))
+                directivesByLine.TryGetValue(i + 1, out var directive);
+                if (directive?.DirectiveKind == SourceDirectiveKind.Platform)
                 {
-                    AddLine(output, map, string.Empty, sourcePath, i + 1, includeTrace);
+                    AddCompatibilityLine(compatibilityLines, string.Empty, sourcePath, i + 1, includeTrace);
                     continue;
                 }
-                if (CompileDirectivePattern.IsMatch(code))
+                if (directive?.DirectiveKind == SourceDirectiveKind.Compile)
                     throw IncludeError(sourcePath, i + 1, "[Compile:folder] is not supported. Use Include \"file.xps\" to combine source files.");
-
-                var match = IncludePattern.Match(code);
-                var useMatch = UsePattern.Match(code);
-                var isUse = useMatch.Success;
-                if (!match.Success)
+                if (directive?.DirectiveKind is not (SourceDirectiveKind.Include or SourceDirectiveKind.Use))
                 {
-                    if (isUse)
-                    {
-                        match = useMatch;
-                    }
-                    else
-                    {
-                    if (Regex.IsMatch(code, @"^Include\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-                        throw IncludeError(sourcePath, i + 1, "Invalid Include directive. Expected Include \"file.xps\".");
-                    if (Regex.IsMatch(code, @"^Use\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-                        throw IncludeError(sourcePath, i + 1, "Invalid Use directive. Expected Use \"file\".");
-
-                    AddLine(output, map, raw, sourcePath, i + 1, includeTrace);
+                    AddCompatibilityLine(compatibilityLines, raw, sourcePath, i + 1, includeTrace);
+                    foreach (var statement in parsedFile.Syntax?.TopLevelStatements.Where(statement =>
+                                 SourceTextMap.GetPosition(source, statement.Span.Start).Line == i + 1) ?? [])
+                        orderedTopLevelStatements.Add(new CompilationUnitTopLevelStatement(sourcePath, source, statement,
+                            includeTrace.Select(frame => frame.SourcePath + "(" + frame.Line.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")").ToArray()));
                     continue;
-                    }
                 }
 
-                var declaredPath = match.Groups[1].Value.Trim();
+                if (!directive.IsValid)
+                    throw IncludeError(sourcePath, i + 1, directive.DirectiveKind == SourceDirectiveKind.Include
+                        ? "Invalid Include directive. Expected Include \"file.xps\"."
+                        : "Invalid Use directive. Expected Use \"file\".");
+                var isUse = directive.DirectiveKind == SourceDirectiveKind.Use;
+                var declaredPath = directive.PathOperand ?? string.Empty;
+                declaredPath = declaredPath.Trim();
                 if (declaredPath.Length == 0)
                     throw IncludeError(sourcePath, i + 1, isUse ? "Use requires a source name." : "Include requires an .xps source path.");
                 if (isUse)
@@ -161,7 +232,7 @@ internal sealed class IncludeSourcePreprocessor
 
                 if (included.Contains(includeKey))
                 {
-                    AddLine(output, map, string.Empty, sourcePath, i + 1, includeTrace);
+                    AddCompatibilityLine(compatibilityLines, string.Empty, sourcePath, i + 1, includeTrace);
                     continue;
                 }
 
@@ -169,14 +240,15 @@ internal sealed class IncludeSourcePreprocessor
                         throw IncludeError(sourcePath, i + 1, (isUse ? "Used" : "Included") + " source file was not found: " + SafePath(declaredPath));
 
                 string includeSource;
-                try { includeSource = File.ReadAllText(includePath); }
+                try { includeSource = XPScriptSourceText.ReadFile(includePath); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     throw IncludeError(sourcePath, i + 1, "Unable to read included source file: " + SafePath(declaredPath));
                 }
 
                 var nestedTrace = includeTrace.Concat([new SourceMap.IncludeFrame(sourcePath, i + 1, includePath)]).ToArray();
-                Expand(includePath, includeSource, pathIdentity, included, dependencies, stack, output, map, nestedTrace);
+                Expand(includePath, includeSource, pathIdentity, included, dependencies, stack, compatibilityLines, nestedTrace,
+                    parsedFiles, orderedTopLevelStatements, optionBase);
             }
         }
         finally
@@ -185,35 +257,30 @@ internal sealed class IncludeSourcePreprocessor
         }
     }
 
-    private static void AddLine(
-        List<string> output,
-        List<SourceMap.Location> map,
+    private static ParsedSourceFile ParseSourceFile(string sourcePath, string source,
+        IReadOnlyList<SourceMap.IncludeFrame> includeTrace, int optionBase)
+    {
+        var parser = new DeclarationParser(source, optionBase: optionBase);
+        var syntax = parser.ParseCompilationUnit();
+        var directives = syntax.Declarations.OfType<SourceDirectiveDeclarationSyntax>().ToArray();
+        var firstDirectiveDiagnostic = parser.Diagnostics.FirstOrDefault(diagnostic =>
+            directives.Any(directive => directive.Span.Start <= diagnostic.Span.Start && directive.Span.End >= diagnostic.Span.End));
+        if (firstDirectiveDiagnostic is not null)
+            throw IncludeError(sourcePath, SourceTextMap.GetPosition(source, firstDirectiveDiagnostic.Span.Start).Line, firstDirectiveDiagnostic.Message);
+
+        return new ParsedSourceFile(sourcePath, source, syntax, directives, includeTrace, parser.Diagnostics);
+    }
+
+    private static void AddCompatibilityLine(
+        List<CompatibilityLine> compatibilityLines,
         string text,
         string path,
         int line,
-        IReadOnlyList<SourceMap.IncludeFrame> includeTrace)
-    {
-        output.Add(text);
-        map.Add(new SourceMap.Location(path, line, text, includeTrace));
-    }
+        IReadOnlyList<SourceMap.IncludeFrame> includeTrace) =>
+        compatibilityLines.Add(new CompatibilityLine(text, new SourceMap.Location(path, line, text, includeTrace)));
 
     private static string[] NormalizeLines(string source) =>
         source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
-
-    private static string StripComment(string line)
-    {
-        var inString = false;
-        for (var i = 0; i < line.Length; i++)
-        {
-            if (line[i] == '"')
-            {
-                if (inString && i + 1 < line.Length && line[i + 1] == '"') { i++; continue; }
-                inString = !inString;
-            }
-            else if (!inString && line[i] == '\'') return line[..i];
-        }
-        return line;
-    }
 
     private static CompilerException IncludeError(string sourcePath, int line, string message) =>
         new($"{Path.GetFileName(sourcePath)}({line},1): {message}");

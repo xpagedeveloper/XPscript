@@ -41,7 +41,7 @@ internal static class AstHttpDatabaseSupport
         new("XPHttpDbDominoRest", "GetDocument", "XPJsonDocument", ["object"], ["unid"], false, false, false),
         new("XPHttpDbDominoRest", "UpdateDocument", "XPJsonDocument", ["object", "object"], ["unid", "data"], false, false, false),
         new("XPHttpDbDominoRest", "PatchDocument", "XPJsonDocument", ["object", "object"], ["unid", "data"], false, false, false),
-        new("XPHttpDbDominoRest", "DeleteDocument", "void", ["object"], ["unid"], false, false, false),
+        new("XPHttpDbDominoRest", "DeleteDocument", "bool", ["object"], ["unid"], false, false, false),
         new("XPHttpDbDominoRest", "ListViews", "XPJsonDocument", [], [], false, false, false),
         new("XPHttpDbDominoRest", "GetView", "XPJsonDocument", ["object"], ["viewName"], false, false, false),
         new("XPHttpDbDominoRest", "GetView", "XPJsonDocument", ["object", "object"], ["viewName", "query"], false, false, false),

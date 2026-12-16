@@ -6,14 +6,16 @@ depends on platform-specific or external dependencies, such as native ABI
 loading against each system C library.
 
 `AstCompiler.CompileAsync` is the compiler route used by normal CLI and
-source-oriented MCP operations. It tokenizes and parses into XPscript syntax
-nodes, binds those nodes and emits C# from the bound representation. This does
-not mean all source normalization has been moved into syntax or bound nodes:
-the compiler still runs source transformations before parsing. These passes
-remain an open AST migration blocker; calling them compatibility passes does
-not make the parser their owner or justify retaining them indefinitely. Each
-language-syntax rewrite must move to syntax parsing, binding or lowering, or
-have a documented non-syntax reason to remain before parsing.
+source-oriented MCP operations. It expands source directives with a physical
+source map, parses XPscript into syntax nodes, binds those nodes and emits C#
+from the bound representation. Pre-parse Include/Use expansion is intentional:
+it loads and orders physical source files while retaining provenance. The
+former `NotesRuntimePreprocessor`, `ManagedAssemblyReferencePreprocessor`,
+`ServerSideMetadataPreprocessor`, and `SourcePreprocessorPipeline` have been
+deleted. Their former responsibilities are now handled by parsed declarations,
+bound expressions/statements, runtime selection, or host-specific generated
+source adaptation. The historical name `Preprocessor` on validators such as
+`ReservedIdentifierPreprocessor` does not mean they rewrite source.
 
 ## Source preparation before parsing
 
@@ -33,23 +35,36 @@ operations before `DeclarationParser`:
   declarations are parsed into `NativeDeclareDeclarationSyntax`, their target
   library/alias options are selected from the syntax nodes, and the nodes are
   retained in the compilation unit for symbol binding and wrapper emission;
-- applies object-specific compatibility transforms for Notes and related
-  runtime surfaces; Archive capability checks now consume the parsed
-  compilation unit and sequence state from declaration/statement source spans;
-  source text is retained only to render diagnostics. The Archive/ArchiveEntry
-  gate selects those checks from parsed type-reference nodes;
+- collects Notes, Archive, database, image, and other runtime requirements from
+  syntax/type references; Notes member signatures and module/local storage are
+  bound from parsed declarations. Archive capability checks consume parsed
+  declarations and statement sequence state; source text is retained for
+  diagnostic rendering. The Archive/ArchiveEntry gate selects checks from
+  ordered physical source-package syntax nodes, and included-file regressions
+  confirm real use activates the runtime while comment/string-only mentions do
+  not;
 - converts selected file/binary-I/O statements,
   `$`-suffixed built-ins and a small number of host
   attributes into AST-recognized forms or explicit AST runtime calls.
 
-Some transformations are still implemented with regular expressions or
-line-based text edits in `AstCompiler.cs` and helper preprocessors. Object/API
-compatibility transforms still run before parsing. These are outstanding
-migration work, not completed AST behavior. Each move must preserve
-comments/strings, source spans, evaluation order, and CLI/MCP parity. Focused
-tests cover many individual transforms, but this inventory is not yet a
-line-by-line proof that every rewrite has a regression or matches the
-published compiler.
+The remaining audit is not a blanket claim that regex or string replacement is
+still rewriting XPscript source. The compiler tree contains regex/string
+operations for generated C#, HTML, JavaScript, runtime values, diagnostics and
+filesystem paths; those are outside source-parser ownership unless they inspect
+XPscript input before parsing. `docs/ast-regex-rewrite-inventory.md` classifies
+the active source-sensitive cases and exclusions. Remaining Notes Variant
+rows below are behavioral compatibility and host-runtime evidence gaps; they
+are not evidence that the deleted Notes source transform remains active.
+XPImage runtime selection uses parsed identifier, call and type-reference
+syntax through `AstRuntimeFeatureSupport`; `AstImageSupport` derives the public
+callable catalog from the runtime declaration and binds constructor/method
+overloads. The XPImage runtime fixtures cover construction and file/base64
+loading. The source-shape audit found no active XPscript rewrite specific to
+XPImage. Broader XPImage behavioral compatibility remains in the runtime/API
+inventory. Preserve comments/strings, source spans, evaluation order and
+CLI/MCP behavior whenever a future source rewrite is found. Generated C#, HTML,
+JavaScript and platform/runtime adapters remain a separate host-code inventory;
+their existence alone does not make an XPscript source rewrite active.
 
 The audit has also identified remaining source-driven gates beyond the
 object-specific rewrite passes. `ReservedIdentifierPreprocessor.Validate`
@@ -63,6 +78,16 @@ and structured properties while correctly distinguishing `= Nothing` in a
 module initializer from an invalid comparison. The existing machine-interface
 probe passes, and a one-off CLI runtime plus MCP compile check covers the module
 initializer case.
+
+`XPJsonSchema.Parse` and `XPJsonSchema.FromJson` are owned by the parsed
+`CallExpressionSyntax` binding rule in `ExpressionBinder.BindCall`, with their
+native static target recorded on the bound `FunctionSymbol`. Removed the
+redundant XPJsonSchema-specific call rewrite from `BoundExpressionEmitter`;
+the normal bound native-target emission now produces the call. The dependency
+probe asserts the generated `XPScriptJsonSchema.Parse` target, the AST compiler
+probe passes, and the focused XPJsonSchema CLI/MCP runtime fixture passes. This
+closes that duplicate post-binding rewrite only; the wider pre-parser and
+generated-source transformation inventories remain open.
 `DeclarationParser` now represents module-global field declarators and Enum
 headers/members, allowing AST reserved-name validation, enum value emission and
 runtime-feature selection to consume syntax nodes without synthetic-procedure
@@ -119,8 +144,8 @@ across constructors. The historical compiler does not support Archive class
 fields, so this is AST capability validation rather than legacy parity.
 `AstHttpSupport` now selects the optional async and UI-form HTTP
 runtimes from parsed identifier and member-call nodes; its source-regex runtime
-selection path has been removed. Notes declaration/lifecycle/member transforms
-remain active before parsing. Uninitialized typed Notes module fields and
+selection path has been removed. The former Notes declaration/lifecycle/member
+transform is deleted. Uninitialized typed Notes module fields and
 declaration-form `As New NotesSession` fields now stay as parsed declarations
 and use AST module storage/member binding; other initialized module fields,
 constructor/lifecycle expansions and Variant-backed member fallbacks remain
@@ -144,15 +169,15 @@ clone and lifecycle operations without dynamic member fallback.
 Typed `NotesRichTextParagraphStyle` locals bind numeric properties, tab methods
 and lifecycle operations without dynamic member fallback.
 The bound assignment emitter evaluates a replacement once, recycles the prior
-reference, and stores the new value; `NotesFullRuntimeSurfaceAudit` verifies
-typed storage and replacement cleanup. Module fields with non-null
-initializers outside the supported `Nothing`/`Null`/`Empty` forms, along
-with Notes types outside the imported typed runtime surface, still lower to
-Variant. Their `Set` assignments retain the preprocessor's replacement
-fallback. The remaining migration is to audit those Variant-backed declaration
-shapes and compare CLI/MCP behavior before removing each fallback.
-These are individually tracked audit items, not justifications to keep
-source-based ownership permanently.
+reference, and stores the new value for supported typed Notes local targets;
+`NotesFullRuntimeSurfaceAudit` verifies those typed cases. Module fields with
+non-null initializers outside the supported `Nothing`/`Null`/`Empty` forms,
+along with Notes types outside the imported typed runtime surface, still lower
+to Variant. Variant `Set` assignments use ordinary dynamic assignment and do
+not have the deleted preprocessor fallback. Their Notes object ownership,
+Nothing-sentinel conversion, aliasing and recycling behavior remain open runtime
+compatibility work, requiring local Windows Notes/Domino evidence before any
+semantic behavior is claimed.
 
 Notes database/document `Size` is an explicit compatibility exception to the
 JSON/XML collection convention: it continues to return the existing C API
@@ -219,37 +244,33 @@ code, line and column. This avoids rejecting the old method name when it only
 appears in a comment or string. The line-scanning rejection was removed from
 `NotesRuntimePreprocessor`.
 
-`NotesConst.Member`, `SEARCH_DEPTH` and `SEARCH_BREADTH` are now resolved by
-`ExpressionBinder` as supported AST constants instead of being replaced with
-numeric or qualified source text in `NotesRuntimePreprocessor`. The
-`notes-const-ast.xps` fixture verifies the member and bare constant forms
-through the focused CLI/MCP probe. Remaining Notes declaration, lifecycle and
-value rewrites in `NotesRuntimePreprocessor` are still active and remain part
-of the migration audit.
+`NotesConst.Member`, `SEARCH_DEPTH` and `SEARCH_BREADTH` are resolved by `ExpressionBinder` as AST constants; their former textual replacement has been removed. The `notes-const-ast.xps` fixture verifies member and bare constant forms through the focused CLI/MCP probe. The Notes source transformer was subsequently deleted; the following table tracks remaining AST compatibility evidence rather than active source rewrites.
 
-### Active Notes source rewrite ownership and exit criteria
+### Notes AST migration evidence and remaining compatibility gaps
 
-The following inventory makes the remaining `NotesRuntimePreprocessor`
-responsibilities explicit. A rewrite is migrated only when the AST/binder owns
-its behavior, representative CLI and MCP fixtures preserve output and source
-diagnostics, and host-dependent behavior is covered by the local Windows Notes
-FullTest where applicable.
+Current-state correction (2026-12-16): `NotesRuntimePreprocessor.cs` has been
+deleted from the product tree. The table below records former responsibilities
+and outstanding parity evidence; its historical references to that class do
+not describe active source rewriting.
 
-| Active behavior | Current owner | Existing evidence | Migration still required |
+The remaining checks compare AST-owned behavior through CLI/MCP fixtures and,
+for host-dependent behavior, the local Windows Notes FullTest.
+
+| Former behavior | Current AST owner | Existing evidence | Remaining evidence or compatibility work |
 | --- | --- | --- | --- |
-| Notes declaration storage, `As New`, and initializer expansion | `NotesRuntimePreprocessor.Transform` | `NotesFullRuntimeSurfaceAudit`; `notes-session-identity.xps`; `notes-session-constructor-forms.xps` | Move all typed/Variant storage decisions and constructor argument handling into declaration binding/lowering; cover every supported local and module initializer shape and diagnostic. |
-| Variant-backed `Set` replacement and object lifecycle | `TryGetNotesSetAssignment`, `TryGetStandaloneRecycleTarget` | `NotesFullRuntimeSurfaceAudit`; `notes-session-identity.xps`; local Windows Notes FullTest | Make assignment lowering own single evaluation, replacement recycling, `Nothing`, and `Recycle` semantics; include aliasing and constructor/factory results in runtime coverage. |
-| `NotesItem.Values`, `NotesDocument.GetItemValue`, and indexed item reads | `TryRewriteNotesItemValueReads` and `RewriteNotesItemValueExpression` | Typed paths in `notes-session-identity.xps`; runtime/value samples in Notes FullTest | Typed `NotesItem`/`NotesRichTextItem.Values` and `NotesDocument.GetItemValue` calls are already preserved for AST binding, including nested reads and indexed document values. The surface audit now also asserts the boundary that explicit `As Variant` receivers bypass type-selected rewrites and stay source-unchanged. Remaining rewrite removal concerns declarations currently lowered to Variant, their nested/indexed reads and `Set` right sides; define and test dynamic Notes receiver semantics separately through CLI/MCP and local Windows Notes runtime before claiming Variant read parity. |
-| Nothing-returning Notes member normalization | `TryRewriteNothingReturningMembers` | `notes-session-identity.xps`; typed missing-document Windows Notes run; surface audit | Make result nullability and assignment conversion explicit in bound expressions; cover typed and Variant results, comparisons, nesting, and CLI/MCP diagnostic/source-map parity. |
+| Notes declaration storage, `As New`, and initializer expansion | Declaration parser, `StatementBinder`, `AstModuleFieldSupport` | `NotesFullRuntimeSurfaceAudit`; `notes-session-identity.xps`; `notes-session-constructor-forms.xps` | Expand shape-by-shape CLI/MCP parity coverage for supported local and module initializer forms and diagnostics; local Notes FullTest for host initialization. |
+| Variant-backed `Set` replacement and object lifecycle | Ordinary bound Variant assignment; typed Notes targets use the Notes-specific `BoundStatementEmitter` path | Typed behavior: `NotesFullRuntimeSurfaceAudit`; `notes-session-identity.xps`; local Windows Notes FullTest. Variant behavior has compile parity only, not runtime proof. | Determine and test LotusScript-compatible aliasing, factory result, replacement recycling, `Nothing`, and `Recycle` behavior for Variant-held Notes objects on configured local Windows Notes/Domino. Do not infer this from typed-target checks. |
+| `NotesItem.Values`, `NotesDocument.GetItemValue`, and indexed item reads | `ExpressionBinder.TryBindNotesValueCall`, generated Notes runtime members, and normal Variant dynamic dispatch | Typed paths in `notes-session-identity.xps`; `notes-variant-document-value-read.xps`; `NotesFullRuntimeSurfaceAudit`; local Windows Notes FullTest | Typed reads bind through AST; explicit `Variant` receivers preserve ordinary dynamic member/index dispatch. The bounded Variant document/item read fixture passes CLI/MCP validation and compile parity. Complete runtime value, nesting, evaluation-order and configured Windows Notes/Domino integration evidence before claiming Variant read parity. |
+| Nothing-returning Notes member normalization | Bound typed Notes member result and Nothing/object-reference runtime helpers; Variant receivers use dynamic dispatch | `notes-session-identity.xps`; typed missing-document Windows Notes run; surface audit. The 2026-12-16 Notes FullTest confirms compile/surface parity only. | Verify runtime result conversion for typed and Variant receivers, comparisons and nesting through configured local Windows Notes/Domino, plus CLI/MCP diagnostic/source-map parity. |
 
-These are separate migration slices: passing a typed Notes compile fixture does
-not establish the Variant fallback or host runtime behavior. The broad Notes
+These are separate compatibility evidence slices: passing a typed Notes compile
+fixture does not establish Variant or host runtime behavior. The broad Notes
 FullTest is local Windows-only by project policy; dependency-free parsing and
 CLI/MCP parity remain covered by the Language FullTest across its configured
-platforms. The transform is not removable until every row has migrated and its
-evidence has moved to the appropriate permanent suite.
+platforms. The removed transform has no active preprocessing work; the evidence
+gaps in these rows remain open.
 
-The active `AstCompiler` Notes runtime gate reads parsed identifier tokens, so Notes names found only in comments or strings do not inject the runtime. The `notes-runtime-text-only-next.xps` generated-source fixture checks runtime omission and literal preservation; the focused MCP probe also checks unchanged CLI/MCP runtime output. The unused `NotesRuntimeFeatures.Detect(string)` source scanner and its call/comment-scanning helpers were removed after confirming there were no production or test callers. `NotesRuntimePreprocessor` now preserves uninitialized procedure-local declarations for twelve generated Notes runtime classes, including `NotesDateTime`, `NotesAgent` and `NotesStream`, keeping their declared types instead of lowering them to `Variant`; `AstNotesRuntimeSurfaceSupport` imports overload-expanded signatures from those generated runtime classes into the AST symbol table, preserving C# `ref`/`out` modifiers. `NotesFullRuntimeSurfaceAudit` verifies the core runtime class members and typed NotesStream storage/member binding. The client-free `notes-session-core-next.xps` fixture passes CLI/MCP execution, and `notes-session-identity.xps` exercises the typed surfaces and lifecycle syntax through CLI/MCP compile parity, including NotesDateTime `IsValidDate`/`SetNow`, NotesAgent `Name`/`Trigger`, typed `Values`/`GetItemValue` reads and Nothing-returning member normalization. The Windows Notes FullTest passed on 2026-12-11 after removing the unreachable `ConvertMIME` rewrite and passing the strict surface audit. A broader typed expansion caused native `int`/AST `long` mismatches in the DXL FullTest, so those additional Notes types remain on the Variant path until native numeric conversions are handled. Actual Notes API runtime remains host-dependent. Other initialized module fields, constructor forms beyond the covered session cases, Variant-backed Notes value reads, and Variant-backed Notes `Set` ownership and `Nothing` normalization remain active audit work.
+The active `AstCompiler` Notes runtime gate reads parsed identifier tokens, so Notes names found only in comments or strings do not inject the runtime. The `notes-runtime-text-only-next.xps` generated-source fixture checks runtime omission and literal preservation; the focused MCP probe also checks unchanged CLI/MCP runtime output. The unused `NotesRuntimeFeatures.Detect(string)` source scanner and its call/comment-scanning helpers were removed after confirming there were no production or test callers. `AstNotesRuntimeSurfaceSupport` imports overload-expanded signatures from generated runtime classes into the AST symbol table, preserving C# `ref`/`out` modifiers. `NotesFullRuntimeSurfaceAudit` verifies core runtime members and typed NotesStream storage/member binding. The client-free `notes-session-core-next.xps` fixture passes CLI/MCP execution, and `notes-session-identity.xps` exercises typed surfaces and lifecycle syntax through CLI/MCP compile parity, including NotesDateTime `IsValidDate`/`SetNow`, NotesAgent `Name`/`Trigger`, typed `Values`/`GetItemValue` reads and Nothing-returning member normalization. The Notes FullTest passed locally in the 2026-12-15 working-tree run; actual Notes API runtime remains host-dependent. A broader typed expansion previously caused native `int`/AST `long` mismatches in the DXL FullTest, so unsupported initializer/type shapes must not be changed without targeted coverage. Other initialized module fields, constructor forms beyond covered cases, Variant-backed Notes value behavior, and Variant-backed Notes `Set` ownership and `Nothing` normalization remain open evidence work.
 
 Application UI and executable metadata are now selected from parsed assignment nodes. The AST compiler emits build markers from literal right-hand-side values, including assignments in top-level statements. The compilation snapshot reuses the parsed unit to stage `Application.Icon` dependencies; it no longer runs `ApplicationObjectPreprocessor` or rewrites XPscript source for metadata. `ApplicationUiMetadataProbe` covers icon metadata, missing/empty icons, and Windows executable output; its focused Windows wrapper run passed. `AstApplicationRuntimeProbe` verifies icon dependency inclusion and ignores comment/string-only mentions; its focused Windows run passed. Both probes are wired into XP Runtime FullTest, which passed on Windows on 2026-12-05 with both Application checkpoints green. The Language FullTest also passed on Windows, including CLI/MCP runtime-feature selection. The wider pre-parse pass audit remains open.
 
@@ -417,13 +438,15 @@ when no procedure owns them. For the eight typed Notes local types, the call
 remains syntax for AST binding; `StatementBinder` resolves the imported native
 member and `BoundStatementEmitter` emits recycle-and-clear behavior for child
 objects while preserving NotesSession lifetime behavior. Variant-backed locals
-retain the compatibility helper rewrite.
+use ordinary dynamic dispatch; their Notes-specific ownership behavior remains
+unverified and is tracked in the table above.
 `NotesSession.ConvertMIME` assignments remain parsed assignment syntax and bind through the imported typed runtime property. The former Variant fallback rewrite was unreachable: Notes runtime preprocessing is selected by parsed Notes type references, and a Variant receiver with no declared Notes type is not a supported Notes session value. Removed `TryGetConvertMimeAssignment`, the `SetConvertMIME` AST symbol/runtime helper, and strengthened `NotesFullRuntimeSurfaceAudit` to compile the assignment with dynamic members disabled and assert typed storage plus direct property emission. The wider Notes source rewrite audit remains open.
-Notes `Set` assignments are selected from `SetStatementSyntax` with a
-simple-name target and expression span. For the ten typed local types, the
-assignment remains syntax for the binder; the emitter evaluates the value
-once, recycles the previous reference, and maps the Notes `Nothing` sentinel
-to a typed null. The Variant compatibility path retains its helper sequence.
+Notes `Set` assignments are parsed as `SetStatementSyntax`. For the ten typed
+local types, the assignment remains syntax for the binder; the emitter
+evaluates the value once, recycles the previous reference, and maps the Notes
+`Nothing` sentinel to a typed null. Variant assignments use ordinary dynamic
+assignment; no Variant compatibility helper sequence remains after deletion of
+the Notes source transform.
 `NotesFullRuntimeSurfaceAudit` verifies typed `Set Nothing` preservation and
 the identity fixture covers typed replacement and recycle through CLI/MCP
 compile parity. Typed local Nothing-returning Notes methods and properties now
@@ -432,7 +455,8 @@ surface. Their nullable results stay nullable through typed assignments, while
 the emitter handles `Is Nothing` before any typed conversion. The audit verifies
 the preprocessing boundary, the identity fixture compiles through CLI/MCP, and
 the Windows Notes FullTest passed on 2026-12-09. Variant-backed Nothing
-normalization remains in the compatibility rewrite. Non-`New` initializers on
+normalization is an unresolved runtime behavior question, not a compatibility
+rewrite. Non-`New` initializers on
 supported typed Notes locals now remain as parsed declarations for binder type
 checking and typed storage emission. The rich-text surface sample initializes a
 `NotesRichTextItem` from `CreateRichTextItem`, and its diagnostic runner checks
@@ -487,8 +511,9 @@ through direct CLI generation/execution, MCP validation/compile/runtime, and
 [46649728021](https://github.com/xpagedeveloper/XPscript/actions/runs/46649728021)
 also passed its updated Notes fixture on Linux and macOS. The fixture is
 dependency-free, so future verification remains in Windows FullTest. The
-remaining Notes/API source rewrites still require individual audit and parity
-evidence.
+remaining Notes/API rows identify compatibility behavior that needs individual
+audit and parity evidence; they do not establish that active source rewrites
+remain.
 
 Line continuation is no longer one of those text rewrites. `Lexer` consumes the
 continuation marker and following newline directly, and `DeclarationParser`
@@ -684,6 +709,12 @@ warning remains present and Notes names in strings/comments do not produce it.
 JSON schema runtime selection and UI form schema call detection now also use
 parsed identifier and member-call nodes rather than source regex/object scans;
 the dependency-free binder probe covers false-positive and positive references.
+The final generated-source fallback for appending the JSON Schema provider also
+uses the parsed XPscript package instead of matching generated C# names. The AST
+compiler probe verifies that real schema use includes the provider and that
+names appearing only in comments/strings do not. Release build, the complete AST
+compiler probe, XPJsonSchema CLI execution, and focused CLI/MCP runtime parity
+pass after removing the generated-C# regex selector.
 UI dialog runtime inclusion now uses parsed identifier tokens rather than a
 source regex; its comment/string false-positive and real-call cases are also
 covered by `AstBindingProbe`.
@@ -862,3 +893,119 @@ checks validation, compilation and execution. Earlier focused Linux/macOS runs
 also covered this parser case; no separate cross-platform run is needed for
 this dependency-free behavior. This migrates parser representation for these
 attributes; it does not complete REST runtime compatibility coverage.
+
+
+2026-12-15: Global class and procedure signatures now come from the ordered
+physical source-package AST. A permanent executable regression calls an included
+function from the root entry point and verifies its result. Procedure bodies and
+emitted source still use the expanded compatibility input, so physical body spans
+and full multi-file binding/emission remain open.
+
+## Regex/replace migration scope
+
+The user requires all regex/replace processors that rewrite XPscript source to
+move to syntax parsing, binding, or lowering. Audit processors by input domain:
+XPscript source rewrites are DoD blockers until AST-owned; generated C# host
+integration, HTML/UI output shaping, diagnostic/source normalization, and
+runtime string/path `Replace` behavior are separate concerns and must not be
+mechanically treated as XPscript parser rewrites.
+
+Initial audit (2026-12-15): `DeclarationParser` is the primary remaining parser
+owner. Declaration recognition and `DefType` range recognition must operate on
+lexer tokens and produce declaration syntax with diagnostics, rather than
+matching XPscript source using regular expressions. The current working tree
+has a token-based `DefType` parser, but it is not verified: the existing
+`--type-declaration-parser-only` probe fails earlier on the Type declaration
+shape. Do not mark this pass migrated until the Type, contextual identifier,
+and DefType parser regressions pass together. Update after focused verification:
+declaration recognition and `DefType` are token based, and the permanent
+Language FullTest now has a named, bounded `--type-declaration-parser-only`
+checkpoint. The focused probe passes Type declarations, a contextual `Type`
+variable, module array bounds, valid and invalid `DefType` ranges and native
+default emission. The source-directive regression also passes, covering
+comments/strings, metadata and included-file `DefType`.
+The Windows `language-pipeline` FullTest passed on 2026-12-15 after these
+changes, including lexer/compatibility, semantic binding, bound emission, and
+the AST compile probe for Windows, Linux, and macOS targets. It also exposed
+and verified the fix for JSON validation runtime closure when HTTP UI form
+methods select the UI validation provider.
+
+2026-12-15 update: removed the web/WASM Variant `Set` source-text rewrite.
+That transform previously parsed statements to locate module-Variant targets,
+deleted the `Set` token from the source, then forced downstream reparsing. The
+AST binder already emits this assignment as a normal object/Variant assignment;
+the web and WASM paths now pass the original parsed syntax through. The
+Platform FullTest's WebCompilerSmoke regression compiles a module Variant
+`Set` assignment and checks emitted assignment output.
+
+Other candidates must be reviewed by their input type before migration. The
+service metadata parser in `ServiceScriptSupport.cs` uses regexes on XPscript
+source, but graph import and repository-wide caller searches found no callers
+for its parser, generated-code transform, runtime source, or Windows host
+transform. Meanwhile `docs/services.md`, `docs/cli-reference.md`, and
+`samples/service-interval.xps` still advertise service compilation. Treat this
+as a disconnected documented feature: decide and implement reactivation through
+AST-owned service metadata with permanent Language/Platform FullTest coverage,
+or remove the public service feature and its runtime/host code in a dedicated
+change. It is not an active compilation rewrite until it is wired into the
+compiler, but it remains an API/documentation consistency gap in the DOD.
+Active runtime selection uses syntax identifier nodes. The unused
+`AstObjectSupportRegistry.UsesObject` helper was removed; its XPscript `Rem`
+regex scan had no caller. `ApplicationDependencyCatalog` scans generated C# for
+emitted dependency markers, not XPscript source. The live
+`AstObjectSupportRegistry.RemoveStringsAndComments` helper is only called on
+generated C# for dependency selection and build configuration. A regex or replacement
+over generated C# (for example platform portability, Notes runtime assembly,
+or UI host/runtime postprocessors), generated HTML/JavaScript, compiler
+diagnostics, or runtime data is not an XPscript source rewrite. Such passes may
+still merit structured generated-code APIs, but they are outside this
+source-to-AST DoD item. `AstObjectSupportRegistry` only controls whether an
+object name is rejected by the AST route; its `Ast` label does not prove that
+every object member is implemented or covered. Runtime
+`RegexValidate`, `RegexMatch`, and the XPscript string `Replace` function are
+language runtime APIs, not compiler preprocessors. New candidates should be
+recorded here with their source input, owning phase, and permanent FullTest
+fixture before being counted as migration blockers.
+
+2026-12-15 update: the active browser-WASM server bridge planner now consumes
+the parsed declarations for procedures, signatures, module globals, server
+state references, reserved helper-name checks, and server-side options. It no
+longer injects marker comments into XPscript source or rewrites parameter
+headers with regex. Its focused `WebCompilerSmoke` passes. The recursion
+validator likewise consumes AST call expressions, with permanent cycle and
+false-positive cases in that smoke suite.
+
+2026-12-15 update: `BrowserWasmServerSideMetadata` authorization cleanup and
+planning marker insertion now use procedure attributes and declaration spans
+from the AST. Spinner delay and role/rule values are read from syntax-owned
+metadata; the source-line procedure-header regex and comment scanner are
+removed. `WebCompilerSmoke` passes. The `WebBrowserWasmSmoke` module
+initializer exercises accepted/rejected server-boundary cases before the
+long-running WASM build phase. The full WASM smoke did not reach its bridge
+checks because the local runner repeatedly stalled during SDK setup; it was
+stopped. Route policy parsing remains the other active source rewrite.
+
+2026-12-15 update: shared `XpsWebSourceTransforms` now handles browser-WASM
+and web compiler entry-point detection, Variant `Set` normalization, and
+`ByVal` lowering for route-bound and server bridge parameters from syntax
+nodes. `WebCompilerSmoke` checks string-literal preservation, entry-point
+recognition and bound-parameter lowering. Both WebCompilerSmoke and the full
+local WebBrowserWasmSmoke pass after the change.
+
+`XpsWebRouteMetadataParser.Parse(string)` remains a compatibility entry point
+for direct runtime callers and tests. The production compiler route is now
+`XpsWebSourceTransforms.ParseRouteMetadata`: it projects route attributes,
+procedure/class/field declarations, and source directives from AST nodes into
+the policy parser; parameter binding attributes are removed from that input
+using syntax spans. Final compiler source cleanup also uses AST attribute and
+directive spans, preserving `[JsonName]`. This removes regex declaration,
+field, and route-attribute discovery from the production compiler route. The
+policy engine itself and the public compatibility entry point still contain
+the legacy line/regex adapter, including its binding regex. The API split is
+intentional because `Web.Runtime` cannot depend on compiler syntax without a
+dependency cycle. `WebCompilerSmoke` checks platform, precompile target,
+defaults, prefix, explicit route, parameter binding, validation, and source
+cleanup; its `WEB_ROUTE_METADATA_AST=OK` marker is required by Platform
+FullTest. WebCompilerSmoke, WebRestApiSmoke, and WebPrecompileSmoke pass
+locally. Full AST ownership of policy construction and removal of the runtime
+string scanner remain open DoD work.

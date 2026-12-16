@@ -8,6 +8,9 @@ param(
 
 # Keep PowerShell from converting native stderr into terminating errors; every
 # compiler/runtime invocation below asserts its exit code and output explicitly.
+$utf8 = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = $utf8
+[Console]::OutputEncoding = $utf8
 $ErrorActionPreference = 'Continue'
 $PSNativeCommandUseErrorActionPreference = $false
 $utf8 = [System.Text.UTF8Encoding]::new($false)
@@ -86,7 +89,11 @@ function Invoke-BoundedCompiledAssembly([string] $path, [int] $timeoutMillisecon
         throw "Compiled assembly not found: $assemblyPath"
     }
     $info = [System.Diagnostics.ProcessStartInfo]::new('dotnet')
-    $info.ArgumentList.Add($assemblyPath)
+    if ($null -ne $info.ArgumentList) {
+        [void]$info.ArgumentList.Add($assemblyPath)
+    } else {
+        $info.Arguments = '"' + $assemblyPath.Replace('"', '\"') + '"'
+    }
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.WorkingDirectory = if (Test-Path -LiteralPath $path -PathType Container) { $path } else { Split-Path -Parent $path }
@@ -258,10 +265,9 @@ $sourceRootIncludeOutput = Join-Path $output 'cli-source-root-include'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'include-use-next.xps') -o $sourceRootIncludeOutput --source-root (Resolve-Path $PSScriptRoot).Path
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $sourceRootIncludeOutput 'Generated.dll'))) { throw 'AST --source-root Include regression failed.' }
 Write-Host 'AST_INCLUDE_SECURITY_OPTIONS_OK'
-$preprocessorOutput = Join-Path $output 'cli-preprocessors'
-dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'cli-main.xps') -o $preprocessorOutput --preprocessor identity --preprocessor 'replace:Print=Print'
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $preprocessorOutput 'Generated.dll'))) { throw 'AST repeated --preprocessor regression failed.' }
-Write-Host 'AST_PREPROCESSOR_OPTIONS_OK'
+$removedPreprocessorOutput = dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'cli-main.xps') -o (Join-Path $output 'cli-removed-preprocessor') --preprocessor identity --preprocessor 'replace:Print=Print' --result-format json | Out-String
+if ($LASTEXITCODE -ne 2 -or $removedPreprocessorOutput -notmatch 'XPS8010' -or $removedPreprocessorOutput -notmatch 'source preprocessor option has been removed') { throw "AST repeated --preprocessor removal diagnostic failed: $removedPreprocessorOutput" }
+Write-Host 'AST_REMOVED_PREPROCESSOR_OPTIONS_OK'
 $includeUseOutput = Join-Path $output 'include-use-next'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'include-use-next.xps') -o $includeUseOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST Include/Use compilation failed.' }
@@ -427,6 +433,18 @@ if ($nestedGoSubResult.TimedOut -or $nestedGoSubResult.ExitCode -ne 0 -or
     throw "${nestedGoSubSource}: AST nested GoSub execution failed. $($nestedGoSubResult.Output)"
 }
 Write-Host 'AST_NESTED_GOSUB_OK'
+$gosubGoToSource = Join-Path $PSScriptRoot 'gosub-goto-regular-label.xps'
+$gosubGoToOutput = Join-Path $output 'gosub-goto-regular-label'
+$gosubGoToCompile = Invoke-BoundedDotnetRun @($compiler, 'ast-compile', $gosubGoToSource, '-o', $gosubGoToOutput, '--debug')
+if ($gosubGoToCompile.TimedOut -or $gosubGoToCompile.ExitCode -ne 0) {
+    throw "${gosubGoToSource}: AST GoSub/GoTo compilation failed. $($gosubGoToCompile.Output)"
+}
+$gosubGoToResult = Invoke-BoundedDotnetRun @((Join-Path $gosubGoToOutput 'Generated.dll'))
+if ($gosubGoToResult.TimedOut -or $gosubGoToResult.ExitCode -ne 0 -or
+    $gosubGoToResult.Output.Trim() -cne 'GOSUB_GOTO_REGULAR_LABEL_OK') {
+    throw "${gosubGoToSource}: AST GoSub/GoTo execution failed. $($gosubGoToResult.Output)"
+}
+Write-Host 'AST_GOSUB_GOTO_REGULAR_LABEL_OK'
 Write-AstCliCheckpoint 'nested-gosub-complete'
 
 if ($Shard -eq 1) {
@@ -541,8 +559,8 @@ dotnet $compiler ast-compile (Join-Path $root 'samples/multiline-string-literals
 if ($LASTEXITCODE -ne 0) { throw 'AST multiline string fixture compilation failed.' }
 $multilineResult = dotnet (Join-Path $multilineOutput 'Generated.dll')
 $expectedMultiline = @(
-    'PIPE=first line<CR><LF>second "quoted" line<CR><LF>third | pipe',
-    'BRACE=alpha<CR><LF>beta "quoted" line<CR><LF>gamma } brace',
+    'PIPE=first line<LF>second "quoted" line<LF>third | pipe',
+    'BRACE=alpha<LF>beta "quoted" line<LF>gamma } brace',
     'SINGLE-PIPE=single "pipe" value',
     'SINGLE-BRACE=single "brace" value',
     'MULTILINE-STRING=OK'
@@ -580,7 +598,13 @@ $env:XPSCRIPT_RUNTIME_IDENTITY = 'identity-ok'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'runtime-globals-next.xps') -o $runtimeGlobalsOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST runtime globals compilation failed.' }
 $runtimeGlobalsResult = dotnet (Join-Path $runtimeGlobalsOutput 'Generated.dll')
-$expectedPlatform = if ($IsWindows) { 'PLATFORM=Windows' } elseif ($IsMacOS) { 'PLATFORM=MacOS' } else { 'PLATFORM=Linux' }
+$expectedPlatform = if ([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)) {
+    'PLATFORM=Windows'
+} elseif ([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::OSX)) {
+    'PLATFORM=MacOS'
+} else {
+    'PLATFORM=Linux'
+}
 if ($LASTEXITCODE -ne 0 -or ($runtimeGlobalsResult -notcontains $expectedPlatform) -or ($runtimeGlobalsResult -notcontains 'COMMAND_READ=True') -or ($runtimeGlobalsResult -notcontains 'ENVIRON_READ=True') -or ($runtimeGlobalsResult -notcontains 'TICKCOUNT_READ=True') -or ($runtimeGlobalsResult -notcontains 'RUNTIME_GLOBALS_OK')) { throw 'AST runtime globals regression failed.' }
 Write-Host 'AST_RUNTIME_GLOBALS_OK'
 $moduleArraysOutput = Join-Path $output 'module-arrays'
@@ -610,7 +634,8 @@ $csvParseOutput = Join-Path $output 'csv-parse-demo'
 dotnet $compiler ast-compile (Join-Path $root 'demo/csv/csv-parse.xps') -o $csvParseOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST CSV parse demo compilation failed.' }
 $csvParseResult = Invoke-BoundedDotnetRun @((Join-Path $csvParseOutput 'Generated.dll'))
-if ($csvParseResult.TimedOut -or $csvParseResult.ExitCode -ne 0 -or $csvParseResult.Output -notmatch 'Rows=3' -or $csvParseResult.Output -notmatch '3 Item1 Linköping') { throw 'AST CSV parse demo regression failed.' }
+$expectedCsvCity = 'Link' + [char]0x00F6 + 'ping'
+if ($csvParseResult.TimedOut -or $csvParseResult.ExitCode -ne 0 -or $csvParseResult.Output -notmatch 'Rows=3' -or $csvParseResult.Output -notmatch ('3 Item1 ' + [regex]::Escape($expectedCsvCity))) { throw 'AST CSV parse demo regression failed.' }
 Write-Host 'AST_CSV_PARSE_DEMO_OK'
 $aiNativeOutput = Join-Path $output 'ai-native-metadata-next'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'ai-native-metadata-next.xps') -o $aiNativeOutput
@@ -645,13 +670,13 @@ $aiToolCallbackArityErrorText = dotnet $compiler ast-compile (Join-Path $PSScrip
 if ($LASTEXITCODE -ne 2 -or ($aiToolCallbackArityErrorText -join "`n") -notmatch 'XPS2012' -or ($aiToolCallbackArityErrorText -join "`n") -notmatch 'must accept 2 parameter') { throw 'AST XPAITool callback arity diagnostic failed.' }
 Write-Host 'AST_AI_TOOL_CALLBACK_ARITY_DIAGNOSTIC_OK'
 $aiToolCallbackLexicalFixture = Join-Path $PSScriptRoot 'ai-tool-callback-lexical-next.xps'
-$aiToolCallbackLexicalOutput = Join-Path $output 'ai-tool-callback-lexical-next'
+$aiToolCallbackLexicalOutput = Join-Path $output $(if ($IsWindows) { 'ai-tool-callback-lexical-next.exe' } else { 'ai-tool-callback-lexical-next' })
 Write-AstCliCheckpoint 'ai-tool-callback-lexical-start'
 $aiToolCallbackLexicalCompile = Invoke-BoundedDotnetRun @($compiler, 'compile', $aiToolCallbackLexicalFixture, '-o', $aiToolCallbackLexicalOutput, '--target', 'console', '--single-file', 'false')
 if ($aiToolCallbackLexicalCompile.TimedOut -or $aiToolCallbackLexicalCompile.ExitCode -ne 0) {
     throw "AST XPAITool callback lexical fixture failed to compile: $aiToolCallbackLexicalFixture`n$($aiToolCallbackLexicalCompile.Output)"
 }
-$aiToolCallbackLexicalRun = Invoke-BoundedDotnetRun @((Join-Path $aiToolCallbackLexicalOutput 'Generated.dll'))
+$aiToolCallbackLexicalRun = Invoke-BoundedCompiledAssembly $aiToolCallbackLexicalOutput
 $aiToolCallbackLexicalLines = $aiToolCallbackLexicalRun.Output -split "`r?`n" | Where-Object { $_.Length -gt 0 }
 if ($aiToolCallbackLexicalRun.TimedOut -or $aiToolCallbackLexicalRun.ExitCode -ne 0 -or
     ($aiToolCallbackLexicalLines -join "`n") -ne ".AddFunction(`"fake`", `"description`", `"MissingStringCallback`")`nAI_TOOL_CALLBACK_LEXICAL_OK") {
@@ -805,7 +830,7 @@ Write-Host 'AST_DIR_OK'
 $fileAttributesOutput = Join-Path $output 'file-attributes-next'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'file-attributes-next.xps') -o $fileAttributesOutput
 if ($LASTEXITCODE -ne 0) { throw 'AST GetFileAttr compilation failed.' }
-$fileAttributesResult = dotnet (Join-Path $fileAttributesOutput 'Generated.dll')
+$fileAttributesResult = Invoke-BoundedDotnetRun @((Join-Path $fileAttributesOutput 'Generated.dll')) 120000 $PSScriptRoot
 if ($LASTEXITCODE -ne 0 -or ($fileAttributesResult -join "`n") -ne 'FILE_ATTRIBUTES_AST_OK') { throw 'AST GetFileAttr regression failed.' }
 Write-Host 'AST_FILE_ATTRIBUTES_OK'
 $fileCopyNameOutput = Join-Path $output 'file-copy-name-next'
@@ -2718,4 +2743,10 @@ if ($targetSourceProbe.ExitCode -ne 0 -or $targetSourceProbe.Output -notmatch 'A
     throw "AST compiler object-route/target generated-source probe failed before all expected markers were emitted.`n$($targetSourceProbe.Output)"
 }
 Write-Host 'AST_TARGET_GENERATED_SOURCE_OK'
+$packageRuntimeFeatureProbe = Invoke-BoundedDotnetRun @('run', '--project', (Join-Path $root 'tests/ast-compile-probe/AstCompileProbe.csproj'), '-c', 'Release', '--no-build', '--', '--package-runtime-feature-only')
+if ($packageRuntimeFeatureProbe.ExitCode -ne 0 -or $packageRuntimeFeatureProbe.TimedOut -or
+    $packageRuntimeFeatureProbe.Output -notmatch 'AST_PACKAGE_RUNTIME_FEATURE_TARGET_REJECTED') {
+    throw "AST package runtime-feature target regression failed.`n$($packageRuntimeFeatureProbe.Output)"
+}
+Write-Host 'AST_PACKAGE_RUNTIME_FEATURE_TARGET_OK'
 Write-Host 'AST CLI compilation probe passed.'

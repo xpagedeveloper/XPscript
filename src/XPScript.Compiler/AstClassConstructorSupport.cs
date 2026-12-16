@@ -6,19 +6,27 @@ namespace XPScript.Compiler;
 
 internal static class AstClassConstructorSupport
 {
-    internal static void Register(IReadOnlyDictionary<string, ClassDeclarationSyntax> classes, SymbolTable symbols, string path, string source)
+    private static AstClassMethodSupport.SourceContext SourceFor(ClassDeclarationSyntax declaration, string path, string source,
+        IReadOnlyDictionary<ClassDeclarationSyntax, AstClassMethodSupport.SourceContext>? sourceContexts) =>
+        sourceContexts?.GetValueOrDefault(declaration) ?? new AstClassMethodSupport.SourceContext(path, source,
+            new SourceMap(source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n')
+                .Select((line, index) => new SourceMap.Location(path, index + 1, line)).ToArray()));
+
+    internal static void Register(IReadOnlyDictionary<string, ClassDeclarationSyntax> classes, SymbolTable symbols, string path, string source,
+        IReadOnlyDictionary<ClassDeclarationSyntax, AstClassMethodSupport.SourceContext>? sourceContexts = null)
     {
         foreach (var declaration in classes.Values)
         {
+            var sourceContext = SourceFor(declaration, path, source, sourceContexts);
             var constructors = declaration.Members.OfType<ConstructorDeclarationSyntax>().ToArray();
             var signatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var constructor in constructors.Length == 0 ? [null] : constructors.Cast<ConstructorDeclarationSyntax?>())
             {
                 var parameters = constructor?.Parameters ?? Array.Empty<ParameterSyntax>();
-                AstCompiler.ValidateOptionalDeclarations(parameters, path, source);
+                AstCompiler.ValidateOptionalDeclarations(parameters, sourceContext.SourcePath, sourceContext.Source);
                 var duplicate = parameters.GroupBy(p => p.Identifier.Text, StringComparer.OrdinalIgnoreCase).FirstOrDefault(group => group.Count() > 1)?.Skip(1).FirstOrDefault();
                 if (duplicate is not null)
-                    throw AstCompiler.MappedDiagnostic(duplicate.Span, path, source,
+                    throw AstCompiler.MappedDiagnostic(duplicate.Span, sourceContext.SourcePath, sourceContext.Source,
                         "A constructor parameter name must be unique.", CompilerDiagnosticCodes.DuplicateOverload, "semantic");
                 foreach (var parameter in parameters)
                 {
@@ -29,13 +37,13 @@ internal static class AstClassConstructorSupport
                         BoundExpressionEmitter.RuntimeObjectType(type.Name) is not null;
                     if (type.RuntimeType == typeof(object) &&
                         !sharedReference)
-                        throw AstCompiler.MappedDiagnostic(parameter.Span, path, source,
+                        throw AstCompiler.MappedDiagnostic(parameter.Span, sourceContext.SourcePath, sourceContext.Source,
                             "AST constructors support scalar, Variant, XPImage, shared reference and typed List parameters; unknown reference signatures are not implemented yet.", "XPS3001", "ast");
                 }
                 var types = parameters.Select(p => AstCompiler.ResolveParameterType(p, symbols)).ToArray();
                 var signature = string.Join(";", types.Select((type, i) => $"{type.Shape}:{type.Name}:{type.ArrayRank}:{parameters[i].IsByRef}"));
                 if (!signatures.Add(signature))
-                    throw AstCompiler.MappedDiagnostic(constructor!.Span, path, source,
+                    throw AstCompiler.MappedDiagnostic(constructor!.Span, sourceContext.SourcePath, sourceContext.Source,
                         "Duplicate constructor parameter signature.", CompilerDiagnosticCodes.DuplicateOverload, "semantic");
                 symbols.Declare(new FunctionSymbol(declaration.Identifier.Text + ".New", typeof(object), types.Select((t, i) => parameters[i].IsArray ? typeof(Array) : t.RuntimeType).ToArray(),
                     XpTypeSymbol.User(declaration.Identifier.Text), types, parameters.Select(parameter => parameter.IsByRef).ToArray())
@@ -80,27 +88,34 @@ internal static class AstClassConstructorSupport
         member.NameToken.Text.Equals("New", StringComparison.OrdinalIgnoreCase) ? invocation : null;
 
     internal static IReadOnlyList<StatementSyntax> Body(ClassDeclarationSyntax declaration, ConstructorDeclarationSyntax constructor,
-        string path, string source)
+        string path, string source, IReadOnlyDictionary<ClassDeclarationSyntax, AstClassMethodSupport.SourceContext>? sourceContexts = null)
     {
+        var sourceContext = SourceFor(declaration, path, source, sourceContexts);
         var calls = AstCompiler.FlattenStatements(constructor.Statements).Where(s => ParentCall(s) is not null).ToArray();
         if (calls.Length > 0 && (declaration.BaseType is null || calls.Length != 1 ||
             constructor.Statements.Count == 0 || !ReferenceEquals(calls[0], constructor.Statements[0])))
-            throw AstCompiler.MappedDiagnostic(calls[^1].Span, path, source,
+            throw AstCompiler.MappedDiagnostic(calls[^1].Span, sourceContext.SourcePath, sourceContext.Source,
                 "Parent.New must occur exactly once as the first statement of a derived constructor.", "XPS1012", "semantic");
         return calls.Length == 0 ? constructor.Statements : constructor.Statements.Skip(1).ToArray();
     }
 
-    internal static string Emit(ClassDeclarationSyntax declaration, SymbolTable symbols, string path, string source)
+    internal static string Emit(ClassDeclarationSyntax declaration, SymbolTable symbols, string path, string source,
+        IReadOnlyDictionary<ClassDeclarationSyntax, AstClassMethodSupport.SourceContext>? sourceContexts = null)
     {
+        var sourceContext = SourceFor(declaration, path, source, sourceContexts);
         var constructors = declaration.Members.OfType<ConstructorDeclarationSyntax>().ToArray();
-        return constructors.Length == 0 ? EmitOne(declaration, null, symbols, path, source)
-            : string.Concat(constructors.Select(constructor => EmitOne(declaration, constructor, symbols, path, source)));
+        return constructors.Length == 0 ? EmitOne(declaration, null, symbols, sourceContext, sourceContexts)
+            : string.Concat(constructors.Select(constructor => EmitOne(declaration, constructor, symbols, sourceContext, sourceContexts)));
     }
 
-    private static string EmitOne(ClassDeclarationSyntax declaration, ConstructorDeclarationSyntax? constructor, SymbolTable symbols, string path, string source)
+    private static string EmitOne(ClassDeclarationSyntax declaration, ConstructorDeclarationSyntax? constructor, SymbolTable symbols,
+        AstClassMethodSupport.SourceContext sourceContext,
+        IReadOnlyDictionary<ClassDeclarationSyntax, AstClassMethodSupport.SourceContext>? sourceContexts)
     {
+        var path = sourceContext.SourcePath;
+        var source = sourceContext.Source;
         var name = "Xp" + declaration.Identifier.Text;
-        if (constructor is not null) Body(declaration, constructor, path, source);
+        if (constructor is not null) Body(declaration, constructor, path, source, sourceContexts);
         var initializer = string.Empty;
         if (declaration.BaseType is { } parent)
         {

@@ -145,8 +145,14 @@ End Sub
     }
 
     await using (var baselineConfiguration = await cache.AcquireAsync(indexPath, root))
-    using (SourcePreprocessorConfigurationContext.Push(["replace:Sub=Sub"]))
-    await using (var changedConfiguration = await cache.AcquireAsync(indexPath, root))
+    await using (var changedConfiguration = new XpsWebCompilationCache(new XpsWebCompiler(), new XpsWebCompilationCacheOptions
+    {
+        MaxEntries = cacheOptions.MaxEntries,
+        MaxSourceBytes = cacheOptions.MaxSourceBytes,
+        IdleTtl = cacheOptions.IdleTtl,
+        FailureBackoff = cacheOptions.FailureBackoff,
+        ConfigurationIdentity = "dispatcher-smoke-v2"
+    }).AcquireAsync(indexPath, root))
     {
         if (ReferenceEquals(baselineConfiguration.Unit, changedConfiguration.Unit))
             throw new Exception("Changed preprocessor configuration did not invalidate the cached compiled unit.");

@@ -75,7 +75,7 @@ public static class XPScriptCompilationSnapshotBuilder
 
         var fullSourcePath = Path.GetFullPath(sourcePath);
         EnsureBoundedFile(fullSourcePath, maxDependencyBytes);
-        var rootSource = await File.ReadAllTextAsync(fullSourcePath, cancellationToken).ConfigureAwait(false);
+        var rootSource = XPScriptSourceText.ReadFile(fullSourcePath);
 
         IncludeSourcePreprocessor.Result expanded;
         if (includeRoots is null)
@@ -92,7 +92,7 @@ public static class XPScriptCompilationSnapshotBuilder
         var dependencyPaths = new HashSet<string>(expanded.Dependencies.Select(Path.GetFullPath), comparer);
 
         if (includeExternalInputs)
-            AddRunExternalInputs(fullSourcePath, runtimeIdentifier, expanded, dependencyPaths);
+            await AddRunExternalInputsAsync(fullSourcePath, runtimeIdentifier, expanded, dependencyPaths).ConfigureAwait(false);
 
         var orderedPaths = dependencyPaths.OrderBy(path => path, comparer).ToArray();
         var dependencyTasks = orderedPaths
@@ -118,28 +118,27 @@ public static class XPScriptCompilationSnapshotBuilder
         return new XPScriptCompilationSnapshot(identity, compilerIdentity, runtimeIdentifier, configurationIdentity, dependencies);
     }
 
-    private static void AddRunExternalInputs(
+    private static async Task AddRunExternalInputsAsync(
         string fullSourcePath,
         string runtimeIdentifier,
         IncludeSourcePreprocessor.Result expanded,
         HashSet<string> dependencyPaths)
     {
-        var managedReferences = new ManagedAssemblyReferencePreprocessor(runtimeIdentifier)
-            .Transform(expanded.Source, expanded.Map, fullSourcePath);
-        var parsedSource = new XPScript.Compiler.Syntax.DeclarationParser(managedReferences.Source).ParseCompilationUnit();
-        var nativeSyntax = parsedSource.Declarations.OfType<XPScript.Compiler.Syntax.NativeDeclareDeclarationSyntax>();
-        var nativeDependencies = new NativeDependencyPackager(runtimeIdentifier)
-            .Collect(nativeSyntax, managedReferences.Source, expanded.Map, fullSourcePath);
+        var parsedSource = expanded.Package.ToCompilationUnit();
+        var sourceReferences = new AstDependencyDirectiveCollector(runtimeIdentifier)
+            .Collect(expanded.Package, fullSourcePath);
+        var nativeDeclareDependencies = new NativeDependencyPackager(runtimeIdentifier)
+            .Collect(expanded.Package, fullSourcePath);
         var sourceDirectory = Path.GetFullPath(Path.GetDirectoryName(fullSourcePath) ?? Environment.CurrentDirectory);
 
-        foreach (var reference in managedReferences.Managed)
+        foreach (var reference in sourceReferences.Managed)
             dependencyPaths.Add(CompilerPathSecurity.ResolveProjectLocalFile(sourceDirectory, reference.DeclaredPath, "Managed Reference"));
-        foreach (var reference in managedReferences.Native)
+        foreach (var reference in sourceReferences.Native)
             dependencyPaths.Add(CompilerPathSecurity.ResolveProjectLocalFile(sourceDirectory, reference.DeclaredPath, "ReferenceNative"));
-        foreach (var dependency in nativeDependencies)
+        foreach (var dependency in nativeDeclareDependencies)
             dependencyPaths.Add(CompilerPathSecurity.ResolveApplicationLocalNativeFile(sourceDirectory, dependency.DeclaredPath));
 
-        var applicationMarkers = AstApplicationSupport.BuildMarkers(parsedSource, managedReferences.Source, fullSourcePath);
+        var applicationMarkers = AstApplicationSupport.BuildMarkers(parsedSource, expanded.ToExpandedCompatibilitySource(), fullSourcePath);
         var iconPath = TryReadApplicationIconPath(applicationMarkers);
         if (iconPath is not null)
             dependencyPaths.Add(iconPath);

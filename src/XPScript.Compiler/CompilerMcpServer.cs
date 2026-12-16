@@ -71,8 +71,8 @@ public static class CompilerMcpServer
     private static object[] Tools() =>
     [
         Tool("xpscript_ast_validate", "Validate XPScript source through the AST compiler without executing it. Include additional source files with Include and includeFiles.", new { type="object", properties=new { source=new { type="string" }, filename=new { type="string", description="Safe relative .xps path for the virtual entry point." }, includeFiles=IncludeFilesSchema(), debug=new { type="boolean", description="Enable debug diagnostics without changing source diagnostic identity." } }, required=new[]{"source"} }),
-        Tool("xpscript_virtual_compile", "Compile source through the AST compiler without publishing an application. Include additional source files with Include and includeFiles. Always returns extended compiler info.", new { type="object", properties=new { source=new { type="string" }, filename=new { type="string", description="Safe relative .xps path for the virtual entry point." }, includeFiles=IncludeFilesSchema(), runtimeIdentifier=new { type="string" }, debug=new { type="boolean" }, securityMode=new { type="string" }, restricted=new { type="boolean" }, sourceRoots=new { type="array", items=new { type="string" } }, sourcePreprocessors=new { type="array", items=new { type="string" } } }, required=new[]{"source"} }),
-        Tool("xpscript_compile", "Compile and publish an XPScript application through the same AST run compiler used by CLI/debugger execution. Include additional source files with Include and includeFiles. Always returns extended compiler info.", new { type="object", properties=new { source=new { type="string" }, filename=new { type="string", description="Safe relative .xps path for the virtual entry point." }, includeFiles=IncludeFilesSchema(), outputDirectory=new { type="string" }, runtimeIdentifier=new { type="string" }, debug=new { type="boolean" }, securityMode=new { type="string" }, restricted=new { type="boolean" }, sourceRoots=new { type="array", items=new { type="string" } }, sourcePreprocessors=new { type="array", items=new { type="string" } } }, required=new[]{"source"} }),
+        Tool("xpscript_virtual_compile", "Compile source through the AST compiler without publishing an application. Include additional source files with Include and includeFiles. Always returns extended compiler info.", new { type="object", properties=new { source=new { type="string" }, filename=new { type="string", description="Safe relative .xps path for the virtual entry point." }, includeFiles=IncludeFilesSchema(), runtimeIdentifier=new { type="string" }, debug=new { type="boolean" }, securityMode=new { type="string" }, restricted=new { type="boolean" }, sourceRoots=new { type="array", items=new { type="string" } } }, required=new[]{"source"} }),
+        Tool("xpscript_compile", "Compile and publish an XPScript application through the same AST run compiler used by CLI/debugger execution. Include additional source files with Include and includeFiles. Always returns extended compiler info.", new { type="object", properties=new { source=new { type="string" }, filename=new { type="string", description="Safe relative .xps path for the virtual entry point." }, includeFiles=IncludeFilesSchema(), outputDirectory=new { type="string" }, runtimeIdentifier=new { type="string" }, debug=new { type="boolean" }, securityMode=new { type="string" }, restricted=new { type="boolean" }, sourceRoots=new { type="array", items=new { type="string" } } }, required=new[]{"source"} }),
         Tool("xpscript_symbols", "Search the public XPScript symbol catalog.", new { type="object", properties=new { search=new { type="string" } } }),
         Tool("xpscript_describe", "Describe an exact public XPScript symbol.", new { type="object", properties=new { name=new { type="string" } }, required=new[]{"name"} }),
         Tool("xpscript_explain", "Explain a stable XPScript diagnostic code.", new { type="object", properties=new { diagnosticCode=new { type="string" } }, required=new[]{"diagnosticCode"} })
@@ -93,6 +93,18 @@ public static class CompilerMcpServer
             throw new McpException(-32602, "tools/call requires a tool name.");
         var name = nameElement.GetString() ?? "";
         var arguments = parameters.TryGetProperty("arguments", out var args) && args.ValueKind == JsonValueKind.Object ? args : default;
+        if ((name is "xpscript_virtual_compile" or "xpscript_compile") && HasProperty(arguments, "sourcePreprocessors"))
+        {
+            var diagnostic = new CompileDiagnostic
+            {
+                DiagnosticCode = CompilerDiagnosticCodes.SourceTransformRemoved,
+                Category = "configuration",
+                Description = "The source preprocessor option has been removed. Edit the XPScript source directly.",
+                Properties = [new CompileDiagnosticProperty { Name = "option", Value = "sourcePreprocessors" }]
+            };
+            var error = new { result = "error", source = new { entryPoint = GetOptionalString(arguments, "filename") ?? "program.xps" }, compiler = "ast", errors = new[] { diagnostic } };
+            return new { content = new[] { new { type = "text", text = JsonSerializer.Serialize(error, JsonOptions) } }, structuredContent = error, isError = true };
+        }
         object value = name switch
         {
             "xpscript_ast_validate" => await AstValidateAsync(arguments).ConfigureAwait(false),
@@ -130,8 +142,11 @@ public static class CompilerMcpServer
         catch (CompilerException exception)
         {
             NormalizeDiagnosticFiles(exception.GeneratedDiagnostics, root, filename);
-            var diagnostics = exception.GeneratedDiagnostics.Count > 0
-                ? exception.GeneratedDiagnostics.Select(diagnostic => new
+            var compileDiagnostics = exception.GeneratedDiagnostics.Count > 0
+                ? exception.GeneratedDiagnostics
+                : [new CompileDiagnostic { File = filename, Description = exception.Message, DiagnosticCode = exception.DiagnosticCode, Category = exception.Category }];
+            var diagnostics = CompilerDriver.WithDebugDetails(exception, compileDiagnostics, debug)
+                .Select(diagnostic => new
                 {
                     file = string.IsNullOrWhiteSpace(diagnostic.File) ? filename : diagnostic.File,
                     line = diagnostic.Line,
@@ -144,8 +159,7 @@ public static class CompilerMcpServer
                     category = diagnostic.Category,
                     properties = diagnostic.Properties,
                     includeTrace = diagnostic.IncludeTrace
-                }).ToArray()
-                : [new { file = filename, line = 0, position = 0, endLine = 0, endColumn = 0, description = exception.Message, diagnosticCode = exception.DiagnosticCode, severity = "error", category = exception.Category, properties = (List<CompileDiagnosticProperty>?)null, includeTrace = (List<CompileIncludeFrame>?)null }];
+                }).ToArray();
             return new { result = "error", source = new { entryPoint = filename }, compiler = "ast", errors = diagnostics,
                 warnings = warnings.Select(description => new { file = filename, severity = "warning", description }).ToArray() };
         }
@@ -172,12 +186,11 @@ public static class CompilerMcpServer
             await WriteSourcePackageAsync(root, sourcePath, source, includeFiles).ConfigureAwait(false);
             using var diagnosticMode = CompilerDiagnosticMode.Push(GetOptionalBoolean(arguments, "debug"), true);
             using var securityMode = ApplicationSecurityModeContext.Push(ParseSecurityMode(arguments));
-            using var preprocessors = SourcePreprocessorConfigurationContext.Push(GetOptionalStringArray(arguments, "sourcePreprocessors"));
             using var restricted = PushIncludePolicy(arguments, root);
             var result = await AstCompiler.CompileAsync(sourcePath, Path.Combine(root, "output")).ConfigureAwait(false);
             return new { result = "ok", source = new { entryPoint = filename }, compiler = "ast", info = BuildInfo("virtual-compile", filename, GetOptionalString(arguments, "runtimeIdentifier"), null, true) };
         }
-        catch (CompilerException ex) { NormalizeDiagnosticFiles(ex.GeneratedDiagnostics, root, filename); return AstError(filename, ex); }
+        catch (CompilerException ex) { NormalizeDiagnosticFiles(ex.GeneratedDiagnostics, root, filename); return AstError(filename, ex, GetOptionalBoolean(arguments, "debug")); }
         catch (Exception ex) { return AstInternalError(filename, "virtual-compile", ex); }
         finally { try { CompilerPathSecurity.DeleteOwnedTemporaryDirectory(root); } catch { } }
     }
@@ -190,6 +203,7 @@ public static class CompilerMcpServer
         var includeFiles = ReadIncludeFiles(arguments, source.Length, filename);
         var root = CompilerPathSecurity.CreateOwnedTemporaryDirectory("mcp-compile-");
         var output = GetOptionalString(arguments, "outputDirectory");
+        var debug = GetOptionalBoolean(arguments, "debug");
         // The request root is for source/staging files only. Published output must
         // survive request cleanup; when the caller does not provide an output
         // directory, use the server working directory rather than the temp root.
@@ -199,11 +213,10 @@ public static class CompilerMcpServer
         try
         {
             await WriteSourcePackageAsync(root, sourcePath, source, includeFiles).ConfigureAwait(false);
-            using var diagnosticMode = CompilerDiagnosticMode.Push(GetOptionalBoolean(arguments, "debug"), true);
+            using var diagnosticMode = CompilerDiagnosticMode.Push(debug, true);
             var security = ParseSecurityMode(arguments);
             var roots = GetOptionalStringArray(arguments, "sourceRoots");
             if (GetOptionalBoolean(arguments, "restricted")) roots = roots.Append(root).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            var preprocessors = GetOptionalStringArray(arguments, "sourcePreprocessors");
             var outputPath = await AstCompiler.CompileAsync(
                 sourcePath,
                 outputDirectory,
@@ -211,20 +224,20 @@ public static class CompilerMcpServer
                 security,
                 GetOptionalBoolean(arguments, "restricted"),
                 roots,
-                preprocessors,
                 cancellationToken: default).ConfigureAwait(false);
-            return new { result = "ok", compiler = "ast", source = new { entryPoint = filename }, output = outputPath, errors = Array.Empty<CompileDiagnostic>(), info = BuildInfo("compile", filename, GetOptionalString(arguments, "runtimeIdentifier"), outputDirectory, true) };
+            return new { result = "ok", compiler = "ast", source = new { entryPoint = filename }, output = outputPath, errors = Array.Empty<CompileDiagnostic>(), info = BuildInfo("compile", filename, GetOptionalString(arguments, "runtimeIdentifier"), outputDirectory, true, debug) };
         }
         catch (CompilerException ex)
         {
             NormalizeDiagnosticFiles(ex.GeneratedDiagnostics, root, filename);
             IEnumerable<CompileDiagnostic> errors = ex.GeneratedDiagnostics.Count > 0 ? ex.GeneratedDiagnostics : [new CompileDiagnostic { File = filename, Description = ex.Message, DiagnosticCode = ex.DiagnosticCode, Category = ex.Category }];
-            return new { result = "error", compiler = "ast", source = new { entryPoint = filename }, errors, info = BuildInfo("compile", filename, GetOptionalString(arguments, "runtimeIdentifier"), outputDirectory, true) };
+            errors = CompilerDriver.WithDebugDetails(ex, errors.ToArray(), debug);
+            return new { result = "error", compiler = "ast", source = new { entryPoint = filename }, errors, info = BuildInfo("compile", filename, GetOptionalString(arguments, "runtimeIdentifier"), outputDirectory, true, debug) };
         }
         catch (Exception ex)
         {
-            var diagnostic = CompilerDriver.CreateFailureDiagnosticForMcp(ex, filename, "compile");
-            return new { result = "error", compiler = "ast", source = new { entryPoint = filename }, errors = new[] { diagnostic }, info = BuildInfo("compile", filename, GetOptionalString(arguments, "runtimeIdentifier"), outputDirectory, true) };
+            var diagnostic = CompilerDriver.CreateFailureDiagnosticForMcp(ex, filename, "compile", debug);
+            return new { result = "error", compiler = "ast", source = new { entryPoint = filename }, errors = new[] { diagnostic }, info = BuildInfo("compile", filename, GetOptionalString(arguments, "runtimeIdentifier"), outputDirectory, true, debug) };
         }
         finally { try { CompilerPathSecurity.DeleteOwnedTemporaryDirectory(root); } catch { } }
     }
@@ -317,18 +330,20 @@ public static class CompilerMcpServer
         return relativePath;
     }
 
-    private static object BuildInfo(string operation, string filename, string? runtimeIdentifier, string? output, bool ast) => new
+    private static object BuildInfo(string operation, string filename, string? runtimeIdentifier, string? output, bool ast, bool? debug = null) => new
     {
         operation, compiler = ast ? "ast" : "legacy", filename,
         runtimeIdentifier = runtimeIdentifier ?? CompilerDriver.CurrentRuntimeIdentifier(), output,
-        debug = CompilerDiagnosticMode.Debug, info = true,
+        debug = debug ?? CompilerDiagnosticMode.Debug, info = true,
         processId = Environment.ProcessId, compilerVersion = typeof(CompilerMcpServer).Assembly.GetName().Version?.ToString() ?? "unknown"
     };
 
-    private static object AstError(string filename, CompilerException exception) => new
+    private static object AstError(string filename, CompilerException exception, bool debug) => new
     {
         result = "error", source = new { entryPoint = filename }, compiler = "ast",
-        errors = exception.GeneratedDiagnostics.Count > 0 ? exception.GeneratedDiagnostics : [new CompileDiagnostic { File = filename, Description = exception.Message, DiagnosticCode = exception.DiagnosticCode, Category = exception.Category }],
+        errors = CompilerDriver.WithDebugDetails(exception,
+            exception.GeneratedDiagnostics.Count > 0 ? exception.GeneratedDiagnostics : [new CompileDiagnostic { File = filename, Description = exception.Message, DiagnosticCode = exception.DiagnosticCode, Category = exception.Category }],
+            debug),
         info = BuildInfo("virtual-compile", filename, null, null, true)
     };
 
@@ -341,6 +356,7 @@ public static class CompilerMcpServer
 
     private static string GetRequiredString(JsonElement arguments, string name) => GetOptionalString(arguments, name) ?? throw new McpException(-32602, $"Missing required argument: {name}");
     private static string? GetOptionalString(JsonElement arguments, string name) => arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    private static bool HasProperty(JsonElement arguments, string name) => arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out _);
     private static bool GetOptionalBoolean(JsonElement arguments, string name) => arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False && value.GetBoolean();
     private static IReadOnlyList<string> GetOptionalStringArray(JsonElement arguments, string name) =>
         arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Array

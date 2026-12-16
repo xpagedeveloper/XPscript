@@ -1,15 +1,15 @@
 # AST compiler pipeline
 
-The AST compiler processes a source file in this order:
+The AST compiler currently processes a source package in this order:
 
-1. `AstCompiler.CompileAsync` reads the source and applies the compatibility preprocessor.
-2. `DeclarationParser` builds declarations and procedure syntax nodes.
+1. `AstCompiler.CompileAsync` reads the root source. Include resolution parses each physical file into a source-package syntax fragment and uses `SourceDirectiveDeclarationSyntax` to resolve Include/Use paths. It also produces an expanded compatibility buffer and physical line map because declarations may currently span include boundaries.
+2. `DeclarationParser` builds declarations and procedure syntax nodes from the flattened source.
 3. `StatementParser` and the expression parser build syntax nodes for the selected procedure.
 4. `StatementBinder` resolves names, overloads, conversions and control-flow bound nodes.
 5. `BoundMethodEmitter` and `BoundStatementEmitter` emit C# from the bound tree.
 6. Roslyn compiles the generated C# together with the shared runtime source and writes `Generated.dll`.
 
-The compatibility preprocessor is deliberately treated as a migration boundary, not as semantic lowering. Remaining legacy-specific transformations are inventoried in `docs/ast-preprocessor-inventory.md`; each is either a behavior-preserving normalization/helper rewrite or an explicit syntax limitation with a diagnostic. GoTo/GoSub and their runtime behavior are represented in AST and covered by Language FullTest. A feature is complete only after its syntax is represented in the bound tree, emitted structurally and compared with the published compiler.
+Directive recognition and syntax-shape validation have moved into the lexer/parser. Package-level feature analysis and managed/native dependency packaging consume parsed source fragments, including native `Declare Lib` declarations whose application-local paths are resolved relative to their physical declaring file. Binding/emission still uses the expanded compatibility buffer while cross-file declarations and physical spans are migrated. Configurable `identity`/`replace` source rewriting was removed; legacy callers receive XPS8010. The live pass status and required behavior are tracked in `docs/ast-preprocessor-inventory.md`. GoTo/GoSub and their runtime behavior are represented in AST and covered by Language FullTest. A feature is complete only after its syntax is represented in the bound tree, emitted structurally and compared with the published compiler.
 
 The machine interface exposes only `xpscript_ast_validate` for validation. It uses the AST compiler and returns a structured, non-executing validation result. The CLI `validate` command remains available, and the Language FullTest compares its result with AST-MCP for the compatibility corpus.
 

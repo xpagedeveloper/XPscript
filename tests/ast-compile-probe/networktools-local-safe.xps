@@ -4,8 +4,16 @@ Sub Main()
     Dim net As New NetworkTools
     Dim host As NetworkHostResult
     Dim subnet As NetworkSubnetInfo
+    Dim values As Variant
     Set host = net.ResolveHost("localhost")
     If host.Error <> "" Then Error 1201, "ResolveHost localhost failed: " & host.Error
+    If host.Query <> "localhost" Then Error 1211, "ResolveHost query mismatch"
+    If host.HostName = "" Then Error 1212, "ResolveHost hostname missing"
+    values = host.IPv4Addresses
+    If values(0) = "" Then
+        values = host.IPv6Addresses
+        If values(0) = "" Then Error 1213, "ResolveHost returned no addresses"
+    End If
     If Not net.IsPrivateAddress("10.1.2.3") Then Error 1202, "Private address check failed"
     If net.IsPrivateAddress("8.8.8.8") Then Error 1203, "Public address classified as private"
     If Not net.IsLoopbackAddress("127.0.0.1") Then Error 1204, "Loopback check failed"
@@ -14,7 +22,15 @@ Sub Main()
     If Not net.IsLinkLocalAddress("169.254.10.20") Then Error 1207, "Link-local check failed"
     If Not net.IsMulticastAddress("239.1.1.1") Then Error 1208, "Multicast check failed"
     Set subnet = net.ParseSubnet("192.168.10.42/24")
+    If subnet.Cidr <> "192.168.10.42/24" Then Error 1214, "Subnet CIDR mismatch"
     If subnet.NetworkAddress <> "192.168.10.0" Then Error 1209, "Subnet network address mismatch"
+    If subnet.BroadcastAddress <> "192.168.10.255" Then Error 1215, "Subnet broadcast mismatch"
+    If subnet.PrefixLength <> 24 Then Error 1216, "Subnet prefix mismatch"
+    If subnet.SubnetMask <> "255.255.255.0" Then Error 1217, "Subnet mask mismatch"
+    If subnet.FirstAddress <> "192.168.10.0" Then Error 1218, "Subnet first address mismatch"
+    If subnet.LastAddress <> "192.168.10.255" Then Error 1219, "Subnet last address mismatch"
+    If subnet.AddressCount <> "256" Then Error 1220, "Subnet address count mismatch"
+    If subnet.AddressBits <> 32 Then Error 1221, "Subnet address family width mismatch"
     If Not subnet.Contains("192.168.10.200") Then Error 1210, "Subnet containment check failed"
     Print "NETWORKTOOLS_AST_SAFE_OK"
 End Sub

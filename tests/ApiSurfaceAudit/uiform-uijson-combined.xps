@@ -8,6 +8,11 @@ Sub Main()
     Dim item As New XPJsonObject
     Dim secondItem As New XPJsonObject
     Dim selected As XPJsonObject
+    Dim emailField As UIFormField
+    Dim numberField As UIFormField
+    Dim dateField As UIFormField
+    Dim selectField As UIFormField
+    Dim checkField As UIFormField
 
     Call item.Set("id", 1)
     Call item.Set("name", "Ada")
@@ -18,6 +23,26 @@ Sub Main()
     Call json.Set("name", "Ada")
     Call form.BindData(json)
     Call form.AddTextField("name", "Name")
+    Set emailField = form.AddEmailField("email", "Email address")
+    Set numberField = form.AddNumberField("age", "Age")
+    Set dateField = form.AddDateField("birthday", "Birthday")
+    Set selectField = form.AddSelect("country", "Country")
+    Set checkField = form.AddCheckBox("active", "Active")
+    Call form.SetRequired("email", True)
+    Call form.SetLength("email", 3, 80)
+    Call form.SetNumberRange("age", 0, 130)
+    Call selectField.AddOption("SE")
+    Call selectField.AddOption("US")
+    selectField.SelectedValue = "US"
+    Call form.SetFieldPlaceholder("email", "name@example.com")
+    Call form.SetFieldTooltip("email", "Work email")
+    If form.FieldCount <> 6 Then Error 9914, "UIForm field count mismatch"
+    If emailField.Type <> "EmailField" Or emailField.Label <> "Email address" Then Error 9915, "UIForm email field shape mismatch"
+    If Not emailField.Required Or emailField.MinLength <> 3 Or emailField.MaxLength <> 80 Then Error 9916, "UIForm text validation metadata mismatch"
+    If emailField.Placeholder <> "name@example.com" Or emailField.Tooltip <> "Work email" Then Error 9917, "UIForm placeholder/tooltip metadata mismatch"
+    If numberField.Type <> "NumberField" Or numberField.Minimum <> 0 Or numberField.Maximum <> 130 Then Error 9918, "UIForm numeric range metadata mismatch"
+    If dateField.Type <> "DateField" Or checkField.Type <> "CheckBox" Then Error 9919, "UIForm field family selection mismatch"
+    If selectField.Type <> "Select" Or selectField.SelectedValue <> "US" Then Error 9920, "UIForm select option/selection mismatch"
     Call form.SetValidationSchema(XPJsonSchema.Parse("{""type"":""object""}"))
     Call list.BindData(rows)
     Call list.AddColumn("name", "Name")
@@ -46,5 +71,5 @@ Sub Main()
     If Not list.Sortable Then Error 9912, "UIListView sortable property failed"
     If Not list.FilterEnabled Then Error 9913, "UIListView filter property failed"
     If form.GetFieldValueString("name") <> "Ada" Then Error 9902, "UIForm/XPJson relation failed"
-    Print "UIFORM_UILISTVIEW_XPJSON_COMBINED=OK rows=2 selection=1 removal=1 columns=2"
+    Print "UIFORM_UILISTVIEW_XPJSON_COMBINED=OK rows=2 selection=1 removal=1 columns=2 fields=6 controls=5"
 End Sub

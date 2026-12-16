@@ -81,7 +81,7 @@ public static class UIFormAppAssets
     public static bool UsesUIForm(string sourcePath)
     {
         if (!File.Exists(sourcePath)) return false;
-        var source = File.ReadAllText(sourcePath);
+        var source = XPScriptSourceText.ReadFile(sourcePath);
         return source.Contains("UIForm", StringComparison.OrdinalIgnoreCase) ||
                source.Contains("AddImage", StringComparison.OrdinalIgnoreCase) ||
                source.Contains("AddWebView", StringComparison.OrdinalIgnoreCase);

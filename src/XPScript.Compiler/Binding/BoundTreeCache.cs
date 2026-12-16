@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using XPScript.Compiler;
 
 namespace XPScript.Compiler.Binding;
 
@@ -45,7 +46,7 @@ public static class BoundTreeCache
             var fullPath = Path.GetFullPath(path);
             if (root is not null && string.Equals(fullPath, root, StringComparison.OrdinalIgnoreCase)) continue;
             builder.Append(fullPath).Append('\0');
-            builder.Append(File.Exists(fullPath) ? File.ReadAllText(fullPath) : "<missing>").Append('\0');
+            builder.Append(File.Exists(fullPath) ? XPScriptSourceText.ReadFile(fullPath) : "<missing>").Append('\0');
         }
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())));
     }

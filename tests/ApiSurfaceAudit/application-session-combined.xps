@@ -1,11 +1,26 @@
 Option Declare
 
 Sub Main()
+    Call Application.State.Clear()
+    Call Session.State.Clear()
+    If Application.State.Exists("scope") Or Session.State.Exists("scope") Then Error 9900, "State scope was not empty at test start"
+    Call Application.State.Add("scope", "application")
+    Call Session.State.Add("scope", "session")
+    If Application.State.Count <> 1 Or Session.State.Count <> 1 Then Error 9903, "State count did not track inserts"
     Call Application.State.Set("scope", "application")
     Call Session.State.Set("scope", "session")
     If CStr(Application.State.Get("scope")) <> "application" Then Error 9901, "Application state crossed scopes"
     If CStr(Session.State.Get("scope")) <> "session" Then Error 9902, "Session state crossed scopes"
+    If Not Application.State.Exists("scope") Or Not Session.State.Exists("scope") Then Error 9904, "State Exists missed an inserted key"
+    If Not Application.State.Remove("scope") Or Not Session.State.Remove("scope") Then Error 9905, "State Remove did not report existing keys"
+    If Application.State.Remove("scope") Or Session.State.Remove("scope") Then Error 9906, "State Remove reported a missing key"
+    If Application.State.Count <> 0 Or Session.State.Count <> 0 Then Error 9907, "State count did not track removal"
+    If Application.State.Exists("scope") Or Session.State.Exists("scope") Then Error 9908, "State key remained after removal"
+    Call Application.State.Add("scope", "application-clear")
+    Call Session.State.Add("scope", "session-clear")
     Call Application.State.Clear()
     Call Session.State.Clear()
+    If Application.State.Count <> 0 Or Session.State.Count <> 0 Then Error 9909, "State Clear did not remove values"
+    If Application.State.Exists("scope") Or Session.State.Exists("scope") Then Error 9910, "State Clear left keys behind"
     Print "APPLICATION_SESSION_COMBINED=OK"
 End Sub

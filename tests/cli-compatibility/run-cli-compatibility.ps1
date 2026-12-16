@@ -17,7 +17,7 @@ $null = New-Item -ItemType Directory -Force -Path $env:XPSCRIPT_TEMP_ROOT
 $help = (dotnet $compiler --help | Out-String)
 $required = @(
     'compile <source.xps>', 'ast-run <source.xps>', '--target webiis', '--platform RID', '--single-file', '--runtime',
-    '--result-format', '--security', '--restricted', '--source-root', '--preprocessor',
+    '--result-format', '--security', '--restricted', '--source-root',
     'run <source.xps>', '--Args'
 )
 foreach ($parameter in $required) {
@@ -120,9 +120,14 @@ if ($xmlResult.compileResult.result -ne 'ok' -or $xmlResult.compileResult.operat
 }
 
 $aliasOutput = Join-Path $resultRoot 'singlefile-alias'
-$aliasOutputText = dotnet $compiler ast-compile $astSource -o $aliasOutput --singlefile=false --runtime=false --info --embed-assets --security=strict --restricted --source-root $root --preprocessor identity | Out-String
+$aliasOutputText = dotnet $compiler ast-compile $astSource -o $aliasOutput --singlefile=false --runtime=false --info --embed-assets --security=strict --restricted --source-root $root | Out-String
 if ($LASTEXITCODE -ne 0 -or $aliasOutputText -notlike '*AST compilation succeeded*' -or -not (Test-Path (Join-Path $aliasOutput 'Generated.dll'))) {
     throw "AST compile-option/security regression: $aliasOutputText"
+}
+
+$removedPreprocessorText = dotnet $compiler ast-compile $astSource -o (Join-Path $resultRoot 'removed-preprocessor') --preprocessor identity --result-format json | Out-String
+if ($LASTEXITCODE -eq 0 -or $removedPreprocessorText -notlike '*XPS8010*' -or $removedPreprocessorText -notlike '*source preprocessor option has been removed*') {
+    throw "Removed source preprocessor option did not produce XPS8010: $removedPreprocessorText"
 }
 
 $runtimeOutput = Join-Path $resultRoot 'runtime-true'

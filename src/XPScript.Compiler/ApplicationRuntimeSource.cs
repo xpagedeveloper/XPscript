@@ -285,6 +285,16 @@ internal static class XPScriptApplicationRuntime
 
     public static XPScriptStateProxy State { get; } = new(XPScriptExternalStateBridge.ApplicationState, LocalState, "Application.State is unavailable.");
 
+    public static object? Add(object? name, object? value) { State.Add(name, value); return value; }
+    public static object? Set(object? name, object? value) { State.Set(name, value); return value; }
+    public static object? Get(object? name) => State.Get(name);
+    public static bool Exists(object? name) => State.Exists(name);
+    public static bool Remove(object? name) => State.Remove(name);
+    public static bool Unset(object? name) => State.Unset(name);
+    public static void Clear() => State.Clear();
+    public static int Count => State.Count;
+    public static object Keys => State.Keys;
+
     public static void SetArgs(string[]? args)
     {
         lock (Sync)

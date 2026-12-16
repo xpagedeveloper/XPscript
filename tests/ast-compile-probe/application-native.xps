@@ -27,6 +27,15 @@ Sub Main()
     If Application.TempFolder <> Application.TempPath Then Error 9907, "Temp alias lost"
     If Len(Application.ExecutableDirectory) = 0 Then Error 9907, "Directory lost"
     If Len(Application.NewLine) = 0 Then Error 9908, "NewLine lost"
+    Call Application.Clear()
+    If Application.Add("application-api", "added") <> "added" Then Error 9914, "Application Add result lost"
+    If Application.Set("application-api", "updated") <> "updated" Then Error 9914, "Application Set result lost"
+    If CStr(Application.Get("application-api")) <> "updated" Then Error 9914, "Application Get/Set lost"
+    If Not Application.Exists("application-api") Or Application.Count <> 1 Then Error 9915, "Application Exists/Count lost"
+    If Not Application.Remove("application-api") Or Application.Count <> 0 Then Error 9916, "Application Remove lost"
+    Call Application.Add("application-api", "clear")
+    Call Application.Clear()
+    If Application.Count <> 0 Then Error 9917, "Application Clear lost"
     Call Application.State.Clear()
     With Application.State
         Call .Set("Name", "value")

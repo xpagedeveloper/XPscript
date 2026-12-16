@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using XPScript.Compiler.Syntax;
 
 namespace XPScript.Compiler;
@@ -184,12 +183,8 @@ internal static class AstObjectSupportRegistry
         return false;
     }
 
-    internal static bool UsesObject(string source, string name) =>
-        Regex.IsMatch(RemoveStringsAndComments(source), $@"(?i)\b{Regex.Escape(name)}\b");
-
     internal static string RemoveStringsAndComments(string source)
     {
-        source = Regex.Replace(source, @"(?im)^[ \t]*Rem\b[^\r\n]*", match => new string(' ', match.Length));
         var result = new System.Text.StringBuilder(source.Length);
         var inString = false;
         var inComment = false;

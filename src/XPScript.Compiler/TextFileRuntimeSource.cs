@@ -17,15 +17,15 @@ internal static class XPScriptTextFileRuntime
 
     public static Encoding ResolveTextEncoding(object? charset)
     {
-        if (charset is null || string.IsNullOrWhiteSpace(XPScriptRuntime.CStr(charset))) return new UTF8Encoding(false);
+        if (charset is null || string.IsNullOrWhiteSpace(XPScriptRuntime.CStr(charset))) return XPScriptRuntime.ByteEncoding;
         var name = XPScriptRuntime.CStr(charset).Trim();
         var normalized = name.Replace("_", "-", StringComparison.Ordinal).ToLowerInvariant();
-        if (normalized is "utf8" or "utf-8") return new UTF8Encoding(false);
+        if (normalized == "default") return XPScriptRuntime.ByteEncoding;
+        if (normalized is "utf8" or "utf-8") return new UTF8Encoding(false, true);
         if (normalized is "utf16" or "utf-16" or "unicode") return new UnicodeEncoding(false, true);
         if (normalized is "utf-16be" or "unicodefffe") return new UnicodeEncoding(true, true);
-        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
-        try { return System.Text.Encoding.GetEncoding(name); }
-        catch (ArgumentException) { throw new XPScriptRuntimeException(5, "Unsupported text charset: " + name); }
+        try { return XPScriptRuntime.ResolveByteEncoding(name); }
+        catch (XPScriptRuntimeException) { throw new XPScriptRuntimeException(5, "Unsupported text charset: " + name); }
     }
 
 }

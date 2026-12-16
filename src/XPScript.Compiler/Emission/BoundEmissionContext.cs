@@ -64,7 +64,7 @@ internal sealed class BoundEmissionContext(
         var position = SourceTextMap.GetPosition(source, location.Start);
         var mapped = sourceMap?.Resolve(position.Line, sourcePath)
             ?? new SourceMap.Location(sourcePath, position.Line, string.Empty);
-        var sourceId = SourceLineMarkerPreprocessor.SafeSourceId(mapped.SourcePath, sourcePath);
+        var sourceId = CompilerSourceMetadata.SafeSourceId(mapped.SourcePath, sourcePath);
         _output.Append("#line ").Append(mapped.Line).Append(' ').Append(SymbolDisplay.FormatLiteral(mapped.SourcePath, true)).Append('\n');
         _line++;
         _output.Append("XPSourceLineRuntime.Set(")

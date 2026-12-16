@@ -5,6 +5,20 @@ public static class XPScriptRuntimeSource
     public const string Code = """
 internal static class XPScriptRuntime
 {
+    public static Encoding ByteEncoding { get; private set; } = new UTF8Encoding(false, true);
+    public static void SetCharset(string? charset) => ByteEncoding = ResolveByteEncoding(charset);
+    public static Encoding ResolveByteEncoding(string? charset)
+    {
+        if (string.IsNullOrWhiteSpace(charset) || charset.Trim().Equals("utf-8", StringComparison.OrdinalIgnoreCase) || charset.Trim().Equals("utf8", StringComparison.OrdinalIgnoreCase))
+            return new UTF8Encoding(false, true);
+        var name = charset.Trim().Replace('_', '-');
+        if (name.Equals("latin-1", StringComparison.OrdinalIgnoreCase) || name.Equals("latin1", StringComparison.OrdinalIgnoreCase) || name.Equals("iso-8859-1", StringComparison.OrdinalIgnoreCase)) return Encoding.Latin1;
+        if (name.Equals("ansi", StringComparison.OrdinalIgnoreCase) || name.Equals("cp1252", StringComparison.OrdinalIgnoreCase) || name.Equals("x-cp1252", StringComparison.OrdinalIgnoreCase)) name = "windows-1252";
+        if (name.Equals("iso8859-1", StringComparison.OrdinalIgnoreCase) || name.Equals("iso-ir-100", StringComparison.OrdinalIgnoreCase) || name.Equals("ibm819", StringComparison.OrdinalIgnoreCase) || name.Equals("cp819", StringComparison.OrdinalIgnoreCase)) return Encoding.Latin1;
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        try { return Encoding.GetEncoding(name, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback); }
+        catch (ArgumentException) { throw new XPScriptRuntimeException(5, "Unsupported charset: " + charset); }
+    }
     private sealed class FileState
     {
         public required FileStream Stream { get; init; }
@@ -25,7 +39,7 @@ internal static class XPScriptRuntime
     public static string Command() => string.Join(" ", Args);
 
     public static int Len(object? value) => CStr(value).Length;
-    public static int LenB(object? value) => Encoding.Default.GetByteCount(CStr(value));
+    public static int LenB(object? value) => ByteEncoding.GetByteCount(CStr(value));
 
     public static string Left(object? value, int count)
     {
@@ -442,13 +456,13 @@ internal static class XPScriptRuntime
     private static FileState CreateReadState(string path)
     {
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        return new FileState { Stream = stream, Reader = new StreamReader(stream, Encoding.Default, true, 1024, true) };
+        return new FileState { Stream = stream, Reader = new StreamReader(stream, ByteEncoding, true, 1024, true) };
     }
 
     private static FileState CreateWriteState(string path, bool append)
     {
         var stream = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read);
-        return new FileState { Stream = stream, Writer = new StreamWriter(stream, Encoding.Default, 1024, true) { AutoFlush = true } };
+        return new FileState { Stream = stream, Writer = new StreamWriter(stream, ByteEncoding, 1024, true) { AutoFlush = true } };
     }
 
     private static FileState CreateBinaryState(string path)

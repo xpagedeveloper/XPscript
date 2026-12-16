@@ -65,6 +65,8 @@ tests/ast-compile-probe/size-literal-overflow-error.xps
 /tests
 !/tests/ast-compile-probe/
 !/tests/ast-compile-probe/redim-preserve-bounds.xps
+!/tests/ast-compile-probe/multidimensional-erase-runtime.xps
+!/tests/ast-compile-probe/dynamic-redim-rank-after-erase-error.xps
 /tests/ast-binding
 tests/ast-binding/Program.cs
 tests/ast-compile-probe/run-ast-cli-shard-6.ps1

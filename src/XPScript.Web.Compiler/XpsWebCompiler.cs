@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using XPScript.Compiler;
+using XPScript.Compiler.Syntax;
 using XPScript.Web.Runtime;
 
 namespace XPScript.Web.Compiler;
@@ -18,9 +19,7 @@ public sealed class XpsWebCompiler
     private const long DefaultPersistentCacheMaxBytes = 512L * 1024 * 1024;
     private static readonly TimeSpan DefaultPersistentCacheMaxAge = TimeSpan.FromDays(7);
     private static readonly TimeSpan PersistentCacheSweepInterval = TimeSpan.FromMinutes(5);
-    private static readonly Regex MainOrInitialize = new(@"(?im)^\s*(?:Public\s+|Private\s+)?Sub\s+(?:Main|Initialize)\b", RegexOptions.CultureInvariant);
     private static readonly Regex ScriptClassMarker = new(@"internal\s+static\s+class\s+Script\s*\{", RegexOptions.CultureInvariant);
-    private static readonly Regex VariantDeclaration = new(@"(?im)^\s*Dim\s+([A-Za-z_]\w*)\s+As\s+Variant\s*$", RegexOptions.CultureInvariant);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> PersistentCacheSweeps = new(StringComparer.OrdinalIgnoreCase);
 
     public Task<XpsCompiledWebUnit> CompileAsync(string sourcePath, CancellationToken cancellationToken = default)
@@ -58,7 +57,8 @@ public sealed class XpsWebCompiler
         var fullSourceRoot = Path.GetFullPath(allowedSourceRoot);
         if (!File.Exists(fullSourcePath)) return null;
         var source = await File.ReadAllTextAsync(fullSourcePath, cancellationToken).ConfigureAwait(false);
-        var parsed = new XpsWebRouteMetadataParser().Parse(new ServerSideMetadataPreprocessor().Transform(source));
+        var syntax = new DeclarationParser(source).ParseCompilationUnit();
+        var parsed = XpsWebSourceTransforms.ParseRouteMetadata(source, syntax);
         if (string.Equals(parsed.Platform, "browser-wasm", StringComparison.OrdinalIgnoreCase) || parsed.Routes.Count == 0) return null;
 
         var artifactDirectory = PersistentArtifactDirectory(persistentCacheDirectory, fullSourceRoot, fullSourcePath, snapshotIdentity);
@@ -99,22 +99,35 @@ public sealed class XpsWebCompiler
         DebugStep("read-source:start", fullSourcePath);
         var source = await File.ReadAllTextAsync(fullSourcePath, cancellationToken).ConfigureAwait(false);
         DebugStep("read-source:done", fullSourcePath);
-        XpsWebRecursionValidator.Validate(source, fullSourcePath);
-        var metadataSource = new ServerSideMetadataPreprocessor().Transform(source);
-        if (source.Contains("[Platform:browser-wasm]", StringComparison.OrdinalIgnoreCase))
-            metadataSource = BrowserWasmServerSideMetadata.TransformAuthorizationMetadata(source);
-        var parsed = new XpsWebRouteMetadataParser().Parse(metadataSource);
+        var metadataSource = source;
+        var declarationParser = new DeclarationParser(source);
+        var syntax = declarationParser.ParseCompilationUnit();
+        XpsWebRecursionValidator.Validate(syntax, fullSourcePath);
+        var serverSideSyntaxError = declarationParser.Diagnostics.FirstOrDefault(diagnostic =>
+            diagnostic.Message.Contains("ServerSide", StringComparison.OrdinalIgnoreCase));
+        if (serverSideSyntaxError is not null)
+            throw new XpsWebCompilationException("Invalid [ServerSide] syntax. Use [ServerSide] or [ServerSide(SpinnerDelay=<milliseconds>)].");
+        if (syntax.Declarations.OfType<SourceDirectiveDeclarationSyntax>()
+            .Any(directive => directive.DirectiveKind == SourceDirectiveKind.Platform && directive.DirectiveToken.Text.Contains("browser-wasm", StringComparison.OrdinalIgnoreCase)))
+        {
+            var annotated = BrowserWasmServerSideMetadata.ReadAnnotatedProcedures(source, syntax);
+            metadataSource = BrowserWasmServerSideMetadata.TransformAuthorizationMetadata(source, syntax, annotated);
+            if (!string.Equals(metadataSource, source, StringComparison.Ordinal))
+                syntax = new DeclarationParser(metadataSource).ParseCompilationUnit();
+        }
+        var parsed = XpsWebSourceTransforms.ParseRouteMetadata(metadataSource, syntax);
+        var compilerSource = parsed.Source;
         if (string.Equals(parsed.Platform, "browser-wasm", StringComparison.OrdinalIgnoreCase))
             return await CompileBrowserWasmAsync(fullSourcePath, fullSourceRoot, parsed, cancellationToken).ConfigureAwait(false);
 
         if (parsed.Routes.Count == 0) throw new XpsWebCompilationException("Web source must export at least one route using web route attributes.");
 
-        var compilerSource = NormalizeVariantSetAssignments(ForceRouteParametersByVal(parsed.Source, parsed.Routes.Values));
+        compilerSource = XpsWebSourceTransforms.AddByValToBoundRouteParameters(compilerSource, parsed.Routes);
         if (parsed.Routes.Values.Any(route => route.JsonSchema is not null))
             compilerSource += "\nPrivate Sub XpsCompilerGeneratedJsonSchemaRuntime()\n    Dim xpsCompilerGeneratedJsonSchema As XPJsonSchema\nEnd Sub\n";
         if (compilerSource.Contains(".Attachments", StringComparison.OrdinalIgnoreCase))
             compilerSource += "\n' XPScript compiler runtime feature: XPDBSQLite Attachments\n";
-        compilerSource = EnsureCompilerEntryPoint(compilerSource);
+        compilerSource = XpsWebSourceTransforms.EnsureCompilerEntryPoint(compilerSource);
         compilerSource += Environment.NewLine + "Reference \"XPScript.Web.Runtime.dll\"" + Environment.NewLine;
         return await CompileAstWebAsync(fullSourcePath, fullSourceRoot, compilerSource, parsed, snapshotIdentity, persistentCacheDirectory, cancellationToken).ConfigureAwait(false);
     }
@@ -599,31 +612,6 @@ internal static class Script
         }
         transformed = Regex.Replace(transformed, @"(?s)\s*public sealed class XpsAstRequestScope\s*\{.*?\n\s*\}\s*\r?\n\s*public static XpsAstRequestScope RequestScope = new\(\);\s*\r?\n", Environment.NewLine, RegexOptions.CultureInvariant);
         return Regex.Replace(transformed, @"(?im)^\s*public static dynamic RequestScope = new ExpandoObject\(\);\s*\r?\n", string.Empty, RegexOptions.CultureInvariant);
-    }
-
-    private static string NormalizeVariantSetAssignments(string source)
-    {
-        var variantNames = VariantDeclaration.Matches(source).Select(match => match.Groups[1].Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (variantNames.Length == 0) return source;
-        var normalized = source;
-        foreach (var name in variantNames)
-            normalized = Regex.Replace(normalized, $@"(?im)^(\s*)Set\s+{Regex.Escape(name)}\s*=\s*(.+)$", $"$1{name} = $2", RegexOptions.CultureInvariant);
-        return normalized;
-    }
-
-    private static string EnsureCompilerEntryPoint(string source) => MainOrInitialize.IsMatch(source) ? source : source + Environment.NewLine + Environment.NewLine + "Public Sub Main()" + Environment.NewLine + "End Sub" + Environment.NewLine;
-
-    private static string ForceRouteParametersByVal(string source, IEnumerable<XpsWebRouteDescriptor> routes)
-    {
-        foreach (var route in routes)
-        {
-            foreach (var binding in route.ParameterBindings ?? [])
-            {
-                var pattern = $@"(?is)(\b(?:Sub|Function)\s+{Regex.Escape(route.ProcedureName)}\s*\([^)]*?)(?<![A-Za-z0-9_]){Regex.Escape(binding.ParameterName)}\s+(As\b)";
-                source = Regex.Replace(source, pattern, $"$1ByVal {binding.ParameterName} $2", RegexOptions.CultureInvariant);
-            }
-        }
-        return source;
     }
 
     private static void ValidateCompiledRoutes(Assembly assembly, IReadOnlyDictionary<string, XpsWebRouteDescriptor> routes)

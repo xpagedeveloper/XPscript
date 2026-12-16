@@ -86,6 +86,9 @@ Sub Main()
     Print note.GetItemValue("Subject")
     Print note.GetItemValue("Subject")(1)
     Print note.GetItemValue("Subject")(item.Values(2))
+    Dim dynamicDocument As Variant
+    Set dynamicDocument = note
+    Print dynamicDocument.GetItemValue("Subject")(1)
     Set note = note.GetItemValue("Subject")(2)
     Set note = item.Values(2)
     Print note.GetFirstItem("Subject")

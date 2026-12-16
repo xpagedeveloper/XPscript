@@ -15,7 +15,7 @@ internal static class XPScriptFileSystemRuntime
             throw new DirectoryNotFoundException("Destination directory does not exist.");
         File.WriteAllBytes(fullPath, bytes);
     }
-    public static Encoding LegacyEncoding { get; } = Encoding.Latin1;
+    public static Encoding LegacyEncoding => XPScriptRuntime.ByteEncoding;
     private static string _scriptDirectory = Environment.CurrentDirectory;
     private static string _assetDirectory = Path.Combine(Environment.CurrentDirectory, "assets");
 

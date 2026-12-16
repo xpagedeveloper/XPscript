@@ -2,12 +2,42 @@ param(
     [string]$Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path,
     [string]$CompilerPath = (Join-Path (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path 'src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll'),
     [switch]$PropertySmokeOnly,
+    [switch]$HttpDatabaseFixtureOnly,
+    [string]$HttpDatabaseFixturePath,
+    [string]$HttpDatabaseOutputPath,
     [string]$PropertySmokeOutputRoot,
-    [ValidateSet('process-execution','application-runtime','native-http-and-response','native-json','database-apis','xpai-and-tools','ui-form-and-list','web-state-and-response','xpimage','notes-domino')]
+    [ValidateSet('process-execution','application-runtime','native-http-and-response','native-json','database-apis','xpai-and-tools','ui-form-and-list','web-state-and-response','xpimage','network-tools','notes-domino')]
     [string]$PropertySmokeFamily
 )
 
 $ErrorActionPreference = 'Stop'
+if ($HttpDatabaseFixtureOnly) {
+    $rootPath = (Resolve-Path $Root).Path
+    $fixture = [IO.Path]::GetFullPath($HttpDatabaseFixturePath)
+    $output = [IO.Path]::GetFullPath($HttpDatabaseOutputPath)
+    Write-Host "BEGIN API_PROPERTY_SMOKE family=http-database-integrations source=$fixture"
+    $staleServers = Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -like '*tests/httpdb_mock_server.py*' }
+    foreach ($stale in $staleServers) { Stop-Process -Id $stale.ProcessId -Force -ErrorAction SilentlyContinue }
+    $mockPath = Join-Path $rootPath 'tests/httpdb_mock_server.py'
+    $server = Start-Process -FilePath 'python' -ArgumentList @($mockPath) -PassThru -WindowStyle Hidden
+    try {
+        $deadline = [DateTime]::UtcNow.AddSeconds(10)
+        $ready = $false
+        while ([DateTime]::UtcNow -lt $deadline) {
+            try { $client = [Net.Sockets.TcpClient]::new('127.0.0.1',18082); $client.Dispose(); $ready = $true; break } catch { Start-Sleep -Milliseconds 100 }
+        }
+        if (-not $ready) { throw 'HTTP database mock server did not start listening on 127.0.0.1:18082.' }
+        $result = & dotnet $CompilerPath run $fixture --security=off --debug 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0 -or $result -notmatch 'HTTPDB_DOMINO_SUPABASE_COMBINED=OK domino=12 supabase=7') {
+            throw "HTTP database integration property smoke failed.`n$result"
+        }
+    } finally {
+        if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+    }
+    Write-Host 'API_PROPERTY_SMOKE_OK family=http-database-integrations marker=domino=12+supabase=7'
+    Write-Host 'END API_PROPERTY_SMOKE family=http-database-integrations'
+    exit 0
+}
 if ($PropertySmokeOnly) {
     $probeRoot = if ([string]::IsNullOrWhiteSpace($PropertySmokeOutputRoot)) { Join-Path $Root 'out/api-property-smoke' } else { [IO.Path]::GetFullPath($PropertySmokeOutputRoot) }
     if (Test-Path -LiteralPath $probeRoot) { throw "Property smoke output already exists: $probeRoot" }
@@ -54,6 +84,21 @@ if ($PropertySmokeOnly) {
     function Test-PropertySmokeFamily([string]$name) {
         return [string]::IsNullOrWhiteSpace($PropertySmokeFamily) -or $PropertySmokeFamily -eq $name
     }
+    function Invoke-HttpDatabasePropertySmoke {
+        $fixture = Join-Path $Root 'tests/ApiSurfaceAudit/httpdb-domino-supabase-combined.xps'
+        $work = Join-Path $probeRoot ('http-database-' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $work | Out-Null
+        $isolatedFixture = Join-Path $work 'httpdb-domino-supabase-combined.xps'
+        $generatedOutput = Join-Path $work 'generated'
+        (Get-Content -LiteralPath $fixture -Raw) | Set-Content -LiteralPath $isolatedFixture -Encoding UTF8
+        $runnerPath = Join-Path $Root 'tests/ApiSurfaceAudit/run-api-surface-audit.ps1'
+        $result = Invoke-PropertyProcess 'http-database-integrations' 'pwsh' @('-NoProfile','-File',$runnerPath,'-HttpDatabaseFixtureOnly','-HttpDatabaseFixturePath',$isolatedFixture,'-HttpDatabaseOutputPath',$generatedOutput,'-CompilerPath',$CompilerPath,'-Root',$Root) 240000
+        if ($result.ExitCode -ne 0 -or $result.Output -notmatch 'API_PROPERTY_SMOKE_OK family=http-database-integrations marker=domino=12\+supabase=7') {
+            throw "HTTP database integration property smoke failed.`n$($result.Output)"
+        }
+        Write-Host 'API_PROPERTY_SMOKE_OK family=http-database-integrations marker=domino=12+supabase=7'
+        $script:propertySmokePassed++
+    }
     $script:propertySmokePassed = 0
 
     try {
@@ -67,10 +112,14 @@ if ($PropertySmokeOnly) {
             $script:propertySmokePassed++
         }
         Invoke-PropertyFixture 'native-json' 'tests/ast-compile-probe/json-mutation-budget.xps' 'JSON_MUTATION_BUDGET_OK'
-        Invoke-PropertyFixture 'database-apis' 'tests/ApiSurfaceAudit/xpdbsqlite-full-surface.xps' 'XPDBSQLITE_FULL_SURFACE=OK'
+        if (Test-PropertySmokeFamily 'database-apis') {
+            Invoke-PropertyFixture 'database-apis' 'tests/ApiSurfaceAudit/xpdbsqlite-full-surface.xps' 'XPDBSQLITE_FULL_SURFACE=OK'
+            Invoke-HttpDatabasePropertySmoke
+        }
         Invoke-PropertyFixture 'xpai-and-tools' 'tests/ast-compile-probe/ai-api-surface-missing-next.xps' 'AST_AI_API_SURFACE_OK'
-        Invoke-PropertyFixture 'ui-form-and-list' 'tests/ApiSurfaceAudit/uiform-uijson-combined.xps' 'UIFORM_UILISTVIEW_XPJSON_COMBINED=OK rows=2 selection=1 removal=1 columns=2'
+        Invoke-PropertyFixture 'ui-form-and-list' 'tests/ApiSurfaceAudit/uiform-uijson-combined.xps' 'UIFORM_UILISTVIEW_XPJSON_COMBINED=OK rows=2 selection=1 removal=1 columns=2 fields=6 controls=5'
         Invoke-PropertyFixture 'web-state-and-response' 'tests/ApiSurfaceAudit/application-session-combined.xps' 'APPLICATION_SESSION_COMBINED=OK'
+        Invoke-PropertyFixture 'network-tools' 'tests/ast-compile-probe/networktools-local-safe.xps' 'NETWORKTOOLS_AST_SAFE_OK'
         if (Test-PropertySmokeFamily 'xpimage') {
             Write-Host 'BEGIN API_PROPERTY_SMOKE family=xpimage harness=run-ast-image-get.ps1'
             $image = Invoke-PropertyProcess 'xpimage' 'pwsh' @('-NoProfile','-File',(Join-Path $Root 'tests/ast-compile-probe/run-ast-image-get.ps1')) 300000
@@ -91,7 +140,7 @@ if ($PropertySmokeOnly) {
             Write-Host 'API_PROPERTY_SMOKE_OK family=notes-domino marker=compile-surface-only'
             $script:propertySmokePassed++
         }
-        $expectedSmokeCount = if ($PropertySmokeFamily) { 1 } else { 10 }
+        $expectedSmokeCount = if ($PropertySmokeFamily) { if ($PropertySmokeFamily -eq 'database-apis') { 2 } else { 1 } } else { 12 }
         if ($script:propertySmokePassed -ne $expectedSmokeCount) {
             throw "API property smoke selected $expectedSmokeCount family/families but passed $script:propertySmokePassed."
         }
@@ -152,7 +201,7 @@ foreach ($relative in $docs) {
 $unique = $members | Sort-Object Member,Doc -Unique
 $missing = @()
 $uninvoked = @()
-$generatedFixtures = [System.Collections.Generic.List[object]]::new()
+$fixtureReferences = [System.Collections.Generic.List[object]]::new()
 foreach ($item in $unique) {
     $needle = [regex]::Escape(($item.Member -split '\.')[-1])
     $found = $false
@@ -175,7 +224,7 @@ foreach ($item in $unique) {
             $code -match "(?im)(?<![A-Za-z0-9_])$escapedMember(?![A-Za-z0-9_])\s*(?:=|\.|\r?$)|(?im)(?:=|\.|\()\s*$escapedMember(?![A-Za-z0-9_])"
         } | Select-Object -First 1
         if ($fixture) {
-            $generatedFixtures.Add([pscustomobject]@{
+            $fixtureReferences.Add([pscustomobject]@{
                 qualified = $item.Qualified
                 documentedIn = $item.Doc
                 fixture = [IO.Path]::GetRelativePath($Root, $fixture)
@@ -189,15 +238,28 @@ $generatedRoot = if (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEST_OUTPUT
 } else {
     Join-Path $Root 'out'
 }
-$generatedPath = Join-Path $generatedRoot 'api-surface-generated-fixtures.json'
+$generatedPath = Join-Path $generatedRoot 'api-surface-fixture-references.json'
 New-Item -ItemType Directory -Force -Path (Split-Path $generatedPath) | Out-Null
-$generatedFixtures | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $generatedPath -Encoding UTF8
+$fixtureReferences | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $generatedPath -Encoding UTF8
+$fullTestRunnerPaths = @(
+    (Join-Path $Root '.github/scripts/run-fulltests.ps1'),
+    (Join-Path $Root 'tests/ApiSurfaceAudit/run-exhaustive-api-surface.ps1'),
+    (Join-Path $Root 'tests/ast-compile-probe/run-ast-cli.ps1'),
+    (Join-Path $Root 'tests/ast-compat/run-ast-compat.ps1')
+) | Where-Object { Test-Path -LiteralPath $_ }
+$fullTestRunnerText = ($fullTestRunnerPaths | ForEach-Object { Get-Content -LiteralPath $_ -Raw }) -join "`n"
+$fullTestReferences = @($fixtureReferences | Where-Object {
+    $relative = ([string]$_.fixture).Replace('\', '/')
+    $fullTestRunnerText.Contains($relative) -or $fullTestRunnerText.Contains([IO.Path]::GetFileName($relative))
+})
 Write-Host ("API_SURFACE_DOCUMENTED_MEMBERS=" + $unique.Count)
 Write-Host ("API_SURFACE_MEMBER_REFERENCES_FOUND=" + ($unique.Count - $missing.Count))
 Write-Host ("API_SURFACE_MEMBER_REFERENCES_MISSING=" + $missing.Count)
 foreach ($item in $missing) { Write-Host ("API_SURFACE_MISSING=" + $item.Doc + ':' + $item.Member) }
 Write-Host ("API_SURFACE_MEMBERS_WITHOUT_EXECUTABLE_XPS_REFERENCE=" + $uninvoked.Count)
-Write-Host ("API_SURFACE_GENERATED_FIXTURES=" + $generatedFixtures.Count)
+Write-Host ("API_SURFACE_FIXTURE_REFERENCES=" + $fixtureReferences.Count)
+Write-Host ("API_SURFACE_REFERENCES_EXPLICIT_IN_FULLTEST_RUNNERS=" + $fullTestReferences.Count)
+Write-Host ("API_SURFACE_REFERENCES_NOT_EXPLICIT_IN_FULLTEST_RUNNERS=" + ($fixtureReferences.Count - $fullTestReferences.Count))
 foreach ($item in $uninvoked) { Write-Host ("API_SURFACE_UNINVOKED=" + $item.Doc + ':' + $item.Member) }
 $symbolMissing = @()
 if (Test-Path -LiteralPath $CompilerPath) {
@@ -223,5 +285,5 @@ if (Test-Path -LiteralPath $CompilerPath) {
 }
 Write-Host ("API_SURFACE_SYMBOLS_MISSING=" + $symbolMissing.Count)
 foreach ($item in $symbolMissing) { Write-Host ("API_SURFACE_SYMBOL_MISSING=" + $item.Doc + ':' + $item.Member) }
-if ($missing.Count -gt 0 -or $uninvoked.Count -gt 0 -or $generatedFixtures.Count -ne $unique.Count) { exit 1 }
+if ($missing.Count -gt 0 -or $uninvoked.Count -gt 0 -or $fixtureReferences.Count -ne $unique.Count) { exit 1 }
 Write-Host 'API_SURFACE_AUDIT_OK'

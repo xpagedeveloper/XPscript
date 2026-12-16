@@ -46,8 +46,9 @@ public sealed class CompilerDriver
     public async Task<CompileResult> CompileWithResultAsync(string sourcePath, string outputPath, bool selfContained, string runtimeIdentifier) =>
         await CompileWithResultAsync(sourcePath, outputPath, selfContained, runtimeIdentifier, embedAssets: false);
 
-    public async Task<CompileResult> CompileWithResultAsync(string sourcePath, string outputPath, bool selfContained, string runtimeIdentifier, bool embedAssets)
+    public async Task<CompileResult> CompileWithResultAsync(string sourcePath, string outputPath, bool selfContained, string runtimeIdentifier, bool embedAssets, bool debug = false)
     {
+        using var debugScope = CompilerDiagnosticMode.Push(debug || CompilerDiagnosticMode.Debug, CompilerDiagnosticMode.Info);
         string source = "";
         var sourceLoaded = false;
         try
@@ -60,7 +61,7 @@ public sealed class CompilerDriver
                 return CompileResult.Error([CreateDiagnostic(0, 0, "Source file not found.", "", "", DiagnosticFileName(sourcePath), CompilerDiagnosticCodes.SourceFileNotFound, "configuration")]).WithContext(sourcePath, runtimeIdentifier);
 
             EnsureSourceSize(sourcePath);
-            source = await File.ReadAllTextAsync(sourcePath);
+            source = XPScriptSourceText.ReadFile(sourcePath);
             sourceLoaded = true;
             await CompileAsync(sourcePath, outputPath, selfContained, runtimeIdentifier, embedAssets);
             return CompileResult.Ok(outputPath).WithContext(sourcePath, runtimeIdentifier);
@@ -69,12 +70,12 @@ public sealed class CompilerDriver
         {
             if (ex.GeneratedDiagnostics.Count > 0 &&
                 ex.GeneratedDiagnostics.Any(d => !string.IsNullOrWhiteSpace(d.DiagnosticCode)))
-                return CompileResult.Error(ex.GeneratedDiagnostics).WithContext(sourcePath, runtimeIdentifier);
+                return CompileResult.Error(WithDebugDetails(ex, ex.GeneratedDiagnostics, debug)).WithContext(sourcePath, runtimeIdentifier);
 
             var diagnostics = ParseCompilerDiagnostics(ex.Message, sourcePath, source, ex.DiagnosticCode, ex.Category);
             if (CompilerDiagnosticMode.Debug && ex.GeneratedDiagnostics.Count > 0)
                 diagnostics.AddRange(ex.GeneratedDiagnostics);
-            return CompileResult.Error(diagnostics).WithContext(sourcePath, runtimeIdentifier);
+            return CompileResult.Error(WithDebugDetails(ex, diagnostics, debug)).WithContext(sourcePath, runtimeIdentifier);
         }
         catch (Exception ex)
         {
@@ -96,7 +97,7 @@ public sealed class CompilerDriver
                 return CompileResult.Error([CreateDiagnostic(0, 0, "Source file not found.", "", "", DiagnosticFileName(sourcePath), CompilerDiagnosticCodes.SourceFileNotFound, "configuration")]);
 
             EnsureSourceSize(sourcePath);
-            source = await File.ReadAllTextAsync(sourcePath);
+            source = XPScriptSourceText.ReadFile(sourcePath);
             sourceLoaded = true;
             var executablePath = await CompileForRunAsync(sourcePath, outputDirectory, runtimeIdentifier);
             return CompileResult.Ok(executablePath);
@@ -105,12 +106,12 @@ public sealed class CompilerDriver
         {
             if (ex.GeneratedDiagnostics.Count > 0 &&
                 ex.GeneratedDiagnostics.Any(d => !string.IsNullOrWhiteSpace(d.DiagnosticCode)))
-                return CompileResult.Error(ex.GeneratedDiagnostics);
+                return CompileResult.Error(WithDebugDetails(ex, ex.GeneratedDiagnostics, debug: false));
 
             var diagnostics = ParseCompilerDiagnostics(ex.Message, sourcePath, source, ex.DiagnosticCode, ex.Category);
             if (CompilerDiagnosticMode.Debug && ex.GeneratedDiagnostics.Count > 0)
                 diagnostics.AddRange(ex.GeneratedDiagnostics);
-            return CompileResult.Error(diagnostics);
+            return CompileResult.Error(WithDebugDetails(ex, diagnostics, debug: false));
         }
         catch (Exception exception)
         {
@@ -138,22 +139,18 @@ public sealed class CompilerDriver
 
             var rid = NormalizeRuntimeIdentifier(runtimeIdentifier);
             EnsureSourceSize(sourcePath);
-            source = await File.ReadAllTextAsync(sourcePath);
+            source = XPScriptSourceText.ReadFile(sourcePath);
             sourceLoaded = true;
             var includeResult = new IncludeSourcePreprocessor().Transform(source, sourcePath);
-            var preprocessorResult = new SourcePreprocessorPipeline().Transform(
-                includeResult.Source,
-                includeResult.Map,
-                sourcePath,
-                SourcePreprocessorConfigurationContext.Current);
-            var managedReferences = new ManagedAssemblyReferencePreprocessor(rid).Transform(preprocessorResult.Source, preprocessorResult.Map, sourcePath);
-            var expandedSource = managedReferences.Source;
-            diagnosticSourceMap = preprocessorResult.Map;
+            var managedReferences = new AstDependencyDirectiveCollector(rid)
+                .Collect(includeResult.Package, sourcePath);
+            var expandedSource = includeResult.ToExpandedCompatibilitySource();
+            diagnosticSourceMap = includeResult.Map;
 
             // Run source-level syntax validation before transpilation mutates line layout.
             // These diagnostics already carry physical source coordinates and must not be
             // repaired later from generated-code positions.
-            new NothingComparisonValidator().Validate(source, sourcePath);
+            new NothingComparisonValidator().Validate(includeResult.Package, sourcePath);
 
             var nativeDependencies = await AstCompiler.GetNativeDependenciesAsync(sourcePath, rid);
             ValidateNativeDependencies(sourcePath, nativeDependencies);
@@ -178,12 +175,12 @@ public sealed class CompilerDriver
         {
             if (ex.GeneratedDiagnostics.Count > 0 &&
                 ex.GeneratedDiagnostics.Any(d => !string.IsNullOrWhiteSpace(d.DiagnosticCode)))
-                return CompileResult.Error(ex.GeneratedDiagnostics).WithOperation("validate").WithContext(sourcePath, runtimeIdentifier);
+                return CompileResult.Error(WithDebugDetails(ex, ex.GeneratedDiagnostics, debug: false)).WithOperation("validate").WithContext(sourcePath, runtimeIdentifier);
 
             var diagnostics = ParseCompilerDiagnostics(ex.Message, sourcePath, source, ex.DiagnosticCode, ex.Category, diagnosticSourceMap);
             if (CompilerDiagnosticMode.Debug && ex.GeneratedDiagnostics.Count > 0)
                 diagnostics.AddRange(ex.GeneratedDiagnostics);
-            return CompileResult.Error(diagnostics).WithOperation("validate").WithContext(sourcePath, runtimeIdentifier);
+            return CompileResult.Error(WithDebugDetails(ex, diagnostics, debug: false)).WithOperation("validate").WithContext(sourcePath, runtimeIdentifier);
         }
         catch (Exception exception)
         {
@@ -209,10 +206,10 @@ public sealed class CompilerDriver
         if (IsAndroidRuntime(rid) && !outputPath.EndsWith(".apk", StringComparison.OrdinalIgnoreCase))
             outputPath += ".apk";
         TargetPrerequisiteValidator.Validate(rid);
-        var originalSource = await File.ReadAllTextAsync(sourcePath);
+        var originalSource = XPScriptSourceText.ReadFile(sourcePath);
         var includeResult = new IncludeSourcePreprocessor().Transform(originalSource, sourcePath);
-        var managedReferences = new ManagedAssemblyReferencePreprocessor(rid).Transform(includeResult.Source, includeResult.Map, sourcePath);
-        var source = managedReferences.Source;
+        var managedReferences = new AstDependencyDirectiveCollector(rid).Collect(includeResult.Package, sourcePath);
+        var source = includeResult.ToExpandedCompatibilitySource();
 
         var nativeDependencies = await AstCompiler.GetNativeDependenciesAsync(sourcePath, rid);
         ValidateNativeDependencies(sourcePath, nativeDependencies);
@@ -349,10 +346,10 @@ public sealed class CompilerDriver
         using var outputLock = CompilerDirectoryLock.Acquire(outputDirectory);
         var rid = NormalizeRuntimeIdentifier(runtimeIdentifier);
         TargetPrerequisiteValidator.Validate(rid);
-        var originalSource = await File.ReadAllTextAsync(sourcePath);
+        var originalSource = XPScriptSourceText.ReadFile(sourcePath);
         var includeResult = new IncludeSourcePreprocessor().Transform(originalSource, sourcePath);
-        var managedReferences = new ManagedAssemblyReferencePreprocessor(rid).Transform(includeResult.Source, includeResult.Map, sourcePath);
-        var source = managedReferences.Source;
+        var managedReferences = new AstDependencyDirectiveCollector(rid).Collect(includeResult.Package, sourcePath);
+        var source = includeResult.ToExpandedCompatibilitySource();
 
         var nativeDependencies = await AstCompiler.GetNativeDependenciesAsync(sourcePath, rid);
         ValidateNativeDependencies(sourcePath, nativeDependencies);
@@ -469,7 +466,7 @@ public sealed class CompilerDriver
         string sourcePath,
         string outputDirectory,
         IReadOnlyList<NativeDependencyPackager.Dependency> nativeDependencies,
-        IReadOnlyList<ManagedAssemblyReferencePreprocessor.NativeReference> managedNativeDependencies)
+        IReadOnlyList<AstDependencyDirectiveCollector.NativeReference> managedNativeDependencies)
     {
         var sourceDirectory = SourceDirectory(sourcePath);
         var seenNames = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -527,7 +524,7 @@ public sealed class CompilerDriver
 
     private static void ValidateManagedReferences(
         string sourcePath,
-        ManagedAssemblyReferencePreprocessor.Result references,
+        AstDependencyDirectiveCollector.Result references,
         IReadOnlyList<NativeDependencyPackager.Dependency> declaredNativeDependencies)
     {
         var sourceDirectory = SourceDirectory(sourcePath);
@@ -541,7 +538,7 @@ public sealed class CompilerDriver
         {
             var resolved = ResolveProjectLocalPath(sourceDirectory, reference.DeclaredPath, "Managed Reference");
             if (!File.Exists(resolved))
-                throw new CompilerException("Managed .NET assembly was not found: " + SafeFileName(reference.DeclaredPath));
+                throw new CompilerException("Managed Reference .NET assembly was not found: " + SafeFileName(reference.DeclaredPath));
             var fileName = Path.GetFileName(resolved);
             if (managedNames.TryGetValue(fileName, out var existing) && !existing.Equals(resolved, StringComparison.OrdinalIgnoreCase))
                 throw new CompilerException("Multiple managed references use the same file name '" + fileName + "'.");
@@ -552,7 +549,7 @@ public sealed class CompilerDriver
         {
             var resolved = ResolveProjectLocalPath(sourceDirectory, reference.DeclaredPath, "ReferenceNative");
             if (!File.Exists(resolved))
-                throw new CompilerException("RID-specific native dependency was not found: " + SafeFileName(reference.DeclaredPath));
+                throw new CompilerException("ReferenceNative RID-specific dependency was not found: " + SafeFileName(reference.DeclaredPath));
             var fileName = Path.GetFileName(resolved);
             if (string.IsNullOrWhiteSpace(fileName))
                 throw new CompilerException("ReferenceNative path must end with a file name.");
@@ -565,7 +562,7 @@ public sealed class CompilerDriver
     private static IReadOnlyList<StagedManagedReference> StageManagedReferences(
         string sourcePath,
         string tempRoot,
-        IReadOnlyList<ManagedAssemblyReferencePreprocessor.ManagedReference> references)
+        IReadOnlyList<AstDependencyDirectiveCollector.ManagedReference> references)
     {
         if (references.Count == 0) return [];
         var sourceDirectory = SourceDirectory(sourcePath);
@@ -629,7 +626,7 @@ public sealed class CompilerDriver
         string sourcePath,
         string runtimeIdentifier,
         string generatedSource,
-        ManagedAssemblyReferencePreprocessor.Result managedReferences)
+        AstDependencyDirectiveCollector.Result managedReferences)
     {
         var tempRoot = CreateCompilerTempRoot();
         CompilerPathSecurity.HardenTemporaryDirectory(tempRoot);
@@ -1060,7 +1057,7 @@ public sealed class CompilerDriver
                         : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sourcePath)) ?? Environment.CurrentDirectory, file);
                     if (!File.Exists(diagnosticPath) && Path.GetFileName(diagnosticPath).Equals(Path.GetFileName(sourcePath), StringComparison.OrdinalIgnoreCase))
                         diagnosticPath = sourcePath;
-                    var lines = File.Exists(diagnosticPath) ? File.ReadAllLines(diagnosticPath) : [];
+                    var lines = File.Exists(diagnosticPath) ? XPScriptSourceText.ReadFile(diagnosticPath).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n') : [];
                     if (line > 0 && line <= lines.Length)
                         sourceCode = lines[line - 1];
                     if (properties.FirstOrDefault(p => p.Name is "symbol" or "member")?.Value is { Length: > 0 } unresolvedSymbol)
@@ -1134,14 +1131,33 @@ public sealed class CompilerDriver
         Category = category
     };
 
-    internal static CompileDiagnostic CreateFailureDiagnosticForCommand(Exception exception, string sourcePath, string operation) =>
-        CreateFailureDiagnostic(exception, sourcePath, operation, sourceLoaded: operation is "ast-compile" or "ast-run");
+    internal static CompileDiagnostic CreateFailureDiagnosticForCommand(Exception exception, string sourcePath, string operation, bool? debug = null) =>
+        CreateFailureDiagnostic(exception, sourcePath, operation, sourceLoaded: operation is "ast-compile" or "ast-run", debug);
 
-    internal static CompileDiagnostic CreateFailureDiagnosticForMcp(Exception exception, string sourcePath, string operation) =>
-        CreateFailureDiagnostic(exception, sourcePath, operation, sourceLoaded: operation is "ast-compile" or "ast-run");
-
-    private static CompileDiagnostic CreateFailureDiagnostic(Exception exception, string sourcePath, string operation, bool sourceLoaded)
+    internal static IReadOnlyList<CompileDiagnostic> WithDebugDetails(CompilerException exception, IReadOnlyList<CompileDiagnostic> diagnostics, bool debug)
     {
+        if (!(debug || CompilerDiagnosticMode.Debug) || diagnostics.Count == 0)
+            return diagnostics;
+
+        var details = exception.ToString();
+        if (details.Length > MaximumBuildDiagnosticChars)
+            details = details[..MaximumBuildDiagnosticChars] + Environment.NewLine + "[debug details truncated]";
+        foreach (var diagnostic in diagnostics)
+        {
+            diagnostic.Properties ??= [];
+            if (diagnostic.Properties.Any(property => property.Name.Equals("debugDetails", StringComparison.OrdinalIgnoreCase)))
+                continue;
+            diagnostic.Properties.Add(new CompileDiagnosticProperty { Name = "debugDetails", Value = details });
+        }
+        return diagnostics;
+    }
+
+    internal static CompileDiagnostic CreateFailureDiagnosticForMcp(Exception exception, string sourcePath, string operation, bool? debug = null) =>
+        CreateFailureDiagnostic(exception, sourcePath, operation, sourceLoaded: operation is "ast-compile" or "ast-run", debug);
+
+    private static CompileDiagnostic CreateFailureDiagnostic(Exception exception, string sourcePath, string operation, bool sourceLoaded, bool? debug = null)
+    {
+        var includeDebugDetails = debug ?? CompilerDiagnosticMode.Debug;
         var (code, category, path) = exception switch
         {
             IOException ioPathException when ioPathException.Data["Path"] is string blockedPath && ioPathException.Data["Operation"] as string != "validate-output-path" => (CompilerDiagnosticCodes.FileOperationFailed, "filesystem-io", blockedPath),
@@ -1161,7 +1177,7 @@ public sealed class CompilerDriver
             CompilerDiagnosticCodes.SourceFileNotFound => $"Source file was not found: '{path}'. {detail}",
             CompilerDiagnosticCodes.FilePathInvalid => $"Invalid path while attempting to {operation}: '{path}'. {detail}",
             CompilerDiagnosticCodes.FileOperationFailed => $"Filesystem operation failed while attempting to {operation} path '{path}': {detail}",
-            _ => CompilerDiagnosticMode.Debug ? detail : $"{operation} failed. Run with --debug for technical diagnostics."
+            _ => includeDebugDetails ? detail : $"{operation} failed. Run with --debug for technical diagnostics."
         };
         var diagnostic = CreateDiagnostic(0, 0, description, "", "", DiagnosticFileName(sourcePath), code, category);
         if (!string.IsNullOrWhiteSpace(path))
@@ -1171,9 +1187,9 @@ public sealed class CompilerDriver
         diagnostic.Properties.Add(new CompileDiagnosticProperty { Name = "operation", Value = failureOperation });
         if (code is CompilerDiagnosticCodes.FileAccessDenied or CompilerDiagnosticCodes.FileOperationFailed)
             diagnostic.Description = diagnostic.Description.Replace($"attempting to {operation}", $"attempting to {failureOperation}", StringComparison.Ordinal);
-        if (CompilerDiagnosticMode.Debug && exception is IOException ioException)
+        if (includeDebugDetails && exception is IOException ioException)
             diagnostic.Properties.Add(new CompileDiagnosticProperty { Name = "upstreamCode", Value = ioException.HResult.ToString("X8", System.Globalization.CultureInfo.InvariantCulture) });
-        if (CompilerDiagnosticMode.Debug)
+        if (includeDebugDetails)
             diagnostic.Properties.Add(new CompileDiagnosticProperty { Name = "debugDetails", Value = exception.ToString() });
         return diagnostic;
     }

@@ -3,8 +3,8 @@ using System.Reflection;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using XPScript.Compiler;
+using XPScript.Compiler.Syntax;
 using XPScript.UI.Browser;
 
 namespace XPScript.Web.Compiler;
@@ -44,7 +44,6 @@ internal static class XpsBrowserWasmServerBridgeCompiler
     private const string MicrosoftDataSqliteVersion = ApplicationDependencyCatalog.MicrosoftDataSqliteVersion;
     private const string MicrosoftDataSqlClientVersion = ApplicationDependencyCatalog.MicrosoftDataSqlClientVersion;
     private const string MagickNetVersion = ApplicationDependencyCatalog.MagickNetVersion;
-    private static readonly Regex VariantDeclaration = new(@"(?im)^\s*Dim\s+([A-Za-z_]\w*)\s+As\s+Variant\s*$", RegexOptions.CultureInvariant);
 
     private sealed class BuildGate
     {
@@ -70,11 +69,14 @@ internal static class XpsBrowserWasmServerBridgeCompiler
         var sourceHashInput = source + "\0" + compilerIdentity + "\0" + BridgeCompilerVersion + "\0" + targetFramework;
         if (assetFingerprint.Length > 0) sourceHashInput += "\0" + assetFingerprint;
         var sourceHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sourceHashInput)));
-        var serverSideOptions = BrowserWasmServerSideMetadata.ReadAnnotatedProcedureOptions(source);
-        var annotatedProcedures = BrowserWasmServerSideMetadata.ReadAnnotatedProcedures(source);
-        var normalizedSource = NormalizeVariantSetAssignments(parsed.Source);
-        var planningSource = BrowserWasmServerSideMetadata.InjectPlanningMarkers(normalizedSource, annotatedProcedures);
-        var plan = BrowserWasmServerBridgePlan.Create(planningSource, sourceHash, serverSideOptions);
+        var syntax = new DeclarationParser(source).ParseCompilationUnit();
+        var serverSideOptions = BrowserWasmServerSideMetadata.ReadAnnotatedProcedureOptions(source, syntax);
+        var annotatedProcedures = BrowserWasmServerSideMetadata.ReadAnnotatedProcedures(source, syntax);
+        var normalizedSource = parsed.Source;
+        var planningSyntax = string.Equals(normalizedSource, source, StringComparison.Ordinal)
+            ? syntax
+            : new DeclarationParser(normalizedSource).ParseCompilationUnit();
+        var plan = BrowserWasmServerBridgePlan.Create(normalizedSource, sourceHash, serverSideOptions, planningSyntax);
         BrowserWasmServerSideMetadata.ValidateExplicitBoundary(plan, annotatedProcedures);
 
         if (plan.Procedures.Count == 0)
@@ -118,7 +120,7 @@ internal static class XpsBrowserWasmServerBridgeCompiler
             TryDelete(appRoot);
             TryDelete(serverRoot);
 
-            var browserSource = EnsureEntryPoint(NormalizeVariantSetAssignments(plan.BrowserSource), parsed.Routes);
+            var browserSource = XpsWebSourceTransforms.EnsureEntryPoint(plan.BrowserSource, parsed.Routes);
             var browserGenerated = await AstCompiler.GenerateRestrictedSourceAsync(browserSource, sourcePath,
                 Path.Combine(workspace, "ast-browser-emission"), Platform, [webRoot], cancellationToken).ConfigureAwait(false);
             browserGenerated = browserGenerated.Replace(
@@ -173,11 +175,8 @@ internal static class XpsBrowserWasmServerBridgeCompiler
             await File.WriteAllTextAsync(Path.Combine(appRoot, "xpscript-browser.js"), browserModule, cancellationToken).ConfigureAwait(false);
             if (UIFormAppAssets.UsesUIForm(sourcePath)) UIFormAppAssets.CopyAssetsToDirectory(sourcePath, appRoot);
 
-            var serverSource = EnsureEntryPoint(normalizedSource, parsed.Routes);
-            foreach (var procedure in plan.Procedures.Values)
-                serverSource = Regex.Replace(serverSource,
-                    @"(?im)^(?:Public\s+|Private\s+)?(?:Sub|Function)\s+" + Regex.Escape(procedure.Name) + @"\s*\([^\r\n]*",
-                    match => Regex.Replace(match.Value, @"(?<prefix>[(,]\s*)(?!ByVal\b)(?<name>[A-Za-z_]\w*)\s+As\b", "${prefix}ByVal ${name} As", RegexOptions.IgnoreCase));
+            var serverSource = XpsWebSourceTransforms.EnsureEntryPoint(normalizedSource, parsed.Routes);
+            serverSource = XpsWebSourceTransforms.AddByValToProcedures(serverSource, plan.Procedures.Values.Select(procedure => procedure.Name));
             LogBuildStep("server transpile: start");
             var serverGenerated = await AstCompiler.GenerateRestrictedSourceAsync(serverSource, sourcePath,
                 Path.Combine(workspace, "ast-server-emission"), "browser-wasm-server", [webRoot], cancellationToken).ConfigureAwait(false);
@@ -321,24 +320,6 @@ internal static class XpsBrowserWasmServerBridgeCompiler
   </ItemGroup>
 </Project>
 """;
-    }
-
-    private static string EnsureEntryPoint(string source, IReadOnlyDictionary<string, XpsWebRouteDescriptor> routes)
-    {
-        if (Regex.IsMatch(source, @"(?im)^\s*(?:Public\s+|Private\s+)?Sub\s+Main\b")) return source;
-        var entry = routes.ContainsKey("Index") ? "Index" : routes.Count == 1 ? routes.Keys.Single() : null;
-        if (entry is null)
-            throw new XpsWebCompilationException("browser-wasm source must define Main, Index, or exactly one exported route.");
-        return source + Environment.NewLine + Environment.NewLine + "Public Sub Main()" + Environment.NewLine + "    Call " + entry + "()" + Environment.NewLine + "End Sub" + Environment.NewLine;
-    }
-
-    private static string NormalizeVariantSetAssignments(string source)
-    {
-        var variantNames = VariantDeclaration.Matches(source).Select(match => match.Groups[1].Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var normalized = source;
-        foreach (var name in variantNames)
-            normalized = Regex.Replace(normalized, $@"(?im)^(\s*)Set\s+{Regex.Escape(name)}\s*=\s*(.+)$", $"$1{name} = $2", RegexOptions.CultureInvariant);
-        return normalized;
     }
 
     private static string BrowserRuntimeConstant(string name)

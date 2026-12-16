@@ -48,6 +48,12 @@ public sealed class XpsWebRouteMetadataParser
     };
 
     public XpsWebRouteParseResult Parse(string source)
+        => ParseCore(source, parseParameterBindings: true);
+
+    public XpsWebRouteParseResult ParsePolicyProjection(string source)
+        => ParseCore(source, parseParameterBindings: false);
+
+    private XpsWebRouteParseResult ParseCore(string source, bool parseParameterBindings)
     {
         ArgumentNullException.ThrowIfNull(source);
         var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
@@ -213,11 +219,16 @@ public sealed class XpsWebRouteMetadataParser
                 var procedure = ProcedurePattern.Match(raw);
                 if (!procedure.Success) throw new XpsWebRouteMetadataException("Web route attributes must immediately precede a Sub or Function declaration.");
                 var name = procedure.Groups[1].Value;
-                var parameterBindings = ParseParameterBindings(raw, out var sanitizedDeclaration);
                 var effectiveAttributes = MergeFileDefaults(fileDefaults, pending);
-                var descriptor = BuildDescriptor(name, effectiveAttributes) with { ParameterBindings = parameterBindings };
+                var descriptor = BuildDescriptor(name, effectiveAttributes);
                 if (routePrefix is not null && descriptor.RouteTemplate is not null)
                     descriptor = descriptor with { RouteTemplate = CombineRoutePrefix(routePrefix, descriptor.RouteTemplate) };
+                var sanitizedDeclaration = raw;
+                if (parseParameterBindings)
+                {
+                    var parameterBindings = ParseParameterBindings(raw, out sanitizedDeclaration);
+                    descriptor = descriptor with { ParameterBindings = parameterBindings };
+                }
                 if (!routes.TryAdd(name, descriptor)) throw new XpsWebRouteMetadataException($"Duplicate web route metadata for procedure '{name}'.");
                 routeProcedureSeen = true;
                 pending.Clear();

@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using XPScript.Compiler;
+using XPScript.Compiler.Syntax;
 using XPScript.UI.Browser;
 using XPScript.Web.Runtime;
 
@@ -13,7 +14,6 @@ namespace XPScript.Web.Compiler;
 public sealed class XpsBrowserWasmCompiler
 {
     private const string Platform = "browser-wasm";
-    private static readonly Regex VariantDeclaration = new(@"(?im)^\s*Dim\s+([A-Za-z_]\w*)\s+As\s+Variant\s*$", RegexOptions.CultureInvariant);
     private readonly string _webRoot;
     private readonly string _cacheRoot;
     private readonly SemaphoreSlim _buildGate = new(1, 1);
@@ -27,7 +27,8 @@ public sealed class XpsBrowserWasmCompiler
     public static async Task<bool> IsBrowserWasmAsync(string sourcePath, CancellationToken cancellationToken = default)
     {
         var source = await File.ReadAllTextAsync(sourcePath, cancellationToken).ConfigureAwait(false);
-        return string.Equals(new XpsWebRouteMetadataParser().Parse(source).Platform, Platform, StringComparison.OrdinalIgnoreCase);
+        var syntax = new DeclarationParser(source).ParseCompilationUnit();
+        return string.Equals(XpsWebSourceTransforms.ParseRouteMetadata(source, syntax).Platform, Platform, StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<XpsBrowserWasmBundle> GetOrBuildAsync(string sourcePath, CancellationToken cancellationToken = default)
@@ -35,7 +36,8 @@ public sealed class XpsBrowserWasmCompiler
         sourcePath = Path.GetFullPath(sourcePath);
         EnsureInsideWebRoot(sourcePath);
         var source = await File.ReadAllTextAsync(sourcePath, cancellationToken).ConfigureAwait(false);
-        var parsed = new XpsWebRouteMetadataParser().Parse(source);
+        var syntax = new DeclarationParser(source).ParseCompilationUnit();
+        var parsed = XpsWebSourceTransforms.ParseRouteMetadata(source, syntax);
         if (!string.Equals(parsed.Platform, Platform, StringComparison.OrdinalIgnoreCase))
             throw new XpsWebCompilationException("Source is not marked [Platform:browser-wasm].");
 
@@ -57,7 +59,7 @@ public sealed class XpsBrowserWasmCompiler
             var publishRoot = Path.Combine(workspace, "pub");
             TryDelete(appRoot);
             Directory.CreateDirectory(publishRoot);
-            var browserSource = EnsureBrowserEntryPoint(NormalizeVariantSetAssignments(parsed.Source), parsed.Routes);
+            var browserSource = XpsWebSourceTransforms.EnsureEntryPoint(parsed.Source, parsed.Routes);
             var generated = await AstCompiler.GenerateRestrictedSourceAsync(browserSource, sourcePath,
                 Path.Combine(workspace, "ast-emission"), Platform, [_webRoot], cancellationToken).ConfigureAwait(false);
             generated = generated.Replace("XPScript.UI.Desktop.DesktopFormHost, XPScript.UI.Desktop", "XPScript.UI.Browser.BrowserFormHost, XPScript.UI.Browser", StringComparison.Ordinal);
@@ -242,21 +244,7 @@ public sealed class XpsBrowserWasmCompiler
     private string BuildIndexHtml(string sourcePath) => IndexHtml
         .Replace("__XPSCRIPT_BASE_HREF__", "/" + Uri.EscapeDataString(Path.GetFileName(sourcePath)) + "/", StringComparison.Ordinal)
         .Replace("__XPSCRIPT_BOOTSTRAP__", UIFormAppAssets.UsesUIForm(sourcePath) ? "<link href=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css\" rel=\"stylesheet\">" : string.Empty, StringComparison.Ordinal);
-    private static string NormalizeVariantSetAssignments(string source)
-    {
-        var variantNames = VariantDeclaration.Matches(source).Select(match => match.Groups[1].Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var normalized = source;
-        foreach (var name in variantNames) normalized = Regex.Replace(normalized, $@"(?im)^(\s*)Set\s+{Regex.Escape(name)}\s*=\s*(.+)$", $"$1{name} = $2", RegexOptions.CultureInvariant);
-        return normalized;
-    }
     private void EnsureInsideWebRoot(string path) { var relative = Path.GetRelativePath(_webRoot, path); if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new XpsWebCompilationException("browser-wasm source resolves outside the web root."); }
-    private static string EnsureBrowserEntryPoint(string source, IReadOnlyDictionary<string, XpsWebRouteDescriptor> routes)
-    {
-        if (Regex.IsMatch(source, @"(?im)^\s*(?:Public\s+|Private\s+)?Sub\s+Main\b")) return source;
-        var entry = routes.ContainsKey("Index") ? "Index" : routes.Count == 1 ? routes.Keys.Single() : null;
-        if (entry is null) throw new XpsWebCompilationException("browser-wasm source must define Main, Index, or exactly one exported route.");
-        return source + Environment.NewLine + Environment.NewLine + "Public Sub Main()" + Environment.NewLine + "    Call " + entry + "()" + Environment.NewLine + "End Sub" + Environment.NewLine;
-    }
     private static string BuildProject(string browserRuntimeAssemblyPath, bool usesExtendedArchive)
     {
         var escaped = SecurityElement.Escape(browserRuntimeAssemblyPath) ?? throw new XpsWebCompilationException("Unable to encode browser runtime path.");

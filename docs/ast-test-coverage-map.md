@@ -1,18 +1,72 @@
 # AST test coverage map
 
+## Local test ledger — 2026-12-16
+
+This ledger records evidence already produced for the current local DOD pass;
+do not rerun these checks just to reconfirm them. Windows runs are local.
+Notes tests run locally on Windows only. Web, Browser-WASM and Android checks
+are also local. Linux/macOS are reserved for full compiler/platform-specific
+confirmation; no GitHub workflows were started for this ledger.
+
+| Area | Recorded result | What it proves | Still open |
+| --- | --- | --- | --- |
+| Windows Language FullTest | Passed on the current working tree, `FULLTEST_SUITE_PASSED=language` (2026-12-16), including a run with pinned 0.9.3 baseline `394720a6a7fd7ee3c9be1dba78d051682758306f` | 103 compatibility fixtures across eight bounded sections, all six AST CLI shards, source charset/BOM coverage, Language diagnostics/runtime CLI/MCP checkpoints, and all 70 legacy-eligible corpus comparisons; the other 33 cases are explicitly AST-only | Reconfirm only if Language/compiler semantics change. The suite does not replace Linux/macOS final-candidate confirmation. |
+| Windows XP Runtime FullTest | Passed locally on 2026-12-16, `FULLTEST_SUITE_PASSED=runtime` | All 12 API smoke buckets, including updated UI, database, session-state and NetworkTools assertions; runtime core, HTTP/TLS and MCP, XPImage, JSON/XML, XPAi, and Spreadsheet sections | Pinned 0.9.3 Spreadsheet comparison was skipped because `XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE` was not configured; exhaustive API behavior remains open |
+| Windows Platform FullTest | Passed locally on 2026-12-16, `FULLTEST_SUITE_PASSED=platform` | Web compiler smoke, browser-WASM client/server/client Playwright smoke, Android generated-project/backend contract (build-only), state isolation, archive, network/system and desktop dialog checks. Archive rollback assertion verifies failed extraction removes the newly committed file, restores an overwritten file, and preserves the blocking directory. | Android emulator/device runtime remains untested; cross-platform target confirmation remains open |
+| Windows Notes FullTest | Passed, `FULLTEST_SUITE_PASSED=notes` | Local Notes compile/surface and CLI/MCP parity coverage | Notes test remains Windows-local; live Domino and unasserted member behavior remain separate gaps |
+| Focused API property smoke | Full Runtime suite passed 12/12 buckets on 2026-12-16 | Runtime families plus Notes surface compile; database bucket checks SQLite behavior and local HTTP database assertions; NetworkTools checks localhost resolution, address classification, subnet properties and containment | Notes is compile/surface only; not exhaustive per-property coverage |
+| Process execution / ShellExecute | Covered by the existing focused fixture and the recorded API smoke | `samples/shellexecute-basic.xps` asserts nonzero child exit code, stdout, stderr and `TimedOut=False` using structured arguments | Argument quoting, missing executable, timeout/tree termination and platform differences remain open; no retest in this pass |
+| Application/session state | Updated family check and full Runtime FullTest passed | Initial state, Add/Set/Get, scope isolation, Exists, Remove return values, Count and Clear | Host-backed request/session identity, persistence, authentication and concurrency coverage remain open |
+| Database API focused bucket | Focused database bucket and full Runtime FullTest passed | SQLite query/execute/scalar, defaults/setters, lifecycle, transactions; Domino REST and Supabase configuration/auth/CRUD/query/view/RPC response assertions against local mock | Provider-backed live databases and broader error/boundary/overload cases remain open |
+| UIForm/UIListView/XPJson fixture | Focused AST debug compile/runtime and full Runtime FullTest passed; marker includes `fields=6 controls=5` | Five field types, selected properties, options/selection and existing ListView/JSON checks | Visual host rendering and remaining field/control properties remain open |
+| Web | `WebCompilerSmoke`, `WebRestApiSmoke`, `WebBrowserWasmBrowserSmoke` passed | Local web compiler, REST and browser-WASM smoke paths | REST symlink checks skipped; browser-WASM auxiliary-resource 404 was logged |
+| WASM | Platform FullTest and browser smoke passed | Local client/server WASM paths and browser interaction checkpoints | Auxiliary resource warning; broader host/edge matrix |
+| Android | `AndroidCompilerProbe` and Platform setup/backend contracts passed | Compiler packaging and backend contract | API 30 emulator excluded, no physical device attached; actual runtime not tested. Device runtime is conditional on an available supported API-level device under the fixed release gate. |
+| API reference audit | Focused text-reference audit passed with 302/302 references | Documented-member example-reference inventory only | Does not prove fixture execution/assertions; 75 explicit runner-name matches, 227 indirect/unmatched candidates |
+| Source charset and BOM | Windows Release compiler build passed; `option-charset-source-encoding.ps1` passed with `OPTION_CHARSET_SOURCE_ENCODING_OK`; shard 2 passed through `AST_CLI_CHECKPOINT=shard-2-complete` | UTF-8 default including a BOM-prefixed file without `Option Charset`, explicit Latin-1 and Windows-1252 runtime byte behavior, Latin-1 include decoding, invalid-byte diagnostic, and UTF-8/16/32 BOM decoding (both byte orders). BOM takes precedence for source decoding while an explicit directive controls runtime byte operations. | Other supported code-page aliases and charset-sensitive file I/O edge cases remain open. This was focused local Windows verification, not a FullTest rerun. |
+| Linux generated-build host resolution | WSL Ubuntu 24.04, .NET SDK 10.0.115: Release compiler build passed after restore; `ast-compile demo/archive/archive-extended.xps --debug` passed after symlink resolution fix; `AndroidCompilerProbe` passed on Windows with source invariant assertion | `CompilerToolResolver` now returns the final dotnet executable target for Unix symlink candidates before generated build code derives the SDK root. | Archive runtime not run because `demo/archive/example.rar` is absent. Repository sweep classification and hosted Linux/macOS FullTest evidence remain separate DOD gates. No full Platform FullTest was rerun. |
+
+The broad checks above are evidence, not a blanket DOD sign-off. After related
+code and permanent fixture work is grouped, run only the smallest relevant
+suite that has not already verified the changed behavior. A later change may
+justify a targeted rerun of an otherwise completed suite, but record its scope
+and reason here instead of silently repeating the earlier run.
+
+## Compatibility corpus inventory refresh — 2026-12-15
+
+The current `tests/ast-compat/run-ast-compat.ps1` fixture array contains 103
+entries: 33 explicitly marked AST-only and 70 eligible for pinned pre-migration
+comparison (subject to per-fixture platform conditions). With the FullTest
+section size of 14, the runner lists eight bounded sections. This corrects the
+older 100/101 fixture counts below; neither a fixture count nor default
+eligibility proves that every pinned comparison has run.
+
+## Focused Windows array verification — 2026-12-14
+
+The dynamic-array rank-retention change passed the focused `multidimensional-erase-runtime` comparison against the independently built pre-migration compiler `394720a6` (`LEGACY_COMPAT=OK fixture=multidimensional-erase-runtime`). The AST/MCP runtime probes also passed for this fixture and the separate AST-only invalid-rank fixture (`MCP_FOCUSED_RUNTIME_OK`). This turn repeated the exact pinned comparison from a detached worktree and passed again. The invalid rank-changing `ReDim` after `Erase` is classified as AST-only because the reference compiler aborts on that invalid case. Both fixture names are included in the permanent compatibility catalog and Language FullTest. This closes only the documented Erase reset/bounds/deallocation/reallocation behavior and the AST rank-change rejection path; broader array/List behavior remains open.
+
 ## Latest Windows Language FullTest — 2026-12-13
 
-The complete local Windows Language FullTest passed with
-`FULLTEST_SUITE_PASSED=language`. It included all 99 AST compatibility corpus
-fixtures across eight bounded sections and all six AST CLI shards. The three
+The latest complete local Windows Language FullTest recorded below is from
+2026-12-10; the newer 2026-12-16 pass is summarized in the local test ledger
+above and in the migration TODO. A 2026-12-13 rerun was interrupted during
+later AST CLI shards and does not establish a pass. The 2026-12-13
+multidimensional Erase and rank-retention changes passed focused CLI/MCP checks
+and a pinned pre-migration comparison as recorded above. The prior complete run at that time included 100 AST compatibility corpus fixtures across eight bounded sections and all six AST CLI shards. This historical result predates the 103-fixture inventory above. The three
 `ReDim Preserve` fixtures cover one-dimensional growth/shrinkage with lower
 bounds `1` and `-2`, plus two-dimensional growth/shrinkage changing only the
 last dimension. They assert bounds, retained overlapping Long values and
 default values for new elements. Each fixture matches the pinned independent
 pre-migration compiler `394720a6` and runs through AST CLI and MCP artifact
-execution. The multidimensional Preserve case now has permanent Language
-FullTest CLI/MCP checkpoints; multidimensional `Erase` and broader rank,
-mutation, and failure semantics remain open.
+execution. The multidimensional Preserve and Erase cases now have permanent
+Language FullTest CLI/MCP checkpoints. The Erase fixture was also run directly
+against `394720a6`; both implementations produced
+`MULTIDIMENSIONAL_ERASE_RUNTIME=OK`. It checks fixed-array default reset and
+bounds across ranks, dynamic-array indexing and LBound failure after Erase, and successful
+ReDim with new bounds/defaults after Erase. The reference and AST agree on
+those observable outcomes; their runtime error numbers differ, so the fixture
+asserts failure rather than a specific code. Broader rank, mutation, and
+failure semantics remain open.
 These are focused array behavior slices; the AST Definition of Done and
 broader array/List behavior inventory remain open.
 
@@ -246,7 +300,7 @@ The AST compiler is the production path for normal CLI and MCP compilation. The 
   documented behavior is authoritative for this semantic correction; the
   pinned pre-migration compiler's `NaN` result is not treated as the contract.
 
-- The AST compatibility runner has 92 fixtures: 65 are eligible for pre-migration comparison and 27 are deliberately AST-only because they cover language-contract corrections or supported extensions. The latest full local Windows Language FullTest passed across the compatibility corpus and all six CLI shards; the AST compatibility runner contains 92 fixtures, 65 eligible for pre-migration comparison and 27 explicitly AST-only. A fixture count alone is not proof of complete language compatibility.
+- The AST compatibility runner currently has 103 fixtures, of which 33 explicitly set `LegacyCompatible = $false` and 70 are eligible by default (with platform-conditional cases). Eligibility does not prove that every comparison has been executed. The multidimensional `Erase` fixture has focused pinned pre-migration evidence recorded above and is permanently exercised through CLI/MCP runtime checks. A separate AST-only fixture verifies rank-change rejection after Erase; the pre-migration compiler aborts on this invalid form. A fixture count alone is not proof of complete language compatibility.
 - The Definition of Done remains open: compare every documented syntax and runtime behavior with the pre-migration compiler where its behavior is valid, and verify consistent CLI/MCP results. The area-level inventory is [ast-supported-syntax-compatibility-matrix.md](ast-supported-syntax-compatibility-matrix.md); each row remains partial until the documented surface has evidence.
 - Expand parity fixtures where MCP currently validates or compiles a source without executing it or comparing its behavior with the legacy compiler. In particular, continue the documented built-in and runtime-object audit across Spreadsheet, XPAI, Notes, and the remaining language function families.
 - XPImage has native AST runtime coverage in the sixth bounded CLI shard (`tests/ast-compile-probe/xpimage-runtime.xps`), the shared normal/AST parity fixture, and `samples/xpimage-runtime.xps` across Windows, Linux and macOS in XPImage FullTest (latest run: [48705111694](https://github.com/xpagedeveloper/XPscript/actions/runs/48705111694)). That workflow also checks package notices, concurrency, Kestrel and Browser-WASM target boundaries. These checks cover current fixtures and declared behavior; a complete API-member inventory and valid pre-migration behavioral comparison remain open.
@@ -255,6 +309,18 @@ The AST compiler is the production path for normal CLI and MCP compilation. The 
 
 ## Platform FullTest coverage
 
+- 2026-12-16 fixed release gate refresh: Windows XP Runtime FullTest passed
+  (`FULLTEST_SUITE_PASSED=runtime`, all 12 API smoke buckets and remaining
+  runtime sections), Platform FullTest passed (including Browser-WASM and
+  Android backend contract), and Notes FullTest passed locally on Windows.
+  The web Application API sample is now executed by `WebObjectsSmoke` through
+  `XpsWebCompiler`, its required context for `Response`. Linux/macOS current
+  candidate confirmation and Android device runtime remain open; no workflow
+  was started. WSL Ubuntu 24.04 Release compiler build and
+  `archive-extended-memory-write.xps` compilation passed; this was focused
+  compiler validation, not a Linux FullTest.
+
+- `WebCompilerSmoke` checks the AST-owned Browser-WASM authorization and route metadata transforms (platform, precompile targets, defaults, route prefix/template, parameter bindings, field validation and source sanitation). The `WEB_ROUTE_METADATA_AST=OK` marker is required by the local/hosted Platform FullTest gate. `WebRestApiSmoke` and `WebPrecompileSmoke` cover REST binding and precompile integration; their local Windows runs passed on 2026-12-15. The runtime route string parser remains as a compatibility API and is not removed by this coverage.
 - Browser-WASM `WebBrowserWasmBrowserSmoke` exercises the documented in-memory XPSpreadsheet byte roundtrip, verifies file-path operations are rejected at runtime, and checks UIForm/toast/button interaction in Chromium.
 - Browser-WASM `WebBrowserWasmSmoke` exercises `[ServerSide]` Archive creation and download through the WASM bridge.
 - Desktop `DesktopUIFormLifecycleSmoke --headless-ast-generated` exercises AST-generated blocking `UIForm.ShowDialog` through the desktop host. Platform FullTest runs this probe on Windows and Linux.

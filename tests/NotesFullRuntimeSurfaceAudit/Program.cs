@@ -43,12 +43,44 @@ var samplePaths = new[]
     ,Path.Combine(repoRoot, "samples", "notes-session-password-local-open-runtime-test.xps")
     ,Path.Combine(repoRoot, "samples", "notes-ping-server-runtime-test.xps")
     ,Path.Combine(repoRoot, "tests", "ast-compile-probe", "notes-session-identity.xps")
+    ,Path.Combine(repoRoot, "tests", "ast-compile-probe", "notes-variant-document-value-read.xps")
 };
 foreach (var samplePath in samplePaths)
 {
     if (!File.Exists(samplePath))
         throw new FileNotFoundException("Notes runtime sample not found.", samplePath);
 }
+
+var variantDocumentReadPath = Path.Combine(repoRoot, "tests", "ast-compile-probe", "notes-variant-document-value-read.xps");
+var variantDocumentReadSource = await AstCompiler.GenerateSourceAsync(
+    variantDocumentReadPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-variant-document-read-source"),
+    "win-x64");
+if (!variantDocumentReadSource.Contains("((dynamic)(variantDocument)).GetItemValue", StringComparison.Ordinal) ||
+    !variantDocumentReadSource.Contains("LSArrayRuntime.Index(", StringComparison.Ordinal) ||
+    variantDocumentReadSource.Contains("GetDocumentItemValueAt", StringComparison.Ordinal))
+    throw new InvalidOperationException("Variant NotesDocument.GetItemValue(index) must use normal dynamic member dispatch and array indexing, without a dedicated NotesDocument-only helper. Generated lines: " +
+        string.Join(" | ", variantDocumentReadSource.Split('\n').Where(line => line.Contains("GetItemValue", StringComparison.Ordinal) || line.Contains("variantDocument", StringComparison.Ordinal))));
+Console.WriteLine("Variant NotesDocument.GetItemValue(index) uses dynamic member dispatch and array indexing: OK");
+var variantItemValuesCall = "((dynamic)(variantItem)).Values(((dynamic)(1L)))";
+if (!variantDocumentReadSource.Contains(variantItemValuesCall, StringComparison.Ordinal) ||
+    variantDocumentReadSource.Contains("GetItemValueAt(variantItem", StringComparison.Ordinal) ||
+    variantDocumentReadSource.Contains("XPScriptNotesValueApi.GetItemValues(variantItem", StringComparison.Ordinal))
+    throw new InvalidOperationException("Variant NotesItem.Values(index) must retain normal dynamic property-call and array-index semantics. Generated lines: " +
+        string.Join(" | ", variantDocumentReadSource.Split('\n').Where(line => line.Contains("variantItem", StringComparison.Ordinal))));
+Console.WriteLine("Variant NotesItem.Values(index) uses normal dynamic member dispatch: OK");
+
+const string typedDocumentRead = "Sub Main()\nDim document As NotesDocument\nPrint document.GetItemValue(\"Subject\")(1)\nEnd Sub";
+var typedDocumentReadPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-document-read.xps");
+await File.WriteAllTextAsync(typedDocumentReadPath, typedDocumentRead);
+var typedDocumentReadSource = await AstCompiler.GenerateSourceAsync(
+    typedDocumentReadPath,
+    Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-document-read-source"),
+    "win-x64");
+if (!typedDocumentReadSource.Contains("document.GetItemValue(", StringComparison.Ordinal) ||
+    typedDocumentReadSource.Contains("GetDocumentItemValues", StringComparison.Ordinal))
+    throw new InvalidOperationException("Typed NotesDocument.GetItemValue must bind to its public runtime member, not the internal document-value helper.");
+Console.WriteLine("Typed NotesDocument.GetItemValue binds to the runtime member: OK");
 
 var compilerPath = Path.Combine(AppContext.BaseDirectory, "XPScript.Compiler.Core.dll");
 if (!File.Exists(compilerPath))
@@ -84,22 +116,6 @@ if (!source.Contains("public long Size { get { EnsureAlive(); RequireOpenNoteHan
     !source.Contains("public long SizeBytes { get { EnsureAlive(); return IsOpen ? Session.Api.GetDatabaseSpaceUsage(_handle).Size : 0L; } }", StringComparison.Ordinal))
     throw new InvalidOperationException("NotesDocument.Size and NotesDatabase.Size must retain their C API storage-byte behavior alongside explicit SizeBytes properties.");
 Console.WriteLine("Notes document/database Size and SizeBytes storage-byte compatibility: OK");
-
-var notesPreprocessor = compiler.GetType("XPScript.Compiler.NotesRuntimePreprocessor", throwOnError: true)!;
-var transformNotes = notesPreprocessor.GetMethod("Transform")!;
-const string notesNamesInTextOnly = "Sub Main()\r\n    Print \"NotesDocument NotesSession\"\r\n    ' NotesMail NotesDatabase\r\nEnd Sub\r\n";
-var notesTextOnlyResult = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [notesNamesInTextOnly])!;
-if (notesTextOnlyResult != notesNamesInTextOnly)
-    throw new InvalidOperationException("Notes names in strings/comments changed source without an executable Notes identifier.");
-Console.WriteLine("Notes text-only source preservation: OK");
-
-const string removedNotesAgentResult = "Sub Main()\r\n    Dim result As NotesAgentResult\r\nEnd Sub\r\n";
-var removedNotesAgentResultOutput = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [removedNotesAgentResult])!;
-if (removedNotesAgentResultOutput != removedNotesAgentResult)
-    throw new InvalidOperationException("Removed NotesAgentResult must not activate Notes compatibility rewriting.");
-Console.WriteLine("Removed NotesAgentResult is not treated as a Notes runtime type: OK");
 
 var astNotesSurfaceSupport = compiler.GetType("XPScript.Compiler.AstNotesRuntimeSurfaceSupport", throwOnError: true)!;
 var astNotesRuntimeClasses = astNotesSurfaceSupport.GetField("RuntimeClasses", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null) as Array
@@ -323,31 +339,7 @@ if (richTextProperties?.Cast<object>().Any(member =>
     throw new InvalidOperationException("DateTimeValue must be exposed on NotesItem, not NotesRichTextItem.");
 Console.WriteLine("DateTimeValue NotesItem ownership: OK");
 
-const string input = "Dim view As NotesView\nDim doc As NotesDocument\nSet doc = view.GetDocumentByKey(\"key\", True)\nIf doc Is Nothing Then Print \"nothing\"";
-var transformed = (string)transformNotes.Invoke(Activator.CreateInstance(notesPreprocessor, nonPublic: true), [input])!;
-if (transformed.Contains("GetFirstDocumentByKey", StringComparison.Ordinal) ||
-    !transformed.Contains("Set doc = view.GetDocumentByKey(\"key\", True)", StringComparison.Ordinal) ||
-    !transformed.Contains("doc Is Nothing", StringComparison.Ordinal))
-    throw new InvalidOperationException("Typed Notes module fields must retain lookup, assignment and Nothing syntax for AST binding.");
-Console.WriteLine("Typed Notes module-field lookup syntax: OK");
-
-const string notesNothingSet = "Sub Main()\nDim doc As NotesDocument\nSet doc = Nothing\nEnd Sub";
-var notesNothingSetAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [notesNothingSet])!;
-if (!notesNothingSetAfterPreprocessing.Contains("Dim doc As NotesDocument", StringComparison.OrdinalIgnoreCase) ||
-    !notesNothingSetAfterPreprocessing.Contains("Set doc = Nothing", StringComparison.OrdinalIgnoreCase) ||
-    notesNothingSetAfterPreprocessing.Contains("XPScriptNotes.NothingValue", StringComparison.Ordinal))
-    throw new InvalidOperationException("Typed Notes Set Nothing must remain syntax for AST binding.");
-Console.WriteLine("Typed Notes Set Nothing preservation: OK");
-
 const string typedNotesLocalNothing = "Sub Main()\nDim document As NotesDocument = Nothing\nPrint document.UniversalID\nEnd Sub";
-var typedNotesLocalNothingAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [typedNotesLocalNothing])!;
-if (!typedNotesLocalNothingAfterPreprocessing.Contains("Dim document As NotesDocument = Nothing", StringComparison.OrdinalIgnoreCase) ||
-    !typedNotesLocalNothingAfterPreprocessing.Contains("Print document.UniversalID", StringComparison.Ordinal) ||
-    typedNotesLocalNothingAfterPreprocessing.Contains("Dim document As Variant", StringComparison.OrdinalIgnoreCase))
-    throw new InvalidOperationException("Nothing-initialized typed Notes locals must remain AST syntax.");
-Console.WriteLine("Nothing-initialized typed Notes local preservation: OK");
 var typedNotesLocalNothingPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-local-nothing.xps");
 await File.WriteAllTextAsync(typedNotesLocalNothingPath, typedNotesLocalNothing);
 var typedNotesLocalNothingSource = await AstCompiler.GenerateSourceAsync(
@@ -361,13 +353,6 @@ if (!typedNotesLocalNothingSource.Contains("XPScriptNotesDocument document", Str
 Console.WriteLine("Nothing-initialized typed Notes local AST generation: OK");
 
 const string typedRichTextSet = "Sub Main()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
-var typedRichTextSetAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [typedRichTextSet])!;
-if (!typedRichTextSetAfterPreprocessing.Contains("Dim item As NotesRichTextItem", StringComparison.OrdinalIgnoreCase) ||
-    !typedRichTextSetAfterPreprocessing.Contains("Set item = Nothing", StringComparison.OrdinalIgnoreCase) ||
-    typedRichTextSetAfterPreprocessing.Contains("Dim item As Variant", StringComparison.OrdinalIgnoreCase))
-    throw new InvalidOperationException("NotesRichTextItem Set assignments must remain typed AST syntax.");
-Console.WriteLine("Typed NotesRichTextItem Set preservation: OK");
 var typedRichTextLocalPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-typed-richtext-local.xps");
 await File.WriteAllTextAsync(typedRichTextLocalPath, typedRichTextSet);
 var typedRichTextLocalSource = await AstCompiler.GenerateSourceAsync(
@@ -462,35 +447,7 @@ if (!typedLocalMemberInitializerSource.Contains("XPScriptNotesName", StringCompa
     throw new InvalidOperationException("Notes member-initialized local must retain its generated Notes type in AST emission.");
 Console.WriteLine("Typed Notes local member initializer storage: OK");
 
-const string reusedNotesLocalName = "Sub First()\nDim item As NotesItem\nEnd Sub\nSub Second()\nDim item As NotesRichTextItem\nSet item = Nothing\nEnd Sub";
-var reusedNotesLocalNameAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [reusedNotesLocalName])!;
-if (!reusedNotesLocalNameAfterPreprocessing.Contains("Dim item As NotesRichTextItem", StringComparison.OrdinalIgnoreCase) ||
-    !reusedNotesLocalNameAfterPreprocessing.Contains("Set item = Nothing", StringComparison.OrdinalIgnoreCase) ||
-    reusedNotesLocalNameAfterPreprocessing.Contains("Dim item As Variant", StringComparison.OrdinalIgnoreCase))
-    throw new InvalidOperationException("Reused NotesRichTextItem local names must remain typed AST syntax.");
-Console.WriteLine("Reused typed NotesRichTextItem local name: OK");
-
-const string notesSessionConstructors = "Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")\nCall directSession.GetDatabase(\"\", \"names.nsf\")\nCall directSession.Recycle()\nNew NotesSession()\nSet session = New NotesSession(\"notes-runtime\", \"notes.ini\")\nSet session = New NotesSession(\"notes.ini\")\nSet session = New NotesSession(\"notes.ini\", \"password\")";
-var constructorsAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [notesSessionConstructors])!;
-if (!constructorsAfterPreprocessing.Contains("Dim directSession As New NotesSession(\"notes-runtime\", \"notes.ini\")", StringComparison.OrdinalIgnoreCase) ||
-    !constructorsAfterPreprocessing.Contains("New NotesSession()", StringComparison.OrdinalIgnoreCase) ||
-    !constructorsAfterPreprocessing.Contains("New NotesSession(\"notes-runtime\", \"notes.ini\")", StringComparison.OrdinalIgnoreCase) ||
-    !constructorsAfterPreprocessing.Contains("New NotesSession(\"notes.ini\")", StringComparison.OrdinalIgnoreCase) ||
-    !constructorsAfterPreprocessing.Contains("New NotesSession(\"notes.ini\", \"password\")", StringComparison.OrdinalIgnoreCase) ||
-    !constructorsAfterPreprocessing.Contains("Call directSession.GetDatabase(\"\", \"names.nsf\")", StringComparison.Ordinal) ||
-    !constructorsAfterPreprocessing.Contains("Call directSession.Recycle()", StringComparison.Ordinal))
-    throw new InvalidOperationException("NotesSession constructor syntax and following lifecycle calls must be retained for AST binding.");
-Console.WriteLine("NotesSession constructor and lifecycle syntax preservation: OK");
-
 const string convertMimeAssignment = "Sub Main()\nDim session As NotesSession\nsession.ConvertMIME = False\nEnd Sub";
-var convertMimeAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [convertMimeAssignment])!;
-if (!convertMimeAfterPreprocessing.Contains("session.ConvertMIME = False", StringComparison.Ordinal) ||
-    convertMimeAfterPreprocessing.Contains("SetConvertMIME", StringComparison.Ordinal) ||
-    convertMimeAfterPreprocessing.Contains("Dim session As Variant", StringComparison.OrdinalIgnoreCase))
-    throw new InvalidOperationException("NotesSession ConvertMIME assignment must remain typed AST syntax for binding.");
 var convertMimeAssignmentPath = Path.Combine(Path.GetTempPath(), "xpscript-notes-convertmime-ast.xps");
 await File.WriteAllTextAsync(convertMimeAssignmentPath, convertMimeAssignment);
 var convertMimeAssignmentSource = await AstCompiler.GenerateSourceAsync(
@@ -505,43 +462,6 @@ if (!convertMimeAssignmentSource.Contains("XPScriptNotesSession session =", Stri
         string.Join(" | ", convertMimeAssignmentSource.Split('\n').Where(line => line.Contains("session", StringComparison.OrdinalIgnoreCase) || line.Contains("ConvertMIME", StringComparison.Ordinal))));
 Console.WriteLine("NotesSession ConvertMIME binds through typed AST syntax: OK");
 
-const string convertMimeMixedAssignment = "Dim session As NotesSession\nDim item As NotesItem\nSub Main()\nsession.ConvertMIME = False\nEnd Sub";
-var convertMimeMixedAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [convertMimeMixedAssignment])!;
-if (!convertMimeMixedAfterPreprocessing.Contains("session.ConvertMIME = False", StringComparison.Ordinal) ||
-    convertMimeMixedAfterPreprocessing.Contains("SetConvertMIME", StringComparison.Ordinal))
-    throw new InvalidOperationException("Typed Notes module fields must preserve ConvertMIME assignments as AST syntax.");
-Console.WriteLine("Typed Notes module ConvertMIME binding: OK");
-
-const string tabbedModuleNotesSession = "Dim\tmoduleSession As NotesSession\nSub Main()\nmoduleSession.ConvertMIME = False\nEnd Sub";
-var tabbedModuleNotesSessionAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [tabbedModuleNotesSession])!;
-if (!tabbedModuleNotesSessionAfterPreprocessing.Contains("Dim\tmoduleSession As NotesSession", StringComparison.Ordinal) ||
-    !tabbedModuleNotesSessionAfterPreprocessing.Contains("moduleSession.ConvertMIME = False", StringComparison.Ordinal) ||
-    tabbedModuleNotesSessionAfterPreprocessing.Contains("SetConvertMIME", StringComparison.Ordinal))
-    throw new InvalidOperationException("Uninitialized typed Notes module fields and member assignments must remain AST syntax.");
-Console.WriteLine("Typed Notes module-field syntax preservation: OK");
-
-const string nothingInitializedNotesModuleField = "Dim moduleDocument As NotesDocument = Nothing\nSub Main()\nPrint moduleDocument.UniversalID\nEnd Sub";
-var nothingInitializedNotesModuleFieldAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [nothingInitializedNotesModuleField])!;
-if (!nothingInitializedNotesModuleFieldAfterPreprocessing.Contains(
-        "Dim moduleDocument As NotesDocument = Nothing", StringComparison.OrdinalIgnoreCase) ||
-    !nothingInitializedNotesModuleFieldAfterPreprocessing.Contains(
-        "Print moduleDocument.UniversalID", StringComparison.Ordinal) ||
-    nothingInitializedNotesModuleFieldAfterPreprocessing.Contains("Dim moduleDocument As Variant", StringComparison.OrdinalIgnoreCase))
-    throw new InvalidOperationException("Nothing-initialized Notes module fields must remain AST syntax.");
-Console.WriteLine("Nothing-initialized Notes module field preservation: OK");
-
-const string typedNotesModuleValueReads = "Dim moduleItem As NotesItem = Nothing\nDim moduleDocument As NotesDocument = Nothing\nSub Main()\nPrint moduleItem.Values(1)\nPrint moduleDocument.GetItemValue(\"Subject\")(1)\nEnd Sub";
-var typedNotesModuleValueReadsAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [typedNotesModuleValueReads])!;
-if (!typedNotesModuleValueReadsAfterPreprocessing.Contains("Print moduleItem.Values(1)", StringComparison.Ordinal) ||
-    !typedNotesModuleValueReadsAfterPreprocessing.Contains("Print moduleDocument.GetItemValue(\"Subject\")(1)", StringComparison.Ordinal) ||
-    typedNotesModuleValueReadsAfterPreprocessing.Contains("XPScriptNotesValueApi.Get", StringComparison.Ordinal))
-    throw new InvalidOperationException("Typed Notes module item/document value reads must remain syntax for AST binding.");
-Console.WriteLine("Typed Notes module field value reads remain AST syntax: OK");
-
 var moduleFieldFixturePath = Path.Combine(repoRoot, "tests", "ast-compile-probe", "notes-session-identity.xps");
 var generatedModuleFieldSource = await AstCompiler.GenerateSourceAsync(
     moduleFieldFixturePath,
@@ -555,13 +475,13 @@ if (!generatedModuleFieldSource.Contains(
         "public static XPScriptNotesName moduleName = default!;",
         StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains(
-        "moduleName = initializedModuleSession.CreateName(\"CN=Module Initializer/OU=AST/O=Example\")",
+        "moduleName = Program.initializedModuleSession.CreateName(\"CN=Module Initializer/OU=AST/O=Example\")",
         StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains(
         "public static XPScriptNotesName moduleUserName = default!;",
         StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains(
-        "moduleUserName = initializedModuleSession.UserNameObject",
+        "moduleUserName = Program.initializedModuleSession.UserNameObject",
         StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains(
         "public static dynamic defaultModuleSession = null;",
@@ -576,10 +496,10 @@ if (!generatedModuleFieldSource.Contains(
         "initializedModuleSession = XPScriptNotes.CreateSession(\"notes.ini\")",
         StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains(
-        "moduleView.GetDocumentByKey(\"XPSCRIPT-MISSING-MODULE-KEY\", true)",
+        "Program.moduleView.GetDocumentByKey(\"XPSCRIPT-MISSING-MODULE-KEY\", true)",
         StringComparison.Ordinal) ||
     generatedModuleFieldSource.Contains(
-        "NormalizeObjectResult((object)(moduleView.GetDocumentByKey",
+        "NormalizeObjectResult((object)(Program.moduleView.GetDocumentByKey",
         StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains("moduleItem.DateTimeValue", StringComparison.Ordinal) ||
     generatedModuleFieldSource.Contains(
@@ -589,62 +509,24 @@ if (!generatedModuleFieldSource.Contains(
         "NormalizeObjectResult((object)(moduleNote.GetFirstItem",
         StringComparison.Ordinal) ||
     !generatedModuleFieldSource.Contains("GetFirstItem", StringComparison.Ordinal))
-    throw new InvalidOperationException("Notes module fields must retain typed storage for Nothing and compatible explicit New/factory-call/member initializers lowered through AST while preserving the parameterless NotesSession fallback. Generated references: " +
+    throw new InvalidOperationException("Notes module fields must retain typed storage for Nothing and compatible explicit New/factory-call/member initializers lowered through AST while preserving the parameterless NotesSession fallback. Failed checks: " + string.Join(", ", new[] {
+        ("moduleNote declaration", generatedModuleFieldSource.Contains("public static XPScriptNotesDocument moduleNote = default!;", StringComparison.Ordinal)),
+        ("moduleNote null init", generatedModuleFieldSource.Contains("moduleNote = null;", StringComparison.Ordinal)),
+        ("moduleName declaration", generatedModuleFieldSource.Contains("public static XPScriptNotesName moduleName = default!;", StringComparison.Ordinal)),
+        ("moduleName init", generatedModuleFieldSource.Contains("moduleName = Program.initializedModuleSession.CreateName(\"CN=Module Initializer/OU=AST/O=Example\")", StringComparison.Ordinal)),
+        ("moduleUserName declaration", generatedModuleFieldSource.Contains("public static XPScriptNotesName moduleUserName = default!;", StringComparison.Ordinal)),
+        ("moduleUserName init", generatedModuleFieldSource.Contains("moduleUserName = Program.initializedModuleSession.UserNameObject", StringComparison.Ordinal)),
+        ("default session declaration", generatedModuleFieldSource.Contains("public static dynamic defaultModuleSession = null;", StringComparison.Ordinal)),
+        ("default session init", generatedModuleFieldSource.Contains("defaultModuleSession = XPScriptNotes.CreateSession()", StringComparison.Ordinal)),
+        ("initialized session declaration", generatedModuleFieldSource.Contains("public static XPScriptNotesSession initializedModuleSession = default!;", StringComparison.Ordinal)),
+        ("initialized session init", generatedModuleFieldSource.Contains("initializedModuleSession = XPScriptNotes.CreateSession(\"notes.ini\")", StringComparison.Ordinal)),
+        ("view key call", generatedModuleFieldSource.Contains("Program.moduleView.GetDocumentByKey(\"XPSCRIPT-MISSING-MODULE-KEY\", true)", StringComparison.Ordinal)),
+        ("typed view call", !generatedModuleFieldSource.Contains("NormalizeObjectResult((object)(Program.moduleView.GetDocumentByKey", StringComparison.Ordinal)),
+        ("typed DateTimeValue", generatedModuleFieldSource.Contains("moduleItem.DateTimeValue", StringComparison.Ordinal) && !generatedModuleFieldSource.Contains("NormalizeObjectResult((object)(moduleItem.DateTimeValue", StringComparison.Ordinal)),
+        ("typed GetFirstItem", !generatedModuleFieldSource.Contains("NormalizeObjectResult((object)(moduleNote.GetFirstItem", StringComparison.Ordinal) && generatedModuleFieldSource.Contains("GetFirstItem", StringComparison.Ordinal))
+    }.Where(check => !check.Item2).Select(check => check.Item1)) + ". Generated references: " +
         string.Join(" | ", generatedModuleFieldSource.Split('\n').Where(line => line.Contains("moduleNote", StringComparison.OrdinalIgnoreCase) || line.Contains("moduleName", StringComparison.OrdinalIgnoreCase) || line.Contains("moduleUserName", StringComparison.OrdinalIgnoreCase))));
 Console.WriteLine("Notes module field initializer AST lowering: OK");
-
-const string typedNotesValues = "Sub Main()\nDim item As NotesItem\nDim document As NotesDocument\nPrint item.Values(1)\nPrint document.GetItemValue(\"Subject\")(1)\nSet document = item.Values(2)\nEnd Sub";
-var typedNotesValuesAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [typedNotesValues])!;
-if (!typedNotesValuesAfterPreprocessing.Contains("Print item.Values(1)", StringComparison.Ordinal) ||
-    !typedNotesValuesAfterPreprocessing.Contains("Print document.GetItemValue(\"Subject\")(1)", StringComparison.Ordinal) ||
-    !typedNotesValuesAfterPreprocessing.Contains("Set document = item.Values(2)", StringComparison.Ordinal) ||
-    typedNotesValuesAfterPreprocessing.Contains("XPScriptNotesValueApi.Get", StringComparison.Ordinal))
-    throw new InvalidOperationException("Typed Notes value reads must remain syntax for AST binding.");
-Console.WriteLine("Typed Notes value reads remain AST syntax: OK");
-const string variantNotesValues = "Sub Main()\nDim item As Variant\nDim document As Variant\nSet item = Nothing\nSet document = Nothing\nPrint item.Values(item.Values(1))\nPrint document.GetItemValue(\"Subject\")(1)\nEnd Sub";
-var variantNotesValuesAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [variantNotesValues])!;
-if (!variantNotesValuesAfterPreprocessing.Contains("Print item.Values(item.Values(1))", StringComparison.Ordinal) ||
-    variantNotesValuesAfterPreprocessing.Contains("XPScriptNotesValueApi.Get", StringComparison.Ordinal))
-    throw new InvalidOperationException("Declared Variant Notes receivers currently bypass type-selected source rewriting; their dynamic Notes value semantics remain an open migration gap.");
-Console.WriteLine("Declared Variant Notes value receiver gap recorded: OK");
-const string typedRichTextValues = "Sub Main()\nDim item As NotesRichTextItem\nPrint item.Values(item.Values(1))\nEnd Sub";
-var typedRichTextValuesAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [typedRichTextValues])!;
-if (!typedRichTextValuesAfterPreprocessing.Contains("Dim item As NotesRichTextItem", StringComparison.OrdinalIgnoreCase) ||
-    !typedRichTextValuesAfterPreprocessing.Contains("Print item.Values(item.Values(1))", StringComparison.Ordinal) ||
-    typedRichTextValuesAfterPreprocessing.Contains("XPScriptNotesValueApi.Get", StringComparison.Ordinal))
-    throw new InvalidOperationException("NotesRichTextItem value reads must remain typed AST syntax.");
-Console.WriteLine("Typed NotesRichTextItem value reads: OK");
-
-const string nothingReturningMembers = "Sub Main()\nDim document As NotesDocument\nDim item As NotesItem\nPrint document.GetFirstItem(\"Subject\")\nPrint item.DateTimeValue\nEnd Sub";
-var nothingReturningMembersAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [nothingReturningMembers])!;
-if (!nothingReturningMembersAfterPreprocessing.Contains("Print document.GetFirstItem(\"Subject\")", StringComparison.Ordinal) ||
-    !nothingReturningMembersAfterPreprocessing.Contains("Print item.DateTimeValue", StringComparison.Ordinal) ||
-    nothingReturningMembersAfterPreprocessing.Contains("XPScriptNotes.NormalizeObjectResult", StringComparison.Ordinal))
-    throw new InvalidOperationException("Typed Notes local Nothing-returning members must be selected from syntax nodes.");
-Console.WriteLine("Typed Notes local Nothing-returning binding: OK");
-
-const string nestedNothingReturningMembers = "Dim view As NotesView\nDim database As NotesDatabase\nDim item As NotesItem\nSub Main()\nPrint view.GetDocumentByKey(database.GetDocumentByUNID(item.DateTimeValue))\nEnd Sub";
-var nestedNothingReturningAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [nestedNothingReturningMembers])!;
-if (!nestedNothingReturningAfterPreprocessing.Contains(
-        "Print view.GetDocumentByKey(database.GetDocumentByUNID(item.DateTimeValue))",
-        StringComparison.Ordinal) ||
-    nestedNothingReturningAfterPreprocessing.Contains("XPScriptNotes.NormalizeObjectResult", StringComparison.Ordinal))
-    throw new InvalidOperationException("Typed Notes module member chains must remain syntax for AST binding.");
-Console.WriteLine("Typed Notes module member chains remain AST syntax: OK");
-
-const string typedNothingReturningMembers = "Sub Main()\nDim document As NotesDocument\nDim item As NotesItem\nPrint document.GetFirstItem(\"Subject\")\nPrint item.DateTimeValue\nEnd Sub";
-var typedNothingReturningMembersAfterPreprocessing = (string)transformNotes.Invoke(
-    Activator.CreateInstance(notesPreprocessor, nonPublic: true), [typedNothingReturningMembers])!;
-if (!typedNothingReturningMembersAfterPreprocessing.Contains("Print document.GetFirstItem(\"Subject\")", StringComparison.Ordinal) ||
-    !typedNothingReturningMembersAfterPreprocessing.Contains("Print item.DateTimeValue", StringComparison.Ordinal) ||
-    typedNothingReturningMembersAfterPreprocessing.Contains("XPScriptNotes.NormalizeObjectResult", StringComparison.Ordinal))
-    throw new InvalidOperationException("Typed Notes Nothing-returning members must remain syntax for AST binding.");
-Console.WriteLine("Typed Notes Nothing-returning members remain AST syntax: OK");
 
 // DXL log properties return caller-owned MEMHANDLE copies, not DHANDLEs.
 // Mixing the two memory APIs can panic inside Notes instead of returning an error.

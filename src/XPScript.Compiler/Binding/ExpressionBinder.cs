@@ -544,6 +544,32 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         if (TryBindNotesValueCall(syntax, out var notesValueCall))
             return notesValueCall;
 
+        // Parenthesized call results can be indexed in XPscript (for example,
+        // NotesDocument.GetItemValue("Subject")(1)). Bind this as indexing
+        // when the inner call returns Variant; other call-result invocation
+        // shapes remain unsupported.
+        if (syntax.Target is CallExpressionSyntax callResult && syntax.Arguments.Count == 1)
+        {
+            var value = Bind(callResult);
+            if (value.SemanticType.IsVariant)
+                return new BoundIndexExpression(value, Bind(syntax.Arguments[0]), typeof(object), XpTypeSymbol.Variant);
+        }
+        if (syntax.Target is MemberAccessExpressionSyntax jsonSchemaFactory &&
+            jsonSchemaFactory.Expression is NameExpressionSyntax { IdentifierToken.Text: var typeName } &&
+            typeName.Equals("XPJsonSchema", StringComparison.OrdinalIgnoreCase) &&
+            (jsonSchemaFactory.NameToken.Text.Equals("Parse", StringComparison.OrdinalIgnoreCase) ||
+             jsonSchemaFactory.NameToken.Text.Equals("FromJson", StringComparison.OrdinalIgnoreCase)))
+        {
+            var typeSymbol = new TypeSymbol("XPJsonSchema", typeof(object), XpTypeSymbol.User("XPJsonSchema"));
+            if (syntax.Arguments.Count != 1)
+                return Error(syntax, CompilerDiagnosticCodes.NoMatchingOverload, "XPJsonSchema factory requires one argument.");
+            var argument = Bind(syntax.Arguments[0]);
+            var memberName = jsonSchemaFactory.NameToken.Text;
+            var function = new FunctionSymbol(memberName, typeof(object), [typeof(object)],
+                XpTypeSymbol.User("XPJsonSchema"), [XpTypeSymbol.Variant])
+            { IsNativeStatic = true, NativeTargetName = "XPScriptJsonSchema." + memberName };
+            return new BoundCallExpression(new BoundNameExpression(typeSymbol), function, [argument]);
+        }
         BoundExpression? target;
         string name;
         if (syntax.Target is NameExpressionSyntax nameSyntax)
@@ -645,7 +671,8 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
                         return Error(syntax.Arguments[index], CompilerDiagnosticCodes.ArgumentTypeMismatch, "Array index must be an integer.");
                 var elementType = XpTypeSymbol.FromClr(AstCompiler.ResolveRuntimeType(arrayMetadata.ElementType));
                 var rank = arrayMetadata.IsDynamic ? indexes.Length : arrayMetadata.Rank;
-                var array = new BoundMemberAccessExpression(receiver, name, typeof(Array), XpTypeSymbol.ArrayOf(elementType, rank));
+                var array = new BoundMemberAccessExpression(receiver, name, typeof(Array), XpTypeSymbol.ArrayOf(elementType, rank),
+                    isFieldStorage: true);
                 return new BoundIndexExpression(array, indexes, elementType.RuntimeType, elementType);
             }
             var memberSymbols = _symbols.LookupMembers(receiver.SemanticType, name);
@@ -712,6 +739,25 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
 
     private bool TryBindNotesValueCall(CallExpressionSyntax syntax, out BoundExpression bound)
     {
+        // NotesDocument.GetItemValue is a runtime member now. Typed calls bind
+        // through its imported signature, while Variant receivers retain the
+        // ordinary dynamic call path and dispatch at runtime.
+        if (syntax.Target is MemberAccessExpressionSyntax documentGetItemValue &&
+            documentGetItemValue.NameToken.Text.Equals("GetItemValue", StringComparison.OrdinalIgnoreCase) &&
+            syntax.Arguments.Count == 1)
+        {
+            var receiver = Bind(documentGetItemValue.Expression);
+            if (receiver.SemanticType.Name.Equals("NotesDocument", StringComparison.OrdinalIgnoreCase) ||
+                receiver.SemanticType.IsVariant)
+            {
+                bound = new BoundCallExpression(
+                    new BoundMemberAccessExpression(receiver, "GetItemValue", typeof(object), XpTypeSymbol.Variant),
+                    new FunctionSymbol("GetItemValue", typeof(object), [typeof(object)], XpTypeSymbol.Variant),
+                    [Bind(syntax.Arguments[0])]);
+                return true;
+            }
+        }
+
         if (syntax.Target is MemberAccessExpressionSyntax itemValues &&
             itemValues.NameToken.Text.Equals("Values", StringComparison.OrdinalIgnoreCase))
         {
@@ -721,33 +767,6 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
                 bound = syntax.Arguments.Count == 0
                     ? BindNotesValueHelper("XPScriptNotesValueApi.GetItemValues", [receiver])
                     : BindNotesValueHelper("XPScriptNotesValueApi.GetItemValueAt", [receiver, Bind(syntax.Arguments[0])]);
-                return true;
-            }
-        }
-
-        if (syntax.Target is MemberAccessExpressionSyntax getItemValue &&
-            getItemValue.NameToken.Text.Equals("GetItemValue", StringComparison.OrdinalIgnoreCase) &&
-            syntax.Arguments.Count == 1)
-        {
-            var receiver = Bind(getItemValue.Expression);
-            if (receiver.SemanticType.Name.Equals("NotesDocument", StringComparison.OrdinalIgnoreCase))
-            {
-                bound = BindNotesValueHelper("XPScriptNotesValueApi.GetDocumentItemValues",
-                    [receiver, Bind(syntax.Arguments[0])]);
-                return true;
-            }
-        }
-
-        if (syntax.Target is CallExpressionSyntax indexedItemValue &&
-            indexedItemValue.Target is MemberAccessExpressionSyntax indexedGetItemValue &&
-            indexedGetItemValue.NameToken.Text.Equals("GetItemValue", StringComparison.OrdinalIgnoreCase) &&
-            indexedItemValue.Arguments.Count == 1 && syntax.Arguments.Count == 1)
-        {
-            var receiver = Bind(indexedGetItemValue.Expression);
-            if (receiver.SemanticType.Name.Equals("NotesDocument", StringComparison.OrdinalIgnoreCase))
-            {
-                bound = BindNotesValueHelper("XPScriptNotesValueApi.GetDocumentItemValueAt",
-                    [receiver, Bind(indexedItemValue.Arguments[0]), Bind(syntax.Arguments[0])]);
                 return true;
             }
         }

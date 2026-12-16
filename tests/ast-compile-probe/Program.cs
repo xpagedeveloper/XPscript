@@ -69,6 +69,28 @@ if (args.Contains("--exit-do-runtime-only") || args.Contains("--exit-for-runtime
     return;
 }
 
+if (args.Contains("--multiline-string-replace-runtime-only"))
+{
+    var directory = new DirectoryInfo(AppContext.BaseDirectory);
+    while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AstCompileProbe.csproj"))) directory = directory.Parent;
+    var repo = directory!.Parent!.Parent!;
+    var fixture = Path.Combine(repo.FullName, "samples", "multiline-string-literals.xps");
+    var output = Path.Combine(Path.GetTempPath(), "xps-multiline-replace-" + Guid.NewGuid().ToString("N"));
+    await AstCompiler.CompileAsync(fixture, output, RuntimeInformation.RuntimeIdentifier);
+    var assembly = Assembly.LoadFile(Path.Combine(output, "Generated.dll"));
+    using var captured = new StringWriter();
+    var previous = Console.Out;
+    try { Console.SetOut(captured); assembly.GetType("Program")!.GetMethod("Main")!.Invoke(null, null); }
+    finally { Console.SetOut(previous); }
+    var actual = captured.ToString().Replace("\r", "", StringComparison.Ordinal).TrimEnd('\n');
+    if (!actual.Contains("PIPE=first line<LF>second \"quoted\" line<LF>third | pipe", StringComparison.Ordinal) ||
+        !actual.Contains("BRACE=alpha<LF>beta \"quoted\" line<LF>gamma } brace", StringComparison.Ordinal) ||
+        !actual.EndsWith("MULTILINE-STRING=OK", StringComparison.Ordinal))
+        throw new InvalidOperationException("Nested Replace calls did not preserve multiline literal content: " + actual);
+    Console.WriteLine("AST_MULTILINE_REPLACE_RUNTIME_OK");
+    return;
+}
+
 async Task VerifyNotesRuntimeTextOnlyAsync()
 {
     var fixtureRoot = new DirectoryInfo(AppContext.BaseDirectory);
@@ -128,6 +150,748 @@ void VerifyTypeDeclarationParser()
     Console.WriteLine("AST_TYPE_DECLARATION_PARSE_OK");
 }
 
+void VerifyModuleArrayBoundsParser()
+{
+    const string source = "Option Base 1\nPublic Values(3) As Long\nPrivate Matrix(-2 To 1, 4) As Double\n";
+    var parser = new DeclarationParser(source);
+    var unit = parser.ParseCompilationUnit();
+    var fields = unit.Declarations.OfType<ModuleFieldDeclarationSyntax>().SelectMany(declaration => declaration.Fields).ToArray();
+    if (parser.Diagnostics.Count != 0 || fields.Length != 2 ||
+        fields[0].ArrayBounds.Single() != new ArrayBound(1, 3) ||
+        fields[1].ArrayBounds.Count != 2 || fields[1].ArrayBounds[0] != new ArrayBound(-2, 1) ||
+        fields[1].ArrayBounds[1] != new ArrayBound(1, 4))
+        throw new InvalidOperationException("Module array bounds were not parsed into AST-owned constant bounds.");
+    Console.WriteLine("AST_MODULE_ARRAY_BOUNDS_PARSE_OK");
+}
+
+async Task VerifyPackageRuntimeFeatureAsync()
+{
+    var expansionRoot = Path.Combine(Path.GetTempPath(), "xps-package-runtime-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(expansionRoot);
+    try
+    {
+        var source = "Include \"runtime.xps\"\nSub Main()\nEnd Sub\n";
+        File.WriteAllText(Path.Combine(expansionRoot, "runtime.xps"), "Dim net As New NetworkTools\nPrint net.ResolveHost(\"localhost\")\n");
+        var rootPath = Path.Combine(expansionRoot, "main.xps");
+        File.WriteAllText(rootPath, source);
+        var output = Path.Combine(expansionRoot, "output");
+        try
+        {
+            await AstCompiler.CompileAsync(rootPath, output, "browser-wasm");
+            throw new InvalidOperationException("NetworkTools used in an included top-level statement was accepted for browser-wasm.");
+        }
+        catch (CompilerException exception) when (exception.DiagnosticCode == CompilerDiagnosticCodes.TargetApiUnavailable &&
+                                                   exception.Message.Contains("NetworkTools", StringComparison.Ordinal))
+        {
+            Console.WriteLine("AST_PACKAGE_RUNTIME_FEATURE_TARGET_REJECTED");
+        }
+
+        var warningRoot = Path.Combine(expansionRoot, "warning-root.xps");
+        var warningAttribute = Path.Combine(expansionRoot, "warning-attribute.xps");
+        var warningUse = Path.Combine(expansionRoot, "warning-use.xps");
+        File.WriteAllText(warningRoot, "Include \"warning-attribute.xps\"\nInclude \"warning-use.xps\"\nSub Main()\nEnd Sub\n");
+        File.WriteAllText(warningAttribute, "[Platform: browser-wasm]\n");
+        File.WriteAllText(warningUse, "Sub UseInventory()\n Dim inventory As SystemInventory\nEnd Sub\n");
+        var originalError = Console.Error;
+        using var warningOutput = new StringWriter();
+        Console.SetError(warningOutput);
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(warningRoot, Path.Combine(expansionRoot, "warning-output"), "browser-wasm");
+        }
+        finally { Console.SetError(originalError); }
+        if (!warningOutput.ToString().Contains("SystemInventory executes on the server", StringComparison.Ordinal))
+            throw new InvalidOperationException("SystemInventory web warning was missed when its platform marker and API use were in separate included files.");
+        Console.WriteLine("AST_PACKAGE_CROSS_FILE_SYSTEM_INVENTORY_WARNING_OK");
+        var defTypeRootPath = Path.Combine(expansionRoot, "deftype-root.xps");
+        File.WriteAllText(defTypeRootPath,
+            "Sub Main()\n Dim answer\n Print TypeName(answer)\nEnd Sub\nInclude \"deftype-included.xps\"\n");
+        File.WriteAllText(Path.Combine(expansionRoot, "deftype-included.xps"), "DefStr A-Z\n");
+        var defTypeGenerated = await AstCompiler.GenerateSourceAsync(defTypeRootPath,
+            Path.Combine(expansionRoot, "deftype-output"));
+        if (!defTypeGenerated.Contains("string answer", StringComparison.Ordinal))
+            throw new InvalidOperationException("DefType from an included physical source file was not applied to the root declaration.");
+        Console.WriteLine("AST_DEFTYPE_PACKAGE_SYNTAX_OK");
+    }
+    finally
+    {
+        try { Directory.Delete(expansionRoot, recursive: true); } catch { }
+    }
+}
+
+async Task VerifySourceDirectiveParserAsync()
+{
+    const string source = "Include \"shared.xps\"\nUse \"lib/helper\"\nReference \"deps/a.dll\"\nReferenceNative \"native/a.dll\" Runtime \"win-x64\"\n[Platform: browser-wasm]\n[ServerSide]\n[ServerSide(SpinnerDelay=1000)]\n' Include comment.xps\nDim text As String = \"Include\" & 1\n";
+    var parser = new DeclarationParser(source);
+    var unit = parser.ParseCompilationUnit();
+    var directives = unit.Declarations.OfType<SourceDirectiveDeclarationSyntax>().ToArray();
+    var expected = new[]
+    {
+        SourceDirectiveKind.Include, SourceDirectiveKind.Use, SourceDirectiveKind.Reference,
+        SourceDirectiveKind.ReferenceNative, SourceDirectiveKind.Platform, SourceDirectiveKind.ServerSide, SourceDirectiveKind.ServerSide
+    };
+    if (!directives.Select(node => node.DirectiveKind).SequenceEqual(expected) ||
+        directives[0].Arguments.FirstOrDefault()?.Value as string != "shared.xps" ||
+        directives[1].Arguments.FirstOrDefault()?.Value as string != "lib/helper" ||
+        directives[3].Arguments.Count != 3 || directives[3].Arguments[0].Value as string != "native/a.dll" ||
+        directives[3].Arguments[1].Text != "Runtime" || directives[3].Arguments[2].Value as string != "win-x64" ||
+        !directives[5].IsValid || directives[5].DirectiveToken.Text.Trim() != "[ServerSide]" || directives[5].Arguments.Count != 0 ||
+        !directives[6].IsValid || directives[6].DirectiveToken.Text.Trim() != "[ServerSide(SpinnerDelay=1000)]" ||
+        directives[6].Arguments.Count != 3 || directives[6].Arguments[0].Text != "SpinnerDelay" || directives[6].Arguments[1].Kind != XPScript.Compiler.Syntax.SyntaxKind.EqualsToken || directives[6].Arguments[2].Text != "1000" ||
+        parser.Diagnostics.Any(diagnostic => diagnostic.Code == "XPS1012") ||
+        directives[0].Span.Start != 0 || directives[3].Span.Start != source.IndexOf("ReferenceNative", StringComparison.Ordinal) ||
+        directives[4].Span.Start != source.IndexOf("[Platform", StringComparison.Ordinal) ||
+        unit.Declarations.Any(node => node is SourceDirectiveDeclarationSyntax directive && directive.DirectiveToken.Text.Contains("fake", StringComparison.Ordinal)))
+        throw new InvalidOperationException($"Top-level source directive parse mismatch: diagnostics=[{string.Join(";", parser.Diagnostics.Select(diagnostic => diagnostic.Code + ":" + diagnostic.Message))}], directives=[{string.Join(",", directives.Select(node => node.DirectiveKind + "@" + node.Span.Start + ":" + string.Join("/", node.Arguments.Select(argument => argument.Value ?? argument.Text))))}].");
+    Console.WriteLine("AST_SOURCE_DIRECTIVE_PARSE_OK");
+
+    var referenceRuntime = CompilerDriver.CurrentRuntimeIdentifier();
+    var referenceSource = $"Reference \"deps/a.dll\"\nReference \"deps/a.dll\"\nReferenceNative \"native/a.dll\" Runtime \"{referenceRuntime}\"\nReferenceNative \"native/other.dll\" Runtime \"{(referenceRuntime.StartsWith("win-", StringComparison.Ordinal) ? "linux-x64" : "win-x64")}\"\n";
+    var referenceParser = new DeclarationParser(referenceSource);
+    var referenceUnit = referenceParser.ParseCompilationUnit();
+    if (referenceParser.Diagnostics.Count != 0)
+        throw new InvalidOperationException("Valid dependency directives produced parser diagnostics: " + string.Join(";", referenceParser.Diagnostics.Select(diagnostic => diagnostic.Message)));
+    var collectedReferences = new AstDependencyDirectiveCollector(referenceRuntime).Collect(referenceUnit, referenceSource);
+    if (collectedReferences.Managed.Count != 1 || collectedReferences.Managed[0].DeclaredPath != Path.Combine("deps", "a.dll") ||
+        collectedReferences.Native.Count != 1 || collectedReferences.Native[0].DeclaredPath != Path.Combine("native", "a.dll"))
+        throw new InvalidOperationException("AST dependency directive collection must deduplicate managed references and select only the active RID.");
+    var mappedSource = "Print 1\nReference \"deps/a.dll\"\n";
+    var mappedParser = new DeclarationParser(mappedSource);
+    var mappedUnit = mappedParser.ParseCompilationUnit();
+    var mappedFile = Path.Combine(Path.GetTempPath(), "included-dependency.xps");
+    var mapped = new AstDependencyDirectiveCollector(referenceRuntime).Collect(mappedUnit, mappedSource,
+        new SourceMap([new SourceMap.Location(mappedFile, 1, "Print 1", [new SourceMap.IncludeFrame("root.xps", 1, mappedFile)]),
+            new SourceMap.Location(mappedFile, 2, "Reference \"deps/a.dll\"", [new SourceMap.IncludeFrame("root.xps", 1, mappedFile)])]), "root.xps");
+    if (mapped.Managed.Single().SourcePath != mappedFile || mapped.Managed.Single().SourceLine != 2)
+        throw new InvalidOperationException("Reference dependency collection lost included file source path or line mapping.");
+    Console.WriteLine("AST_REFERENCE_DIRECTIVE_COLLECTION_OK");
+
+    var invalid = new DeclarationParser("Include shared.xps\n");
+    var invalidUnit = invalid.ParseCompilationUnit();
+    if (invalidUnit.Declarations.SingleOrDefault() is not SourceDirectiveDeclarationSyntax ||
+        invalid.Diagnostics.Count != 1 || invalid.Diagnostics[0].Code != "XPS1012" || invalid.Diagnostics[0].Span.Start != 0)
+        throw new InvalidOperationException("Malformed source directives must produce an AST diagnostic at the directive span.");
+    var invalidUse = new DeclarationParser("Use \"../escape\"\n");
+    if (invalidUse.ParseCompilationUnit().Declarations.OfType<SourceDirectiveDeclarationSyntax>().Single().IsValid == false)
+        throw new InvalidOperationException("Use path policy belongs to source graph resolution, not lexical syntax validity.");
+    var invalidPlatform = new DeclarationParser("[Platform: unknown]\n");
+    if (invalidPlatform.ParseCompilationUnit().Declarations.OfType<SourceDirectiveDeclarationSyntax>().Single() is not { IsValid: false } ||
+        invalidPlatform.Diagnostics.Count != 1)
+        throw new InvalidOperationException("Unsupported platform tags must be represented and diagnosed by the parser.");
+    var invalidServerSide = new DeclarationParser("[ServerSide(Delay=1000)]\n");
+    if (invalidServerSide.ParseCompilationUnit().Declarations.OfType<SourceDirectiveDeclarationSyntax>().SingleOrDefault() is not { IsValid: false } ||
+        invalidServerSide.Diagnostics.Count != 1 || invalidServerSide.Diagnostics[0].Code != "XPS1012")
+        throw new InvalidOperationException("Malformed ServerSide metadata must be represented and diagnosed by the parser.");
+    var expansionRoot = Path.Combine(Path.GetTempPath(), "xps-source-directive-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(expansionRoot);
+    try
+    {
+        File.WriteAllText(Path.Combine(expansionRoot, "included.xps"), "Function IncludedValue() As Integer\n Return 7\nEnd Function\n");
+        var includeText = "' Include \"comment.xps\"\nDim marker As String = \"Include \\\"fake.xps\\\"\"\nInclude \"included.xps\"\n[ServerSide(SpinnerDelay=1000)]\nSub Main()\n Print IncludedValue()\nEnd Sub\n";
+        var expanded = new IncludeSourcePreprocessor().Transform(includeText, Path.Combine(expansionRoot, "main.xps"));
+        if (!expanded.ToExpandedCompatibilitySource().Contains("Function IncludedValue", StringComparison.Ordinal) ||
+            expanded.ToExpandedCompatibilitySource().Contains("Include \"included.xps\"", StringComparison.Ordinal) || expanded.Dependencies.Count != 2)
+            throw new InvalidOperationException("Syntax-driven Include expansion failed to preserve the included source or dependency graph.");
+        var includeExecutionRoot = Path.Combine(expansionRoot, "include-execution-root.xps");
+        File.WriteAllText(includeExecutionRoot, "Include \"included.xps\"\nSub Main()\n Print IncludedValue()\nEnd Sub\n");
+        var includeGenerated = await AstCompiler.GenerateSourceAsync(includeExecutionRoot, Path.Combine(expansionRoot, "include-execution-output"));
+        var includeReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+        var includeCompilation = CSharpCompilation.Create("AstIncludedProcedureProbe", [CSharpSyntaxTree.ParseText(includeGenerated)],
+            includeReferences, new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program",
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var includeImage = new MemoryStream();
+        var includeEmit = includeCompilation.Emit(includeImage);
+        if (!includeEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, includeEmit.Diagnostics));
+        var includeAssembly = Assembly.Load(includeImage.ToArray());
+        using var includeOutput = new StringWriter();
+        var originalConsoleOutput = Console.Out;
+        try
+        {
+            Console.SetOut(includeOutput);
+            includeAssembly.GetType("Program")!.GetMethod("Main")!.Invoke(null, null);
+        }
+        finally { Console.SetOut(originalConsoleOutput); }
+        if (includeOutput.ToString().Trim() != "7")
+            throw new InvalidOperationException("Root procedure could not bind and execute the function declared in an included physical source file.");
+        Console.WriteLine("AST_INCLUDE_CROSS_FILE_PROCEDURE_BINDING_OK");
+        var topLevelRoot = Path.Combine(expansionRoot, "top-level-root.xps");
+        File.WriteAllText(topLevelRoot, "Dim moduleValue As Long = 3\nmoduleValue += 4\nPrint CStr(moduleValue)\n");
+        var topLevelGenerated = await AstCompiler.GenerateSourceAsync(topLevelRoot,
+            Path.Combine(expansionRoot, "top-level-output"));
+        var topLevelCompilation = CSharpCompilation.Create("AstTopLevelProbe", [CSharpSyntaxTree.ParseText(topLevelGenerated)],
+            includeReferences, new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program",
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var topLevelImage = new MemoryStream();
+        var topLevelEmit = topLevelCompilation.Emit(topLevelImage);
+        if (!topLevelEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, topLevelEmit.Diagnostics));
+        var topLevelAssembly = Assembly.Load(topLevelImage.ToArray());
+        using var topLevelOutput = new StringWriter();
+        originalConsoleOutput = Console.Out;
+        try
+        {
+            Console.SetOut(topLevelOutput);
+            topLevelAssembly.GetType("Program")!.GetMethod("Main")!.Invoke(null, null);
+        }
+        finally { Console.SetOut(originalConsoleOutput); }
+        if (topLevelOutput.ToString().Trim() != "7")
+            throw new InvalidOperationException("Top-level statements without a procedure did not run in module scope.");
+        Console.WriteLine("AST_TOP_LEVEL_STATEMENTS_RUNTIME_OK");
+        var topLevelBlockRoot = Path.Combine(expansionRoot, "top-level-block-root.xps");
+        File.WriteAllText(topLevelBlockRoot,
+            "Public total As Long = 0\nPublic i As Long\nFor i = 1 To 3\n If i > 1 Then\n  total += i\n Else\n  total = 1\n End If\nNext\nPrint CStr(total)\n");
+        var topLevelBlockGenerated = await AstCompiler.GenerateSourceAsync(topLevelBlockRoot,
+            Path.Combine(expansionRoot, "top-level-block-output"));
+        var topLevelBlockCompilation = CSharpCompilation.Create("AstTopLevelBlockProbe",
+            [CSharpSyntaxTree.ParseText(topLevelBlockGenerated)], includeReferences,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program",
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var topLevelBlockImage = new MemoryStream();
+        var topLevelBlockEmit = topLevelBlockCompilation.Emit(topLevelBlockImage);
+        if (!topLevelBlockEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, topLevelBlockEmit.Diagnostics));
+        var topLevelBlockAssembly = Assembly.Load(topLevelBlockImage.ToArray());
+        using var topLevelBlockOutput = new StringWriter();
+        originalConsoleOutput = Console.Out;
+        try
+        {
+            Console.SetOut(topLevelBlockOutput);
+            topLevelBlockAssembly.GetType("Program")!.GetMethod("Main")!.Invoke(null, null);
+        }
+        finally { Console.SetOut(originalConsoleOutput); }
+        if (topLevelBlockOutput.ToString().Trim() != "6")
+            throw new InvalidOperationException("Multiline top-level loops and nested conditional blocks did not execute correctly: " + topLevelBlockOutput.ToString());
+        Console.WriteLine("AST_TOP_LEVEL_MULTILINE_BLOCKS_RUNTIME_OK");
+
+        var topLevelRuntimeErrorRoot = Path.Combine(expansionRoot, "top-level-runtime-error-root.xps");
+        File.WriteAllText(topLevelRuntimeErrorRoot, "Error 5\n");
+        var topLevelRuntimeErrorOutput = Path.Combine(expansionRoot, "top-level-runtime-error-output");
+        await AstCompiler.CompileAsync(topLevelRuntimeErrorRoot, topLevelRuntimeErrorOutput, "win-x64");
+        var topLevelRuntimeErrorExecutable = Path.Combine(topLevelRuntimeErrorOutput, "Generated.exe");
+        if (!File.Exists(topLevelRuntimeErrorExecutable))
+            topLevelRuntimeErrorExecutable = Path.Combine(topLevelRuntimeErrorOutput, "Generated.dll");
+        var topLevelRuntimeErrorStart = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = topLevelRuntimeErrorExecutable.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? "dotnet" : topLevelRuntimeErrorExecutable,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        if (topLevelRuntimeErrorExecutable.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            topLevelRuntimeErrorStart.ArgumentList.Add(topLevelRuntimeErrorExecutable);
+        using (var topLevelRuntimeErrorProcess = System.Diagnostics.Process.Start(topLevelRuntimeErrorStart)
+               ?? throw new InvalidOperationException("Could not start top-level runtime error probe."))
+        {
+            var topLevelRuntimeErrorStdout = topLevelRuntimeErrorProcess.StandardOutput.ReadToEndAsync();
+            var topLevelRuntimeErrorStderr = topLevelRuntimeErrorProcess.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await topLevelRuntimeErrorProcess.WaitForExitAsync(timeout.Token);
+            var stderr = await topLevelRuntimeErrorStderr;
+            _ = await topLevelRuntimeErrorStdout;
+            if (topLevelRuntimeErrorProcess.ExitCode == 0 || !stderr.Contains("error:", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Top-level runtime error did not use the CLI error path and nonzero exit code: " + stderr);
+        }
+        Console.WriteLine("AST_TOP_LEVEL_RUNTIME_ERROR_HANDLING_OK");
+        var topLevelSharedRoot = Path.Combine(expansionRoot, "top-level-shared-root.xps");
+        File.WriteAllText(topLevelSharedRoot,
+            "Public sharedValue As Long = 2\nsharedValue += 3\nSub Main()\n sharedValue += 4\n Print CStr(sharedValue)\nEnd Sub\n");
+        var topLevelSharedGenerated = await AstCompiler.GenerateSourceAsync(topLevelSharedRoot,
+            Path.Combine(expansionRoot, "top-level-shared-output"));
+        var topLevelSharedCompilation = CSharpCompilation.Create("AstTopLevelSharedProbe",
+            [CSharpSyntaxTree.ParseText(topLevelSharedGenerated)], includeReferences,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program",
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var topLevelSharedImage = new MemoryStream();
+        var topLevelSharedEmit = topLevelSharedCompilation.Emit(topLevelSharedImage);
+        if (!topLevelSharedEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, topLevelSharedEmit.Diagnostics));
+        var topLevelSharedAssembly = Assembly.Load(topLevelSharedImage.ToArray());
+        using var topLevelSharedOutput = new StringWriter();
+        originalConsoleOutput = Console.Out;
+        try
+        {
+            Console.SetOut(topLevelSharedOutput);
+            topLevelSharedAssembly.GetType("Program")!.GetMethod("Main")!.Invoke(null, null);
+        }
+        finally { Console.SetOut(originalConsoleOutput); }
+        if (topLevelSharedOutput.ToString().Trim() != "9")
+            throw new InvalidOperationException("Top-level statements and a later Sub Main did not share module storage in source order: " + topLevelSharedOutput.ToString().Replace(Environment.NewLine, "|", StringComparison.Ordinal) + "");
+        Console.WriteLine("AST_TOP_LEVEL_MODULE_SCOPE_ORDER_OK");
+
+        var orderedIncludeRoot = Path.Combine(expansionRoot, "ordered-include-root.xps");
+        File.WriteAllText(Path.Combine(expansionRoot, "ordered-include-part.xps"), "Print \"included\"\n");
+        File.WriteAllText(orderedIncludeRoot,
+            "Print \"before\"\nInclude \"ordered-include-part.xps\"\nPrint \"after\"\n");
+        var orderedIncludeGenerated = await AstCompiler.GenerateSourceAsync(orderedIncludeRoot,
+            Path.Combine(expansionRoot, "ordered-include-output"));
+        var orderedIncludeCompilation = CSharpCompilation.Create("AstOrderedIncludeProbe",
+            [CSharpSyntaxTree.ParseText(orderedIncludeGenerated)], includeReferences,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program",
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var orderedIncludeImage = new MemoryStream();
+        var orderedIncludeEmit = orderedIncludeCompilation.Emit(orderedIncludeImage);
+        if (!orderedIncludeEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, orderedIncludeEmit.Diagnostics));
+        var orderedIncludeAssembly = Assembly.Load(orderedIncludeImage.ToArray());
+        using var orderedIncludeOutput = new StringWriter();
+        originalConsoleOutput = Console.Out;
+        try
+        {
+            Console.SetOut(orderedIncludeOutput);
+            orderedIncludeAssembly.GetType("Program")!.GetMethod("Main")!.Invoke(null, null);
+        }
+        finally { Console.SetOut(originalConsoleOutput); }
+        if (!orderedIncludeOutput.ToString().Replace("\r", "", StringComparison.Ordinal).TrimEnd('\n')
+                .Split('\n').SequenceEqual(["before", "included", "after"]))
+            throw new InvalidOperationException("Top-level statements around an Include did not execute in expanded source order: " + orderedIncludeOutput.ToString());
+        Console.WriteLine("AST_INCLUDE_TOP_LEVEL_EXECUTION_ORDER_OK");
+        var duplicateIncludeRoot = Path.Combine(expansionRoot, "duplicate-include-root.xps");
+        File.WriteAllText(Path.Combine(expansionRoot, "duplicate-include-part.xps"), "Print \"included-once\"\n");
+        File.WriteAllText(duplicateIncludeRoot,
+            "Include \"duplicate-include-part.xps\"\nInclude \"duplicate-include-part.xps\"\nSub Main()\nEnd Sub\n");
+        var duplicateIncludeGenerated = await AstCompiler.GenerateSourceAsync(duplicateIncludeRoot,
+            Path.Combine(expansionRoot, "duplicate-include-output"));
+        var duplicateIncludeCompilation = CSharpCompilation.Create("AstDuplicateIncludeProbe",
+            [CSharpSyntaxTree.ParseText(duplicateIncludeGenerated)], includeReferences,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program",
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var duplicateIncludeImage = new MemoryStream();
+        var duplicateIncludeEmit = duplicateIncludeCompilation.Emit(duplicateIncludeImage);
+        if (!duplicateIncludeEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, duplicateIncludeEmit.Diagnostics));
+        var duplicateIncludeAssembly = Assembly.Load(duplicateIncludeImage.ToArray());
+        using var duplicateIncludeOutput = new StringWriter();
+        originalConsoleOutput = Console.Out;
+        try
+        {
+            Console.SetOut(duplicateIncludeOutput);
+            duplicateIncludeAssembly.GetType("Program")!.GetMethod("Main")!.Invoke(null, null);
+        }
+        finally { Console.SetOut(originalConsoleOutput); }
+        if (duplicateIncludeOutput.ToString().Trim() != "included-once")
+            throw new InvalidOperationException("A repeated Include executed its module-level statements more than once: " + duplicateIncludeOutput.ToString());
+        Console.WriteLine("AST_INCLUDE_TOP_LEVEL_DUPLICATE_EXECUTION_OK");
+
+        var includedTopLevelPath = Path.Combine(expansionRoot, "included-top-level-error.xps");
+        File.WriteAllText(includedTopLevelPath, "' physical owner\nPrint MissingTopLevelName\n");
+        var includedTopLevelRoot = Path.Combine(expansionRoot, "included-top-level-root.xps");
+        File.WriteAllText(includedTopLevelRoot, "Include \"included-top-level-error.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(includedTopLevelRoot,
+                Path.Combine(expansionRoot, "included-top-level-error-output"));
+            throw new InvalidOperationException("An unresolved top-level name in an included file should fail binding.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedTopLevelPath) && diagnostic.Line == 2))
+        {
+            Console.WriteLine("AST_INCLUDE_TOP_LEVEL_DIAGNOSTIC_SOURCE_OK");
+        }
+        File.WriteAllText(includedTopLevelPath, "' physical owner\nError 5\n");
+        var includedRuntimeErrorOutput = Path.Combine(expansionRoot, "included-top-level-runtime-error-output");
+        await AstCompiler.CompileAsync(includedTopLevelRoot, includedRuntimeErrorOutput, "win-x64");
+        var includedRuntimeErrorExecutable = Path.Combine(includedRuntimeErrorOutput, "Generated.exe");
+        if (!File.Exists(includedRuntimeErrorExecutable))
+            includedRuntimeErrorExecutable = Path.Combine(includedRuntimeErrorOutput, "Generated.dll");
+        var includedRuntimeErrorStart = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = includedRuntimeErrorExecutable.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? "dotnet" : includedRuntimeErrorExecutable,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true
+        };
+        includedRuntimeErrorStart.Environment["XPSCRIPT_RUNTIME_DEBUG"] = "1";
+        if (includedRuntimeErrorExecutable.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            includedRuntimeErrorStart.ArgumentList.Add(includedRuntimeErrorExecutable);
+        using (var includedRuntimeErrorProcess = System.Diagnostics.Process.Start(includedRuntimeErrorStart)
+               ?? throw new InvalidOperationException("Could not start included top-level runtime error probe."))
+        {
+            var stdoutTask = includedRuntimeErrorProcess.StandardOutput.ReadToEndAsync();
+            var stderrTask = includedRuntimeErrorProcess.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await includedRuntimeErrorProcess.WaitForExitAsync(timeout.Token);
+            var stderr = await stderrTask;
+            _ = await stdoutTask;
+            if (includedRuntimeErrorProcess.ExitCode == 0 ||
+                !stderr.Contains(Path.GetFileName(includedTopLevelPath) + ":line 2", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Included top-level runtime error did not report its physical source file and line: " + stderr);
+        }
+        Console.WriteLine("AST_INCLUDE_TOP_LEVEL_RUNTIME_SOURCE_OK");
+        var includedErrorPath = Path.Combine(expansionRoot, "included-binding-error.xps");
+        File.WriteAllText(includedErrorPath, "Sub IncludedFailure()\n Print MissingIncludedName\nEnd Sub\n");
+        File.WriteAllText(Path.Combine(expansionRoot, "included-error-root.xps"), "Include \"included-binding-error.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(Path.Combine(expansionRoot, "included-error-root.xps"),
+                Path.Combine(expansionRoot, "included-error-output"));
+            throw new InvalidOperationException("An unresolved name in an included procedure should fail binding.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedErrorPath) && diagnostic.Line == 2))
+        {
+            Console.WriteLine("AST_INCLUDE_BINDING_DIAGNOSTIC_SOURCE_OK");
+        }
+        var includedOptionalPath = Path.Combine(expansionRoot, "included-optional-error.xps");
+        File.WriteAllText(includedOptionalPath, "Sub IncludedOptional(Optional value As Integer = \"wrong\")\nEnd Sub\n");
+        File.WriteAllText(Path.Combine(expansionRoot, "included-optional-root.xps"), "Include \"included-optional-error.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(Path.Combine(expansionRoot, "included-optional-root.xps"),
+                Path.Combine(expansionRoot, "included-optional-output"));
+            throw new InvalidOperationException("An incompatible optional default in an included procedure should fail binding.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedOptionalPath) && diagnostic.Line == 1))
+        {
+            Console.WriteLine("AST_INCLUDE_OPTIONAL_DIAGNOSTIC_SOURCE_OK");
+        }
+        var includedClassPath = Path.Combine(expansionRoot, "included-class.xps");
+        File.WriteAllText(includedClassPath, "Class IncludedClass\n Public ValueText As String\n Public Sub New(Optional ByVal suffix As String = \"!\")\n  ValueText = \"class\" & suffix\n End Sub\n Public Function Value() As String\n  Value = ValueText\n End Function\nEnd Class\n");
+        var includedClassRoot = Path.Combine(expansionRoot, "included-class-root.xps");
+        File.WriteAllText(includedClassRoot, "Include \"included-class.xps\"\nSub Main()\n Dim item As New IncludedClass\n Print item.Value()\nEnd Sub\n");
+        var includedClassGenerated = await AstCompiler.GenerateSourceAsync(includedClassRoot,
+            Path.Combine(expansionRoot, "included-class-output"));
+        var includedClassCompilation = CSharpCompilation.Create("AstIncludedClassProbe", [CSharpSyntaxTree.ParseText(includedClassGenerated)],
+            includeReferences, new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program",
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var includedClassImage = new MemoryStream();
+        var includedClassEmit = includedClassCompilation.Emit(includedClassImage);
+        if (!includedClassEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, includedClassEmit.Diagnostics));
+        var includedClassAssembly = Assembly.Load(includedClassImage.ToArray());
+        using var includedClassOutput = new StringWriter();
+        originalConsoleOutput = Console.Out;
+        try
+        {
+            Console.SetOut(includedClassOutput);
+            includedClassAssembly.GetType("Program")!.GetMethod("Main")!.Invoke(null, null);
+        }
+        finally { Console.SetOut(originalConsoleOutput); }
+        if (includedClassOutput.ToString().Trim() != "class!")
+            throw new InvalidOperationException("An included class constructor or method did not execute correctly.");
+        Console.WriteLine("AST_INCLUDE_CLASS_METHOD_BINDING_OK");
+        var includedClassErrorPath = Path.Combine(expansionRoot, "included-class-error.xps");
+        File.WriteAllText(includedClassErrorPath, "Class IncludedClassError\n Public Sub Fail()\n  Print MissingClassMember\n End Sub\nEnd Class\n");
+        var includedClassErrorRoot = Path.Combine(expansionRoot, "included-class-error-root.xps");
+        File.WriteAllText(includedClassErrorRoot, "Include \"included-class-error.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(includedClassErrorRoot, Path.Combine(expansionRoot, "included-class-error-output"));
+            throw new InvalidOperationException("An unresolved name in an included class method should fail binding.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedClassErrorPath) && diagnostic.Line == 3))
+        {
+            Console.WriteLine("AST_INCLUDE_CLASS_DIAGNOSTIC_SOURCE_OK");
+        }
+        var includedConstructorErrorPath = Path.Combine(expansionRoot, "included-constructor-error.xps");
+        File.WriteAllText(includedConstructorErrorPath, "Class IncludedConstructorError\n Public Sub New(Optional ByVal value As Integer = \"wrong\")\n End Sub\nEnd Class\n");
+        var includedConstructorErrorRoot = Path.Combine(expansionRoot, "included-constructor-error-root.xps");
+        File.WriteAllText(includedConstructorErrorRoot, "Include \"included-constructor-error.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(includedConstructorErrorRoot,
+                Path.Combine(expansionRoot, "included-constructor-error-output"));
+            throw new InvalidOperationException("An incompatible optional default in an included constructor should fail binding.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedConstructorErrorPath) && diagnostic.Line == 2))
+        {
+            Console.WriteLine("AST_INCLUDE_CONSTRUCTOR_DIAGNOSTIC_SOURCE_OK");
+        }
+        var includedFieldErrorPath = Path.Combine(expansionRoot, "included-field-error.xps");
+        File.WriteAllText(includedFieldErrorPath, "Public Dim IncludedField As Long = MissingFieldInitializer\n");
+        var includedFieldErrorRoot = Path.Combine(expansionRoot, "included-field-error-root.xps");
+        File.WriteAllText(includedFieldErrorRoot, "Include \"included-field-error.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(includedFieldErrorRoot, Path.Combine(expansionRoot, "included-field-error-output"));
+            throw new InvalidOperationException("An unresolved name in an included module initializer should fail binding.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedFieldErrorPath) && diagnostic.Line == 1))
+        {
+            Console.WriteLine("AST_INCLUDE_MODULE_INITIALIZER_DIAGNOSTIC_SOURCE_OK");
+        }
+        var includedFieldPath = Path.Combine(expansionRoot, "included-field.xps");
+        File.WriteAllText(includedFieldPath, "Public IncludedFieldValue As Long = 12\n");
+        var includedFieldRoot = Path.Combine(expansionRoot, "included-field-root.xps");
+        File.WriteAllText(includedFieldRoot, "Include \"included-field.xps\"\nSub Main()\n Print IncludedFieldValue\nEnd Sub\n");
+        var includedFieldGenerated = await AstCompiler.GenerateSourceAsync(includedFieldRoot,
+            Path.Combine(expansionRoot, "included-field-output"));
+        var includedFieldCompilation = CSharpCompilation.Create("AstIncludedFieldProbe", [CSharpSyntaxTree.ParseText(includedFieldGenerated)],
+            includeReferences, new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program",
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var includedFieldImage = new MemoryStream();
+        var includedFieldEmit = includedFieldCompilation.Emit(includedFieldImage);
+        if (!includedFieldEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, includedFieldEmit.Diagnostics));
+        var includedFieldAssembly = Assembly.Load(includedFieldImage.ToArray());
+        using var includedFieldOutput = new StringWriter();
+        originalConsoleOutput = Console.Out;
+        try
+        {
+            Console.SetOut(includedFieldOutput);
+            includedFieldAssembly.GetType("Program")!.GetMethod("Main")!.Invoke(null, null);
+        }
+        finally { Console.SetOut(originalConsoleOutput); }
+        if (includedFieldOutput.ToString().Trim() != "12")
+            throw new InvalidOperationException("An included physical source module initializer did not execute correctly.");
+        Console.WriteLine("AST_INCLUDE_MODULE_INITIALIZER_BINDING_OK");
+        var includedSyntaxErrorPath = Path.Combine(expansionRoot, "included-syntax-error.xps");
+        File.WriteAllText(includedSyntaxErrorPath, "' first line\nSub IncludedSyntaxFailure(\nEnd Sub\n");
+        var includedSyntaxRoot = Path.Combine(expansionRoot, "included-syntax-root.xps");
+        File.WriteAllText(includedSyntaxRoot, "Include \"included-syntax-error.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(includedSyntaxRoot, Path.Combine(expansionRoot, "included-syntax-output"));
+            throw new InvalidOperationException("Malformed syntax in an included file should fail parsing.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedSyntaxErrorPath) && diagnostic.Line is 2 or 3))
+        {
+            Console.WriteLine("AST_INCLUDE_SYNTAX_DIAGNOSTIC_SOURCE_OK");
+        }
+        var includedOverridePath = Path.Combine(expansionRoot, "included-override.xps");
+        File.WriteAllText(includedOverridePath, "Class IncludedOverride Extend RootBase\n Public Function Value(ByVal number As String) As String\n  Value = number\n End Function\nEnd Class\n");
+        var includedOverrideRoot = Path.Combine(expansionRoot, "included-override-root.xps");
+        File.WriteAllText(includedOverrideRoot, "Class RootBase\n Public Function Value(ByVal number As Long) As String\n  Value = CStr(number)\n End Function\nEnd Class\nInclude \"included-override.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(includedOverrideRoot, Path.Combine(expansionRoot, "included-override-output"));
+            throw new InvalidOperationException("An incompatible included class override should fail validation.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedOverridePath) && diagnostic.Line == 2))
+        {
+            Console.WriteLine("AST_INCLUDE_CLASS_OVERRIDE_DIAGNOSTIC_SOURCE_OK");
+        }
+        var includedParentAccessPath = Path.Combine(expansionRoot, "included-parent-access.xps");
+        File.WriteAllText(includedParentAccessPath, "Class IncludedParentChild Extend ParentBase\n Public Sub Check()\n  Parent.MissingMember()\n End Sub\nEnd Class\n");
+        var includedParentAccessRoot = Path.Combine(expansionRoot, "included-parent-access-root.xps");
+        File.WriteAllText(includedParentAccessRoot, "Class ParentBase\nEnd Class\nInclude \"included-parent-access.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(includedParentAccessRoot,
+                Path.Combine(expansionRoot, "included-parent-access-output"));
+            throw new InvalidOperationException("Unknown Parent member in an included class should fail validation.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedParentAccessPath) && diagnostic.Line == 3))
+        {
+            Console.WriteLine("AST_INCLUDE_PARENT_ACCESS_DIAGNOSTIC_SOURCE_OK");
+        }
+        var includedUnknownBasePath = Path.Combine(expansionRoot, "included-unknown-base.xps");
+        File.WriteAllText(includedUnknownBasePath, "' first line\nClass IncludedUnknownBase Extend MissingBase\nEnd Class\n");
+        var includedUnknownBaseRoot = Path.Combine(expansionRoot, "included-unknown-base-root.xps");
+        File.WriteAllText(includedUnknownBaseRoot, "Include \"included-unknown-base.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(includedUnknownBaseRoot,
+                Path.Combine(expansionRoot, "included-unknown-base-output"));
+            throw new InvalidOperationException("Unknown base class in an included file should fail compilation.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedUnknownBasePath) && diagnostic.Line == 2))
+        {
+            Console.WriteLine("AST_INCLUDE_UNKNOWN_BASE_DIAGNOSTIC_SOURCE_OK");
+        }
+        var includedCyclePath = Path.Combine(expansionRoot, "included-cycle.xps");
+        File.WriteAllText(includedCyclePath, "' first line\nClass IncludedCycle Extend IncludedCycle\nEnd Class\n");
+        var includedCycleRoot = Path.Combine(expansionRoot, "included-cycle-root.xps");
+        File.WriteAllText(includedCycleRoot, "Include \"included-cycle.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(includedCycleRoot, Path.Combine(expansionRoot, "included-cycle-output"));
+            throw new InvalidOperationException("Inheritance cycle in an included file should fail compilation.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedCyclePath) && diagnostic.Line == 2))
+        {
+            Console.WriteLine("AST_INCLUDE_INHERITANCE_CYCLE_DIAGNOSTIC_SOURCE_OK");
+        }
+        var includedTypeBoundPath = Path.Combine(expansionRoot, "included-type-bound-error.xps");
+        File.WriteAllText(includedTypeBoundPath, "' first line\nPublic Type IncludedTypeBoundError\n values(0 To boundName) As Long\nEnd Type\n");
+        var includedTypeBoundRoot = Path.Combine(expansionRoot, "included-type-bound-root.xps");
+        File.WriteAllText(includedTypeBoundRoot, "Include \"included-type-bound-error.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(includedTypeBoundRoot,
+                Path.Combine(expansionRoot, "included-type-bound-output"));
+            throw new InvalidOperationException("A nonconstant Type array bound in an included file should fail lowering.");
+        }
+        catch (CompilerException exception) when (exception.GeneratedDiagnostics.Any(diagnostic =>
+                   diagnostic.File == Path.GetFileName(includedTypeBoundPath) && diagnostic.Line == 3))
+        {
+            Console.WriteLine("AST_INCLUDE_TYPE_LOWERING_DIAGNOSTIC_SOURCE_OK");
+        }
+        var includedDeclarationsPath = Path.Combine(expansionRoot, "included-declarations.xps");
+        File.WriteAllText(includedDeclarationsPath,
+            "Const IncludedAnswer As Long = 42\nEnum IncludedState\n Ready = 10\n Running\nEnd Enum\n");
+        var includedDeclarationsRoot = Path.Combine(expansionRoot, "included-declarations-root.xps");
+        File.WriteAllText(includedDeclarationsRoot,
+            "Include \"included-declarations.xps\"\nSub Main()\n Print CStr(IncludedAnswer)\n Print CStr(IncludedState.Running)\nEnd Sub\n");
+        var includedDeclarationsGenerated = await AstCompiler.GenerateSourceAsync(includedDeclarationsRoot,
+            Path.Combine(expansionRoot, "included-declarations-output"));
+        var includedDeclarationsCompilation = CSharpCompilation.Create("AstIncludedDeclarationsProbe",
+            [CSharpSyntaxTree.ParseText(includedDeclarationsGenerated)], includeReferences,
+            new CSharpCompilationOptions(OutputKind.ConsoleApplication, mainTypeName: "Program",
+                nullableContextOptions: NullableContextOptions.Enable));
+        using var includedDeclarationsImage = new MemoryStream();
+        var includedDeclarationsEmit = includedDeclarationsCompilation.Emit(includedDeclarationsImage);
+        if (!includedDeclarationsEmit.Success)
+            throw new InvalidOperationException(string.Join(Environment.NewLine, includedDeclarationsEmit.Diagnostics));
+        var includedDeclarationsAssembly = Assembly.Load(includedDeclarationsImage.ToArray());
+        using var includedDeclarationsOutput = new StringWriter();
+        originalConsoleOutput = Console.Out;
+        try
+        {
+            Console.SetOut(includedDeclarationsOutput);
+            includedDeclarationsAssembly.GetType("Program")!.GetMethod("Main")!.Invoke(null, null);
+        }
+        finally { Console.SetOut(originalConsoleOutput); }
+        if (includedDeclarationsOutput.ToString().Trim() != "42" + Environment.NewLine + "11")
+            throw new InvalidOperationException("Included physical application constants or enum declarations did not bind and run.");
+        Console.WriteLine("AST_INCLUDE_APPLICATION_DECLARATIONS_OK");
+        if (!expanded.ToExpandedCompatibilitySource().Contains("[ServerSide(SpinnerDelay=1000)]", StringComparison.Ordinal) ||
+            !expanded.Package.Files[0].Directives.Any(directive => directive.DirectiveKind == SourceDirectiveKind.ServerSide && directive.IsValid))
+            throw new InvalidOperationException("Include expansion must retain parsed ServerSide metadata for later compiler stages.");
+        var includedServerSidePath = Path.Combine(expansionRoot, "included-serverside.xps");
+        File.WriteAllText(includedServerSidePath, "[ServerSide]\nFunction IncludedServerValue() As String\n Return \"included\"\nEnd Function\n");
+        File.WriteAllText(Path.Combine(expansionRoot, "serverside-root.xps"), "Include \"included-serverside.xps\"\nSub Main()\nEnd Sub\n");
+        var includedServerSide = new IncludeSourcePreprocessor().Transform(
+            "Include \"included-serverside.xps\"\nSub Main()\nEnd Sub\n", Path.Combine(expansionRoot, "serverside-root.xps"));
+        if (!includedServerSide.ToExpandedCompatibilitySource().Contains("[ServerSide]", StringComparison.Ordinal) ||
+            !includedServerSide.Package.Directives.Any(directive => directive.DirectiveKind == SourceDirectiveKind.ServerSide))
+            throw new InvalidOperationException("Include expansion removed ServerSide metadata from an included syntax fragment.");
+        if (expanded.Package.Files.Count != 2 || expanded.Package.Files[0].Path != Path.Combine(expansionRoot, "main.xps") ||
+            expanded.Package.Files[0].Syntax is null || expanded.Package.Files[1].Syntax is null ||
+            expanded.Package.Files[1].Path != Path.Combine(expansionRoot, "included.xps") ||
+            expanded.Package.Files[1].Directives.Count != 0 || expanded.Package.Files[1].IncludeTrace.Count != 1 ||
+            !expanded.Package.Files[0].Directives.Any(directive => directive.DirectiveKind == SourceDirectiveKind.Include))
+            throw new InvalidOperationException("Source package lost ordered physical files, parsed directives, or include-edge trace.");
+        var nativeDeclarePath = Path.Combine(expansionRoot, "native-declare.xps");
+        File.WriteAllText(nativeDeclarePath, "Declare Function NativeCall Lib \"native/libfixture.so\" () As Integer\n");
+        File.WriteAllText(Path.Combine(expansionRoot, "native-root.xps"), "Include \"native-declare.xps\"\nSub Main()\nEnd Sub\n");
+        var nativePackage = new IncludeSourcePreprocessor().Transform(
+            "Include \"native-declare.xps\"\nSub Main()\nEnd Sub\n", Path.Combine(expansionRoot, "native-root.xps")).Package;
+        var nativePackageDependencies = new NativeDependencyPackager("linux-x64").Collect(nativePackage,
+            Path.Combine(expansionRoot, "native-root.xps"));
+        if (nativePackage.NativeDeclarations.Count() != 1 || nativePackageDependencies.Count != 1 ||
+            nativePackageDependencies[0].DeclaredPath != Path.Combine("native", "libfixture.so") ||
+            nativePackageDependencies[0].SourcePath != nativeDeclarePath || nativePackageDependencies[0].SourceLine != 1)
+            throw new InvalidOperationException("Native Declare package collection lost the included declaration's path, line, or selected native dependency.");
+        Console.WriteLine("AST_NATIVE_DECLARE_PACKAGE_COLLECTION_OK");
+        var packageUnit = expanded.Package.ToCompilationUnit();
+        var physicalPackageUnit = IncludeSourcePreprocessor.SourcePackage.ToCompilationUnit(expanded.Package.Files);
+        var fragmentOnlyPackageUnit = new CompilationUnitSyntax(packageUnit.Declarations, fragments: packageUnit.Fragments);
+        var loweredPackageUnit = AstTypeDeclarationLowering.Lower(physicalPackageUnit, 0,
+            Path.Combine(expansionRoot, "main.xps"), expanded.ToExpandedCompatibilitySource()).Unit;
+        var packageProcedures = physicalPackageUnit.Declarations.OfType<FunctionDeclarationSyntax>()
+            .Select(function => function.Identifier.Text).ToArray();
+        if (!physicalPackageUnit.IsAggregate || physicalPackageUnit.Fragments.Count != 2 ||
+            physicalPackageUnit.SourceFragments.Count != 2 ||
+            physicalPackageUnit.SourceFragments[0].SourcePath != Path.Combine(expansionRoot, "main.xps") ||
+            physicalPackageUnit.SourceFragments[0].Syntax != physicalPackageUnit.Fragments[0] ||
+            !physicalPackageUnit.SourceFragments[0].Source.Contains("Sub Main()", StringComparison.Ordinal) ||
+            physicalPackageUnit.SourceFragments[1].SourcePath != Path.Combine(expansionRoot, "included.xps") ||
+            physicalPackageUnit.SourceFragments[1].Syntax != physicalPackageUnit.Fragments[1] ||
+            !physicalPackageUnit.SourceFragments[1].Source.Contains("Function IncludedValue", StringComparison.Ordinal) ||
+            loweredPackageUnit.SourceFragments.Count != physicalPackageUnit.SourceFragments.Count ||
+            loweredPackageUnit.SourceFragments[1].SourcePath != physicalPackageUnit.SourceFragments[1].SourcePath ||
+            loweredPackageUnit.SourceFragments[1].Source != physicalPackageUnit.SourceFragments[1].Source ||
+            !packageProcedures.SequenceEqual(["IncludedValue"], StringComparer.OrdinalIgnoreCase) ||
+            RuntimeFeatures.Detect(physicalPackageUnit) != RuntimeFeatures.Detect(fragmentOnlyPackageUnit) ||
+            expanded.Map.Count == 0 || !expanded.ToExpandedCompatibilitySource().Contains("Function IncludedValue", StringComparison.Ordinal))
+            throw new InvalidOperationException("Physical source package AST aggregation or compatibility source-map adapter was incomplete.");
+
+        File.WriteAllText(Path.Combine(expansionRoot, "option-base.xps"), "Option Base 1\n");
+        var optionBasePackage = new IncludeSourcePreprocessor().Transform(
+            "Sub Main()\n Dim values(2) As Integer\n Print LBound(values)\nEnd Sub\nInclude \"option-base.xps\"\n",
+            Path.Combine(expansionRoot, "option-base-root.xps")).Package;
+        var optionBaseMain = optionBasePackage.Files[0].Syntax!.Declarations.OfType<SubDeclarationSyntax>().Single();
+        var optionBaseArray = optionBaseMain.Statements.OfType<DimStatementSyntax>().Single();
+        if (optionBasePackage.OptionBase != 1 || optionBaseArray.ArrayLowerBound != 1 ||
+            optionBaseArray.ArrayBounds.Single().Lower != 1)
+            throw new InvalidOperationException("Option Base syntax from an included file was not applied to physical source fragments.");
+        Console.WriteLine("AST_OPTION_BASE_PACKAGE_SYNTAX_OK");
+        var featureParser = new DeclarationParser("Sub UsesImage()\n Dim image As New XPImage\nEnd Sub\nPrint XPImage.Load(\"unused.png\")\n");
+        var featureUnit = featureParser.ParseCompilationUnit();
+        var topLevelAggregate = new CompilationUnitSyntax([], fragments: [featureUnit]);
+        var featurePackage = new IncludeSourcePreprocessor.SourcePackage(
+        [
+            new IncludeSourcePreprocessor.ParsedSourceFile(Path.Combine(expansionRoot, "main.xps"),
+                "Sub Main()\nEnd Sub\n", new DeclarationParser("Sub Main()\nEnd Sub\n").ParseCompilationUnit(), [], []),
+            new IncludeSourcePreprocessor.ParsedSourceFile(Path.Combine(expansionRoot, "included.xps"),
+                "Sub UsesImage()\n Dim image As New XPImage\nEnd Sub\nPrint XPImage.Load(\"unused.png\")\n", featureUnit, [], [])
+        ], []);
+        var featurePackageUnit = featurePackage.ToCompilationUnit();
+        var aggregateChecks = new[]
+        {
+            packageUnit.IsAggregate, packageUnit.Fragments.Count == 2, packageUnit.SourceFragments.Count == 2,
+            AstRuntimeFeatureSupport.HasIdentifier(packageUnit, "IncludedValue"),
+            AstRuntimeFeatureSupport.HasIdentifier(packageUnit, "Main"),
+            !packageUnit.Declarations.OfType<SourceDirectiveDeclarationSyntax>()
+                .Any(directive => directive.DirectiveKind is SourceDirectiveKind.Include or SourceDirectiveKind.Use),
+            expanded.Package.Directives.Count() == 2 && expanded.Package.Directives.Any(directive => directive.DirectiveKind == SourceDirectiveKind.Include) && expanded.Package.Directives.Any(directive => directive.DirectiveKind == SourceDirectiveKind.ServerSide),
+            AstRuntimeFeatureSupport.HasIdentifier(topLevelAggregate, "XPImage"),
+            AstRuntimeFeatureSupport.HasCall(topLevelAggregate, "XPImage.Load"),
+            AstRuntimeFeatureSupport.HasIdentifier(featurePackageUnit, "XPImage"),
+            AstRuntimeFeatureSupport.HasTypeReference(featurePackageUnit, "XPImage"),
+            AstRuntimeFeatureSupport.HasTypePrefixReference(featurePackageUnit, "XP"),
+            AstRuntimeFeatureSupport.HasCall(featurePackageUnit, "XPImage.Load"),
+            AstRuntimeFeatureSupport.HasMemberCallIncludingTopLevel(featurePackageUnit, "Load")
+        };
+        if (aggregateChecks.Any(check => !check))
+            throw new InvalidOperationException("Source package AST aggregate check failed: " + string.Join(",", aggregateChecks));
+        var topLevelRuntimeParser = new DeclarationParser("Dim net As New NetworkTools\nPrint net.ResolveHost(\"localhost\")\n");
+        var topLevelRuntimePackage = new IncludeSourcePreprocessor.SourcePackage(
+            [new IncludeSourcePreprocessor.ParsedSourceFile(Path.Combine(expansionRoot, "runtime.xps"),
+                "Dim net As New NetworkTools\nPrint net.ResolveHost(\"localhost\")\n", topLevelRuntimeParser.ParseCompilationUnit(), [], [])],
+            [Path.Combine(expansionRoot, "runtime.xps")]).ToCompilationUnit();
+        if (!AstNetworkToolsSupport.UsesNetworkTools(topLevelRuntimePackage) ||
+            !AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(topLevelRuntimePackage, "NetworkTools") ||
+            !AstRuntimeFeatureSupport.HasTypeReference(topLevelRuntimePackage, "NetworkTools"))
+            throw new InvalidOperationException("Package runtime feature analysis missed a type referenced by a top-level statement.");
+        Directory.CreateDirectory(Path.Combine(expansionRoot, "deps"));
+        File.WriteAllText(Path.Combine(expansionRoot, "included.xps"), "Reference \"deps/Included.dll\"\nFunction IncludedValue() As Integer\n Return 7\nEnd Function\n");
+        var sourceWithRootReference = includeText.Replace("Sub Main()", "Reference \"deps/Root.dll\"\nSub Main()", StringComparison.Ordinal);
+        var packageWithReference = new IncludeSourcePreprocessor().Transform(sourceWithRootReference, Path.Combine(expansionRoot, "main.xps")).Package;
+        var aggregateReferences = packageWithReference.ToCompilationUnit().Declarations
+            .OfType<SourceDirectiveDeclarationSyntax>()
+            .Where(directive => directive.DirectiveKind == SourceDirectiveKind.Reference)
+            .ToArray();
+        if (aggregateReferences.Length != 2 || aggregateReferences.SelectMany(directive => directive.Arguments)
+                .Count(argument => argument.Value is "deps/Root.dll" or "deps/Included.dll") != 2)
+            throw new InvalidOperationException("Aggregate source package duplicated or lost physical Reference directives.");
+        var packageReferences = new AstDependencyDirectiveCollector(CompilerDriver.CurrentRuntimeIdentifier())
+            .Collect(packageWithReference, Path.Combine(expansionRoot, "main.xps"));
+        var includedReference = packageReferences.Managed.SingleOrDefault(reference => reference.DeclaredPath == Path.Combine("deps", "Included.dll"));
+        var rootReference = packageReferences.Managed.SingleOrDefault(reference => reference.DeclaredPath == Path.Combine("deps", "Root.dll"));
+        if (includedReference?.SourcePath != Path.Combine(expansionRoot, "included.xps") || includedReference.SourceLine != 1 ||
+            rootReference?.SourcePath != Path.Combine(expansionRoot, "main.xps"))
+            throw new InvalidOperationException("AST package dependency collection lost per-file-relative paths or source locations.");
+        var invalidIncludePath = Path.Combine(expansionRoot, "invalid-include.xps");
+        try { new IncludeSourcePreprocessor().Transform("Include missing.txt\n", invalidIncludePath); }
+        catch (CompilerException exception) when (exception.Message.Contains("Invalid Include directive", StringComparison.Ordinal)) { }
+        var invalidUsePath = Path.Combine(expansionRoot, "invalid-use.xps");
+        File.WriteAllText(Path.Combine(expansionRoot, "nested.xps"), "Print 1\n");
+        try { new IncludeSourcePreprocessor().Transform("Use \"../escape\"\n", invalidUsePath); }
+        catch (CompilerException exception) when (exception.Message.Contains("Use paths may only target", StringComparison.Ordinal)) { goto IncludePolicyChecksPassed; }
+        throw new InvalidOperationException("Syntax-driven Use expansion did not enforce its parent traversal policy.");
+    IncludePolicyChecksPassed:
+        try { new IncludeSourcePreprocessor().Transform("[Compile:folder]\n", Path.Combine(expansionRoot, "compile-tag.xps")); }
+        catch (CompilerException exception) when (exception.Message.Contains("[Compile:folder] is not supported", StringComparison.Ordinal)) { goto CompileTagRejected; }
+        throw new InvalidOperationException("Unsupported Compile tag was not rejected by source graph expansion.");
+    CompileTagRejected:
+        File.WriteAllText(Path.Combine(expansionRoot, "cycle-a.xps"), "Include \"cycle-b.xps\"\n");
+        File.WriteAllText(Path.Combine(expansionRoot, "cycle-b.xps"), "Include \"cycle-a.xps\"\n");
+        try { new IncludeSourcePreprocessor().Transform("Include \"cycle-a.xps\"\n", Path.Combine(expansionRoot, "cycle-root.xps")); }
+        catch (CompilerException exception) when (exception.Message.Contains("Include cycle detected", StringComparison.Ordinal)) { goto IncludeCycleRejected; }
+        throw new InvalidOperationException("Syntax-driven Include expansion did not reject a recursive cycle.");
+    IncludeCycleRejected:;
+    }
+    finally { Directory.Delete(expansionRoot, recursive: true); }
+    Console.WriteLine("AST_INCLUDE_DIRECTIVE_EXPANSION_OK");
+    Console.WriteLine("AST_SOURCE_DIRECTIVE_DIAGNOSTIC_OK");
+}
+
 void VerifyReservedIdentifierSyntax()
 {
     var validatorType = typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.ReservedIdentifierPreprocessor")
@@ -183,6 +947,35 @@ void VerifyReservedIdentifierSyntax()
     if (inertParser.Diagnostics.Count != 0)
         throw new InvalidOperationException("Inert reserved-name text did not parse.");
     validate.Invoke(validator, [inertSyntax, inertSource, "inert-text.xps"]);
+
+    var packageRoot = Path.Combine(Path.GetTempPath(), "xps-reserved-include-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(packageRoot);
+    try
+    {
+        var rootPath = Path.Combine(packageRoot, "main.xps");
+        var includedPath = Path.Combine(packageRoot, "included.xps");
+        var rootSource = "Include \"included.xps\"\nSub Main()\nEnd Sub\n";
+        var includedSource = "Sub Included()\n Dim __xp_state As Integer\nEnd Sub\n";
+        File.WriteAllText(includedPath, includedSource);
+        var package = new IncludeSourcePreprocessor().Transform(rootSource, rootPath).Package;
+        try
+        {
+            validate.Invoke(validator, [package.ToCompilationUnit(), rootSource, rootPath]);
+            throw new InvalidOperationException("Reserved identifier in an included physical source file was accepted.");
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is CompilerException compilerException)
+        {
+            var diagnostic = compilerException.GeneratedDiagnostics.SingleOrDefault()
+                ?? throw new InvalidOperationException("Included reserved identifier did not produce a structured diagnostic.");
+            if (diagnostic.File != "included.xps" || diagnostic.Line != 2 || diagnostic.Position != 6 ||
+                diagnostic.SourceCode?.Trim() != "Dim __xp_state As Integer")
+                throw new InvalidOperationException($"Included reserved identifier mapped to {diagnostic.File}:{diagnostic.Line}:{diagnostic.Position}.");
+        }
+    }
+    finally
+    {
+        Directory.Delete(packageRoot, recursive: true);
+    }
     Console.WriteLine("AST_RESERVED_IDENTIFIER_SYNTAX_OK");
 }
 
@@ -335,6 +1128,33 @@ Console.WriteLine("AST_LEGACY_REMOVAL_GUARDS_OK");
 if (args.Contains("--legacy-guards-only")) return;
 if (args.Contains("--generated-build-failure-diagnostics-only"))
 {
+    var upstreamDiagnostic = new CompileDiagnostic
+    {
+        File = "Program.cs",
+        Line = 12,
+        Position = 8,
+        Description = "The name 'MissingMember' does not exist in the current context.",
+        DiagnosticCode = "XPS9001",
+        UpstreamCode = "CS0103",
+        Category = "compiler"
+    };
+    var generatedFailure = new CompilerException(
+        "Generated code failed to compile.\nerror CS0103: The name 'MissingMember' does not exist in the current context.",
+        [upstreamDiagnostic]);
+    var debugDiagnostics = XPScriptCompilerCommandLine.AddDebugDetails(generatedFailure);
+    var debugDetails = debugDiagnostics.Single().Properties?.SingleOrDefault(property => property.Name == "debugDetails")?.Value;
+    if (debugDiagnostics.Single().UpstreamCode != "CS0103" ||
+        string.IsNullOrWhiteSpace(debugDetails) ||
+        !debugDetails.Contains("Generated code failed to compile", StringComparison.Ordinal) ||
+        !debugDetails.Contains("CompilerException", StringComparison.Ordinal))
+        throw new InvalidOperationException("--debug structured output must retain the actual compiler exception and generated C# diagnostic.");
+
+    var oversizedFailure = new CompilerException(new string('e', 300 * 1024), [new CompileDiagnostic { UpstreamCode = "CS0001" }]);
+    var oversizedDetails = XPScriptCompilerCommandLine.AddDebugDetails(oversizedFailure).Single().Properties!
+        .Single(property => property.Name == "debugDetails").Value;
+    if (oversizedDetails.Length > 256 * 1024 + 128 || !oversizedDetails.Contains("[debug details truncated]", StringComparison.Ordinal))
+        throw new InvalidOperationException("--debug structured details must remain bounded.");
+
     var lines = Enumerable.Range(0, 100).Select(index => $"build log line {index:D3}").ToArray();
     var excerpt = CompilerDriver.FormatBuildFailureExcerpt(string.Join(Environment.NewLine, lines));
     if (!excerpt.StartsWith("Generated project build output (last lines):", StringComparison.Ordinal) ||
@@ -347,6 +1167,26 @@ if (args.Contains("--generated-build-failure-diagnostics-only"))
     if (largeExcerpt.Length > 12 * 1024 + 128)
         throw new InvalidOperationException("Generated build failure diagnostic excerpt exceeded its character bound.");
     Console.WriteLine("AST_GENERATED_BUILD_FAILURE_DIAGNOSTICS_OK");
+    Console.WriteLine("AST_DEBUG_GENERATED_EXCEPTION_DETAILS_OK");
+    return;
+}
+if (args.Contains("--android-prerequisite-validation-only"))
+{
+    var localAppData = Path.Combine(Path.GetTempPath(), "xps-android-prerequisite-probe");
+    var defaultSdk = Path.Combine(localAppData, "Android", "Sdk");
+    Directory.CreateDirectory(defaultSdk);
+    if (TargetPrerequisiteValidator.ResolveAndroidSdkRoot(null, null, localAppData, true) != defaultSdk ||
+        TargetPrerequisiteValidator.ResolveAndroidSdkRoot(null, null, localAppData, false) is not null ||
+        TargetPrerequisiteValidator.ResolveAndroidSdkRoot("explicit-sdk", "android-home", localAppData, true) != "explicit-sdk" ||
+        TargetPrerequisiteValidator.ResolveAndroidToolPath("adb", "C:\\Android\\Sdk", null, true) != "C:\\Android\\Sdk\\platform-tools\\adb.exe" ||
+        TargetPrerequisiteValidator.ResolveAndroidToolPath("java", null, "C:\\Java\\jdk-21", true) != "C:\\Java\\jdk-21\\bin\\java.exe" ||
+        TargetPrerequisiteValidator.ResolveAndroidToolPath("java", null, null, true) != "java" ||
+        TargetPrerequisiteValidator.JavaVersionError("openjdk version \"21.0.4\" 2024-07-16") is not null ||
+        TargetPrerequisiteValidator.JavaVersionError("openjdk version \"25.0.4.1\" 2026-10-15") is null ||
+        TargetPrerequisiteValidator.JavaVersionError("unrecognized Java version") is null)
+        throw new InvalidOperationException("Android SDK discovery or JDK 21 prerequisite validation failed.");
+    Directory.Delete(Path.Combine(localAppData, "Android"), recursive: true);
+    Console.WriteLine("AST_ANDROID_PREREQUISITE_VALIDATION_OK");
     return;
 }
 if (args.Contains("--notes-runtime-text-only"))
@@ -357,8 +1197,25 @@ if (args.Contains("--notes-runtime-text-only"))
 if (args.Contains("--type-declaration-parser-only"))
 {
     VerifyTypeDeclarationParser();
+    VerifyModuleArrayBoundsParser();
     VerifyDefTypeDeclarationParser();
     await VerifyDefTypeNativeEmissionAsync();
+    return;
+}
+if (args.Contains("--source-directive-parser-only"))
+{
+    await VerifySourceDirectiveParserAsync();
+    await VerifyPackageRuntimeFeatureAsync();
+    return;
+}
+if (args.Contains("--serverside-directive-parser-only"))
+{
+    await VerifySourceDirectiveParserAsync();
+    return;
+}
+if (args.Contains("--package-runtime-feature-only"))
+{
+    await VerifyPackageRuntimeFeatureAsync();
     return;
 }
 if (args.Contains("--reserved-identifier-syntax-only"))
@@ -382,9 +1239,13 @@ if (args.Contains("--native-declare-runtime-only"))
     while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AstCompileProbe.csproj"))) directory = directory.Parent;
     var repo = directory!.Parent!.Parent!;
     var output = Path.Combine(Path.GetTempPath(), "xpscript-native-ast-" + Guid.NewGuid().ToString("N"));
+    var includeRoot = Path.Combine(Path.GetTempPath(), "xpscript-native-include-" + Guid.NewGuid().ToString("N"));
     try
     {
         var nativeGenerated = await AstCompiler.GenerateSourceAsync(Path.Combine(repo.FullName, "samples", "native-scalar-abi.xps"), output);
+        if (!nativeGenerated.Contains("XPNativeDeclarations", StringComparison.Ordinal) ||
+            nativeGenerated.Contains("Declare Function", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Native Declare AST nodes were not lowered into generated wrappers without rewriting the source before parsing.");
         var nativeReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Select(path => MetadataReference.CreateFromFile(path)).ToArray();
         var nativeCompilation = CSharpCompilation.Create("AstNativeDeclareProbe", [CSharpSyntaxTree.ParseText(nativeGenerated)], nativeReferences,
@@ -402,6 +1263,29 @@ if (args.Contains("--native-declare-runtime-only"))
         if (!writer.ToString().Contains("NATIVE_SCALAR_ABI=OK", StringComparison.Ordinal))
             throw new InvalidOperationException("AST-generated native Declare runtime output mismatch: " + writer);
 
+        Directory.CreateDirectory(includeRoot);
+        var includePath = Path.Combine(includeRoot, "native-declaration.xps");
+        var rootPath = Path.Combine(includeRoot, "native-declaration-root.xps");
+        await File.WriteAllTextAsync(includePath, "Declare Function NativeAbs Lib \"native-abs\" LinuxLib \"libc.so.6\" LinuxAlias \"abs\" (ByVal value As Integer) As Integer\n");
+        await File.WriteAllTextAsync(rootPath, "Include \"native-declaration.xps\"\nSub Main()\n Print NativeAbs(-9)\nEnd Sub\n");
+        var includedGenerated = await AstCompiler.GenerateSourceAsync(rootPath, output, "linux-x64");
+        if (!includedGenerated.Contains("XPNativeDeclarations", StringComparison.Ordinal) ||
+            !includedGenerated.Contains(" NativeAbs(", StringComparison.Ordinal))
+            throw new InvalidOperationException("Included native Declare was not lowered from package syntax.");
+        var byRefPath = Path.Combine(includeRoot, "native-byref.xps");
+        var byRefRoot = Path.Combine(includeRoot, "native-byref-root.xps");
+        await File.WriteAllTextAsync(byRefPath, "Declare Sub InvalidNative Lib \"native\" (ByRef value As Integer)\n");
+        await File.WriteAllTextAsync(byRefRoot, "Include \"native-byref.xps\"\nSub Main()\nEnd Sub\n");
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(byRefRoot, output);
+            throw new InvalidOperationException("Included native ByRef declaration unexpectedly compiled.");
+        }
+        catch (CompilerException exception) when (exception.DiagnosticCode == CompilerDiagnosticCodes.NativeByRefUnsupported &&
+            exception.GeneratedDiagnostics.SingleOrDefault()?.File == "native-byref.xps" &&
+            exception.GeneratedDiagnostics.Single().Line == 1) { }
+        Console.WriteLine("AST_NATIVE_DECLARE_INCLUDED_SOURCE_OK");
+
         var invalid = Path.Combine(repo.FullName, "samples", "native-byref-error-ast.xps");
         try
         {
@@ -412,7 +1296,7 @@ if (args.Contains("--native-declare-runtime-only"))
         Console.WriteLine("AST_NATIVE_DECLARE_RUNTIME_OK");
         Console.WriteLine("AST_NATIVE_DECLARE_BYREF_REJECTED_OK");
     }
-    finally { try { Directory.Delete(output, recursive: true); } catch { } }
+    finally { try { Directory.Delete(output, recursive: true); } catch { } try { Directory.Delete(includeRoot, recursive: true); } catch { } }
     return;
 }
 if (args.Contains("--native-declare-packaging-only"))
@@ -716,6 +1600,30 @@ finally
     try { Directory.Delete(schemaFreeOutput, recursive: true); } catch { }
 }
 
+var schemaTextOnlySource = Path.Combine(schemaFreeOutput, "schema-text-only.xps");
+Directory.CreateDirectory(schemaFreeOutput);
+try
+{
+    await File.WriteAllTextAsync(schemaTextOnlySource,
+        "Sub Main()\n    Print \"XPJsonSchema.Parse(\\\"true\\\")\"\n    Rem XPJsonSchema.FromJson(value)\nEnd Sub");
+    var schemaTextOnlyGenerated = string.Empty;
+    try
+    {
+        await XPScript.Compiler.AstCompiler.CompileWithGeneratedSourceTransformAsync(
+            schemaTextOnlySource, schemaFreeOutput, "linux-x64",
+            generated => { schemaTextOnlyGenerated = generated; throw new InvalidOperationException("SCHEMA_TEXT_ONLY_SOURCE_CAPTURED"); });
+    }
+    catch (InvalidOperationException ex) when (ex.Message == "SCHEMA_TEXT_ONLY_SOURCE_CAPTURED") { }
+    if (schemaTextOnlyGenerated.Contains("internal sealed class XPScriptJsonSchema", StringComparison.Ordinal) ||
+        schemaTextOnlyGenerated.Contains("internal sealed class XPScriptJsonValidationResult", StringComparison.Ordinal))
+        throw new InvalidOperationException("JSON Schema text in a comment or string selected the runtime provider.");
+    Console.WriteLine("AST_SCHEMA_TEXT_ONLY_DEPENDENCIES_MINIMAL_OK");
+}
+finally
+{
+    try { Directory.Delete(schemaFreeOutput, recursive: true); } catch { }
+}
+
 await VerifyNotesRuntimeTextOnlyAsync();
 
 var schemaEnabledFixture = Path.Combine(fixtureRoot.FullName, "dependency-schema-enabled-next.xps");
@@ -733,8 +1641,9 @@ try
     }
     catch (InvalidOperationException ex) when (ex.Message == "SCHEMA_ENABLED_SOURCE_CAPTURED") { }
     if (!schemaEnabledGenerated.Contains("class XPScriptJsonSchema", StringComparison.Ordinal) ||
+        !schemaEnabledGenerated.Contains("XPScriptJsonSchema.Parse(\"true\")", StringComparison.Ordinal) ||
         !schemaEnabledGenerated.Contains("class XPScriptJsonValidationResult", StringComparison.Ordinal))
-        throw new InvalidOperationException("Schema-enabled AST source omitted a JSON-schema provider.");
+        throw new InvalidOperationException("Schema-enabled AST source omitted its provider or bound XPJsonSchema factory target.");
     Console.WriteLine("AST_SCHEMA_ENABLED_DEPENDENCIES_COMPLETE_OK");
 }
 

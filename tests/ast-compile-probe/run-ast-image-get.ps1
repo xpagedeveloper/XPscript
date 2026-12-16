@@ -32,6 +32,7 @@ $byteResult = Invoke-BoundedGeneratedAssembly $byteTarget
 if ($byteResult.TimedOut) { throw 'AST native image Byte vector runtime timed out.' }
 if ($byteResult.ExitCode -ne 0 -or $byteResult.Output.Trim() -ne 'IMAGE_ARRAY_BYTE_INTEROP_OK') { throw 'AST native image Byte vector normalization failed.' }
 Write-Host 'AST_IMAGE_ARRAY_BYTE_INTEROP_OK'
+Remove-Item -LiteralPath $byteTarget -Recurse -Force
 foreach ($fixture in @('image-constructor-list', 'image-constructor-variant', 'image-constructor-optional-refref', 'image-constructor-optional-reference', 'image-constructor-reference-byref', 'image-constructor-reference', 'image-constructor-optional-byref', 'image-constructor-mixed', 'image-constructor-byref', 'image-constructor-optional', 'image-constructor-derived', 'image-constructor', 'image-destructor-derived', 'image-destructor', 'image-field-delete', 'image-property-set', 'image-property-set-byval-signature', 'image-property-set-byref-signature', 'image-property-get', 'image-property-signature-only')) {
     Write-Host "AST_IMAGE_FIXTURE=$fixture"
     $target = Join-Path $output $fixture
@@ -61,14 +62,16 @@ foreach ($fixture in @('image-constructor-list', 'image-constructor-variant', 'i
         'image-property-signature-only' { 'IMAGE_PROPERTY_SIGNATURE_ONLY_OK' }
     }
     if ($result.TimedOut) { throw "AST image getter runtime timed out: $fixture" }
-    if ($result.ExitCode -ne 0 -or $result.Output.Trim() -ne $expected) { throw "AST image getter lifetime regression failed: $fixture" }
+    if ($result.ExitCode -ne 0 -or $result.Output.Trim() -ne $expected) { throw "AST image getter lifetime regression failed: $fixture (exit=$($result.ExitCode), timedOut=$($result.TimedOut)).`n$($result.Output)" }
     $notice = Get-Content (Join-Path $target 'Third-party-license.txt') -Raw
     if ($notice -notmatch 'Magick.NET-Q16-AnyCPU' -or $notice -notmatch 'Magick.NET.Core' -or $notice -match 'License text could not be resolved') { throw 'Image getter addon notices are incomplete.' }
+    Remove-Item -LiteralPath $target -Recurse -Force
 }
 $indexedImageTarget = Join-Path $output 'image-property-index-deferred'
 dotnet $compiler ast-compile (Join-Path $PSScriptRoot 'image-property-index-deferred.xps') -o $indexedImageTarget
 if ($LASTEXITCODE -ne 0) { throw 'AST indexed image property fixture compilation failed.' }
 Write-Host 'AST_IMAGE_INDEXED_PROPERTY_OK'
+Remove-Item -LiteralPath $indexedImageTarget -Recurse -Force
 foreach ($case in @(
     @('image-property-set-mode-error', 'XPS2001', 8),
     @('image-property-set-type-error', 'XPS2001', 8),
@@ -101,3 +104,4 @@ Write-Host 'AST_IMAGE_OPTIONAL_REFREF_CONSTRUCTORS_OK'
 # native exit status so the successful diagnostic assertions do not make the
 # overall lifecycle probe fail during PowerShell cleanup/return.
 $global:LASTEXITCODE = 0
+Remove-Item -LiteralPath $output -Recurse -Force

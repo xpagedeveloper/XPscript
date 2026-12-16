@@ -112,6 +112,30 @@ try
         await probe.InvokeAsync("Index", probeContext);
     }
 
+    var applicationSamplePath = Path.GetFullPath("./samples/web-application-api.xps");
+    var applicationRoot = Path.GetDirectoryName(applicationSamplePath)!;
+    await using (var applicationProbe = await new XpsWebCompiler().CompileAsync(applicationSamplePath, applicationRoot))
+    {
+        var applicationState = new SmokeApplicationState();
+        var applicationRequest = new XpsWebRequest(
+            "GET", "/application-state", "", "", new Dictionary<string, IReadOnlyList<string>>(),
+            null, 0, ReadOnlyMemory<byte>.Empty, "localhost", "http", "127.0.0.1", "HTTP/1.1",
+            new Dictionary<string, string>());
+        var applicationResponse = new XpsWebResponse();
+        var applicationContext = new XpsWebContext(
+            applicationRequest,
+            applicationResponse,
+            new XpsServerInfo("web-application-api-probe", applicationRoot, XpsWebHostingMode.Kestrel, DateTimeOffset.UtcNow, "test"),
+            new XpsWebPrincipal(false),
+            applicationState);
+        await applicationProbe.InvokeAsync("ApplicationStateDemo", applicationContext);
+        var applicationBody = Encoding.UTF8.GetString(applicationResponse.Body.Span).TrimEnd('\n', '\r');
+        var expectedApplicationBody = string.Join("\n",
+            "SITE=XPScript", "RELEASE=demo", "EXISTS=True", "REMOVED=True", "COUNT=1", "CLEARED=True");
+        if (applicationBody != expectedApplicationBody)
+            throw new Exception("Web Application API sample returned unexpected output: " + applicationBody);
+    }
+
     await using var dispatcher = new XpsWebDispatcher(root, new XpsWebCompilationCacheOptions
     {
         MaxEntries = 8,
@@ -298,8 +322,13 @@ static void AssertGeneric500(XpsWebResponse response, string forbiddenPath)
 sealed class SmokeApplicationState : IXpsApplicationState
 {
     private readonly Dictionary<string, object?> _values = new(StringComparer.OrdinalIgnoreCase);
+    public int Count => _values.Count;
+    public IReadOnlyList<string> Keys => _values.Keys.ToArray();
     public object? Get(string name) => _values.TryGetValue(name, out var value) ? value : null;
     public void Set(string name, object? value) => _values[name] = value;
+    public void Add(string name, object? value) => _values[name] = value;
+    public bool Exists(string name) => _values.ContainsKey(name);
     public bool Remove(string name) => _values.Remove(name);
+    public bool Unset(string name) => _values.Remove(name);
     public void Clear() => _values.Clear();
 }

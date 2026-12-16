@@ -258,8 +258,9 @@ End Sub
 
 try
 {
-    var parser = new XpsWebRouteMetadataParser();
-    var parsed = parser.Parse(await File.ReadAllTextAsync(apiPath));
+    var apiSource = await File.ReadAllTextAsync(apiPath);
+    var apiSyntax = new XPScript.Compiler.Syntax.DeclarationParser(apiSource).ParseCompilationUnit();
+    var parsed = XpsWebSourceTransforms.ParseRouteMetadata(apiSource, apiSyntax);
     if (parsed.Routes["GetUser"].RouteTemplate != "/api/users/{id}") throw new Exception("[Route] metadata was not retained.");
     if (parsed.Routes["GetUser"].Cors is null || parsed.Routes["GetUser"].RateLimit is null) throw new Exception("CORS or rate limit metadata was not retained.");
     if (parsed.Routes["CreateUser"].ValidationRules?.Count != 5) throw new Exception("Model validation metadata was not collected.");

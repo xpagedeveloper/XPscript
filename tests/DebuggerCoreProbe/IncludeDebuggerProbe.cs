@@ -44,8 +44,8 @@ End Function
             var includeResult = includeTransform.Invoke(include, [rootSource, rootPath])
                 ?? throw new Exception("Include source preprocessor returned null.");
             var resultType = includeResult.GetType();
-            var expandedSource = (string)(resultType.GetProperty("Source")?.GetValue(includeResult)
-                ?? throw new Exception("Expanded include source was not returned."));
+            var expandedSource = (string)(resultType.GetMethod("ToExpandedCompatibilitySource")?.Invoke(includeResult, null)
+                ?? throw new Exception("Expanded include compatibility source was not returned."));
             if (expandedSource.Split("Function HelperValue", StringSplitOptions.None).Length != 2)
                 throw new Exception("Use must deduplicate a file already included through Include.");
 
@@ -54,8 +54,8 @@ End Function
             File.WriteAllText(useRootPath, useRootSource);
             var useResult = includeTransform.Invoke(include, [useRootSource, useRootPath])
                 ?? throw new Exception("Use source preprocessor returned null.");
-            var useExpandedSource = (string)(useResult.GetType().GetProperty("Source")?.GetValue(useResult)
-                ?? throw new Exception("Expanded Use source was not returned."));
+            var useExpandedSource = (string)(useResult.GetType().GetMethod("ToExpandedCompatibilitySource")?.Invoke(useResult, null)
+                ?? throw new Exception("Expanded Use compatibility source was not returned."));
             if (!useExpandedSource.Contains("Function HelperValue", StringComparison.Ordinal))
                 throw new Exception("Use did not infer the .xps extension.");
 

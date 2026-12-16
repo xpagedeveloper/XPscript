@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace XPScript.Compiler;
 
-internal sealed class SourceLineMarkerPreprocessor
+internal sealed class CompilerSourceMetadata
 {
     internal static string? BuildApplicationExecutableMetadata(string property, string literal, string sourceName, int lineNumber)
     {

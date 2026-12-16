@@ -26,16 +26,9 @@ public static class AstCompiler
     internal static async Task<IReadOnlyList<NativeDependencyPackager.Dependency>> GetNativeDependenciesAsync(
         string sourcePath, string runtimeIdentifier, CancellationToken cancellationToken = default)
     {
-        var source = await File.ReadAllTextAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+        var source = XPScriptSourceText.ReadFile(sourcePath);
         var expanded = new IncludeSourcePreprocessor().Transform(source, sourcePath);
-        var references = new ManagedAssemblyReferencePreprocessor(runtimeIdentifier).Transform(expanded.Source, expanded.Map, sourcePath);
-        var parser = new DeclarationParser(references.Source);
-        var declarations = parser.ParseCompilationUnit().Declarations.OfType<NativeDeclareDeclarationSyntax>().ToArray();
-        var relevantDiagnostic = parser.Diagnostics.FirstOrDefault(diagnostic => declarations.Any(declaration =>
-            diagnostic.Span.Start < declaration.Span.End && diagnostic.Span.End >= declaration.Span.Start));
-        if (relevantDiagnostic is not null)
-            throw SyntaxDiagnosticException(relevantDiagnostic, sourcePath, references.Source, references.Source);
-        return new NativeDependencyPackager(runtimeIdentifier).Collect(declarations, references.Source, expanded.Map, sourcePath);
+        return new NativeDependencyPackager(runtimeIdentifier).Collect(expanded.Package, sourcePath);
     }
 
     public static string EnsureUiComponentHierarchy(string generated)
@@ -87,14 +80,14 @@ public static class AstCompiler
         string? runtimeIdentifier = null, CancellationToken cancellationToken = default, bool allowDynamicMembers = true)
         => GenerateSourceWithMappedDiagnosticsAsync(sourcePath, outputDirectory, runtimeIdentifier, cancellationToken,
             () => CompileAsync(sourcePath, outputDirectory, runtimeIdentifier, null,
-                ApplicationSecurityMode.Off, false, null, null, false, cancellationToken,
+                ApplicationSecurityMode.Off, false, null, false, cancellationToken,
                 emitSourceOnly: true, allowDynamicMembers: allowDynamicMembers));
 
     public static Task<string> GenerateRestrictedSourceAsync(string source, string sourcePath,
         string outputDirectory, string runtimeIdentifier, IReadOnlyList<string> sourceRoots,
         CancellationToken cancellationToken = default)
         => CompileAsync(sourcePath, outputDirectory, runtimeIdentifier, null,
-            ApplicationSecurityMode.Off, true, sourceRoots, null, false, cancellationToken,
+            ApplicationSecurityMode.Off, true, sourceRoots, false, cancellationToken,
             emitSourceOnly: true, sourceOverride: source);
 
     /// <summary>
@@ -111,7 +104,7 @@ public static class AstCompiler
         CancellationToken cancellationToken = default)
         => GenerateSourceWithMappedDiagnosticsAsync(sourcePath, outputDirectory, runtimeIdentifier, cancellationToken,
             () => CompileAsync(sourcePath, outputDirectory, runtimeIdentifier, generatedSourceTransform,
-                ApplicationSecurityMode.Off, false, null, null, false, cancellationToken));
+                ApplicationSecurityMode.Off, false, null, false, cancellationToken));
 
     private static async Task<string> GenerateSourceWithMappedDiagnosticsAsync(string sourcePath, string outputDirectory,
         string? runtimeIdentifier, CancellationToken cancellationToken, Func<Task<string>> generate)
@@ -125,14 +118,14 @@ public static class AstCompiler
 
     public static async Task<string> CompileAsync(string sourcePath, string outputDirectory, string? runtimeIdentifier,
         ApplicationSecurityMode securityMode = ApplicationSecurityMode.Off, bool restricted = false,
-        IReadOnlyList<string>? sourceRoots = null, IReadOnlyList<string>? sourcePreprocessors = null,
+        IReadOnlyList<string>? sourceRoots = null,
         bool embedAssets = false,
         CancellationToken cancellationToken = default)
     {
         try
         {
             return await CompileAsync(sourcePath, outputDirectory, runtimeIdentifier, null, securityMode, restricted,
-                sourceRoots, sourcePreprocessors, embedAssets, cancellationToken).ConfigureAwait(false);
+                sourceRoots, embedAssets, cancellationToken).ConfigureAwait(false);
         }
         catch (CompilerException ex)
         {
@@ -146,11 +139,35 @@ public static class AstCompiler
         // The AST binder reports expanded-source coordinates. Recover physical
         // Include locations for every public AST entry point, including source
         // generation used by CLI validation and MCP.
-        var rootSource = await File.ReadAllTextAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+        var rootSource = XPScriptSourceText.ReadFile(sourcePath);
         var includeResult = new IncludeSourcePreprocessor().Transform(rootSource, sourcePath);
         var remapped = SourceMapDiagnostics.Remap(exception.Message, sourcePath, includeResult.Map);
         var mappedDiagnostics = exception.GeneratedDiagnostics.Select(diagnostic =>
         {
+            var rootFileName = Path.GetFileName(sourcePath);
+            if (!string.IsNullOrWhiteSpace(diagnostic.File) &&
+                !diagnostic.File.Equals(rootFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                var physicalLocation = Enumerable.Range(1, includeResult.Map.Count)
+                    .Select(line => includeResult.Map.Resolve(line, sourcePath))
+                    .FirstOrDefault(location => Path.GetFileName(location.SourcePath).Equals(diagnostic.File, StringComparison.OrdinalIgnoreCase) &&
+                        location.Line == diagnostic.Line);
+                if (physicalLocation is not null)
+                {
+                    diagnostic.SourceCode = CompilerDiagnosticRedaction.MaskStringLiterals(physicalLocation.SourceText).TrimEnd();
+                    diagnostic.MarkedCode = diagnostic.SourceCode + Environment.NewLine +
+                        new string(' ', Math.Max(0, diagnostic.Position - 1)) + "^";
+                    diagnostic.IncludeTrace = physicalLocation.IncludeTrace is { Count: > 0 } physicalIncludeTrace
+                        ? physicalIncludeTrace.Select(frame => new CompileIncludeFrame
+                        {
+                            File = Path.GetFileName(frame.SourcePath),
+                            Line = frame.Line,
+                            IncludedFile = Path.GetFileName(frame.IncludedPath)
+                        }).ToList()
+                        : null;
+                    return diagnostic;
+                }
+            }
             if (diagnostic.Line <= 0 || diagnostic.Line > includeResult.Map.Count) return diagnostic;
             var location = includeResult.Map.Resolve(diagnostic.Line, sourcePath);
             var sourceLine = CompilerDiagnosticRedaction.MaskStringLiterals(location.SourceText).TrimEnd();
@@ -200,7 +217,7 @@ public static class AstCompiler
     private static async Task<string> CompileAsync(string sourcePath, string outputDirectory, string? runtimeIdentifier,
         Func<string, string>? generatedSourceTransform,
         ApplicationSecurityMode securityMode, bool restricted,
-        IReadOnlyList<string>? sourceRoots, IReadOnlyList<string>? sourcePreprocessors,
+        IReadOnlyList<string>? sourceRoots,
         bool embedAssets, CancellationToken cancellationToken, bool emitSourceOnly = false, string? sourceOverride = null,
         bool allowDynamicMembers = true)
     {
@@ -208,18 +225,21 @@ public static class AstCompiler
         if (runtimeIdentifier is not null)
             TargetPrerequisiteValidator.Validate(runtimeIdentifier.Trim().ToLowerInvariant());
         using var securityScope = ApplicationSecurityModeContext.Push(securityMode);
-        using var preprocessorScope = SourcePreprocessorConfigurationContext.Push(sourcePreprocessors ?? []);
         using var includeScope = restricted
             ? IncludeSecurityContext.Push(sourceRoots is { Count: > 0 } ? sourceRoots : [Path.GetDirectoryName(sourcePath) ?? Environment.CurrentDirectory])
             : null;
-        var source = sourceOverride ?? await File.ReadAllTextAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+        var source = sourceOverride ?? XPScriptSourceText.ReadFile(sourcePath);
         // Expand Include directives before AST feature detection and parsing so the
         // AST compiler has the same multi-file source contract as the legacy path.
         var includeResult = new IncludeSourcePreprocessor().Transform(source, sourcePath);
-        source = includeResult.Source;
+        source = includeResult.ToExpandedCompatibilitySource();
+        var sourcePackageSyntax = includeResult.Package.ToCompilationUnit();
         if (DanglingLineContinuationValidator.Find(source) is { } continuationDiagnostic)
             throw SyntaxDiagnosticException(continuationDiagnostic, sourcePath, source, source);
-        var optionBase = OptionBaseDeclarationSyntax.ParseFirst(source);
+        foreach (var fragment in includeResult.Package.Files)
+            if (fragment.Diagnostics?.FirstOrDefault() is { } fragmentDiagnostic)
+                throw SyntaxDiagnosticException(fragmentDiagnostic, fragment.Path, fragment.Source);
+        var optionBase = includeResult.Package.OptionBase;
         var expandedSourceMap = includeResult.Map;
         phaseTiming.Mark("preprocessing");
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>> typeArrayFields =
@@ -227,13 +247,13 @@ public static class AstCompiler
         IReadOnlySet<string> userDefinedValueTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var declarationParser = new DeclarationParser(source, optionBase: optionBase);
         var parsedDeclarations = declarationParser.ParseCompilationUnit();
-        var usesArchive = AstRuntimeFeatureSupport.HasTypeReferenceIncludingTopLevel(parsedDeclarations, "Archive", "ArchiveEntry");
+        var usesArchive = AstRuntimeFeatureSupport.HasTypeReferenceIncludingTopLevel(sourcePackageSyntax, "Archive", "ArchiveEntry");
         if (usesArchive)
             new ArchiveCapabilityValidator().ValidateParsed(parsedDeclarations, source, sourcePath);
-        new ReservedIdentifierPreprocessor().Validate(parsedDeclarations, source, sourcePath);
-        NotesCompatibilityAnalyzer.Report(parsedDeclarations);
+        new ReservedIdentifierPreprocessor().Validate(sourcePackageSyntax, source, sourcePath);
+        NotesCompatibilityAnalyzer.Report(sourcePackageSyntax);
         var cachedArtifact = PersistentAstCompilationCache.TryGet(outputDirectory, sourcePath, source, includeResult,
-            runtimeIdentifier, securityMode, restricted, sourceRoots, sourcePreprocessors, embedAssets, emitSourceOnly,
+            runtimeIdentifier, securityMode, restricted, sourceRoots, embedAssets, emitSourceOnly,
             generatedSourceTransform is not null);
         if (cachedArtifact is not null)
         {
@@ -245,7 +265,7 @@ public static class AstCompiler
         {
             // Keep declaration-level overload diagnostics identical to the
             // legacy path before AST binding emits generated C#.
-            new ClassOverloadValidator().Validate(source, sourcePath, parsedDeclarations);
+            new ClassOverloadValidator().Validate(source, sourcePath, sourcePackageSyntax);
         }
         catch (CompilerException ex)
         {
@@ -253,68 +273,73 @@ public static class AstCompiler
             if (string.Equals(remapped, ex.Message, StringComparison.Ordinal)) throw;
             throw new CompilerException(remapped, ex.DiagnosticCode, ex.Category, ex.GeneratedDiagnostics);
         }
-        var managedReferences = new ManagedAssemblyReferencePreprocessor(runtimeIdentifier ?? CompilerDriver.CurrentRuntimeIdentifier())
-            .Transform(source, includeResult.Map, sourcePath);
-        source = managedReferences.Source;
+        var managedReferences = new AstDependencyDirectiveCollector(runtimeIdentifier ?? CompilerDriver.CurrentRuntimeIdentifier())
+            .Collect(includeResult.Package, sourcePath);
         var jsonNameDiagnostic = declarationParser.Diagnostics.FirstOrDefault(diagnostic =>
             diagnostic.Message.Contains("[JsonName]", StringComparison.OrdinalIgnoreCase));
         if (jsonNameDiagnostic is not null)
             throw SyntaxDiagnosticException(jsonNameDiagnostic, sourcePath, source, source);
-        var defaultTypes = DefTypeMap.Build(parsedDeclarations.Declarations.OfType<DefTypeDeclarationSyntax>());
+        // DefType is a compilation-wide semantic directive. Build the map from
+        // the physical package syntax so declarations remain owned by their
+        // source files instead of relying on the expanded compatibility parse.
+        var defaultTypes = DefTypeMap.Build(sourcePackageSyntax.Declarations.OfType<DefTypeDeclarationSyntax>());
         var defTypeDiagnostic = declarationParser.Diagnostics.FirstOrDefault(diagnostic =>
             diagnostic.Message.StartsWith("Invalid Deftype range:", StringComparison.Ordinal));
         if (defTypeDiagnostic is not null)
             throw SyntaxDiagnosticException(defTypeDiagnostic, sourcePath, source, source);
-        var nativeSyntaxDeclarations = parsedDeclarations.Declarations.OfType<NativeDeclareDeclarationSyntax>().ToArray();
-        foreach (var diagnostic in declarationParser.Diagnostics.Where(diagnostic => nativeSyntaxDeclarations.Any(nativeDeclaration =>
-                     diagnostic.Span.Start < nativeDeclaration.Span.End && diagnostic.Span.End >= nativeDeclaration.Span.Start)))
-            throw SyntaxDiagnosticException(diagnostic, sourcePath, source, source);
+        var nativeSyntaxFiles = includeResult.Package.Files.Where(file => file.Syntax is not null).ToArray();
+        foreach (var file in nativeSyntaxFiles)
+        {
+            var nativeSyntaxDeclarationsInFile = file.NativeDeclarations;
+            foreach (var diagnostic in file.Diagnostics ?? [])
+                if (nativeSyntaxDeclarationsInFile.Any(nativeDeclaration =>
+                        diagnostic.Span.Start < nativeDeclaration.Span.End && diagnostic.Span.End >= nativeDeclaration.Span.Start))
+                    throw SyntaxDiagnosticException(diagnostic, file.Path, file.Source, file.Source);
+        }
+        var nativeSyntaxDeclarations = includeResult.Package.NativeDeclarations.ToArray();
         var nativeDeclarations = new List<NativeDeclareBinding>();
         var activeTarget = runtimeIdentifier ?? CompilerDriver.CurrentRuntimeIdentifier();
         foreach (var nativeDeclaration in nativeSyntaxDeclarations)
         {
+            var sourceFile = nativeSyntaxFiles.First(file => file.NativeDeclarations.Contains(nativeDeclaration));
             foreach (var parameter in nativeDeclaration.Parameters)
                 if (parameter.PassingMode?.Kind == SyntaxKind.ByRefKeyword)
-                    throw MappedDiagnosticFromTransformed(parameter.Span, sourcePath, source, source,
+                    throw MappedDiagnosticFromTransformed(parameter.Span, sourceFile.Path, sourceFile.Source, sourceFile.Source,
                         "Native Declare parameters must be passed ByVal because native ByRef/out marshalling is not supported.",
                         CompilerDiagnosticCodes.NativeByRefUnsupported, "interop");
             var selectedLibrary = NativeDeclareTargetSelection.Library(nativeDeclaration, activeTarget);
             if (string.IsNullOrWhiteSpace(selectedLibrary))
-                throw MappedDiagnostic(nativeDeclaration.Library.Span, sourcePath, source,
+                throw MappedDiagnostic(nativeDeclaration.Library.Span, sourceFile.Path, sourceFile.Source,
                     "Declare requires a native library for the selected target runtime.",
                     CompilerDiagnosticCodes.TargetApiUnavailable, "target");
             nativeDeclarations.Add(new NativeDeclareBinding(nativeDeclaration, selectedLibrary,
                 NativeDeclareTargetSelection.Alias(nativeDeclaration, activeTarget), defaultTypes));
         }
         var nativeDependencies = new NativeDependencyPackager(activeTarget)
-            .Collect(nativeSyntaxDeclarations, source, expandedSourceMap, sourcePath);
-        if (nativeSyntaxDeclarations.Length > 0)
-        {
-            var sourceCharacters = source.ToCharArray();
-            foreach (var nativeDeclaration in nativeSyntaxDeclarations)
-                for (var index = Math.Max(0, nativeDeclaration.Span.Start); index < nativeDeclaration.Span.End && index < sourceCharacters.Length; index++)
-                    if (sourceCharacters[index] is not ('\r' or '\n')) sourceCharacters[index] = ' ';
-            source = new string(sourceCharacters);
-        }
-        AstSystemInventorySupport.WarnForWebExecution(source, parsedDeclarations);
-        var usesNetworkTools = AstNetworkToolsSupport.UsesNetworkTools(parsedDeclarations);
+            .Collect(includeResult.Package, sourcePath);
+        AstSystemInventorySupport.WarnForWebExecution(includeResult.Package);
+        var usesNetworkTools = AstNetworkToolsSupport.UsesNetworkTools(sourcePackageSyntax);
         var fullSource = source;
-        var sourceGateSyntax = AstRuntimeFeatureSupport.ParseForRuntimeFeatureDetection(fullSource, optionBase);
-        if (AstRuntimeFeatureSupport.FindIdentifierIncludingTopLevel(
-                sourceGateSyntax, "NotesSAXParser", "NotesSAXAttributeList", "NotesSAXException") is { } saxIdentifier)
-            RejectUnsupported(sourcePath, fullSource, saxIdentifier.Span,
-                "NotesSAXParser and its SAX support have been removed. Use XPXmlDocument and XPXmlNode instead.");
-        if (runtimeIdentifier?.StartsWith("android-", StringComparison.OrdinalIgnoreCase) == true &&
-            AstRuntimeFeatureSupport.FindIdentifierIncludingTopLevel(sourceGateSyntax, "XPImage") is { } xpImageIdentifier)
+        var physicalSyntaxFiles = includeResult.Package.Files.Where(file => file.Syntax is not null).ToArray();
+        foreach (var file in physicalSyntaxFiles)
         {
-            RejectPlatformUnsupported(sourcePath, fullSource, xpImageIdentifier.Span,
-                "XPImage is not supported on Android. Use a file or URL source with UIForm.AddImage instead.");
+            var fileSyntax = file.Syntax!;
+            if (AstRuntimeFeatureSupport.FindIdentifierIncludingTopLevel(
+                    fileSyntax, "NotesSAXParser", "NotesSAXAttributeList", "NotesSAXException") is { } saxIdentifier)
+                RejectUnsupported(file.Path, file.Source, saxIdentifier.Span,
+                    "NotesSAXParser and its SAX support have been removed. Use XPXmlDocument and XPXmlNode instead.");
+            if (runtimeIdentifier?.StartsWith("android-", StringComparison.OrdinalIgnoreCase) == true &&
+                AstRuntimeFeatureSupport.FindIdentifierIncludingTopLevel(fileSyntax, "XPImage") is { } xpImageIdentifier)
+            {
+                RejectPlatformUnsupported(file.Path, file.Source, xpImageIdentifier.Span,
+                    "XPImage is not supported on Android. Use a file or URL source with UIForm.AddImage instead.");
+            }
         }
         // Any Notes object can require the generated Notes runtime. In
         // particular, NotesMail is valid without an explicit NotesSession
         // variable, so gating runtime emission on NotesSession alone leaves
         // the binder with a type that the generated program cannot resolve.
-        var usesNotesRuntime = AstRuntimeFeatureSupport.FindIdentifierIncludingTopLevel(sourceGateSyntax,
+        var usesNotesRuntime = AstRuntimeFeatureSupport.FindIdentifierIncludingTopLevel(sourcePackageSyntax,
             "NotesSession", "NotesMail", "NotesStream", "NotesAgent", "NotesDXLImporter", "NotesDXLExporter",
             "NotesDatabase", "NotesDatabaseAccess", "NotesView", "NotesNoteCollection", "NotesDateTime", "NotesName",
             "NotesDocument", "NotesDocumentCollection", "NotesItem", "NotesRichTextItem", "NotesRichTextNavigator",
@@ -323,20 +348,21 @@ public static class AstCompiler
             "NotesEmbeddedObject", "NotesViewEntry", "NotesViewEntryCollection") is not null;
         if (usesNotesRuntime)
         {
-            if (NotesCompatibilityAnalyzer.FindRemovedViewMethod(sourceGateSyntax) is { } removedMethod)
-                throw SyntaxDiagnosticException(removedMethod, sourcePath, source, fullSource);
-            if (NotesCompatibilityAnalyzer.FindUnsupportedDocumentCollectionOperation(sourceGateSyntax) is { } removedCollectionOperation)
-                throw SyntaxDiagnosticException(removedCollectionOperation, sourcePath, source, fullSource);
-            source = new NotesRuntimePreprocessor().Transform(source);
-            fullSource = source;
+            foreach (var file in physicalSyntaxFiles)
+            {
+                if (NotesCompatibilityAnalyzer.FindRemovedViewMethod(file.Syntax!) is { } removedMethod)
+                    throw SyntaxDiagnosticException(removedMethod, file.Path, file.Source, file.Source);
+                if (NotesCompatibilityAnalyzer.FindUnsupportedDocumentCollectionOperation(file.Syntax!) is { } removedCollectionOperation)
+                    throw SyntaxDiagnosticException(removedCollectionOperation, file.Path, file.Source, file.Source);
+            }
         }
-        var runtimeSyntax = AstRuntimeFeatureSupport.ParseForRuntimeFeatureDetection(fullSource, optionBase);
+        var runtimeSyntax = sourcePackageSyntax;
         var runtimeFeatures = RuntimeFeatures.Detect(runtimeSyntax);
+        if (usesNetworkTools)
+            runtimeFeatures = runtimeFeatures with { NetworkTools = true };
         var usesReferenceStringRuntime = AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(runtimeSyntax,
             "Base64Decode", "Base64Encode", "InstrB", "IsList", "LSet", "LeftB", "MidB", "RSet", "RightB",
             "StrConv", "StrLeft", "StrLeftBack", "StrRight", "StrRightBack", "StrToken", "UChr", "Uni");
-        if (usesNetworkTools)
-            runtimeFeatures = runtimeFeatures with { NetworkTools = true };
         var targetRestriction = runtimeFeatures.UnavailableFor(activeTarget).FirstOrDefault();
         if (!string.IsNullOrWhiteSpace(targetRestriction.Symbol))
             throw TargetUnavailable(targetRestriction.Symbol, activeTarget, targetRestriction.AllowedTargets, targetRestriction.Detail);
@@ -344,36 +370,50 @@ public static class AstCompiler
         var usesJsonSchemaRuntime = AstJsonValidationSupport.UsesRuntime(runtimeSyntax);
         var usesUIFormSchema = usesJsonSchemaRuntime || AstJsonValidationSupport.UsesUiFormSchema(runtimeSyntax);
         var httpRuntimeCode = AstHttpSupport.RuntimeCode(runtimeSyntax);
-        if (AstObjectSupportRegistry.UsesUnsupportedObjectSyntax(runtimeSyntax, out var definition, out var unsupportedIdentifier))
+        foreach (var file in physicalSyntaxFiles)
         {
-            RejectUnsupported(sourcePath, source, unsupportedIdentifier,
-                definition!.Message ?? "The XP object is not implemented by the AST compiler.");
+            if (AstObjectSupportRegistry.UsesUnsupportedObjectSyntax(file.Syntax!, out var definition, out var unsupportedIdentifier))
+                RejectUnsupported(file.Path, file.Source, unsupportedIdentifier,
+                    definition!.Message ?? "The XP object is not implemented by the AST compiler.");
         }
         // Unsupported objects are diagnosed before acquiring the output lock.
         using var outputLock = CompilerDirectoryLock.Acquire(outputDirectory);
-        var parser = new DeclarationParser(source, optionBase: optionBase);
-        var parsedUnit = parser.ParseCompilationUnit();
-        var usesExtendedArchive = usesArchive && SyntaxNodeTraversal.Descendants(parsedUnit)
+        var parsedUnit = parsedDeclarations;
+        var usesExtendedArchive = usesArchive && SyntaxNodeTraversal.Descendants(sourcePackageSyntax)
             .OfType<NewExpressionSyntax>()
             .Any(expression => expression.TypeName.Text.Equals("Archive", StringComparison.OrdinalIgnoreCase) &&
                 expression.Arguments.Count == 2 &&
                 expression.Arguments[1] is LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.TrueKeyword });
-        var unit = new CompilationUnitSyntax(
-            parsedUnit.Declarations.Concat(nativeSyntaxDeclarations).ToArray(), parsedUnit.TopLevelStatements);
+        var unit = parsedUnit;
+        // Global declarations come from the physical package AST. Procedure
+        // signatures are compilation-wide; procedure bodies retain the mapped
+        // expanded parse below until binding diagnostics are source-owned.
+        var packageDeclarations = sourcePackageSyntax.Declarations;
         phaseTiming.Mark("lexing_parsing");
-        if (parser.Diagnostics.Count > 0)
-            throw SyntaxDiagnosticException(parser.Diagnostics[0], sourcePath, source, fullSource);
+        if (declarationParser.Diagnostics.Count > 0)
+            throw SyntaxDiagnosticException(declarationParser.Diagnostics[0], sourcePath, source, fullSource);
         new AiToolCallbackValidator().Validate(source, sourcePath, unit);
-        var loweredTypes = AstTypeDeclarationLowering.Lower(unit, optionBase, sourcePath, fullSource);
+        var typeSourceContexts = new Dictionary<TypeDeclarationSyntax, (string SourcePath, string Source)>(ReferenceEqualityComparer.Instance);
+        foreach (var fragment in sourcePackageSyntax.SourceFragments)
+            foreach (var typeDeclaration in fragment.Syntax.Declarations.OfType<TypeDeclarationSyntax>())
+                typeSourceContexts[typeDeclaration] = (fragment.SourcePath, fragment.Source);
+        var loweredTypes = AstTypeDeclarationLowering.Lower(unit, optionBase, sourcePath, fullSource, typeSourceContexts);
         unit = loweredTypes.Unit;
         typeArrayFields = loweredTypes.ArrayFields;
         userDefinedValueTypes = loweredTypes.TypeNames;
+        var compilationClasses = unit.Declarations.OfType<ClassDeclarationSyntax>()
+            .ToDictionary(item => item.Identifier.Text, StringComparer.OrdinalIgnoreCase);
+        packageDeclarations = packageDeclarations.Where(item => item is not TypeDeclarationSyntax)
+            .Concat(compilationClasses.Values).ToArray();
         foreach (var item in unit.Declarations)
         {
             var parameters = item is SubDeclarationSyntax procedure ? procedure.Parameters
                 : item is FunctionDeclarationSyntax routine ? routine.Parameters : [];
         }
-        var applicationConstants = unit.Declarations.OfType<ApplicationConstDeclarationSyntax>()
+        // Application declarations are package-wide, just like procedures and
+        // classes. Consume their physical syntax nodes so an Include does not
+        // make declaration ownership depend on the compatibility buffer.
+        var applicationConstants = packageDeclarations.OfType<ApplicationConstDeclarationSyntax>()
             .Where(declaration => declaration.Identifier is not null && declaration.Value is not null)
             .Select(declaration => (Name: declaration.Identifier!.Text, Value: declaration.Value!))
             .ToArray();
@@ -388,6 +428,14 @@ public static class AstCompiler
             .SelectMany(declaration => declaration.Fields)
             .Where(field => field.IsArray && field.TypeIdentifier is not null)
             .ToArray();
+        var topLevelStatementSources = new Dictionary<StatementSyntax, (string Source, string SourcePath, SourceMap SourceMap)>(ReferenceEqualityComparer.Instance);
+        foreach (var topLevel in sourcePackageSyntax.OrderedTopLevelStatements)
+        {
+            var normalizedSource = topLevel.Source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+            var topLevelSourceMap = new SourceMap(normalizedSource.Split('\n')
+                .Select((line, index) => new SourceMap.Location(topLevel.SourcePath, index + 1, line)).ToArray());
+            topLevelStatementSources[topLevel.Statement] = (topLevel.Source, topLevel.SourcePath, topLevelSourceMap);
+        }
         var moduleArrayNames = moduleArrayDeclarations.Select(field => field.Identifier.Text)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var moduleArrayRedimRanks = unit.Declarations
@@ -405,16 +453,17 @@ public static class AstCompiler
         // The experimental path keeps going when a non-selected declaration
         // contains syntax outside the current AST slice. Binding diagnostics
         // for the selected procedure remain authoritative below.
-        var declaration = unit.Declarations.FirstOrDefault(item => item is SubDeclarationSyntax candidate && candidate.Identifier.Text.Equals("Main", StringComparison.OrdinalIgnoreCase))
-            ?? unit.Declarations.FirstOrDefault(item => item is SubDeclarationSyntax or FunctionDeclarationSyntax);
+        var declaration = packageDeclarations.FirstOrDefault(item => item is SubDeclarationSyntax candidate && candidate.Identifier.Text.Equals("Main", StringComparison.OrdinalIgnoreCase))
+            ?? packageDeclarations.FirstOrDefault(item => item is SubDeclarationSyntax or FunctionDeclarationSyntax);
         var sub = declaration as SubDeclarationSyntax;
         var function = declaration as FunctionDeclarationSyntax;
-        if (sub is null && function is null)
+        if (sub is null && function is null && sourcePackageSyntax.TopLevelStatements.Count == 0)
             throw MappedDiagnostic(new TextSpan(0, 0), sourcePath, fullSource,
                 "AST experimental compilation currently requires a Sub declaration.", "XPS3001", "ast");
 
         var symbols = SymbolTable.CreateWithCompilerCatalog();
         symbols.DefaultTypes = defaultTypes;
+
         if (userDefinedValueTypes.Count > 0)
         {
             symbols.Declare(new TypeSymbol("XPTypeArrayRuntime", typeof(object), XpTypeSymbol.User("XPTypeArrayRuntime")));
@@ -439,30 +488,63 @@ public static class AstCompiler
         }
         symbols.Declare(new TypeSymbol("Object", typeof(object), XpTypeSymbol.Object));
         symbols.Declare(new VariableSymbol("Object", typeof(object), XpTypeSymbol.Object));
-        foreach (var classDeclaration in unit.Declarations.OfType<ClassDeclarationSyntax>())
+        foreach (var classDeclaration in packageDeclarations.OfType<ClassDeclarationSyntax>())
             symbols.Declare(new TypeSymbol(classDeclaration.Identifier.Text, typeof(object), XpTypeSymbol.User(classDeclaration.Identifier.Text))
             { IsUserDefinedValueType = userDefinedValueTypes.Contains(classDeclaration.Identifier.Text) });
+        foreach (var (typeName, fields) in typeArrayFields)
+            foreach (var (fieldName, metadata) in fields)
+            {
+                var elementType = XpTypeSymbol.FromClr(ResolveRuntimeType(metadata.ElementType));
+                var rank = metadata.IsDynamic ? 1 : metadata.Rank;
+                var arrayType = XpTypeSymbol.ArrayOf(elementType, rank);
+                symbols.Declare(new PropertySymbol($"{typeName}.{fieldName}", typeof(Array), arrayType, IsFieldStorage: true));
+            }
         var classes = unit.Declarations.OfType<ClassDeclarationSyntax>()
             .ToDictionary(item => item.Identifier.Text, StringComparer.OrdinalIgnoreCase);
+        var classSourceContexts = new Dictionary<ClassDeclarationSyntax, AstClassMethodSupport.SourceContext>(ReferenceEqualityComparer.Instance);
+        foreach (var pair in BuildClassSourceContexts(sourcePackageSyntax)) classSourceContexts[pair.Key] = pair.Value;
+        foreach (var loweredClass in unit.Declarations.OfType<ClassDeclarationSyntax>())
+            if (!classSourceContexts.ContainsKey(loweredClass) &&
+                sourcePackageSyntax.Declarations.OfType<TypeDeclarationSyntax>()
+                    .FirstOrDefault(type => type.Identifier.Text.Equals(loweredClass.Identifier.Text, StringComparison.OrdinalIgnoreCase)) is { } sourceType &&
+                typeSourceContexts.TryGetValue(sourceType, out var typeContext))
+            {
+                var normalizedSource = typeContext.Source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+                classSourceContexts[loweredClass] = new AstClassMethodSupport.SourceContext(typeContext.SourcePath, typeContext.Source,
+                    new SourceMap(normalizedSource.Split('\n').Select((line, index) =>
+                        new SourceMap.Location(typeContext.SourcePath, index + 1, line)).ToArray()));
+            }
+        (string SourcePath, string Source) ClassSource(ClassDeclarationSyntax declaration) =>
+            classSourceContexts.TryGetValue(declaration, out var context)
+                ? (context.SourcePath, context.Source)
+                : (sourcePath, fullSource);
         // Validate all edges before any inherited-member walk. This metadata is
         // owned by this compilation's scopes, never shared with another MCP call.
         foreach (var item in classes.Values)
         {
             if (item.BaseType is { } parent && !classes.ContainsKey(parent.Identifier.Text))
-                throw MappedDiagnostic(parent.Span, sourcePath, fullSource,
+            {
+                var context = ClassSource(item);
+                throw MappedDiagnostic(parent.Span, context.SourcePath, context.Source,
                     $"Unknown base class '{parent.Identifier.Text}'.", CompilerDiagnosticCodes.UnknownSymbol, "semantic");
+            }
         }
         foreach (var item in classes.Values)
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (var current = item; current is not null; current = current.BaseType is { } parent ? classes[parent.Identifier.Text] : null)
                 if (!seen.Add(current.Identifier.Text))
-                    throw MappedDiagnostic(item.BaseType?.Span ?? item.Identifier.Span, sourcePath, fullSource,
+                {
+                    var context = ClassSource(item);
+                    throw MappedDiagnostic(item.BaseType?.Span ?? item.Identifier.Span, context.SourcePath, context.Source,
                         $"Inheritance cycle in base chain for class '{item.Identifier.Text}'.", CompilerDiagnosticCodes.InvalidSyntax, "semantic");
+                }
             symbols.DeclareUserClassInheritance(item.Identifier.Text, item.BaseType?.Identifier.Text);
         }
-        AstClassConstructorSupport.Register(classes, symbols, sourcePath, fullSource);
-        var fieldsByClass = AstClassMethodSupport.CollectFieldNamesByClass(classes);
+        AstClassConstructorSupport.Register(classes, symbols, sourcePath, fullSource, classSourceContexts);
+        var classDeclarations = unit.Declarations.OfType<ClassDeclarationSyntax>().ToDictionary(
+            declaration => declaration.Identifier.Text, StringComparer.OrdinalIgnoreCase);
+        var fieldsByClass = AstClassMethodSupport.CollectFieldNamesByClass(classDeclarations);
         foreach (var classDeclaration in classes.Values)
         {
             for (var current = classDeclaration; current is not null; current = current.BaseType is not null && classes.TryGetValue(current.BaseType.Identifier.Text, out var baseClass) ? baseClass : null)
@@ -508,10 +590,10 @@ public static class AstCompiler
                 }
             }
         }
-        foreach (var classDeclaration in unit.Declarations.OfType<ClassDeclarationSyntax>())
+        foreach (var classDeclaration in packageDeclarations.OfType<ClassDeclarationSyntax>())
             symbols.Declare(new TypeSymbol(classDeclaration.Identifier.Text, typeof(object), XpTypeSymbol.User(classDeclaration.Identifier.Text))
             { IsUserDefinedValueType = userDefinedValueTypes.Contains(classDeclaration.Identifier.Text) });
-        foreach (var procedure in unit.Declarations.OfType<SubDeclarationSyntax>())
+        foreach (var procedure in packageDeclarations.OfType<SubDeclarationSyntax>())
         {
             var parameterTypes = procedure.Parameters.Select(parameter => ResolveParameterType(parameter, symbols)).ToArray();
             var types = parameterTypes.Select(type => type.RuntimeType).ToArray();
@@ -520,7 +602,7 @@ public static class AstCompiler
                 ParameterTypeNames = procedure.Parameters.Select(SourceParameterTypeName).ToArray() });
             DeclareOptionalSignatures(symbols, procedure.Identifier.Text, typeof(void), procedure.Parameters, isUserDefined: true);
         }
-        foreach (var procedure in unit.Declarations.OfType<FunctionDeclarationSyntax>())
+        foreach (var procedure in packageDeclarations.OfType<FunctionDeclarationSyntax>())
         {
             var parameterTypes = procedure.Parameters.Select(parameter => ResolveParameterType(parameter, symbols)).ToArray();
             var types = parameterTypes.Select(type => type.RuntimeType).ToArray();
@@ -531,7 +613,7 @@ public static class AstCompiler
                 ParameterTypeNames = procedure.Parameters.Select(SourceParameterTypeName).ToArray() });
             DeclareOptionalSignatures(symbols, procedure.Identifier.Text, resultType, procedure.Parameters, isUserDefined: true);
         }
-        var enumDeclarations = unit.Declarations.OfType<EnumDeclarationSyntax>().ToArray();
+        var enumDeclarations = packageDeclarations.OfType<EnumDeclarationSyntax>().ToArray();
         foreach (var enumDeclaration in enumDeclarations)
         {
             symbols.Declare(new VariableSymbol(enumDeclaration.Identifier.Text, typeof(object), XpTypeSymbol.User(enumDeclaration.Identifier.Text)));
@@ -543,7 +625,6 @@ public static class AstCompiler
         }
         foreach (var compatibilityName in AstObjectSupportRegistry.CompatibilityNames)
             symbols.Declare(new VariableSymbol(compatibilityName, typeof(object), XpTypeSymbol.Variant));
-        symbols.Declare(new TypeSymbol("XPJsonSchema", typeof(object), XpTypeSymbol.User("XPJsonSchema")));
         if (usesNotesRuntime)
         {
             AstNotesRuntimeSurfaceSupport.ImportTypedRuntimeSurfaces(symbols);
@@ -568,12 +649,6 @@ public static class AstCompiler
             DeclareNativeStatic(symbols, "XPScriptNotes.RecycleForReplacement", [typeof(object), typeof(object)], "XPScriptNotes.RecycleForReplacement");
             DeclareNativeStatic(symbols, "XPScriptNotes.NormalizeObjectResult", [typeof(object)], "XPScriptNotes.NormalizeObjectResult");
             DeclareNativeStatic(symbols, "XPScriptNotes.NothingValue", [], "XPScriptNotes.NothingValue");
-            symbols.Declare(new TypeSymbol("XPScriptNotesValueApi", typeof(object), XpTypeSymbol.User("XPScriptNotesValueApi")));
-            symbols.Declare(new VariableSymbol("XPScriptNotesValueApi", typeof(object), XpTypeSymbol.User("XPScriptNotesValueApi")));
-            DeclareNativeStatic(symbols, "XPScriptNotesValueApi.GetItemValues", [typeof(object)], "XPScriptNotesValueApi.GetItemValues");
-            DeclareNativeStatic(symbols, "XPScriptNotesValueApi.GetItemValueAt", [typeof(object), typeof(object)], "XPScriptNotesValueApi.GetItemValueAt");
-            DeclareNativeStatic(symbols, "XPScriptNotesValueApi.GetDocumentItemValues", [typeof(object), typeof(object)], "XPScriptNotesValueApi.GetDocumentItemValues");
-            DeclareNativeStatic(symbols, "XPScriptNotesValueApi.GetDocumentItemValueAt", [typeof(object), typeof(object), typeof(object)], "XPScriptNotesValueApi.GetDocumentItemValueAt");
         }
         symbols.Declare(new TypeSymbol("XPScriptIncrementRuntime", typeof(object), XpTypeSymbol.User("XPScriptIncrementRuntime")));
         symbols.Declare(new VariableSymbol("XPScriptIncrementRuntime", typeof(object), XpTypeSymbol.User("XPScriptIncrementRuntime")));
@@ -595,6 +670,8 @@ public static class AstCompiler
             unit.Declarations.OfType<ModuleFieldDeclarationSyntax>().SelectMany(declaration => declaration.Fields), symbols);
         foreach (var field in moduleFieldStorage)
             symbols.Declare(field.Symbol);
+        foreach (var field in moduleFieldStorage)
+            symbols.Declare(new FieldSymbol(field.Symbol.Name, field.Symbol.Type, field.Symbol.SemanticType) { IsModuleField = true });
         foreach (var array in moduleArrayDeclarations)
             if (!symbols.LookupAll(array.Identifier.Text).Any())
             {
@@ -609,6 +686,11 @@ public static class AstCompiler
                     XpTypeSymbol.ArrayOf(elementSemanticType, dimensions))
                 { IsDynamicArray = array.ArrayBounds.Count == 0 });
             }
+        foreach (var field in moduleArrayDeclarations)
+        {
+            if (symbols.TryLookup(field.Identifier.Text, out var symbol) && symbol is VariableSymbol variable)
+                symbols.Declare(new FieldSymbol(variable.Name, variable.Type, variable.SemanticType) { IsModuleField = true });
+        }
         foreach (var match in allConstants)
             symbols.Declare(new VariableSymbol(match.Name, typeof(object), XpTypeSymbol.Variant));
         foreach (var typeName in AstObjectSupportRegistry.VariantTypeNames)
@@ -664,7 +746,6 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("CBool", typeof(bool), [typeof(object)], XpTypeSymbol.FromClr(typeof(bool)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Chr", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Asc", typeof(long), [typeof(object)], XpTypeSymbol.FromClr(typeof(long)), [XpTypeSymbol.Variant]));
-        symbols.Declare(new FunctionSymbol("Replace", typeof(string), [typeof(string), typeof(string), typeof(string)]));
         symbols.Declare(new FunctionSymbol("InStr", typeof(long), [typeof(object), typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(long)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("InStr", typeof(long), [typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(long)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("JsonStringify", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
@@ -717,6 +798,12 @@ public static class AstCompiler
         symbols.Declare(new FunctionSymbol("Trim", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("UCase", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("LCase", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
+        // Keep all arities of LotusScript Replace available to overload resolution.
+        // The runtime supplies defaults for start, count, and compare, but the
+        // bound call emitter requires an explicit signature for each source arity.
+        for (var argumentCount = 3; argumentCount <= 6; argumentCount++)
+            DeclareNativeStatic(symbols, "Replace", Enumerable.Repeat(typeof(object), argumentCount).ToArray(), "XPScriptRuntime.Replace",
+                XpTypeSymbol.FromClr(typeof(string)));
         symbols.Declare(new FunctionSymbol("ArraySort", typeof(object), [typeof(object)], XpTypeSymbol.Variant, [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Join", typeof(string), [typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant]));
         symbols.Declare(new FunctionSymbol("Join", typeof(string), [typeof(object), typeof(object)], XpTypeSymbol.FromClr(typeof(string)), [XpTypeSymbol.Variant, XpTypeSymbol.Variant]));
@@ -877,10 +964,17 @@ public static class AstCompiler
         var moduleInitializerAssignments = new List<string>();
         var moduleInitializerEmitter = new BoundExpressionEmitter();
         var moduleFieldsByName = moduleFieldStorage.ToDictionary(field => field.Symbol.Name, StringComparer.OrdinalIgnoreCase);
-        foreach (var moduleFieldDeclaration in unit.Declarations.OfType<ModuleFieldDeclarationSyntax>())
+        var moduleFieldSources = new Dictionary<ModuleFieldDeclaratorSyntax, (string SourcePath, string Source)>(ReferenceEqualityComparer.Instance);
+        foreach (var fragment in sourcePackageSyntax.SourceFragments)
+            foreach (var declarator in fragment.Syntax.Declarations.OfType<ModuleFieldDeclarationSyntax>().SelectMany(item => item.Fields))
+                moduleFieldSources[declarator] = (fragment.SourcePath, fragment.Source);
+        foreach (var moduleFieldDeclaration in packageDeclarations.OfType<ModuleFieldDeclarationSyntax>())
         foreach (var declarator in moduleFieldDeclaration.Fields)
         {
             if (declarator.Initializer is null || !moduleFieldsByName.TryGetValue(declarator.Identifier.Text, out var field)) continue;
+            var initializerSource = moduleFieldSources.TryGetValue(declarator, out var owner)
+                ? owner
+                : (SourcePath: sourcePath, Source: fullSource);
             string initializer;
             if (field.Symbol.TypedInitializerLiteral is { } literal)
                 initializer = literal;
@@ -889,21 +983,22 @@ public static class AstCompiler
                 var binder = new ExpressionBinder(symbols);
                 var bound = binder.Bind(declarator.Initializer);
                 if (binder.Diagnostics.Count > 0)
-                    throw SyntaxDiagnosticException(binder.Diagnostics[0], sourcePath, source, fullSource);
+                    throw SyntaxDiagnosticException(binder.Diagnostics[0], initializerSource.SourcePath,
+                        initializerSource.Source, initializerSource.Source);
                 if (bound.Type == typeof(void))
-                    throw MappedDiagnostic(declarator.Initializer.Span, sourcePath, fullSource,
+                    throw MappedDiagnostic(declarator.Initializer.Span, initializerSource.SourcePath, initializerSource.Source,
                         $"Module initializer for '{declarator.Identifier.Text}' must produce a value.",
                         CompilerDiagnosticCodes.TypeMismatch);
                 if (field.Symbol.HasTypedStorage &&
                     AstNotesRuntimeSurfaceSupport.IsTypedLocalType(field.Symbol.SemanticType?.Name ?? string.Empty) &&
                     !symbols.ClassifyConversion(bound.SemanticType, field.Symbol.SemanticType!).IsIdentity)
-                    throw MappedDiagnostic(declarator.Initializer.Span, sourcePath, fullSource,
+                    throw MappedDiagnostic(declarator.Initializer.Span, initializerSource.SourcePath, initializerSource.Source,
                         $"Module initializer for Notes field '{declarator.Identifier.Text}' must return '{field.Symbol.SemanticType!.Name}'.",
                         CompilerDiagnosticCodes.TypeMismatch);
                 if (field.Symbol.HasTypedStorage &&
                     !AstNotesRuntimeSurfaceSupport.IsTypedLocalType(field.Symbol.SemanticType?.Name ?? string.Empty) &&
                     !symbols.ClassifyConversion(bound.SemanticType, field.Symbol.SemanticType!).IsImplicit)
-                    throw MappedDiagnostic(declarator.Initializer.Span, sourcePath, fullSource,
+                    throw MappedDiagnostic(declarator.Initializer.Span, initializerSource.SourcePath, initializerSource.Source,
                         $"Cannot assign {bound.SemanticType.Name} to {field.Symbol.SemanticType!.Name}.",
                         CompilerDiagnosticCodes.TypeMismatch);
                 initializer = moduleInitializerEmitter.Emit(bound);
@@ -935,42 +1030,63 @@ public static class AstCompiler
         foreach (var arity in typeArrayFields.Values.SelectMany(fields => fields.Values)
                      .Where(field => !field.IsDynamic).Select(field => 2 + field.Rank * 2).Distinct())
             DeclareNativeStatic(symbols, "XPTypeArrayRuntime.Create", Enumerable.Repeat(typeof(object), arity).ToArray(), "XPTypeArrayRuntime.Create");
-        var emittedClassMembers = classes.Values.ToDictionary(
+        var emittedClassMembers = unit.Declarations.OfType<ClassDeclarationSyntax>().ToDictionary(
             classDeclaration => classDeclaration.Identifier.Text,
             classDeclaration => AstClassMethodSupport.Emit(classDeclaration, symbols, sourcePath, fullSource, includeResult.Map,
-                fieldsByClass[classDeclaration.Identifier.Text], classes, optionBase),
+                fieldsByClass[classDeclaration.Identifier.Text], classDeclarations, optionBase, classSourceContexts),
             StringComparer.OrdinalIgnoreCase);
         // Bind every procedure in its own scope; declarations are registered
         // before bodies so forward calls and recursion see real signatures.
         var methods = new List<BoundMethodDefinition>();
+        var methodSources = new Dictionary<BoundMethodDefinition, (string Source, string SourcePath, SourceMap SourceMap)>();
+        var procedureSources = new Dictionary<SyntaxNode, (string Source, string SourcePath, SourceMap SourceMap)>(ReferenceEqualityComparer.Instance);
+        foreach (var fragment in sourcePackageSyntax.SourceFragments)
+            foreach (var procedure in fragment.Syntax.Declarations.Where(item => item is SubDeclarationSyntax or FunctionDeclarationSyntax))
+                procedureSources[procedure] = (fragment.Source, fragment.SourcePath,
+                    new SourceMap(fragment.Source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n')
+                        .Select((line, index) => new SourceMap.Location(fragment.SourcePath, index + 1, line)).ToArray()));
         // Keep module/class declarations in the semantic cache context, but
         // remove procedure bodies so an unrelated edit does not invalidate
         // every procedure in the compilation unit.
-        var semanticContextBuilder = new StringBuilder(source);
-        foreach (var procedure in unit.Declarations.Where(item => item is SubDeclarationSyntax or FunctionDeclarationSyntax))
+        var semanticContextBuilder = new StringBuilder();
+        foreach (var fragment in sourcePackageSyntax.SourceFragments)
         {
-            var span = procedure.Span;
-            if (span.Start < 0 || span.End > semanticContextBuilder.Length) continue;
-            for (var index = span.Start; index < span.End; index++)
-                if (semanticContextBuilder[index] is not '\r' and not '\n') semanticContextBuilder[index] = ' ';
+            var fragmentContext = new StringBuilder(fragment.Source);
+            foreach (var procedure in fragment.Syntax.Declarations.Where(item => item is SubDeclarationSyntax or FunctionDeclarationSyntax))
+            {
+                var span = procedure.Span;
+                if (span.Start < 0 || span.End > fragmentContext.Length) continue;
+                for (var index = span.Start; index < span.End; index++)
+                    if (fragmentContext[index] is not '\r' and not '\n') fragmentContext[index] = ' ';
+            }
+            semanticContextBuilder.Append("\n// SOURCE:").Append(fragment.SourcePath).Append('\n').Append(fragmentContext);
         }
+        if (semanticContextBuilder.Length == 0)
+            semanticContextBuilder.Append(source);
         // Declaration-level preprocessing can blank the source prefix before
         // the parser sees it. Preserve module constants from the preprocessed
         // full source explicitly so their consumers invalidate correctly.
-        foreach (var moduleConstant in allConstants)
-            semanticContextBuilder.Append('\n').Append("Const ").Append(moduleConstant.Name).Append(" = ").Append(moduleConstant.Value);
+        foreach (var fragment in sourcePackageSyntax.SourceFragments)
+        foreach (var moduleConstant in fragment.Syntax.Declarations.OfType<ApplicationConstDeclarationSyntax>()
+                     .Where(declaration => declaration.Identifier is not null && declaration.Value is not null))
+            semanticContextBuilder.Append("\n// MODULE-CONST:").Append(fragment.SourcePath).Append(':')
+                .Append(moduleConstant.Identifier!.Text).Append('=').Append(moduleConstant.Value);
         var semanticContext = semanticContextBuilder.ToString();
         // Reserve a generated result name against every source identifier,
         // including parameters and declarations not yet bound.
         var identifiers = new Lexer(source).Lex().Select(token => token.Text).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var resultName = "__xpsFunctionResult";
         while (identifiers.Contains(resultName)) resultName += "_";
-        foreach (var item in unit.Declarations.Where(item => item is SubDeclarationSyntax or FunctionDeclarationSyntax))
+        foreach (var item in packageDeclarations.Where(item => item is SubDeclarationSyntax or FunctionDeclarationSyntax))
         {
             var procedureSub = item as SubDeclarationSyntax;
             var procedureFunction = item as FunctionDeclarationSyntax;
             var procedureParameters = procedureSub?.Parameters ?? procedureFunction!.Parameters;
-            ValidateOptionalDeclarations(procedureParameters, sourcePath, fullSource);
+            (string Source, string SourcePath, SourceMap SourceMap) procedureSource =
+                procedureSources.TryGetValue(item, out var ownedProcedureSource)
+                    ? ownedProcedureSource
+                    : (source, sourcePath, includeResult.Map);
+            ValidateOptionalDeclarations(procedureParameters, procedureSource.SourcePath, procedureSource.Source);
             var scope = symbols.CreateChildScope();
             var parameters = procedureParameters.Select(parameter =>
             {
@@ -991,7 +1107,7 @@ public static class AstCompiler
                 semanticReturnType, procedureFunction?.Identifier.Text, result,
                 (procedureSub?.Identifier.Text ?? procedureFunction!.Identifier.Text).ToUpperInvariant() +
                 "(" + string.Join(",", parameters.Select(parameter => (parameter.IsByRef ? "ref:" : "value:") + parameter.Type.FullName + ":" + parameter.SemanticType?.Name)) + ")",
-                sourcePath, source, fullSource, allowDynamicConversions: allowDynamicMembers,
+                procedureSource.SourcePath, procedureSource.Source, procedureSource.Source, allowDynamicConversions: allowDynamicMembers,
                 dependencies: includeResult.Dependencies, semanticContext: semanticContext, optionBase: optionBase,
                 typeArrayFields: typeArrayFields, userDefinedValueTypes: userDefinedValueTypes);
             var name = procedureSub?.Identifier.Text ?? procedureFunction!.Identifier.Text;
@@ -1002,7 +1118,10 @@ public static class AstCompiler
                 name = "__xps_application_main";
             else if (guardPlainMain && name.Equals("Main", StringComparison.OrdinalIgnoreCase))
                 name = "__xps_console_main";
+            else if (sourcePackageSyntax.TopLevelStatements.Count > 0 && name.Equals("Main", StringComparison.OrdinalIgnoreCase))
+                name = "__xps_user_main";
             methods.Add(new BoundMethodDefinition(name, returnType, parameters, bound, false, semanticReturnType));
+            methodSources[methods[^1]] = procedureSource;
             var defaults = new BoundExpression?[parameters.Length];
             // Defaults are expressions in the procedure's declaration scope:
             // an earlier parameter may be referenced, while locals and later
@@ -1017,10 +1136,11 @@ public static class AstCompiler
                     : new BoundLiteralExpression(type.IsArray ? null : parameters[i].Type == typeof(string) ? "" :
                         parameters[i].Type.IsValueType ? Activator.CreateInstance(parameters[i].Type) : null, parameters[i].Type, type);
                 if (defaultBinder.Diagnostics.Count > 0)
-                    throw SyntaxDiagnosticException(defaultBinder.Diagnostics[0], sourcePath, source, fullSource);
+                    throw SyntaxDiagnosticException(defaultBinder.Diagnostics[0], procedureSource.SourcePath,
+                        procedureSource.Source, procedureSource.Source);
                 var conversion = scope.ClassifyConversion(value.SemanticType, type);
                 if (!conversion.IsImplicit)
-                    throw MappedDiagnostic(procedureParameters[i].Span, sourcePath, fullSource,
+                    throw MappedDiagnostic(procedureParameters[i].Span, procedureSource.SourcePath, procedureSource.Source,
                         $"Default value for Optional parameter '{parameters[i].Name}' is incompatible with its type.",
                         CompilerDiagnosticCodes.TypeMismatch);
                 defaults[i] = conversion.IsIdentity ? value : new BoundConversionExpression(value, type, conversion) { Span = value.Span };
@@ -1029,10 +1149,47 @@ public static class AstCompiler
             // they never manufacture a default return or skip procedure work.
             for (var count = parameters.Length - 1; count >= 0 && procedureParameters[count].IsOptional; count--)
                 methods.Add(OptionalCallLowering.Forward(name, returnType, parameters, defaults, count));
+            foreach (var forwarding in methods.Where(method => method.IsOptionalForwarding &&
+                         method.Name.Equals(name, StringComparison.OrdinalIgnoreCase) &&
+                         method.Parameters.Count < parameters.Length && !methodSources.ContainsKey(method)))
+                methodSources[forwarding] = procedureSource;
+        }
+        var topLevelMethodName = "__xps_module_main";
+        var topLevelMethodNames = new List<string>();
+        if (sourcePackageSyntax.TopLevelStatements.Count > 0)
+        {
+            var topScope = symbols.CreateChildScope();
+            var statementSources = sourcePackageSyntax.OrderedTopLevelStatements
+                .Select(topLevel => (Statement: topLevel.Statement,
+                    Owner: topLevelStatementSources.TryGetValue(topLevel.Statement, out var owner)
+                        ? owner
+                        : (Source: source, SourcePath: sourcePath, SourceMap: includeResult.Map)))
+                .ToArray();
+            var boundTopLevelStatements = new List<BoundStatement>();
+            for (var start = 0; start < statementSources.Length;)
+            {
+                var owner = statementSources[start].Owner;
+                var end = start + 1;
+                while (end < statementSources.Length &&
+                       string.Equals(statementSources[end].Owner.SourcePath, owner.SourcePath, StringComparison.OrdinalIgnoreCase) &&
+                       string.Equals(statementSources[end].Owner.Source, owner.Source, StringComparison.Ordinal))
+                    end++;
+                var statements = statementSources[start..end].Select(item => item.Statement).ToArray();
+                var bound = BindProcedure(statements, topScope, [], null, null, null,
+                    "MODULE(" + owner.SourcePath + ")", owner.SourcePath, owner.Source, owner.Source,
+                    allowDynamicConversions: allowDynamicMembers, dependencies: includeResult.Dependencies,
+                    semanticContext: semanticContext, optionBase: optionBase,
+                    typeArrayFields: typeArrayFields, userDefinedValueTypes: userDefinedValueTypes);
+                var methodNameForOwner = topLevelMethodNames.Count == 0 ? topLevelMethodName : topLevelMethodName + "_" + topLevelMethodNames.Count;
+                topLevelMethodNames.Add(methodNameForOwner);
+                var topMethod = new BoundMethodDefinition(methodNameForOwner, typeof(void), [], bound);
+                methods.Add(topMethod);
+                methodSources[topMethod] = owner;
+                start = end;
+            }
         }
         phaseTiming.Mark("binding");
-        var declarationName = sub?.Identifier.Text ?? function!.Identifier.Text;
-        var methodName = declarationName;
+        var methodName = sub?.Identifier.Text ?? function?.Identifier.Text ?? topLevelMethodName;
         var usesMacDesktopUi = runtimeFeatures.Ui &&
             AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(runtimeSyntax, "UIForm") &&
             methodName.Equals("Main", StringComparison.OrdinalIgnoreCase) &&
@@ -1044,7 +1201,7 @@ public static class AstCompiler
         string body;
         try
         {
-            body = new BoundCompilationUnitEmitter().EmitMembersWithSourceTracking(methods, source, sourcePath, includeResult.Map);
+            body = new BoundCompilationUnitEmitter().EmitMembersWithSourceTracking(methods, source, sourcePath, includeResult.Map, methodSources);
         }
         catch (BoundEmissionException ex)
         {
@@ -1076,24 +1233,34 @@ public static class AstCompiler
             """;
         var applicationMain = methods.Any(m => m.Name == "__xps_application_main" && m.Parameters.Count == 0 && m.ReturnType == typeof(void))
             ? "__xps_application_main();" : "";
+        var userMainCall = methods.Any(method => method.Name == "__xps_user_main" && method.Parameters.Count == 0 && method.ReturnType == typeof(void))
+            ? "__xps_user_main();" : "";
+        var rootBytes = File.ReadAllBytes(sourcePath);
+        var charsetName = physicalSyntaxFiles.FirstOrDefault(file => Path.GetFullPath(file.Path).Equals(Path.GetFullPath(sourcePath), StringComparison.OrdinalIgnoreCase))?.Syntax?.CharsetDeclaration?.Name
+            ?? "utf-8";
+        var charsetInitialization = "XPScriptRuntime.SetCharset(" + Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(charsetName, true) + ");";
         var applicationMainWithCompletion = "try { " + applicationMain + " } finally { XPScriptDebugRuntime.Complete(); }";
+        var moduleMainCall = string.Join(" ", topLevelMethodNames.Select(name => name + "();"));
         var entryPoint = usesMacDesktopUi
             ? "public static void Main() { try { if (OperatingSystem.IsMacOS()) { var host = Type.GetType(\"XPScript.UI.Desktop.DesktopFormLifecycleHost, XPScript.UI.Desktop\", throwOnError: true)!; host.GetMethod(\"RunMacOS\")!.Invoke(null, new object[] { (Action)__xps_ui_main }); } else __xps_ui_main(); } finally { XPScriptDebugRuntime.Complete(); } }"
             : usesApplication
-            ? "public static void Main(string[] args) { XPScriptRuntime.SetArgs(args); XPScriptApplicationRuntime.SetArgs(args); " +
-                (reportsConsoleErrors ? "try { " + applicationMainWithCompletion + " } " + consoleErrorHandler : applicationMainWithCompletion) + " }"
+            ? "public static void Main(string[] args) { " + charsetInitialization + " XPScriptRuntime.SetArgs(args); XPScriptApplicationRuntime.SetArgs(args); " +
+                (reportsConsoleErrors ? "try { " + moduleMainCall + " " + applicationMainWithCompletion + " } " + consoleErrorHandler : moduleMainCall + " " + applicationMainWithCompletion) + " }"
             : guardPlainMain
-            ? "public static void Main() { try { try { __xps_console_main(); } finally { XPScriptDebugRuntime.Complete(); } } " + consoleErrorHandler + " }"
-            : methodName.Equals("Main", StringComparison.OrdinalIgnoreCase) ? string.Empty : "    public static void Main() { }\n";
+            ? "public static void Main() { " + charsetInitialization + " try { try { " + moduleMainCall + " __xps_console_main(); } finally { XPScriptDebugRuntime.Complete(); } } " + consoleErrorHandler + " }"
+            : methodName.Equals("Main", StringComparison.OrdinalIgnoreCase) && moduleMainCall.Length == 0 ? string.Empty
+            : moduleMainCall.Length > 0 ? "public static void Main() { " + charsetInitialization + " try { try { " + moduleMainCall + " " + userMainCall + " } finally { XPScriptDebugRuntime.Complete(); } } " + consoleErrorHandler + " }"
+            : "    public static void Main() { }\n";
         var androidEntryPoint = runtimeIdentifier is "android-arm64" or "android-x64"
             ? usesApplication
                 ? "public static void __xps_android_entry(string[] args) { XPScriptRuntime.SetArgs(args); XPScriptApplicationRuntime.SetArgs(args); " +
-                    applicationMainWithCompletion + " }"
-                : $"public static void __xps_android_entry(string[] args) {{ XPScriptRuntime.SetArgs(args); try {{ {methodName}(); }} finally {{ XPScriptDebugRuntime.Complete(); }} }}"
+                    "try { " + moduleMainCall + " " + applicationMainWithCompletion + " } finally { XPScriptDebugRuntime.Complete(); } }"
+                : $"public static void __xps_android_entry(string[] args) {{ XPScriptRuntime.SetArgs(args); try {{ {moduleMainCall} {methodName}(); }} finally {{ XPScriptDebugRuntime.Complete(); }} }}"
             : string.Empty;
         var optionCompareNoCase = runtimeSyntax.Declarations.OfType<OptionCompareDeclarationSyntax>().Any(option => option.IsNoCase);
         var finalizerTestMode = string.Equals(Environment.GetEnvironmentVariable("XPSCRIPT_AST_FINALIZER_TEST"), "1", StringComparison.Ordinal);
         var startupStatements = new List<string>();
+        startupStatements.Add(charsetInitialization);
         if (AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(runtimeSyntax, "XPImage") || AstSpreadsheetSupport.UsesSpreadsheet(runtimeSyntax))
             startupStatements.Add("XPScriptFileSystemRuntime.SetScriptDirectory(" + Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(Path.GetDirectoryName(Path.GetFullPath(sourcePath))!, true) + ");");
         if (finalizerTestMode) startupStatements.Add("AstFinalizerTestHook.Enable();");
@@ -1145,7 +1312,7 @@ public static class AstCompiler
             }
             // Script classes are assembly-local implementation types, like the native
             // runtime types exposed by their fields and accessor signatures.
-            var constructorBody = AstClassConstructorSupport.Emit(classDeclaration, symbols, sourcePath, fullSource);
+            var constructorBody = AstClassConstructorSupport.Emit(classDeclaration, symbols, sourcePath, fullSource, classSourceContexts);
             // Non-virtual cleanup is bound to the constructor's completed ancestry;
             // never dispatch Delete or a not-yet-initialized derived override here.
             var constructionCleanup = classDeclaration.BaseType is null
@@ -1219,7 +1386,7 @@ using XpJsonElement = XPScriptJsonElement;
 {{(usesArchive ? ArchiveRuntimeSource.Code + ArchiveMemoryRuntimeSource.Code + ArchiveIteratorRuntimeSource.Code : "")}}
 {{(usesExtendedArchive ? ArchiveExtendedReaderRuntimeSource.Code + ArchiveExtendedWriterRuntimeSource.Code + ArchiveExtendedWriterFactoryRuntimeSource.Code : "")}}
 {{(usesNetworkTools ? NetworkToolsRuntimeSource.Code : "")}}
-{{((usesJsonSchemaRuntime || usesAi) ? JsonSchemaRuntimeSource.Code : "")}}
+{{((usesJsonSchemaRuntime || usesUIFormSchema || usesAi) ? JsonSchemaRuntimeSource.Code : "")}}
 {{AstRuntimeSource.Code}}
 {{(usesNotesRuntime ? NotesRuntimeSourceBuilder.Build() : "")}}
 {{OperatorArrayCompatibilityRuntimeSource.Code}}
@@ -1998,9 +2165,6 @@ internal static class Program
             generated += Environment.NewLine + XPImageArrayRuntimeSource.Code;
         if (usesNetworkTools)
             generated = NetworkToolsPhase2RuntimePostProcessor.Transform(generated);
-        generated = generated.Replace("XPJsonSchema.", "XPScriptJsonSchema.", StringComparison.Ordinal);
-        generated = generated.Replace("((XPScriptJsonSchema)(XPJsonSchema)).Parse", "XPScriptJsonSchema.Parse", StringComparison.Ordinal)
-            .Replace("((XPScriptJsonSchema)(XPJsonSchema)).FromJson", "XPScriptJsonSchema.FromJson", StringComparison.Ordinal);
         generated += Environment.NewLine + AstHttpSupport.ExceptionCode;
         if (runtimeFeatures.Ui && AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(runtimeSyntax, "UIForm"))
         {
@@ -2109,7 +2273,7 @@ internal static class Program
                     "    public List<string> Options { get; } = [];\n    public string ValidationError { get; internal set; } = string.Empty;\n", StringComparison.Ordinal);
             generated = new UIFormEventDispatcherPostProcessor().Transform(generated);
         }
-        if (Regex.IsMatch(generated, @"\bXPScriptJson(?:Schema|ValidationResult)\b") &&
+        if (usesUIFormSchema &&
             !generated.Contains("internal sealed class XPScriptJsonSchema", StringComparison.Ordinal))
             generated += Environment.NewLine + JsonSchemaRuntimeSource.Code;
         if (generatedSourceTransform is not null)
@@ -2141,7 +2305,7 @@ internal static class Program
         new NativeDependencyPackager(runtimeIdentifier ?? CompilerDriver.CurrentRuntimeIdentifier()).Stage(sourcePath, outputDirectory, nativeDependencies);
         if (!emitSourceOnly)
             PersistentAstCompilationCache.Store(outputDirectory, sourcePath, source, includeResult,
-                runtimeIdentifier, securityMode, restricted, sourceRoots, sourcePreprocessors, embedAssets, emitSourceOnly,
+                runtimeIdentifier, securityMode, restricted, sourceRoots, embedAssets, emitSourceOnly,
                 generatedSourceTransform is not null, outputResult);
         return outputResult;
     }
@@ -2238,6 +2402,21 @@ internal static class Program
         return source[start..end] + normalizeSource[..normalizeEnd];
     }
 
+    private static IReadOnlyDictionary<ClassDeclarationSyntax, AstClassMethodSupport.SourceContext> BuildClassSourceContexts(
+        CompilationUnitSyntax packageSyntax)
+    {
+        var contexts = new Dictionary<ClassDeclarationSyntax, AstClassMethodSupport.SourceContext>(ReferenceEqualityComparer.Instance);
+        foreach (var fragment in packageSyntax.SourceFragments)
+        {
+            var normalizedSource = fragment.Source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+            var sourceMap = new SourceMap(normalizedSource.Split('\n')
+                .Select((line, index) => new SourceMap.Location(fragment.SourcePath, index + 1, line)).ToArray());
+            foreach (var declaration in fragment.Syntax.Declarations.OfType<ClassDeclarationSyntax>())
+                contexts[declaration] = new AstClassMethodSupport.SourceContext(fragment.SourcePath, fragment.Source, sourceMap);
+        }
+        return contexts;
+    }
+
     internal static IReadOnlyList<BoundStatement> BindProcedure(IReadOnlyList<StatementSyntax> procedureStatements, SymbolTable scope,
         IReadOnlyList<ParameterSymbol> parameters, XpTypeSymbol? returnType, string? functionName, LocalSymbol? result,
         string identity, string sourcePath, string transformedSource, string fullSource, bool allowDynamicConversions = true,
@@ -2283,23 +2462,34 @@ internal static class Program
                     throw MappedDiagnosticFromTransformed(control.Span, sourcePath, transformedSource, fullSource, $"Unknown label '{target.Text}'.");
             }
             ValidateLoopEntryTransfers(procedureStatements, labels, sourcePath, transformedSource, fullSource);
-            var hasGoSub = FlattenStatements(procedureStatements).OfType<GoToStatementSyntax>().Any(item => item.IsGoSub);
-            var topLevelLabels = hasGoSub
+            var goSubTargets = FlattenStatements(procedureStatements).OfType<GoToStatementSyntax>()
+                .Where(item => item.IsGoSub)
+                .Select(item => item.Target.Text)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var topLevelLabels = goSubTargets.Count > 0
                 ? procedureStatements
                     .Select((statement, index) => (statement, index))
-                    .Where(item => item.statement is LabelStatementSyntax)
+                    .Where(item => item.statement is LabelStatementSyntax label && goSubTargets.Contains(label.Identifier.Text))
                     .Select(item => (Label: (LabelStatementSyntax)item.statement, item.index))
                     .ToArray()
                 : [];
-            var mainSyntax = topLevelLabels.Length == 0
-                ? procedureStatements
-                : procedureStatements.Take(topLevelLabels[0].index).ToArray();
+            var goSubLabels = topLevelLabels.Select(item => item.Label.Identifier.Text)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var mainSyntax = new List<StatementSyntax>();
             var helperSyntax = new Dictionary<string, IReadOnlyList<StatementSyntax>>(StringComparer.OrdinalIgnoreCase);
-            for (var i = 0; i < topLevelLabels.Length; i++)
+            for (var index = 0; index < procedureStatements.Count;)
             {
-                var start = topLevelLabels[i].index + 1;
-                var end = i + 1 < topLevelLabels.Length ? topLevelLabels[i + 1].index : procedureStatements.Count;
-                helperSyntax[topLevelLabels[i].Label.Identifier.Text] = procedureStatements.Skip(start).Take(end - start).ToArray();
+                if (procedureStatements[index] is LabelStatementSyntax label && goSubLabels.Contains(label.Identifier.Text))
+                {
+                    var end = index + 1;
+                    while (end < procedureStatements.Count && procedureStatements[end] is not LabelStatementSyntax)
+                        end++;
+                    helperSyntax[label.Identifier.Text] = procedureStatements.Skip(index + 1).Take(end - index - 1).ToArray();
+                    index = end;
+                    continue;
+                }
+                mainSyntax.Add(procedureStatements[index]);
+                index++;
             }
             foreach (var transfer in FlattenStatements(mainSyntax).OfType<GoToStatementSyntax>().Where(item => item.IsGoSub))
                 if (!helperSyntax.ContainsKey(transfer.Target.Text))
@@ -2314,19 +2504,43 @@ internal static class Program
             var bindingHelpers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             IReadOnlyList<BoundStatement> InlineErrorHandlers(IReadOnlyList<BoundStatement> statements)
             {
-                var result = statements.ToList();
-                var existing = BoundStatementTraversal.Descendants(result).OfType<BoundLabelStatement>()
+                var inlinedStatements = statements.ToList();
+                var existing = BoundStatementTraversal.Descendants(inlinedStatements).OfType<BoundLabelStatement>()
                     .Select(item => item.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                foreach (var handler in BoundStatementTraversal.Descendants(result).OfType<BoundOnErrorStatement>()
+                foreach (var handler in BoundStatementTraversal.Descendants(inlinedStatements).OfType<BoundOnErrorStatement>()
                              .Where(item => item.Target is not null).ToArray())
                 {
                     if (existing.Contains(handler.Target!)) continue;
-                    if (!helperSyntax.ContainsKey(handler.Target!)) continue;
-                    result.Add(new BoundLabelStatement(handler.Target!));
-                    result.AddRange(BindGoSubHelper(handler.Target!));
+                    if (helperSyntax.TryGetValue(handler.Target!, out _))
+                    {
+                        inlinedStatements.Add(new BoundLabelStatement(handler.Target!));
+                        inlinedStatements.AddRange(BindGoSubHelper(handler.Target!));
+                    }
+                    else if (labels.TryGetValue(handler.Target!, out var handlerLabel))
+                    {
+                        var handlerIndex = -1;
+                        for (var index = 0; index < procedureStatements.Count; index++)
+                            if (ReferenceEquals(procedureStatements[index], handlerLabel)) { handlerIndex = index; break; }
+                        if (handlerIndex < 0) continue;
+                        var handlerEnd = procedureStatements.Count;
+                        for (var index = handlerIndex + 1; index < procedureStatements.Count; index++)
+                        {
+                            if (procedureStatements[index] is LabelStatementSyntax) { handlerEnd = index; break; }
+                        }
+                        var handlerSyntax = procedureStatements.Skip(handlerIndex + 1).Take(handlerEnd - handlerIndex - 1).ToArray();
+                        var handlerBinder = new StatementBinder(scope, returnType, returnType is not null, allowDynamicConversions, functionName, result, identity,
+                            allowDynamicConversions: allowDynamicConversions, allowGoSubReturn: true, implicitReceiver: implicitReceiver, optionBase: optionBase,
+                            typeArrayFields: typeArrayFields, userDefinedValueTypes: userDefinedValueTypes);
+                        var handlerBound = handlerSyntax.Select(handlerBinder.Bind).OfType<BoundStatement>().ToArray();
+                        if (handlerBinder.Diagnostics.Count > 0)
+                            throw SyntaxDiagnosticsException(handlerBinder.Diagnostics, sourcePath, transformedSource, fullSource);
+                        inlinedStatements.Add(new BoundLabelStatement(handler.Target!));
+                        inlinedStatements.AddRange(handlerBound);
+                    }
+                    else continue;
                     existing.Add(handler.Target!);
                 }
-                return result;
+                return inlinedStatements;
             }
             IReadOnlyList<BoundStatement> BindGoSubHelper(string name)
             {
@@ -2798,7 +3012,7 @@ internal static class Program
         return members;
     }
 
-    private static string ModuleArrayInitializer(IReadOnlyList<IReadOnlyList<SyntaxToken>> bounds, string typeName)
+    private static string ModuleArrayInitializer(IReadOnlyList<ArrayBound> bounds, string typeName)
     {
         var elementType = typeName.Trim().ToUpperInvariant() switch
         {
@@ -2811,14 +3025,7 @@ internal static class Program
             _ => "object"
         };
         if (bounds.Count == 0) return $"System.Array.Empty<{elementType}>()";
-        var parsed = bounds.Select(tokens => Regex.Replace(string.Join(" ", tokens.Select(token => token.Text)).Trim(), @"-\s+", "-"))
-            .Select(dimension =>
-        {
-            var range = Regex.Match(dimension, @"^(?<lower>-?\d+)\s+To\s+(?<upper>-?\d+)$", RegexOptions.IgnoreCase);
-            var lower = range.Success ? long.Parse(range.Groups["lower"].Value, System.Globalization.CultureInfo.InvariantCulture) : 0L;
-            var upper = range.Success ? long.Parse(range.Groups["upper"].Value, System.Globalization.CultureInfo.InvariantCulture) : long.Parse(dimension, System.Globalization.CultureInfo.InvariantCulture);
-            return (Lower: lower, Length: checked(upper - lower + 1));
-        }).ToArray();
+        var parsed = bounds.Select(bound => (Lower: (long)bound.Lower, Length: checked((long)bound.Upper - bound.Lower + 1))).ToArray();
         var lengths = string.Join(", ", parsed.Select(item => item.Length));
         var lowers = string.Join(", ", parsed.Select(item => item.Lower));
         return $"LSArrayRuntime.CreateManaged<{elementType}>(new[] {{ {lengths} }}, new[] {{ {lowers} }})";

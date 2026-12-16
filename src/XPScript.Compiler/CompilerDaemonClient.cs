@@ -116,8 +116,7 @@ public static class CompilerDaemonClient
         bool info,
         ApplicationSecurityMode securityMode,
         bool restricted,
-        IReadOnlyList<string> sourceRoots,
-        IReadOnlyList<string> sourcePreprocessors)
+        IReadOnlyList<string> sourceRoots)
     {
         var response = await SendAsync("compileRun", new
         {
@@ -128,8 +127,7 @@ public static class CompilerDaemonClient
             info,
             securityMode = securityMode.ToString(),
             restricted,
-            sourceRoots,
-            sourcePreprocessors
+            sourceRoots
         }, TimeSpan.FromMinutes(5)).ConfigureAwait(false);
         return response is null
             ? null

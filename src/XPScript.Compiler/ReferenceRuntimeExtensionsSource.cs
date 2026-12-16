@@ -5,7 +5,7 @@ internal static class ReferenceRuntimeExtensionsSource
     public const string Code = """
 internal static class XPScriptReferenceRuntime
 {
-    private static Encoding ByteEncoding => Encoding.Default;
+    private static Encoding ByteEncoding => XPScriptRuntime.ByteEncoding;
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
 
     public static int InstrB(object? source, object? find) => InstrB(1, source, find);

@@ -1,8 +1,15 @@
 Option Base 1
 
 Dim Values() As Long
+Public FixedValues(3) As Long
+Private Matrix(-2 To 1, 4) As Double
 
 Sub Main()
+    FixedValues(1) = 2
+    FixedValues(3) = 4
+    Matrix(-2, 1) = 5
+    If LBound(FixedValues) <> 1 Or UBound(FixedValues) <> 3 Or FixedValues(1) + FixedValues(3) <> 6 Then Error 6341, "fixed module array bounds were not lowered"
+    If LBound(Matrix, 1) <> -2 Or UBound(Matrix, 1) <> 1 Or LBound(Matrix, 2) <> 1 Or UBound(Matrix, 2) <> 4 Or Matrix(-2, 1) <> 5 Then Error 6341, "multidimensional module array bounds were not lowered"
     ReDim Values(1 To 2)
     Values(1) = 7
     Values(2) = 8

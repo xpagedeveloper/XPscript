@@ -34,6 +34,27 @@ internal sealed class NativeDependencyPackager
         return result;
     }
 
+    public IReadOnlyList<Dependency> Collect(IncludeSourcePreprocessor.SourcePackage package, string rootSourcePath)
+    {
+        var result = new List<Dependency>();
+        foreach (var file in package.Files)
+        {
+            var lines = file.Source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+            foreach (var declaration in file.NativeDeclarations)
+            {
+                var lineNumber = SourceTextMap.GetPosition(file.Source, declaration.Span.Start).Line;
+                var sourceLine = lineNumber > 0 && lineNumber <= lines.Length ? lines[lineNumber - 1] : string.Empty;
+                var location = new SourceMap.Location(file.Path, lineNumber, sourceLine, file.IncludeTrace);
+                var selectedLibrary = NativeDeclareTargetSelection.Library(declaration, _runtimeIdentifier);
+                var dependency = TryCollect(selectedLibrary, location, rootSourcePath);
+                if (dependency is not null && !result.Any(x => x.DeclaredPath.Equals(dependency.DeclaredPath, StringComparison.OrdinalIgnoreCase)))
+                    result.Add(dependency);
+            }
+        }
+
+        return result;
+    }
+
     internal void Stage(string sourcePath, string outputDirectory, IReadOnlyList<Dependency> dependencies)
     {
         var sourceDirectory = Path.GetFullPath(Path.GetDirectoryName(Path.GetFullPath(sourcePath)) ?? Environment.CurrentDirectory);

@@ -10,7 +10,7 @@ internal static class CompilerSourceDocuments
             .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).Where(File.Exists);
         foreach (var source in paths)
         {
-            var id = SourceLineMarkerPreprocessor.SafeSourceId(source, rootSourcePath);
+            var id = CompilerSourceMetadata.SafeSourceId(source, rootSourcePath);
             var destination = Path.GetFullPath(Path.Combine(workspace, id));
             if (!destination.StartsWith(Path.GetFullPath(workspace) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
                 throw new CompilerException("Source document must remain inside the compiler workspace.");

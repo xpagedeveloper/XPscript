@@ -27,12 +27,8 @@ internal sealed class RunArtifactCache
 
     public static async Task<RunArtifactCache> CreateAsync(
         string sourcePath,
-        string runtimeIdentifier,
-        IReadOnlyList<string> sourcePreprocessors)
+        string runtimeIdentifier)
     {
-        if (sourcePreprocessors.Count > 0)
-            return new RunArtifactCache(false, string.Empty, string.Empty);
-
         var snapshot = await XPScriptCompilationSnapshotBuilder.CreateForRunAsync(
             sourcePath,
             runtimeIdentifier,

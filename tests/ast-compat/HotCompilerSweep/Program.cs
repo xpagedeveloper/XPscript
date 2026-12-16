@@ -5,8 +5,24 @@ var outRoot = Path.Combine(root, "out", "ast-repository-sweep");
 Directory.CreateDirectory(outRoot);
 
 string[] negativePatterns = ["-error.xps", "-invalid.xps", "-ambiguous.xps", "-duplicate.xps", "-no-match.xps"];
-static bool IsNegative(string path, string[] patterns) =>
-    patterns.Any(pattern => Path.GetFileName(path).EndsWith(pattern, StringComparison.OrdinalIgnoreCase));
+static bool IsNegative(string path, string[] patterns)
+{
+    var fileName = Path.GetFileName(path);
+    if (patterns.Any(pattern => fileName.EndsWith(pattern, StringComparison.OrdinalIgnoreCase))) return true;
+    if (fileName.Equals("compiler-errors.xps", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("compound-invalid-string-numeric.xps", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("invalid-dim-preserve.xps", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("increment-invalid-expression.xps", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("increment-invalid-literal.xps", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("increment-invalid-prefix.xps", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("increment-invalid-value-expression.xps", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("source-preprocessor-error-child.xps", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("source-preprocessor-error-root.xps", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("string-quote-invalid-html.xps", StringComparison.OrdinalIgnoreCase) ||
+        fileName.Equals("string-quote-invalid-variable.xps", StringComparison.OrdinalIgnoreCase)) return true;
+    return path.Replace('\\', '/').Contains("/samples/include-source/cycle-", StringComparison.OrdinalIgnoreCase) ||
+        path.Replace('\\', '/').EndsWith("/samples/include-source/missing.xps", StringComparison.OrdinalIgnoreCase);
+}
 
 var fullSweep = args.Any(arg => string.Equals(arg, "--full", StringComparison.OrdinalIgnoreCase));
 string[] representativeRelativePaths =
@@ -56,8 +72,8 @@ for (var index = 0; index < positive.Length; index++)
     {
         failures.Add(relative);
         var detail = ex.Message
-            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-            .FirstOrDefault()?.Trim() ?? string.Empty;
+            .Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " | ", StringComparison.Ordinal).Trim();
+        if (detail.Length > 2400) detail = detail[..2400] + "…";
         Console.WriteLine($"AST_REPOSITORY_SKIPPED_EXCEPTION={relative} type={ex.GetType().Name} detail={detail}");
         continue;
     }
@@ -73,3 +89,4 @@ foreach (var relative in failures)
     Console.WriteLine($"AST_REPOSITORY_SKIPPED={relative}");
 
 Console.WriteLine($"AST repository compile sweep completed: {positive.Length - failures.Count} scripts compiled; {failures.Count} existing compiler failures skipped; {negative.Length} named negative fixtures classified separately.");
+if (failures.Count > 0) Environment.ExitCode = 1;

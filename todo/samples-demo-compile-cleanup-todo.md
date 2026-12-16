@@ -19,7 +19,7 @@ This cleanup is intentionally separate from the AST compiler migration. Existing
 
 ## Failures discovered so far
 
-- [ ] `demo/archive/archive-extended.xps` — existing compiler returns `XPS9001` during compilation on Linux CI.
+- [ ] `demo/archive/archive-extended.xps` — AST Release compiler debug compile passed locally on Windows (2026-12-16) and Linux (WSL Ubuntu 24.04, .NET SDK 10.0.115) on 2026-12-16 after fixing `CompilerToolResolver` to return the final symlink target for `/usr/bin/dotnet`; runtime was not run because `demo/archive/example.rar` is absent. The earlier Linux SDK-resolution/XPS9001 failure is resolved. Keep this sample open until runtime input is available and the repository sweep confirms its compile classification.
 
 ## Completion
 

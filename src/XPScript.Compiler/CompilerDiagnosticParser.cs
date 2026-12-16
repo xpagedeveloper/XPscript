@@ -280,7 +280,7 @@ internal static class CompilerDiagnosticParser
                     : Path.GetFullPath(Path.Combine(rootDirectory, diagnosticSourcePath));
                 if (!Path.GetExtension(resolved).Equals(".xps", StringComparison.OrdinalIgnoreCase) || !File.Exists(resolved))
                     return currentLine;
-                text = File.ReadAllText(resolved);
+                text = XPScriptSourceText.ReadFile(resolved);
             }
             catch { return currentLine; }
         }
@@ -306,7 +306,7 @@ internal static class CompilerDiagnosticParser
                 : Path.GetFullPath(Path.Combine(rootDirectory, diagnosticSourcePath));
             if (!Path.GetExtension(resolved).Equals(".xps", StringComparison.OrdinalIgnoreCase) || !File.Exists(resolved))
                 return "";
-            return SourceLine(File.ReadAllText(resolved), line);
+            return SourceLine(XPScriptSourceText.ReadFile(resolved), line);
         }
         catch
         {

@@ -332,6 +332,16 @@ internal sealed class XPScriptNotesDocument : XPScriptNotesOwnedObject
         return Session.Api.GetItemValue(_handle, XPScriptRuntime.CStr(nameValue));
     }
 
+    public object GetItemValue(object? nameValue)
+    {
+        EnsureAlive();
+        var name = XPScriptRuntime.CStr(nameValue).Trim();
+        if (name.Length == 0) throw new XPScriptRuntimeException(5, "Notes item name cannot be empty.");
+        if (!Session.Api.TryGetFirstItemInfo(_handle, name, out var info))
+            return LSOperatorArrayRuntime.CreateArray();
+        return XPScriptNotesValueApi.CreateDocumentValues(this, info);
+    }
+
     public string GetString(object? nameValue)
     {
         EnsureAlive();

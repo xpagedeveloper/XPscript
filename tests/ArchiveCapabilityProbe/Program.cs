@@ -226,6 +226,20 @@ var topLevelArchiveGenerated = await GenerateAsync(topLevelArchiveUse, "top-leve
 if (!topLevelArchiveGenerated.Contains("internal sealed class XPScriptArchive", StringComparison.Ordinal))
     throw new Exception("An Archive type reference in a top-level statement did not include Archive runtime support.");
 
+var includedArchivePath = Path.Combine(workspace, "included-archive.xps");
+var includeArchiveRootPath = Path.Combine(workspace, "include-archive-root.xps");
+await File.WriteAllTextAsync(includedArchivePath, "Sub IncludedArchive()\n Dim archive As New Archive()\n archive.Create(\"zip\")\nEnd Sub\n");
+await File.WriteAllTextAsync(includeArchiveRootPath, "Include \"included-archive.xps\"\nSub Main()\nEnd Sub\n");
+var includedArchiveGenerated = await AstCompiler.GenerateSourceAsync(includeArchiveRootPath, workspace);
+if (!includedArchiveGenerated.Contains("internal sealed class XPScriptArchive", StringComparison.Ordinal))
+    throw new Exception("An Archive type reference in an included physical source did not include Archive runtime support.");
+
+await File.WriteAllTextAsync(includedArchivePath, "' Archive\nSub IncludedText()\n Print \"New Archive(\\\"x\\\", True)\"\nEnd Sub\n");
+await File.WriteAllTextAsync(includeArchiveRootPath, "Include \"included-archive.xps\"\nSub Main()\nEnd Sub\n");
+var includedArchiveTextGenerated = await AstCompiler.GenerateSourceAsync(includeArchiveRootPath, workspace);
+if (includedArchiveTextGenerated.Contains("internal sealed class XPScriptArchive", StringComparison.Ordinal))
+    throw new Exception("Archive text inside an included comment or string incorrectly selected Archive runtime support.");
+
 await ExpectSuccess(
     "extended-password",
     """

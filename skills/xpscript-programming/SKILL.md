@@ -27,7 +27,15 @@ an array. See `docs/regex.md` for limits and error behavior.
 Use `LenB`, `InstrB`, `LeftB`, `RightB` and `MidB` when positions and counts
 refer to encoded bytes. `InstrB(text, search)` starts at byte 1;
 `InstrB(start, text, search)` uses a one-based byte start. These functions use
-the runtime byte encoding; see the string built-in entries in
+UTF-8 by default. Put `Option Charset "latin-1"`, `Option Charset
+"iso-8859-1"`, or `Option Charset "windows-1252"` in a source file to select
+its source decoding and runtime byte/text-file encoding. Other supported .NET
+code-page names work too. UTF-8, UTF-16, and UTF-32 BOMs are recognized and
+take precedence only when decoding source bytes. An explicit `Option Charset`
+still controls runtime byte operations such as `LenB` and text-file encoding.
+Each included file uses its own directive or BOM for source decoding. Invalid bytes produce a source-encoding
+diagnostic. Byte slicing can divide a multibyte character; choose boundaries
+that match the selected encoding. See the string built-in entries in
 `docs/language-reference.md`.
 
 On Android, call `UIForm.ShowDialog()` from the script entry point to wait for `OK` or `Cancel`. Read submitted fields after `OK`. From an Android UI callback, use `Show(False)` for a modeless form.
@@ -151,7 +159,9 @@ Current compiler supports Sub and Function calls with matching typed ByRef List 
 
 Current compiler procedures and class methods accept writable scalar and indexed Get/Let properties as ByRef arguments. Each receiver and index is evaluated once, and the accessor value is copied back after a successful call; a call that raises an error does not copy the property value back. Side-effecting receivers are supported. Read-only properties are rejected, and duplicate stable property locations share one alias. See `tests/ast-compile-probe/byref-property-next.xps` and `tests/ast-compile-probe/byref-indexed-property-next.xps`.
 
-Use `Erase values(tag)` to remove one List entry or `Erase values` to clear all entries. Current compiler supports these forms for declared Lists, including safe removal of a missing tag and removals during ForAll snapshot iteration. It also supports fixed and dynamic one-dimensional declared arrays, including `ReDim Preserve`; multidimensional array lifecycle remains migration work. See `tests/ast-compile-probe/redim-array.xps`.
+Use `Erase values(tag)` to remove one List entry or `Erase values` to clear all entries. Current compiler supports these forms for declared Lists, including safe removal of a missing tag and removals during ForAll snapshot iteration. Fixed and dynamic declared arrays support Erase across ranks, preserving bounds and element defaults; multidimensional Erase is covered by `tests/ast-compile-probe/multidimensional-erase-runtime.xps`. See also `tests/ast-compile-probe/redim-array.xps`.
+
+A dynamic array keeps the rank established by its first `ReDim` even after `Erase`. A later `ReDim` may change its bounds, but must keep the same number of dimensions. See `tests/ast-compile-probe/dynamic-redim-rank-after-erase-error.xps` for the rank-change rejection case.
 
 ```xpscript
 If value > 0 Then

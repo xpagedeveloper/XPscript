@@ -264,9 +264,9 @@ internal static class XPScriptTextIO
         var charset = XPScriptRuntime.CStr(charsetValue).Trim().ToLowerInvariant().Replace("_", "-");
         return charset switch
         {
-            // Deterministic legacy/default behavior. FileSystemPortabilityPostProcessor
-            // rewrites Encoding.Default to XPScriptFileSystemRuntime.LegacyEncoding (Latin-1).
-            "" or "default" or "ansi" or "latin1" or "latin-1" or "iso-8859-1" => Encoding.Default,
+            "" or "default" => XPScriptRuntime.ByteEncoding,
+            "ansi" or "windows-1252" or "cp1252" => XPScriptRuntime.ResolveByteEncoding("windows-1252"),
+            "latin1" or "latin-1" or "iso-8859-1" or "iso8859-1" => Encoding.Latin1,
 
             // UTF-8 is BOM-less by default. Users who explicitly need a BOM can request it.
             "utf8" or "utf-8" => new UTF8Encoding(false, true),

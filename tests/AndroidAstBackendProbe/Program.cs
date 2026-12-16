@@ -26,7 +26,8 @@ catch (CompilerException ex) when (ex.Message.Contains("Android SDK was not foun
     || ex.Message.Contains(".NET 10 SDK", StringComparison.OrdinalIgnoreCase)
     || ex.Message.Contains("Required Android tool", StringComparison.OrdinalIgnoreCase)
     || ex.Message.Contains("Android SDK Platform 36", StringComparison.OrdinalIgnoreCase)
-    || ex.Message.Contains("Android SDK Build Tools", StringComparison.OrdinalIgnoreCase))
+    || ex.Message.Contains("Android SDK Build Tools", StringComparison.OrdinalIgnoreCase)
+    || ex.Message.Contains("requires JDK 21", StringComparison.OrdinalIgnoreCase))
 {
     Console.WriteLine("ANDROID_AST_BACKEND_SKIPPED=ANDROID_PREREQUISITES_NOT_AVAILABLE");
 }

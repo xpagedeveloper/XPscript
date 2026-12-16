@@ -31,7 +31,6 @@ Running `xpscript` (or the shipped `xpscriptc` executable) with no arguments pri
 | `--embed-assets` | `--embed-assets` | none | Embeds a UIForm application's `assets/` tree in a desktop executable; startup materializes it beside the executable. | [hello.xps](../demo/console/hello.xps) |
 | `--restricted` | `--restricted` | none | Restricts `Include` reads to the script directory, unless additional `--source-root` directories are supplied. | [application-runtime.xps](../samples/application-runtime.xps) |
 | `--source-root` | `--source-root DIR` (repeatable) | directory path. | Adds an allowed root for restricted `Include` processing; using it automatically enables restricted Include processing. | [application-runtime.xps](../samples/application-runtime.xps) |
-| `--preprocessor` | `--preprocessor SPEC` (repeatable) | preprocessor specification. | Runs the selected preprocessors after the complete Include graph has been expanded. | [application-runtime.xps](../samples/application-runtime.xps) |
 | `--result-format text` | `--result-format text` | none | Emits human-readable compiler results and diagnostics. | [compiler-errors.xps](../samples/compiler-errors.xps) |
 | `--result-format json` | `--result-format json` | none | Emits structured JSON compiler results and diagnostics. | [compiler-errors.xps](../samples/compiler-errors.xps) |
 | `--result-format xml` | `--result-format xml` | none | Emits structured XML compiler results and diagnostics. | [compiler-errors.xps](../samples/compiler-errors.xps) |

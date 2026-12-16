@@ -28,11 +28,14 @@ function Get-AstCliContext {
     }
 }
 
-function Invoke-BoundedDotnetRun([string[]] $arguments, [int] $timeoutMilliseconds = 120000) {
+function Invoke-BoundedDotnetRun([string[]] $arguments, [int] $timeoutMilliseconds = 120000, [string] $workingDirectory = '') {
     $info = [System.Diagnostics.ProcessStartInfo]::new('dotnet')
     $info.UseShellExecute = $false
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
+    if (-not [string]::IsNullOrWhiteSpace($workingDirectory)) {
+        $info.WorkingDirectory = [System.IO.Path]::GetFullPath($workingDirectory)
+    }
     if ($null -ne $info.ArgumentList) {
         foreach ($argument in $arguments) { [void]$info.ArgumentList.Add([string]$argument) }
     } else {

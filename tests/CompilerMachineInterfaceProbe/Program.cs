@@ -10,6 +10,68 @@ if (args.Length != 1)
 }
 
 var root = Path.GetFullPath(args[0]);
+
+var daemonToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+var daemonStart = new System.Diagnostics.ProcessStartInfo("dotnet")
+{
+    RedirectStandardInput = true,
+    RedirectStandardOutput = true,
+    RedirectStandardError = true,
+    UseShellExecute = false,
+    WorkingDirectory = root
+};
+daemonStart.ArgumentList.Add(Path.Combine(root, "src", "XPScript.Compiler", "bin", "Release", "net10.0", "xpscriptc.dll"));
+daemonStart.ArgumentList.Add("daemon");
+daemonStart.ArgumentList.Add("--port");
+daemonStart.ArgumentList.Add("0");
+daemonStart.Environment["XPSCRIPT_DAEMON_TOKEN"] = daemonToken;
+using (var daemon = System.Diagnostics.Process.Start(daemonStart) ?? throw new InvalidOperationException("Could not start daemon for source-preprocessor diagnostics."))
+{
+    var daemonStderr = daemon.StandardError.ReadToEndAsync();
+    try
+    {
+        using var ready = JsonDocument.Parse(await daemon.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15))
+            ?? throw new InvalidOperationException("Daemon closed before publishing its ready frame."));
+        var port = ready.RootElement.GetProperty("port").GetInt32();
+        using var client = new System.Net.Sockets.TcpClient();
+        await client.ConnectAsync(System.Net.IPAddress.Loopback, port).WaitAsync(TimeSpan.FromSeconds(15));
+        await using var stream = client.GetStream();
+        using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        await writer.WriteLineAsync(JsonSerializer.Serialize(new
+        {
+            id = 31,
+            method = "compileRun",
+            token = daemonToken,
+            @params = new
+            {
+                source = Path.Combine(root, "tests", "ast-compile-probe", "source-preprocessor-removed.xps"),
+                outputDirectory = Path.Combine(root, "out", "daemon-removed-preprocessor"),
+                runtimeIdentifier = "win-x64",
+                sourcePreprocessors = Array.Empty<string>()
+            }
+        }));
+        using var response = JsonDocument.Parse(await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15))
+            ?? throw new InvalidOperationException("Daemon closed before the removed source preprocessor diagnostic."));
+        var result = response.RootElement.GetProperty("result");
+        var diagnostic = result.GetProperty("errors")[0];
+        Require(result.GetProperty("operation").GetString() == "compileRun", "daemon source preprocessor operation");
+        Require(result.GetProperty("target").GetString() == "ast", "daemon source preprocessor compiler context");
+        Require(result.GetProperty("source").GetProperty("entryPoint").GetString() == "source-preprocessor-removed.xps", "daemon source preprocessor source context");
+        Require(diagnostic.GetProperty("diagnosticCode").GetString() == "XPS8010", "daemon source preprocessor diagnostic code");
+        Require(diagnostic.GetProperty("category").GetString() == "configuration", "daemon source preprocessor diagnostic category");
+        Require(diagnostic.GetProperty("properties").EnumerateArray().Any(property => property.GetProperty("name").GetString() == "option" && property.GetProperty("value").GetString() == "sourcePreprocessors"), "daemon source preprocessor option property");
+        await writer.WriteLineAsync(JsonSerializer.Serialize(new { id = 32, method = "shutdown", token = daemonToken }));
+        await daemon.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Require(daemon.ExitCode == 0, "daemon exits cleanly after source preprocessor diagnostic: " + await daemonStderr);
+    }
+    catch
+    {
+        try { daemon.Kill(entireProcessTree: true); } catch { }
+        throw;
+    }
+}
+
 var diagnosticOutputRoot = Path.Combine(root, "out", "filesystem-diagnostic-probe");
 if (Directory.Exists(diagnosticOutputRoot)) Directory.Delete(diagnosticOutputRoot, recursive: true);
 Directory.CreateDirectory(diagnosticOutputRoot);
@@ -52,6 +114,25 @@ try
             ?? throw new InvalidOperationException("MCP server closed before initialize response.");
         using (JsonDocument.Parse(initializeResponse)) { }
         await mcpServer.StandardInput.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+        await mcpServer.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
+        {
+            jsonrpc = "2.0", id = 20, method = "tools/call",
+            @params = new
+            {
+                name = "xpscript_virtual_compile",
+                arguments = new { source = "Sub Main()\nEnd Sub\n", filename = "removed-preprocessor.xps", sourcePreprocessors = Array.Empty<string>() }
+            }
+        }));
+        using (var removedPreprocessorResponse = JsonDocument.Parse(await mcpServer.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30))
+            ?? throw new InvalidOperationException("MCP server closed before removed preprocessor diagnostic response.")))
+        {
+            var toolResult = removedPreprocessorResponse.RootElement.GetProperty("result");
+            var removedDiagnostic = toolResult.GetProperty("structuredContent").GetProperty("errors")[0];
+            Require(toolResult.GetProperty("isError").GetBoolean() &&
+                removedDiagnostic.GetProperty("diagnosticCode").GetString() == "XPS8010" &&
+                removedDiagnostic.GetProperty("description").GetString()!.Contains("source preprocessor option has been removed", StringComparison.OrdinalIgnoreCase),
+                "actual MCP removed source preprocessor diagnostic: " + removedPreprocessorResponse.RootElement.GetRawText());
+        }
         var mcpCompileRequest = JsonSerializer.Serialize(new
         {
             jsonrpc = "2.0", id = 2, method = "tools/call",
@@ -523,15 +604,6 @@ Require(unknownMemberDiagnostic.Properties?.Any(p => p.Name == "member" && p.Val
 Require(unknownMemberDiagnostic.Line > 0 && unknownMemberDiagnostic.Position > 0, "unknown member source location");
 Require(unknownMemberDiagnostic.SourceCode?.Contains("MissingMember", StringComparison.Ordinal) == true, "unknown member mapped source line");
 
-CompileResult preprocessorCase;
-using (SourcePreprocessorConfigurationContext.Push(["replace:"]))
-    preprocessorCase = await driver.ValidateWithResultAsync(Path.Combine(root, "samples", "source-preprocessor-error-root.xps"));
-var preprocessorDiagnostic = preprocessorCase.Errors.FirstOrDefault(d => d.DiagnosticCode == "XPS8007");
-Require(preprocessorDiagnostic is not null, "source preprocessor configuration diagnostic");
-Require(preprocessorDiagnostic.Category == "configuration", "source preprocessor configuration category");
-Require(preprocessorDiagnostic.Properties?.Any(p => p.Name == "preprocessor" && p.Value == "replace") == true, "source preprocessor configuration name");
-Require(preprocessorDiagnostic.Properties?.Any(p => p.Name == "expectedConstruct" && p.Value == "replace:FROM=TO") == true, "source preprocessor expected construct");
-
 var nativeByRefCase = await driver.ValidateWithResultAsync(Path.Combine(root, "samples", "native-byref-error.xps"));
 var nativeByRefDiagnostic = nativeByRefCase.Errors.FirstOrDefault(d => d.DiagnosticCode == "XPS2013");
 Require(nativeByRefDiagnostic is not null, "native ByRef diagnostic");
@@ -613,6 +685,27 @@ Require(nothingComparisonDiagnostic.Properties?.All(p => p.Name != "foundConstru
 Require(nothingComparisonDiagnostic.Properties?.Any(p => p.Name == "expectedConstruct" && p.Value == "Is Nothing or Is Not Nothing") == true, "Nothing comparison expected construct");
 Require(!string.IsNullOrWhiteSpace(nothingComparisonDiagnostic.SourceCode), "Nothing comparison source");
 Require(!string.IsNullOrWhiteSpace(nothingComparisonDiagnostic.MarkedCode), "Nothing comparison marked source");
+
+var includedNothingRoot = Path.Combine(outputRoot, "included-nothing-comparison.xps");
+var includedNothingSource = Path.Combine(outputRoot, "included-nothing-comparison-body.xps");
+await File.WriteAllTextAsync(includedNothingRoot, "Include \"included-nothing-comparison-body.xps\"\nSub Main()\nEnd Sub\n");
+await File.WriteAllTextAsync(includedNothingSource, "Sub IncludedCheck()\n Dim value As Object\n If value = Nothing Then Print \"invalid\"\nEnd Sub\n");
+var includedNothingCase = await driver.ValidateWithResultAsync(includedNothingRoot);
+var includedNothingDiagnostic = includedNothingCase.Errors.FirstOrDefault(d => d.DiagnosticCode == "XPS1002");
+Require(includedNothingDiagnostic is not null, "included-file Nothing comparison diagnostic");
+Require(includedNothingDiagnostic.File == Path.GetFileName(includedNothingSource), "included-file Nothing comparison physical filename");
+Require(includedNothingDiagnostic.Line == 3 && includedNothingDiagnostic.Position > 0, "included-file Nothing comparison physical line and column");
+
+var includedNotesRoot = Path.Combine(outputRoot, "included-notes-unsupported.xps");
+var includedNotesSource = Path.Combine(outputRoot, "included-notes-unsupported-body.xps");
+await File.WriteAllTextAsync(includedNotesRoot, "Include \"included-notes-unsupported-body.xps\"\nSub Main()\nEnd Sub\n");
+await File.WriteAllTextAsync(includedNotesSource, "Sub IncludedCheck()\n Dim view As NotesView\n Set view = Nothing\n Set view = view.GetFirstDocumentByKey(\"x\")\nEnd Sub\n");
+var includedNotesCase = await driver.ValidateWithResultAsync(includedNotesRoot);
+var includedNotesDiagnostic = includedNotesCase.Errors.FirstOrDefault(d => d.DiagnosticCode == "XPS2009");
+Require(includedNotesDiagnostic is not null, "included-file removed Notes method diagnostic");
+Require(includedNotesDiagnostic.File == Path.GetFileName(includedNotesSource), "included-file removed Notes method physical filename");
+Require(includedNotesDiagnostic.Line == 4 && includedNotesDiagnostic.Position > 0, "included-file removed Notes method physical line and column");
+Console.WriteLine("INCLUDED_NOTES_DIAGNOSTIC_PHYSICAL_FILE_OK");
 
 var quoteSyntaxCase = await driver.ValidateWithResultAsync(Path.Combine(root, "samples", "string-quote-invalid-variable.xps"));
 var quoteSyntaxDiagnostic = quoteSyntaxCase.Errors.FirstOrDefault(d => d.DiagnosticCode == "XPS1001");

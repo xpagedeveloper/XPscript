@@ -59,7 +59,7 @@ internal static class XPScriptFileIO
             if (read <= 0) throw new EndOfStreamException("Input$ requested more characters than remain in the file.");
             readTotal += read;
         }
-        return XPScriptFileSystemRuntime.LegacyEncoding.GetString(bytes);
+        return XPScriptRuntime.ByteEncoding.GetString(bytes);
     }
 
     public static void LockFile(object? fileNumberValue)

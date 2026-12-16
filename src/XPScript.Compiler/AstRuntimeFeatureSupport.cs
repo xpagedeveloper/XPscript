@@ -9,13 +9,25 @@ internal static class AstRuntimeFeatureSupport
         return new DeclarationParser(source, optionBase: optionBase).ParseCompilationUnit();
     }
 
-    internal static bool HasIdentifier(CompilationUnitSyntax syntax, params string[] names) =>
-        SyntaxNodeTraversal.IdentifierTokens(syntax)
-            .Any(token => names.Contains(token.Text, StringComparer.OrdinalIgnoreCase));
+    internal static bool HasIdentifier(CompilationUnitSyntax syntax, params string[] names)
+    {
+        var candidates = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return IdentifierTokensIncludingTopLevel(syntax).Any(token => candidates.Contains(token.Text));
+    }
 
     internal static IEnumerable<SyntaxToken> IdentifierTokensIncludingTopLevel(CompilationUnitSyntax syntax) =>
-        SyntaxNodeTraversal.IdentifierTokens(syntax)
+        (syntax.SourceFragments.Count > 0
+            ? syntax.SourceFragments.SelectMany(fragment => IdentifierTokensIncludingTopLevel(fragment.Syntax))
+            : syntax.Fragments.Count > 0
+            ? syntax.Declarations.SelectMany(SyntaxNodeTraversal.IdentifierTokens)
+                .Concat(syntax.Fragments.SelectMany(IdentifierTokensIncludingTopLevel))
+            : SyntaxNodeTraversal.IdentifierTokens(syntax))
             .Concat(syntax.TopLevelStatements.SelectMany(SyntaxNodeTraversal.IdentifierTokens));
+
+    private static IEnumerable<CompilationUnitSyntax> Units(CompilationUnitSyntax syntax) =>
+        syntax.SourceFragments.Count > 0
+            ? syntax.SourceFragments.SelectMany(fragment => Units(fragment.Syntax))
+            : syntax.Fragments.Count == 0 ? [syntax] : syntax.Fragments.SelectMany(Units);
 
     internal static SyntaxToken? FindIdentifierIncludingTopLevel(CompilationUnitSyntax syntax, params string[] names)
     {
@@ -33,9 +45,7 @@ internal static class AstRuntimeFeatureSupport
     internal static bool HasQualifiedReferenceIncludingTopLevel(CompilationUnitSyntax syntax, params string[] names)
     {
         var candidates = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return SyntaxNodeTraversal.Descendants(syntax).OfType<MemberAccessExpressionSyntax>()
-            .Concat(syntax.TopLevelStatements.SelectMany(SyntaxNodeTraversal.Descendants).OfType<MemberAccessExpressionSyntax>())
-            .Any(member => candidates.Contains(QualifiedName(member)));
+        return MemberAccessesIncludingTopLevel(syntax).Any(member => candidates.Contains(QualifiedName(member)));
     }
 
     private static string QualifiedName(ExpressionSyntax expression) => expression switch
@@ -46,25 +56,24 @@ internal static class AstRuntimeFeatureSupport
         _ => string.Empty
     };
 
-    internal static bool HasTypeReference(CompilationUnitSyntax syntax, params string[] names) =>
-        TypeReferences(syntax).Any(type => names.Contains(type, StringComparer.OrdinalIgnoreCase));
+    internal static bool HasTypeReference(CompilationUnitSyntax syntax, params string[] names)
+    {
+        var candidates = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return TypeReferencesIncludingTopLevel(syntax).Any(candidates.Contains);
+    }
 
     internal static bool HasTypeReferenceIncludingTopLevel(CompilationUnitSyntax syntax, params string[] names) =>
-        TypeReferences(syntax).Concat(syntax.TopLevelStatements.SelectMany(statement =>
-                TypeReferences(SyntaxNodeTraversal.Descendants(statement))))
-            .Any(type => names.Contains(type, StringComparer.OrdinalIgnoreCase));
+        HasTypeReference(syntax, names);
 
     internal static bool HasTypePrefixReference(CompilationUnitSyntax syntax, string prefix) =>
-        TypeReferences(syntax).Any(type => type.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        TypeReferencesIncludingTopLevel(syntax).Any(type => type.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
     internal static bool HasCall(CompilationUnitSyntax syntax, params string[] names) =>
-        SyntaxNodeTraversal.Descendants(syntax).OfType<CallExpressionSyntax>()
-            .Select(call => CallTargetName(call.Target))
+        CallsIncludingTopLevel(syntax).Select(call => CallTargetName(call.Target))
             .Any(name => names.Contains(name, StringComparer.OrdinalIgnoreCase));
 
     internal static bool HasMemberCall(CompilationUnitSyntax syntax, params string[] names) =>
-        SyntaxNodeTraversal.Descendants(syntax).OfType<CallExpressionSyntax>()
-            .Any(call => call.Target switch
+        CallsIncludingTopLevel(syntax).Any(call => call.Target switch
             {
                 MemberAccessExpressionSyntax member => names.Contains(member.NameToken.Text, StringComparer.OrdinalIgnoreCase),
                 ImplicitMemberAccessExpressionSyntax member => names.Contains(member.NameToken.Text, StringComparer.OrdinalIgnoreCase),
@@ -72,9 +81,7 @@ internal static class AstRuntimeFeatureSupport
             });
 
     internal static bool HasMemberCallIncludingTopLevel(CompilationUnitSyntax syntax, params string[] names) =>
-        SyntaxNodeTraversal.Descendants(syntax).OfType<CallExpressionSyntax>()
-            .Concat(syntax.TopLevelStatements.SelectMany(SyntaxNodeTraversal.Descendants).OfType<CallExpressionSyntax>())
-            .Any(call => call.Target switch
+        CallsIncludingTopLevel(syntax).Any(call => call.Target switch
             {
                 MemberAccessExpressionSyntax member => names.Contains(member.NameToken.Text, StringComparer.OrdinalIgnoreCase),
                 ImplicitMemberAccessExpressionSyntax member => names.Contains(member.NameToken.Text, StringComparer.OrdinalIgnoreCase),
@@ -82,13 +89,22 @@ internal static class AstRuntimeFeatureSupport
             });
 
     internal static bool UsesApplicationCrypto(CompilationUnitSyntax syntax) =>
-        SyntaxNodeTraversal.Descendants(syntax).OfType<MemberAccessExpressionSyntax>().Any(member =>
+        MemberAccessesIncludingTopLevel(syntax).Any(member =>
             member.NameToken.Text.Equals("Crypto", StringComparison.OrdinalIgnoreCase) &&
             member.Expression is NameExpressionSyntax name &&
             name.IdentifierToken.Text.Equals("Application", StringComparison.OrdinalIgnoreCase));
 
-    private static IEnumerable<string> TypeReferences(CompilationUnitSyntax syntax) =>
-        TypeReferences(SyntaxNodeTraversal.Descendants(syntax));
+    private static IEnumerable<CallExpressionSyntax> CallsIncludingTopLevel(CompilationUnitSyntax syntax) =>
+        Units(syntax).SelectMany(unit => SyntaxNodeTraversal.Descendants(unit).OfType<CallExpressionSyntax>()
+            .Concat(unit.TopLevelStatements.SelectMany(SyntaxNodeTraversal.Descendants).OfType<CallExpressionSyntax>()));
+
+    private static IEnumerable<MemberAccessExpressionSyntax> MemberAccessesIncludingTopLevel(CompilationUnitSyntax syntax) =>
+        Units(syntax).SelectMany(unit => SyntaxNodeTraversal.Descendants(unit).OfType<MemberAccessExpressionSyntax>()
+            .Concat(unit.TopLevelStatements.SelectMany(SyntaxNodeTraversal.Descendants).OfType<MemberAccessExpressionSyntax>()));
+
+    private static IEnumerable<string> TypeReferencesIncludingTopLevel(CompilationUnitSyntax syntax) =>
+        Units(syntax).SelectMany(unit => TypeReferences(SyntaxNodeTraversal.Descendants(unit))
+            .Concat(unit.TopLevelStatements.SelectMany(statement => TypeReferences(SyntaxNodeTraversal.Descendants(statement)))));
 
     private static IEnumerable<string> TypeReferences(IEnumerable<SyntaxNode> nodes)
     {

@@ -29,7 +29,7 @@ internal sealed class LSArray : IXPScriptArrayStorage
     public string ElementType { get; }
     public bool IsDynamic { get; }
     public bool IsAllocated { get; private set; }
-    public int Rank => LowerBounds.Length;
+    public int Rank { get; private set; }
     public int[] LowerBounds { get; private set; } = [];
     public int[] UpperBounds { get; private set; } = [];
     private int[] Lengths { get; set; } = [];
@@ -62,7 +62,7 @@ internal sealed class LSArray : IXPScriptArrayStorage
 
     public void ReDim(int[] lower, int[] upper, bool preserve)
     {
-        if (IsAllocated && lower.Length != Rank)
+        if (Rank != 0 && lower.Length != Rank)
             throw new InvalidOperationException("ReDim cannot change the number of dimensions.");
 
         if (!preserve || !IsAllocated)
@@ -128,6 +128,8 @@ internal sealed class LSArray : IXPScriptArrayStorage
     {
         if (lower.Length == 0 || lower.Length != upper.Length || lower.Length > 8)
             throw new InvalidOperationException("Arrays must have between one and eight dimensions.");
+        if (Rank != 0 && lower.Length != Rank)
+            throw new InvalidOperationException("ReDim cannot change the number of dimensions.");
 
         var lengths = new int[lower.Length];
         long total = 1;
@@ -142,6 +144,7 @@ internal sealed class LSArray : IXPScriptArrayStorage
         LowerBounds = [.. lower];
         UpperBounds = [.. upper];
         Lengths = lengths;
+        Rank = lower.Length;
         _data = new object?[checked((int)total)];
         var initial = DefaultValue(ElementType);
         if (initial is not null)
@@ -235,19 +238,23 @@ internal static class LSArrayRuntime
     public static Array CreateManaged<T>(int[] lengths, int[] lower)
     {
         var array = Array.CreateInstance(typeof(T), lengths, lower);
-        if (typeof(T) == typeof(string)) ClearManaged(array);
+        if (typeof(T) == typeof(string) || IsDateCarrier(typeof(T))) ClearManaged(array);
         return array;
     }
 
     private static void ClearManaged(Array array)
     {
-        if (array.GetType().GetElementType() == typeof(string) && array.Length > 0)
+        var elementType = array.GetType().GetElementType();
+        if ((elementType == typeof(string) || IsDateCarrier(elementType)) && array.Length > 0)
         {
+            var defaultValue = elementType == typeof(string)
+                ? string.Empty
+                : Activator.CreateInstance(elementType, new object?[] { new DateTime(1899, 12, 30) });
             var lower = Enumerable.Range(0, array.Rank).Select(array.GetLowerBound).ToArray();
             var indices = (int[])lower.Clone();
             for (var item = 0; item < array.Length; item++)
             {
-                array.SetValue(string.Empty, indices);
+                array.SetValue(defaultValue, indices);
                 for (var dimension = array.Rank - 1; dimension >= 0; dimension--)
                 {
                     if (indices[dimension] < array.GetUpperBound(dimension))
@@ -261,6 +268,9 @@ internal static class LSArrayRuntime
         }
         else Array.Clear(array);
     }
+
+    private static bool IsDateCarrier(Type elementType) =>
+        elementType == typeof(DateTime) || elementType.Name == "XpDate";
 
     public static ref T Reference<T>(object? value, params object?[] indices)
     {
@@ -318,7 +328,7 @@ internal static class LSArrayRuntime
         if (lengths.Any(length => length < 0))
             throw new IndexOutOfRangeException("Invalid XPScript array bounds.");
         var result = Array.CreateInstance(elementType, lengths, lower);
-        if (elementType == typeof(string)) ClearManaged(result);
+        if (elementType == typeof(string) || IsDateCarrier(elementType)) ClearManaged(result);
         if (preserve && source is not null)
         {
             var indices = new int[lower.Length];
@@ -688,7 +698,7 @@ internal static class LSFileRuntime
         var writer = state.Writer ?? throw new IOException("File is not open for output.");
         var text = string.Concat(values.Select(XPScriptRuntime.CStr));
         writer.WriteLine(text);
-        state.SequentialBytes += Encoding.Default.GetByteCount(text + Environment.NewLine);
+        state.SequentialBytes += XPScriptRuntime.ByteEncoding.GetByteCount(text + Environment.NewLine);
     }
 
     public static void WriteFile(int number, params object?[] values)
@@ -704,7 +714,7 @@ internal static class LSFileRuntime
         });
         var text = string.Join(",", encoded);
         writer.WriteLine(text);
-        state.SequentialBytes += Encoding.Default.GetByteCount(text + Environment.NewLine);
+        state.SequentialBytes += XPScriptRuntime.ByteEncoding.GetByteCount(text + Environment.NewLine);
     }
 
     public static string LineInput(int number)
@@ -712,7 +722,7 @@ internal static class LSFileRuntime
         var state = Get(number);
         var reader = state.Reader ?? throw new IOException("File is not open for input.");
         var line = reader.ReadLine() ?? "";
-        state.SequentialBytes += Encoding.Default.GetByteCount(line + Environment.NewLine);
+        state.SequentialBytes += XPScriptRuntime.ByteEncoding.GetByteCount(line + Environment.NewLine);
         return line;
     }
 
@@ -727,7 +737,7 @@ internal static class LSFileRuntime
             var n = reader.Read();
             if (n < 0) break;
             var c = (char)n;
-            state.SequentialBytes += Encoding.Default.GetByteCount([c]);
+            state.SequentialBytes += XPScriptRuntime.ByteEncoding.GetByteCount([c]);
             if (c == '"') { quoted = !quoted; continue; }
             if (!quoted && (c == ',' || c == '\n')) break;
             if (c != '\r') sb.Append(c);
@@ -761,7 +771,7 @@ internal static class LSFileRuntime
             if (read <= 0) throw new EndOfStreamException("Input$ requested more characters than remain in the file.");
             offset += read;
         }
-        return Encoding.Latin1.GetString(bytes);
+        return XPScriptRuntime.ByteEncoding.GetString(bytes);
     }
 
     public static bool EOF(int number)
@@ -893,7 +903,7 @@ internal static class LSFileRuntime
         var state = Get(number);
         EnsureBinary(state);
         PositionForRecord(state, recordNumber);
-        using var writer = new BinaryWriter(state.Stream, Encoding.Default, true);
+        using var writer = new BinaryWriter(state.Stream, XPScriptRuntime.ByteEncoding, true);
         WriteTyped(writer, state, value, xpscriptType);
         FinishRecord(state);
     }
@@ -903,7 +913,7 @@ internal static class LSFileRuntime
         var state = Get(number);
         EnsureBinary(state);
         PositionForRecord(state, recordNumber);
-        using var reader = new BinaryReader(state.Stream, Encoding.Default, true);
+        using var reader = new BinaryReader(state.Stream, XPScriptRuntime.ByteEncoding, true);
         var value = ReadTyped(reader, state, xpscriptType, currentValue);
         FinishRecord(state);
         return value;
@@ -952,7 +962,7 @@ internal static class LSFileRuntime
             case "date": writer.Write(XPScriptRuntime.CDat(value).ToOADate()); break;
             case "string":
             {
-                var bytes = Encoding.Default.GetBytes(XPScriptRuntime.CStr(value));
+                var bytes = XPScriptRuntime.ByteEncoding.GetBytes(XPScriptRuntime.CStr(value));
                 if (state.Mode == "random") writer.Write((ushort)Math.Min(bytes.Length, ushort.MaxValue));
                 writer.Write(bytes, 0, Math.Min(bytes.Length, ushort.MaxValue));
                 break;
@@ -981,8 +991,8 @@ internal static class LSFileRuntime
 
     private static string ReadStringValue(BinaryReader reader, State state, object? current)
     {
-        var length = state.Mode == "random" ? reader.ReadUInt16() : Encoding.Default.GetByteCount(XPScriptRuntime.CStr(current));
-        return Encoding.Default.GetString(reader.ReadBytes(length));
+        var length = state.Mode == "random" ? reader.ReadUInt16() : XPScriptRuntime.ByteEncoding.GetByteCount(XPScriptRuntime.CStr(current));
+        return XPScriptRuntime.ByteEncoding.GetString(reader.ReadBytes(length));
     }
 
     private static void EnsureBinary(State state)
@@ -995,13 +1005,13 @@ internal static class LSFileRuntime
     private static State ReadState(string path)
     {
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        return new State { Stream = stream, Reader = new StreamReader(stream, Encoding.Default, true, 1024, true), Mode = "input" };
+        return new State { Stream = stream, Reader = new StreamReader(stream, XPScriptRuntime.ByteEncoding, true, 1024, true), Mode = "input" };
     }
 
     private static State WriteState(string path, bool append)
     {
         var stream = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read);
-        return new State { Stream = stream, Writer = new StreamWriter(stream, Encoding.Default, 1024, true) { AutoFlush = true }, Mode = append ? "append" : "output", SequentialBytes = append ? stream.Length : 0 };
+        return new State { Stream = stream, Writer = new StreamWriter(stream, XPScriptRuntime.ByteEncoding, 1024, true) { AutoFlush = true }, Mode = append ? "append" : "output", SequentialBytes = append ? stream.Length : 0 };
     }
 
     private static State BinaryState(string path, string mode, int recordLength)

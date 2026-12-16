@@ -19,14 +19,20 @@ public sealed class BoundCompilationUnitEmitter
 
     /// <summary>Allows target hosts to supply runtime support around the same bound procedures.</summary>
     public string EmitMembers(IReadOnlyList<BoundMethodDefinition> methods, string? source = null, string? sourcePath = null)
-        => EmitMembersCore(methods, source, sourcePath, null, trackSourceLines: false);
+        => EmitMembersCore(methods, source, sourcePath, null, null, trackSourceLines: false);
 
     internal string EmitMembersWithSourceTracking(IReadOnlyList<BoundMethodDefinition> methods, string source, string sourcePath,
         SourceMap sourceMap)
-        => EmitMembersCore(methods, source, sourcePath, sourceMap, trackSourceLines: true);
+        => EmitMembersCore(methods, source, sourcePath, sourceMap, null, trackSourceLines: true);
+
+    internal string EmitMembersWithSourceTracking(IReadOnlyList<BoundMethodDefinition> methods, string source, string sourcePath,
+        SourceMap sourceMap, IReadOnlyDictionary<BoundMethodDefinition, (string Source, string SourcePath, SourceMap SourceMap)> methodSources)
+        => EmitMembersCore(methods, source, sourcePath, sourceMap, methodSources, trackSourceLines: true);
 
     private string EmitMembersCore(IReadOnlyList<BoundMethodDefinition> methods, string? source, string? sourcePath,
-        SourceMap? sourceMap, bool trackSourceLines)
+        SourceMap? sourceMap,
+        IReadOnlyDictionary<BoundMethodDefinition, (string Source, string SourcePath, SourceMap SourceMap)>? methodSources,
+        bool trackSourceLines)
     {
         ArgumentNullException.ThrowIfNull(methods);
         methods = methods.Where(method => !method.IsOptionalForwarding ||
@@ -61,12 +67,17 @@ public sealed class BoundCompilationUnitEmitter
         var emitter = new BoundMethodEmitter();
         foreach (var method in methods)
         {
-            var key = BoundEmissionCache.CreateKey(method, sourcePath, sourceMap?.CacheIdentity, trackSourceLines);
-            output.Append(BoundEmissionCache.Emit(key, () => trackSourceLines
+            var ownedSource = methodSources?.GetValueOrDefault(method);
+            var methodSource = ownedSource?.Source ?? source;
+            var methodSourcePath = ownedSource?.SourcePath ?? sourcePath;
+            var methodSourceMap = ownedSource?.SourceMap ?? sourceMap;
+            var methodTrackSourceLines = trackSourceLines && methodSource is not null && methodSourcePath is not null;
+            var key = BoundEmissionCache.CreateKey(method, methodSourcePath, methodSourceMap?.CacheIdentity, methodTrackSourceLines);
+            output.Append(BoundEmissionCache.Emit(key, () => methodTrackSourceLines
                 ? emitter.EmitWithSourceTracking(method.Name, method.ReturnType, method.Parameters, method.Statements,
-                    true, source!, sourcePath!, sourceMap!, method.SemanticReturnType)
+                    true, methodSource!, methodSourcePath!, methodSourceMap!, method.SemanticReturnType)
                 : emitter.Emit(method.Name, method.ReturnType, method.Parameters, method.Statements,
-                    true, source, sourcePath, method.SemanticReturnType)));
+                    true, methodSource, methodSourcePath, method.SemanticReturnType)));
         }
         return output.ToString();
     }

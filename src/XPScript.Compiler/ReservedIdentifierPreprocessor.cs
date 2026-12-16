@@ -29,6 +29,13 @@ internal sealed class ReservedIdentifierPreprocessor
 
     public void Validate(CompilationUnitSyntax syntax, string source, string sourceName = "input.xps")
     {
+        if (syntax.SourceFragments.Count > 0)
+        {
+            foreach (var fragment in syntax.SourceFragments)
+                Validate(fragment.Syntax, fragment.Source, fragment.SourcePath);
+            return;
+        }
+
         foreach (var node in SyntaxNodeTraversal.Descendants(syntax))
         {
             switch (node)

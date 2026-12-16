@@ -11,7 +11,42 @@ internal static class AstTypeDeclarationLowering
         IReadOnlySet<string> TypeNames,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, TypeArrayFieldMetadata>> ArrayFields);
 
-    internal static Result Lower(CompilationUnitSyntax unit, int optionBase, string sourcePath, string source)
+    private static CompilerException SourceDiagnostic(TextSpan span, string sourcePath, string source, string message,
+        string code, IReadOnlyList<CompileDiagnosticProperty>? properties = null)
+    {
+        var boundedStart = Math.Clamp(span.Start, 0, source.Length);
+        var boundedEnd = Math.Clamp(span.End, boundedStart, source.Length);
+        var line = 1;
+        var column = 1;
+        for (var index = 0; index < boundedStart; index++)
+        {
+            if (source[index] == '\n') { line++; column = 1; }
+            else if (source[index] != '\r') column++;
+        }
+        var endLine = line;
+        var endColumn = column;
+        for (var index = boundedStart; index < boundedEnd; index++)
+        {
+            if (source[index] == '\n') { endLine++; endColumn = 1; }
+            else if (source[index] != '\r') endColumn++;
+        }
+        var lineStart = source.LastIndexOf('\n', Math.Max(0, boundedStart - 1)) + 1;
+        var lineEnd = source.IndexOfAny(['\r', '\n'], boundedStart);
+        if (lineEnd < 0) lineEnd = source.Length;
+        var sourceLine = CompilerDiagnosticRedaction.MaskStringLiterals(source[lineStart..lineEnd]).TrimEnd();
+        var diagnostic = new CompileDiagnostic
+        {
+            File = Path.GetFileName(sourcePath), Line = line, Position = column,
+            EndLine = endLine, EndColumn = endColumn, Description = message,
+            DiagnosticCode = code, Severity = "error", Category = "syntax",
+            Properties = properties?.ToList(), SourceCode = sourceLine,
+            MarkedCode = sourceLine + Environment.NewLine + new string(' ', Math.Max(0, column - 1)) + "^"
+        };
+        return new CompilerException(message, code, "syntax", [diagnostic]);
+    }
+
+    internal static Result Lower(CompilationUnitSyntax unit, int optionBase, string sourcePath, string source,
+        IReadOnlyDictionary<TypeDeclarationSyntax, (string SourcePath, string Source)>? sourceContexts = null)
     {
         var types = unit.Declarations.OfType<TypeDeclarationSyntax>().ToArray();
         if (types.Length == 0)
@@ -29,10 +64,13 @@ internal static class AstTypeDeclarationLowering
                 continue;
             }
 
-            declarations.Add(LowerType(type, typeNames, arrayFields, optionBase, sourcePath, source));
+            var context = sourceContexts is not null && sourceContexts.TryGetValue(type, out var ownedContext)
+                ? ownedContext
+                : (SourcePath: sourcePath, Source: source);
+            declarations.Add(LowerType(type, typeNames, arrayFields, optionBase, context.SourcePath, context.Source));
         }
 
-        return new Result(new CompilationUnitSyntax(declarations, unit.TopLevelStatements), typeNames, arrayFields);
+        return new Result(new CompilationUnitSyntax(declarations, unit.TopLevelStatements, unit.Fragments, unit.SourceFragments), typeNames, arrayFields);
     }
 
     private static ClassDeclarationSyntax LowerType(TypeDeclarationSyntax type, IReadOnlySet<string> typeNames,
@@ -95,8 +133,8 @@ internal static class AstTypeDeclarationLowering
         {
             arguments.Add(Literal(SyntaxKind.FalseKeyword, "False", false, field.ArrayOpenParen!.Span));
             if (field.Bounds.Count > 8)
-                throw AstCompiler.MappedDiagnostic(field.Span, sourcePath, source,
-                    "Type array members must have between one and eight dimensions.", CompilerDiagnosticCodes.InvalidSyntax, "syntax");
+                throw SourceDiagnostic(field.Span, sourcePath, source,
+                    "Type array members must have between one and eight dimensions.", CompilerDiagnosticCodes.InvalidSyntax);
 
             foreach (var dimension in field.Bounds)
             {
@@ -139,8 +177,8 @@ internal static class AstTypeDeclarationLowering
         if (index + 1 != values.Length || values[index].Kind != SyntaxKind.NumberToken ||
             !long.TryParse(values[index].Text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ||
             number * sign is < int.MinValue or > int.MaxValue)
-            throw AstCompiler.MappedDiagnostic(field.Span, sourcePath, source,
-                "Fixed Type array bounds must be integer constants.", CompilerDiagnosticCodes.InvalidSyntax, "syntax",
+            throw SourceDiagnostic(field.Span, sourcePath, source,
+                "Fixed Type array bounds must be integer constants.", CompilerDiagnosticCodes.InvalidSyntax,
                 [new CompileDiagnosticProperty { Name = "expectedConstruct", Value = "integer constant array bound" }]);
         return (int)(number * sign);
     }

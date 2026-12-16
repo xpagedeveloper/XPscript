@@ -47,6 +47,13 @@ internal static class AstApplicationSupport
         yield return new("Application", "Args", "object?", [], [], true, true, false, "XPScriptApplicationRuntime.Args()");
         yield return new("Application", "NewLine", "string", [], [], true, true, false, "XPScriptApplicationRuntime.NewLine");
         yield return new("Application", "IsDebugging", "bool", [], [], true, true, false, "XPScriptDebugRuntime.IsEnabled");
+        foreach (var method in new[] { "Add", "Set" })
+            yield return new("Application", method, "object?", ["object", "object"], ["name", "value"], true, true, false, "XPScriptApplicationRuntime." + method);
+        foreach (var method in new[] { "Get", "Exists", "Remove", "Unset" })
+            yield return new("Application", method, "object?", ["object"], ["name"], true, true, false, "XPScriptApplicationRuntime." + method);
+        yield return new("Application", "Clear", "object?", [], [], true, true, false, "XPScriptApplicationRuntime.Clear");
+        foreach (var property in new[] { "Count", "Keys" })
+            yield return new("Application", property, property == "Count" ? "int" : "object", [], [], true, true, false, "XPScriptApplicationRuntime." + property);
         foreach (var name in new[] { "Process", "Session", "Request" })
             yield return new(name, "State", "XPScriptStateProxy", [], [], true, true, false, "XPScript" + name + "Runtime.State");
         foreach (var method in new[] { "Start", "Clear", "SignOut", "RotateId", "RegenerateId", "Abandon", "Destroy", "GetRoles" })
@@ -116,7 +123,7 @@ internal static class AstApplicationSupport
             var property = ApplicationPropertyName(assignment.Target);
             if (property is null) continue;
             var line = XPScript.Compiler.Syntax.SourceTextMap.GetPosition(source, assignment.Span.Start).Line;
-            var marker = SourceLineMarkerPreprocessor.BuildApplicationExecutableMetadata(property, value, path, line);
+            var marker = CompilerSourceMetadata.BuildApplicationExecutableMetadata(property, value, path, line);
             if (marker is not null) markers.Add("// " + marker);
         }
 

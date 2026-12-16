@@ -32,8 +32,7 @@ internal static class AstNetworkToolsSupport
     internal static string? RuntimeType(string name) => RuntimeTypes.TryGetValue(name.Trim(), out var runtime) ? runtime : null;
 
     internal static bool UsesNetworkTools(XPScript.Compiler.Syntax.CompilationUnitSyntax syntax) =>
-        XPScript.Compiler.Syntax.SyntaxNodeTraversal.IdentifierTokens(syntax)
-            .Any(token => RuntimeTypes.ContainsKey(token.Text));
+        AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(syntax, RuntimeTypes.Keys.ToArray());
 
     internal static void Import(SymbolTable symbols)
     {
