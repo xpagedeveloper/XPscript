@@ -1189,9 +1189,9 @@ if (args.Contains("--android-prerequisite-validation-only"))
         throw new InvalidOperationException("Unix Android SDK discovery must not use the Windows LocalAppData default.");
     if (TargetPrerequisiteValidator.ResolveAndroidSdkRoot("explicit-sdk", "android-home", localAppData, true) != "explicit-sdk")
         throw new InvalidOperationException("ANDROID_SDK_ROOT precedence failed.");
-    if (TargetPrerequisiteValidator.ResolveAndroidToolPath("adb", "C:\\Android\\Sdk", null, true) != "C:\\Android\\Sdk\\platform-tools\\adb.exe")
+    if (TargetPrerequisiteValidator.ResolveAndroidToolPath("adb", Path.Combine("C:", "Android", "Sdk"), null, true) != Path.Combine("C:", "Android", "Sdk", "platform-tools", "adb.exe"))
         throw new InvalidOperationException("Windows adb path resolution failed.");
-    if (TargetPrerequisiteValidator.ResolveAndroidToolPath("java", null, "C:\\Java\\jdk-21", true) != "C:\\Java\\jdk-21\\bin\\java.exe")
+    if (TargetPrerequisiteValidator.ResolveAndroidToolPath("java", null, Path.Combine("C:", "Java", "jdk-21"), true) != Path.Combine("C:", "Java", "jdk-21", "bin", "java.exe"))
         throw new InvalidOperationException("Windows JAVA_HOME path resolution failed.");
     if (TargetPrerequisiteValidator.ResolveAndroidToolPath("java", null, null, true) != "java")
         throw new InvalidOperationException("Java PATH fallback failed.");
