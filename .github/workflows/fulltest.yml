@@ -188,7 +188,6 @@ jobs:
 
   compile-macos:
     name: Compile macOS
-    needs: fulltest-windows
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
