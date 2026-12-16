@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "xpscript.ai-benchmark-result"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "datasetVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "taskId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "compilerVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "compilerResults": {
+            "type": "array",
+            "items": {
+              "$ref": "compiler-result.schema.json"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "source",
+          "compilerResults"
+        ]
+      },
+      "minItems": 1
+    },
+    "behavior": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "passed",
+            "failed",
+            "not-run"
+          ]
+        },
+        "actualStdout": {
+          "type": "string"
+        },
+        "exitCode": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "schemaVersion",
+    "datasetVersion",
+    "taskId",
+    "model",
+    "compilerVersion",
+    "attempts",
+    "behavior"
+  ]
+}
