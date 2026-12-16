@@ -1,0 +1,126 @@
+{
+  "schema": "xpscript.ai-benchmark",
+  "schemaVersion": 1,
+  "datasetVersion": "1.0.0",
+  "tasks": [
+    {
+      "id": "sum",
+      "category": "basic-language",
+      "target": "cli",
+      "capabilities": [
+        "For",
+        "Print"
+      ],
+      "prompt": "Use a For loop to add the integers 1 through 5. Print only the sum.",
+      "behavior": {
+        "kind": "stdout",
+        "expected": "15\n",
+        "exitCode": 0
+      }
+    },
+    {
+      "id": "factorial",
+      "category": "basic-language",
+      "target": "cli",
+      "capabilities": [
+        "Function",
+        "For"
+      ],
+      "prompt": "Define a factorial function and print its results for 0 and 5, one per line.",
+      "behavior": {
+        "kind": "stdout",
+        "expected": "1\n120\n",
+        "exitCode": 0
+      }
+    },
+    {
+      "id": "branch",
+      "category": "basic-language",
+      "target": "cli",
+      "capabilities": [
+        "If",
+        "Else"
+      ],
+      "prompt": "Use conditional logic to classify -2, 0 and 3 as negative, zero and positive. Print one classification per line.",
+      "behavior": {
+        "kind": "stdout",
+        "expected": "negative\nzero\npositive\n",
+        "exitCode": 0
+      }
+    },
+    {
+      "id": "string",
+      "category": "basic-language",
+      "target": "cli",
+      "capabilities": [
+        "UCase",
+        "Len"
+      ],
+      "prompt": "Print the uppercase form of Ada and its length on separate lines.",
+      "behavior": {
+        "kind": "stdout",
+        "expected": "ADA\n3\n",
+        "exitCode": 0
+      }
+    },
+    {
+      "id": "json-read",
+      "category": "json",
+      "target": "cli",
+      "capabilities": [
+        "XPJsonDocument.Parse"
+      ],
+      "prompt": "Parse the JSON object {\"name\":\"Ada\"}. Print its name property.",
+      "behavior": {
+        "kind": "stdout",
+        "expected": "Ada\n",
+        "exitCode": 0
+      }
+    },
+    {
+      "id": "json-write",
+      "category": "json",
+      "target": "cli",
+      "capabilities": [
+        "XPJsonObject.Set",
+        "XPJsonObject.Get"
+      ],
+      "prompt": "Create a JSON object with integer property count equal to 7, then read and print that property.",
+      "behavior": {
+        "kind": "stdout",
+        "expected": "7\n",
+        "exitCode": 0
+      }
+    },
+    {
+      "id": "schema-required",
+      "category": "xpjsonschema",
+      "target": "cli",
+      "capabilities": [
+        "XPJsonSchema",
+        "XPJsonSchema.Validate"
+      ],
+      "prompt": "Create a JSON object schema requiring string name. Validate {\"name\":\"Ada\"} and {}. Print valid for the first successful validation and invalid for the second failed validation.",
+      "behavior": {
+        "kind": "stdout",
+        "expected": "valid\ninvalid\n",
+        "exitCode": 0
+      }
+    },
+    {
+      "id": "schema-type",
+      "category": "xpjsonschema",
+      "target": "cli",
+      "capabilities": [
+        "XPJsonSchema.Parse",
+        "XPJsonSchema.IsValid"
+      ],
+      "prompt": "Parse a JSON schema requiring an integer age. Validate an object with age 37 and another with age \"37\". Print accepted or rejected for each outcome.",
+      "behavior": {
+        "kind": "stdout",
+        "expected": "accepted\nrejected\n",
+        "exitCode": 0
+      }
+    }
+  ]
+}
