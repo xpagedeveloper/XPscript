@@ -365,7 +365,7 @@ async Task VerifySourceDirectiveParserAsync()
         var topLevelRuntimeErrorRoot = Path.Combine(expansionRoot, "top-level-runtime-error-root.xps");
         File.WriteAllText(topLevelRuntimeErrorRoot, "Error 5\n");
         var topLevelRuntimeErrorOutput = Path.Combine(expansionRoot, "top-level-runtime-error-output");
-        await AstCompiler.CompileAsync(topLevelRuntimeErrorRoot, topLevelRuntimeErrorOutput, "win-x64");
+        await AstCompiler.CompileAsync(topLevelRuntimeErrorRoot, topLevelRuntimeErrorOutput, RuntimeInformation.RuntimeIdentifier);
         var topLevelRuntimeErrorExecutable = Path.Combine(topLevelRuntimeErrorOutput, "Generated.exe");
         if (!File.Exists(topLevelRuntimeErrorExecutable))
             topLevelRuntimeErrorExecutable = Path.Combine(topLevelRuntimeErrorOutput, "Generated.dll");
@@ -486,7 +486,7 @@ async Task VerifySourceDirectiveParserAsync()
         }
         File.WriteAllText(includedTopLevelPath, "' physical owner\nError 5\n");
         var includedRuntimeErrorOutput = Path.Combine(expansionRoot, "included-top-level-runtime-error-output");
-        await AstCompiler.CompileAsync(includedTopLevelRoot, includedRuntimeErrorOutput, "win-x64");
+        await AstCompiler.CompileAsync(includedTopLevelRoot, includedRuntimeErrorOutput, RuntimeInformation.RuntimeIdentifier);
         var includedRuntimeErrorExecutable = Path.Combine(includedRuntimeErrorOutput, "Generated.exe");
         if (!File.Exists(includedRuntimeErrorExecutable))
             includedRuntimeErrorExecutable = Path.Combine(includedRuntimeErrorOutput, "Generated.dll");
