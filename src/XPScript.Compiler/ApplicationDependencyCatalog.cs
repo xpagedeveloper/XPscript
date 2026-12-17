@@ -5,7 +5,7 @@ public sealed record ApplicationPackagePatchGroup(string Name, IReadOnlyList<str
 
 public static class ApplicationDependencyCatalog
 {
-    public const string XPScriptReleaseVersion = "0.9.3-beta";
+    public const string XPScriptReleaseVersion = "0.9.4-beta";
     public const string AvaloniaVersion = "12.1.4";
     public const string AvaloniaWebViewVersion = "12.1.1";
     public const string MicrosoftDataSqliteVersion = "10.0.13";
