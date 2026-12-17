@@ -65,6 +65,13 @@ var astRouteSyntax = new XPScript.Compiler.Syntax.DeclarationParser(astRouteSour
 var astRoute = XpsWebSourceTransforms.ParseRouteMetadata(astRouteSource, astRouteSyntax).Routes["Read"];
 if (astRoute.ParameterBindings?.Single().ParameterName != "id" || !astRoute.Policy.Methods.Contains("GET"))
     throw new Exception("AST route metadata did not preserve the route method and parameter binding.");
+var astTypedLines = new[]
+{
+    new XpsWebMetadataLine("opaque attribute text", XpsWebMetadataLineKind.Attribute, "Get"),
+    new XpsWebMetadataLine("opaque procedure text", XpsWebMetadataLineKind.Procedure, "FromAst")
+};
+if (!new XpsWebRouteMetadataParser().ParsePolicyLines(astTypedLines).Routes.ContainsKey("FromAst"))
+    throw new Exception("Structured web metadata parsing attempted to rediscover procedure names from source text.");
 var astPolicySource = "[Platform:browser-wasm]\n[PreCompile: child.xps]\n[Authenticated]\n[Role:admin]\n[RoutePrefix: /api]\n\n' route docs\n[Get]\n[Route: /users/{id}]\nSub ReadUser([FromRoute] id As String)\nEnd Sub\nClass RequestModel\n[Required]\n[JsonName(\"display-name\")]\nName As String\nEnd Class\n";
 var astPolicySyntax = new XPScript.Compiler.Syntax.DeclarationParser(astPolicySource).ParseCompilationUnit();
 var astPolicy = XpsWebSourceTransforms.ParseRouteMetadata(astPolicySource, astPolicySyntax);

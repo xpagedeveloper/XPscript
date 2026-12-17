@@ -1,7 +1,6 @@
 name: AST .NET cross-platform matrix
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

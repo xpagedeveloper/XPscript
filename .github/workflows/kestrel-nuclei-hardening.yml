@@ -1,12 +1,6 @@
 name: Kestrel Nuclei Hardening
 
-on:
-  push:
-    branches:
-      - ai-kestrel-nuclei-hardening
-  workflow_dispatch:
-  schedule:
-    - cron: "17 6 1 * *"
+on: []
 
 permissions:
   contents: read

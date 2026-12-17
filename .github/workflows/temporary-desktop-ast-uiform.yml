@@ -1,7 +1,6 @@
 name: Temporary desktop AST UIForm verification
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

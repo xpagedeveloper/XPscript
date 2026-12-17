@@ -122,6 +122,99 @@ async Task VerifyNotesRuntimeTextOnlyAsync()
     }
 }
 
+async Task VerifyNotesVariantSourceDispatchAsync()
+{
+    var fixtureRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (fixtureRoot is not null && !File.Exists(Path.Combine(fixtureRoot.FullName, "AstCompileProbe.csproj")))
+        fixtureRoot = fixtureRoot.Parent;
+    var fixture = Path.Combine((fixtureRoot ?? throw new Exception("AST probe fixture directory not found.")).FullName,
+        "notes-variant-document-value-read.xps");
+    var output = Path.Combine(Path.GetTempPath(), "xpscript-notes-variant-source-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(output);
+    try
+    {
+        var generatedSource = string.Empty;
+        try
+        {
+            await AstCompiler.CompileWithGeneratedSourceTransformAsync(
+                fixture, output, RuntimeInformation.RuntimeIdentifier,
+                generated => { generatedSource = generated; throw new InvalidOperationException("NOTES_VARIANT_SOURCE_CAPTURED"); });
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "NOTES_VARIANT_SOURCE_CAPTURED") { }
+
+        var dynamicMemberCalls = generatedSource.Split('\n')
+            .Where(line => line.Contains("dynamic)", StringComparison.Ordinal) || line.Contains("dynamic]", StringComparison.Ordinal))
+            .ToArray();
+        var indexHelperReferences = System.Text.RegularExpressions.Regex.Matches(generatedSource, @"\bNextValueIndex\b").Count;
+        var indexStatements = generatedSource.Split('\n')
+            .Where(line => line.Contains("NextValueIndex", StringComparison.Ordinal))
+            .ToArray();
+        var directItemRead = generatedSource.Split('\n').FirstOrDefault(line =>
+            line.Contains("variantItem", StringComparison.Ordinal) && line.Contains("Values", StringComparison.Ordinal));
+        var directDocumentRead = generatedSource.Split('\n').FirstOrDefault(line =>
+            line.Contains("variantDocument", StringComparison.Ordinal) && line.Contains("GetItemValue", StringComparison.Ordinal));
+        if (generatedSource.Length == 0 || !generatedSource.Contains("object variantDocument", StringComparison.Ordinal) ||
+            !generatedSource.Contains("object variantItem", StringComparison.Ordinal) ||
+            !generatedSource.Contains("variantItem", StringComparison.Ordinal) ||
+            !generatedSource.Contains("variantDocument", StringComparison.Ordinal) ||
+            directItemRead is null || directDocumentRead is null ||
+            !directItemRead.Contains("((dynamic)(variantItem)).Values", StringComparison.Ordinal) ||
+            !directDocumentRead.Contains("LSArrayRuntime.Index(((dynamic)(variantDocument)).GetItemValue", StringComparison.Ordinal) ||
+            !directDocumentRead.Contains(", 1L)", StringComparison.Ordinal) ||
+            !generatedSource.Contains("NextValueIndex", StringComparison.Ordinal) ||
+            !generatedSource.Contains("ReadNestedVariantValue", StringComparison.Ordinal) ||
+            indexHelperReferences != 3 || indexStatements.Length != 3 ||
+            indexStatements.Count(line => line.Contains("NextValueIndex(ref evaluationCount)", StringComparison.Ordinal)) != 2)
+            throw new InvalidOperationException("Variant Notes call/index syntax did not retain dynamic AST dispatch in generated C#: " +
+                $"NextValueIndex references={indexHelperReferences}; index statements={string.Join(Environment.NewLine, indexStatements)}; dynamic lines={string.Join(Environment.NewLine, dynamicMemberCalls)}");
+        Console.WriteLine("AST_NOTES_VARIANT_DYNAMIC_SOURCE_OK");
+    }
+    finally
+    {
+        try { Directory.Delete(output, recursive: true); } catch { }
+    }
+}
+
+async Task VerifyNotesVariantSetNothingSourceAsync()
+{
+    var fixtureRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (fixtureRoot is not null && !File.Exists(Path.Combine(fixtureRoot.FullName, "AstCompileProbe.csproj")))
+        fixtureRoot = fixtureRoot.Parent;
+    var root = fixtureRoot ?? throw new Exception("AST probe fixture directory not found.");
+    var fixture = Path.Combine(root.FullName, "notes-variant-set-nothing.xps");
+    var output = Path.Combine(Path.GetTempPath(), "xpscript-notes-variant-set-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(output);
+    try
+    {
+        var generatedSource = string.Empty;
+        try
+        {
+            await AstCompiler.CompileWithGeneratedSourceTransformAsync(
+                fixture, output, RuntimeInformation.RuntimeIdentifier,
+                generated => { generatedSource = generated; throw new InvalidOperationException("NOTES_VARIANT_SET_SOURCE_CAPTURED"); });
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "NOTES_VARIANT_SET_SOURCE_CAPTURED") { }
+
+        var setStatements = generatedSource.Split('\n')
+            .Where(line => line.Contains("AssignVariant", StringComparison.Ordinal) ||
+                (line.Contains("dynamic", StringComparison.Ordinal) && line.Contains("replacement", StringComparison.Ordinal)))
+            .ToArray();
+        if (generatedSource.Length == 0 || !generatedSource.Contains("IsNothing", StringComparison.Ordinal) ||
+            !generatedSource.Contains("AssignVariantObject", StringComparison.Ordinal) ||
+            !generatedSource.Contains("AssignVariantMember", StringComparison.Ordinal) ||
+            !setStatements.Any(line => line.Contains("dynamic", StringComparison.Ordinal) && line.Contains("target", StringComparison.Ordinal)))
+            throw new InvalidOperationException("Variant Set or Is Nothing did not retain dynamic/object identity lowering in generated C#.");
+        var compile = await AstCompiler.CompileAsync(fixture, output, RuntimeInformation.RuntimeIdentifier);
+        if (string.IsNullOrWhiteSpace(compile))
+            throw new InvalidOperationException("Variant Set/Nothing fixture did not produce a compiled artifact.");
+        Console.WriteLine("AST_NOTES_VARIANT_SET_NOTHING_SOURCE_OK");
+    }
+    finally
+    {
+        try { Directory.Delete(output, recursive: true); } catch { }
+    }
+}
+
 void VerifyTypeDeclarationParser()
 {
     const string source = "Option Base 1\nPublic Type Customer\n  Name As String\n  Scores(1 To 3, 2) As Integer\nEnd Type\n";
@@ -1210,6 +1303,12 @@ if (args.Contains("--notes-runtime-text-only"))
     await VerifyNotesRuntimeTextOnlyAsync();
     return;
 }
+if (args.Contains("--notes-variant-source-only"))
+{
+    await VerifyNotesVariantSourceDispatchAsync();
+    await VerifyNotesVariantSetNothingSourceAsync();
+    return;
+}
 if (args.Contains("--type-declaration-parser-only"))
 {
     VerifyTypeDeclarationParser();
@@ -1641,6 +1740,8 @@ finally
 }
 
 await VerifyNotesRuntimeTextOnlyAsync();
+await VerifyNotesVariantSourceDispatchAsync();
+await VerifyNotesVariantSetNothingSourceAsync();
 
 var schemaEnabledFixture = Path.Combine(fixtureRoot.FullName, "dependency-schema-enabled-next.xps");
 schemaEnabledFixture = Path.GetFullPath(schemaEnabledFixture);

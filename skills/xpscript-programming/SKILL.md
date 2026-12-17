@@ -49,6 +49,8 @@ separate borderless window at the requested screen corner.
 
 Use a receiver to call a class member that shares a built-in name. For example, `item.JsonParse()` calls the class method and uses its Optional defaults. The unqualified `JsonParse(text)` can resolve to the global parser.
 
+For `XPImage`, assign a file path or base64 data URI to `image.Src` to load it; check `IsLoaded` and `LoadError` for the result. `XPImage.Load(source)` returns an image or raises an error. Information properties such as `Width` are read-only; `Src` is writable. See `docs/xpimage/index.md`.
+
 Enum members may share names with runtime values such as `Application` and `Body`. Qualify the enum constant with its enum type, for example `ReservedValueScope.Application`, to select that member.
 
 Use `[JsonName("json-property")]` immediately before a class field to control

@@ -1,7 +1,6 @@
 name: AST Desktop UIForm Interaction (Linux)
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

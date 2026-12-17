@@ -1,0 +1,12 @@
+Sub AssignVariantObject(target As Variant, replacement As Variant)
+    Set target = replacement
+    If target Is Nothing Then Print "NOTHING"
+End Sub
+
+Sub AssignVariantMember(target As Variant, replacement As Variant)
+    Set target.Value = replacement
+    If target.Value Is Nothing Then Print "MEMBER_NOTHING"
+End Sub
+
+Sub Main()
+End Sub

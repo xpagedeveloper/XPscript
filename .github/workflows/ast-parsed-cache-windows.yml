@@ -1,7 +1,6 @@
 name: AST Parsed Syntax Cache (Windows)
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

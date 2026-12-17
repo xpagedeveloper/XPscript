@@ -56,14 +56,51 @@ var variantDocumentReadSource = await AstCompiler.GenerateSourceAsync(
     variantDocumentReadPath,
     Path.Combine(Path.GetTempPath(), "xpscript-notes-variant-document-read-source"),
     "win-x64");
-if (!variantDocumentReadSource.Contains("((dynamic)(variantDocument)).GetItemValue", StringComparison.Ordinal) ||
-    !variantDocumentReadSource.Contains("LSArrayRuntime.Index(", StringComparison.Ordinal) ||
+var variantDocumentReadTree = CSharpSyntaxTree.ParseText(variantDocumentReadSource);
+var variantDocumentReadCalls = variantDocumentReadTree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().ToArray();
+var dynamicDocumentGetItemValue = variantDocumentReadCalls.Any(call =>
+    call.Expression is MemberAccessExpressionSyntax
+    {
+        Expression: ParenthesizedExpressionSyntax
+        {
+            Expression: CastExpressionSyntax
+            {
+                Type: IdentifierNameSyntax { Identifier.ValueText: "dynamic" },
+                Expression: ParenthesizedExpressionSyntax
+                {
+                    Expression: IdentifierNameSyntax { Identifier.ValueText: "variantDocument" }
+                }
+            }
+        },
+        Name.Identifier.ValueText: "GetItemValue"
+    });
+var indexedDynamicDocumentRead = variantDocumentReadCalls.Any(call =>
+    call.Expression is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "LSArrayRuntime" }, Name.Identifier.ValueText: "Index" } &&
+    call.ArgumentList.Arguments.Any(argument => argument.Expression is InvocationExpressionSyntax nested &&
+        nested.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "GetItemValue" }));
+if (!dynamicDocumentGetItemValue || !indexedDynamicDocumentRead ||
     variantDocumentReadSource.Contains("GetDocumentItemValueAt", StringComparison.Ordinal))
     throw new InvalidOperationException("Variant NotesDocument.GetItemValue(index) must use normal dynamic member dispatch and array indexing, without a dedicated NotesDocument-only helper. Generated lines: " +
         string.Join(" | ", variantDocumentReadSource.Split('\n').Where(line => line.Contains("GetItemValue", StringComparison.Ordinal) || line.Contains("variantDocument", StringComparison.Ordinal))));
 Console.WriteLine("Variant NotesDocument.GetItemValue(index) uses dynamic member dispatch and array indexing: OK");
 var variantItemValuesCall = "((dynamic)(variantItem)).Values(((dynamic)(1L)))";
-if (!variantDocumentReadSource.Contains(variantItemValuesCall, StringComparison.Ordinal) ||
+var dynamicItemValuesCall = variantDocumentReadCalls.Any(call =>
+    call.Expression is MemberAccessExpressionSyntax
+    {
+        Expression: ParenthesizedExpressionSyntax
+        {
+            Expression: CastExpressionSyntax
+            {
+                Type: IdentifierNameSyntax { Identifier.ValueText: "dynamic" },
+                Expression: ParenthesizedExpressionSyntax
+                {
+                    Expression: IdentifierNameSyntax { Identifier.ValueText: "variantItem" }
+                }
+            }
+        },
+        Name.Identifier.ValueText: "Values"
+    });
+if (!dynamicItemValuesCall || !variantDocumentReadSource.Contains(variantItemValuesCall, StringComparison.Ordinal) ||
     variantDocumentReadSource.Contains("GetItemValueAt(variantItem", StringComparison.Ordinal) ||
     variantDocumentReadSource.Contains("XPScriptNotesValueApi.GetItemValues(variantItem", StringComparison.Ordinal))
     throw new InvalidOperationException("Variant NotesItem.Values(index) must retain normal dynamic property-call and array-index semantics. Generated lines: " +

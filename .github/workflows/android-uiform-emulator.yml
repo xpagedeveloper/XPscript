@@ -1,8 +1,7 @@
 name: Android UIForm AST Emulator
 # Temporary verification on the AST compiler branch.
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

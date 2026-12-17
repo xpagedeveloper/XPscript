@@ -1,0 +1,4 @@
+Sub SendWithUnsupportedFormAttachment()
+    Dim doc As NotesDocument
+    Call doc.Send(True)
+End Sub

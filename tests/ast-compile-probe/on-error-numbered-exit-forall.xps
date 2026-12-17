@@ -1,0 +1,20 @@
+Sub Main()
+    Dim item As Variant
+    Dim inner As Integer
+    Dim count As Integer
+    Dim handled As Integer
+    ForAll item In Array(1, 2)
+        On Error 22 GoTo mailerror
+        For inner = 1 To 3
+            Error 22, "numbered loop exit"
+        Next
+        count = count + 10
+mailerror:
+        handled = handled + 1
+        Exit ForAll
+    End ForAll
+    Print count
+    Print handled
+    Print "NUMBERED_EXIT_FORALL_OK"
+    Exit Sub
+End Sub

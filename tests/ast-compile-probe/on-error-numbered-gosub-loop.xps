@@ -1,0 +1,18 @@
+Sub Main()
+    Dim i As Integer
+    Dim handled As Integer
+    On Error 22 GoTo mailerror
+    For i = 1 To 2
+        GoSub worker
+        Print "AFTER-" & CStr(i)
+    Next
+    Print handled
+    Print "NUMBERED_GOSUB_LOOP_OK"
+    Exit Sub
+worker:
+    Error 22, "numbered loop"
+    Return
+mailerror:
+    handled = handled + 1
+    Resume Next
+End Sub

@@ -2,8 +2,7 @@ name: AST UIForm Show Hide Platforms
 # Push changes to this workflow deliberately retrigger the platform probe.
 # The macOS desktop UIForm job is included in this focused platform run.
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

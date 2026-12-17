@@ -1,5 +1,21 @@
 # AST migration audit results
 
+## XPImage writable source property — 2026-12-16
+
+The focused XPImage source-loading audit found that `XPImage.Src` has a public
+setter in the shared runtime, but AST binding imported every XPImage property
+as read-only and `StatementBinder` rejected every XPImage member assignment.
+AST import now derives property read/write access from the runtime declaration,
+and the blanket rejection is limited to members without a setter. Added
+`tests/ast-compile-probe/xpimage-source-loaders.xps` to assert data-URI `Src`
+loading, `IsLoaded` and `LoadError` state, recovery after a failed source,
+missing-file `XPImage.Load` error behavior, and instance/static `MimeType`.
+The Windows Release compiler build passed with zero warnings/errors and local
+`run-fulltests.ps1 -Suite runtime-objects` passed, including the shared
+`xpimage-parity.xps` check and `XPIMAGE_SOURCE_LOADERS_OK`. No GitHub workflow
+was started. This closes the writable-source binding gap only; the XPImage
+member, overload, malformed-input and resource-boundary audit remains open.
+
 Recorded on 2026-11-22 on branch `investigate-ast-compiler`.
 
 ## Syntax coverage
@@ -39,22 +55,20 @@ checklist.
 
 ## End-to-end performance evidence and release threshold
 
-The reproducible measurement entry point is the manual
-[`CLI Compiler Benchmark`](../.github/workflows/cli-compiler-benchmark.yml)
-workflow. It builds the candidate compiler and the pinned pre-migration source,
-runs five fresh-process/fresh-output CLI builds per compiler on Windows, Ubuntu
-and macOS, executes every generated artifact and requires a case-specific
-runtime marker,
-uploads the raw CSV measurements, and separately records five AST phase runs
-for `hello.xps`, `reference-runtime-batch5.xps` and the generated
-`string-number-array-500.xps` workload. Reproduce the local CLI comparison with
+The reproducible measurement entry point is the local Windows harness
+`tests/cli-compiler-benchmark/run-cli-compiler-benchmark.ps1`. It builds the
+candidate compiler and pinned pre-migration source, runs five fresh-process /
+fresh-output CLI builds per compiler for each selected workload, executes each
+generated artifact, and requires a case-specific runtime marker. The local AST
+phase script separately measures `hello.xps`, `reference-runtime-batch5.xps`
+and the generated `string-number-array-500.xps` workload. Reproduce the local CLI comparison with
 `tests/cli-compiler-benchmark/run-cli-compiler-benchmark.ps1 -LegacyCompilerPath
 <path-to-pinned-xpscriptc.dll> -Iterations 5`; the historical source commit is
 `394720a6a7fd7ee3c9be1dba78d051682758306f`.
 
 The recorded measurements below are Windows-only observations from one
-machine. The manual workflow's cross-platform matrix is configured but has not
-yet produced hosted results for the expanded representative corpus.
+machine. Per the repository test policy, no GitHub workflow is used to run
+tests or benchmarks; Linux and macOS results are outside the fixed release gate.
 On 2026-12-12, the five-iteration AST phase benchmark passed for the
 representative `hello.xps`, `reference-runtime-batch5.xps` and synthetic
 500-line `string-number-array-500.xps` workloads. Total phase medians were
@@ -315,6 +329,69 @@ total):
 
 Roslyn dominates these AST builds. The synthetic CLI result is one local
 machine/workload; its first-run spread is substantial and it does not set a
-release acceptance threshold. Hosted Linux and macOS benchmark evidence,
-representative real-project end-to-end comparisons, and a justified acceptance
-threshold remain open. No general performance claim is made.
+release acceptance threshold. Representative real-project end-to-end
+comparisons and a justified acceptance threshold remain open. No general
+performance claim is made.
+
+## Current-source representative CLI refresh, 2026-12-16
+
+Ran the local Windows harness with five iterations for date comparisons,
+ArraySort, JSON API and the synthetic 500-line source, comparing working source
+`eb47a0680091334edabee8f566db6dd0c6c0beb0` with pinned pre-migration source
+`394720a6a7fd7ee3c9be1dba78d051682758306f`. All 40 generated artifacts
+executed and passed their required runtime markers. End-to-end compile times in
+milliseconds (median, min–max):
+
+| Workload | AST | Pinned legacy |
+| --- | ---: | ---: |
+| Date comparisons | 2,430.332 (2,374.088–3,595.627) | 5,009.605 (4,957.393–29,815.064) |
+| ArraySort | 2,503.852 (2,424.211–3,060.546) | 5,466.130 (5,339.029–5,502.695) |
+| JSON API | 2,997.109 (2,952.452–3,227.909) | 5,641.654 (5,525.626–5,747.301) |
+| Synthetic 500-line | 2,898.520 (2,876.327–2,923.365) | 7,982.533 (7,757.538–8,249.634) |
+
+Host: Windows 11 Pro build 26300, .NET SDK 10.0.404. Raw observations are in
+the ignored local output `out/fixed-gate-benchmark-current/cli-compiler-benchmark.csv`.
+The first pinned date-comparison run is a clear startup outlier and is retained
+in the five-run range. This is representative local evidence only; no
+maintainer-approved performance acceptance threshold exists, so performance
+sign-off remains open.
+
+## Notes Variant generated-source ownership, 2026-12-16
+
+On Windows, `dotnet build src/XPScript.Compiler/XPScript.Compiler.csproj -c
+Release --no-restore --verbosity quiet` passed with zero warnings and errors.
+`dotnet run --project tests/ast-compile-probe/AstCompileProbe.csproj -c
+Release -- --notes-variant-source-only` passed and emitted
+`AST_NOTES_VARIANT_DYNAMIC_SOURCE_OK` and
+`AST_NOTES_VARIANT_SET_NOTHING_SOURCE_OK`. The checks capture generated C# to
+verify dynamic Variant `Values`/`GetItemValue` calls and the expected
+Variant `Set`/`Is Nothing` lowering, then compile the Set fixture. This is
+compiler source-shape evidence only; it does not establish LotusScript or
+Domino runtime semantics. The checks are wired into the local Windows Notes
+FullTest; that full suite has not been rerun for this addition.
+
+Follow-up strengthened `notes-variant-document-value-read.xps` with nested and
+indexed Variant reads plus two side-effecting index calls. The generated-source
+audit now asserts each index helper appears exactly once at its call site.
+`dotnet run --project tests/ast-compile-probe/AstCompileProbe.csproj -c
+Release -- --notes-variant-source-only` passed again, emitting both Variant
+source markers. Notes runtime semantics remain unverified without configured
+Notes Client/Domino integration.
+
+## Fixed-corpus pinned comparison refresh, 2026-12-16
+
+Built the independent pre-migration compiler from pinned source
+`394720a6a7fd7ee3c9be1dba78d051682758306f` in a detached Windows worktree.
+Ran all eight bounded sections of `tests/ast-compat/run-ast-compat.ps1` with
+`-PublishedCompilerPath <pinned-xpscriptc.dll>`, section size 14, and a unique
+output root at `out/fixed-gate-legacy-compat-20261216`. All 103 fixtures
+compiled and executed through AST. All 70 eligible fixtures were compared: 69 exactly matched pinned output; one (`reference-runtime-batch5`) matched after excluding its explicitly documented Timer and seeded-Rnd differences. The other 33 fixtures were explicitly classified AST-only. Per-fixture and section logs are in the ignored output directory.
+
+This refresh found that `multidimensional-erase-runtime` had been marked
+legacy-compatible even though pinned 0.9.3 initializes a two-dimensional Date
+array to a nonzero value. The fixture verifies the LotusScript zero date
+`1899-12-30`, which the AST implementation supplies; it is now classified
+AST-only with the observed reference difference recorded in its `LegacyNote`.
+The AST fixture passed. The pinned source build succeeded with four NuGet
+vulnerability advisory warnings and no build errors; those warnings did not
+affect compatibility results. No GitHub workflow was started.

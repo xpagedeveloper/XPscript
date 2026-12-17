@@ -60,9 +60,8 @@ public static class XpsWebSourceTransforms
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(syntax);
         var declarations = EnumerateDeclarations(syntax).ToArray();
-        var projectedLines = ProjectRouteMetadataLines(source, syntax, declarations);
-        var policyInput = string.Join("\n", projectedLines);
-        var parsed = new XpsWebRouteMetadataParser().ParsePolicyProjection(policyInput);
+        var metadataLines = ProjectRouteMetadataLines(source, syntax, declarations);
+        var parsed = new XpsWebRouteMetadataParser().ParsePolicyLines(metadataLines);
         var routes = new Dictionary<string, XpsWebRouteDescriptor>(parsed.Routes, StringComparer.OrdinalIgnoreCase);
         foreach (var routeName in routes.Keys.ToArray())
         {
@@ -104,16 +103,23 @@ public static class XpsWebSourceTransforms
         return parsed with { Source = source.TrimEnd('\r', '\n'), Routes = routes };
     }
 
-    private static string[] ProjectRouteMetadataLines(string source, CompilationUnitSyntax syntax, IReadOnlyList<SyntaxNode> declarations)
+    private static IReadOnlyList<XpsWebMetadataLine> ProjectRouteMetadataLines(string source, CompilationUnitSyntax syntax, IReadOnlyList<SyntaxNode> declarations)
     {
         var lines = source.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
-        var projected = lines.Select(line => string.IsNullOrWhiteSpace(line) ? string.Empty : IsCommentLine(line) ? line : "__XPSCRIPT_NON_DECLARATION__").ToArray();
-        void SetLine(int offset, string value)
+        var projected = lines.Select(line => new XpsWebMetadataLine(line)).ToArray();
+        var lineOffsets = new List<int> { 0 };
+        for (var index = 0; index < source.Length; index++)
+            if (source[index] == '\n' || source[index] == '\r' && (index + 1 >= source.Length || source[index + 1] != '\n'))
+            {
+                if (source[index] == '\r' && index + 1 < source.Length && source[index + 1] == '\n') index++;
+                lineOffsets.Add(index + 1);
+            }
+        void SetLine(int offset, string value, XpsWebMetadataLineKind kind = XpsWebMetadataLineKind.Other, string? name = null, string? attributeValue = null)
         {
             if (offset < 0 || offset > source.Length) return;
-            var line = 0;
-            for (var index = 0; index < offset; index++) if (source[index] == '\n') line++;
-            if (line < projected.Length) projected[line] = value;
+            var line = lineOffsets.BinarySearch(offset);
+            if (line < 0) line = ~line - 1;
+            if (line >= 0 && line < projected.Length) projected[line] = new XpsWebMetadataLine(value, kind, name, attributeValue);
         }
         foreach (var declaration in declarations)
         {
@@ -125,35 +131,39 @@ public static class XpsWebSourceTransforms
                 FieldDeclarationSyntax field => field.Attributes,
                 _ => Array.Empty<AttributeDeclarationSyntax>()
             };
-            foreach (var attribute in attributes) SetLine(attribute.Span.Start, attribute.SourceText);
+            foreach (var attribute in attributes)
+                SetLine(attribute.Span.Start, attribute.SourceText, XpsWebMetadataLineKind.Attribute,
+                    attribute.NameText, attribute.ValueText.Length == 0 ? null : attribute.ValueText);
             switch (declaration)
             {
                 case SubDeclarationSyntax sub:
-                    SetLine(sub.SubKeyword.Span.Start, "Sub " + sub.Identifier.Text + "()");
+                    SetLine(sub.SubKeyword.Span.Start, "Sub " + sub.Identifier.Text + "()", XpsWebMetadataLineKind.Procedure, sub.Identifier.Text);
                     break;
                 case FunctionDeclarationSyntax function:
-                    SetLine(function.FunctionKeyword.Span.Start, "Function " + function.Identifier.Text + "()");
+                    SetLine(function.FunctionKeyword.Span.Start, "Function " + function.Identifier.Text + "()", XpsWebMetadataLineKind.Procedure, function.Identifier.Text);
                     break;
                 case ClassDeclarationSyntax @class:
-                    SetLine(@class.ClassKeyword.Span.Start, "Class " + @class.Identifier.Text);
-                    SetLine(@class.EndClassKeyword.Span.Start, "End Class");
+                    SetLine(@class.ClassKeyword.Span.Start, "Class " + @class.Identifier.Text, XpsWebMetadataLineKind.ClassStart, @class.Identifier.Text);
+                    SetLine(@class.EndClassKeyword.Span.Start, "End Class", XpsWebMetadataLineKind.ClassEnd);
                     break;
                 case FieldDeclarationSyntax field:
                     if (field.JsonNameAttribute is { } jsonName)
                         SetLine(jsonName.Span.Start, "[JsonName(\"" + (jsonName.Name.Value as string ?? jsonName.Name.Text) + "\")]");
-                    SetLine(field.Identifier.Span.Start, field.Identifier.Text + " As " + field.Type.Identifier.Text);
+                    SetLine(field.Span.Start, field.Identifier.Text + " As " + field.Type.Identifier.Text, XpsWebMetadataLineKind.Field, field.Identifier.Text);
                     break;
             }
         }
         foreach (var directive in syntax.Declarations.OfType<SourceDirectiveDeclarationSyntax>())
         {
-            var raw = directive.DirectiveToken.Text;
-            SetLine(directive.Span.Start, directive.DirectiveKind switch
+            if (directive.DirectiveKind is SourceDirectiveKind.Platform or SourceDirectiveKind.Compile)
             {
-                SourceDirectiveKind.Platform or SourceDirectiveKind.Compile => raw,
-                SourceDirectiveKind.ServerSide => "__XPSCRIPT_NON_DECLARATION__",
-                _ => "__XPSCRIPT_NON_DECLARATION__"
-            });
+                var name = directive.DirectiveKind == SourceDirectiveKind.Platform ? "Platform" : "Compile";
+                var separator = directive.Arguments.FirstOrDefault(argument => argument.Kind == SyntaxKind.ColonToken);
+                var value = separator is null ? null : string.Concat(directive.Arguments.SkipWhile(argument => argument != separator).Skip(1)
+                    .TakeWhile(argument => argument.Kind != SyntaxKind.CloseBracketToken).Select(argument => argument.Text)).Trim();
+                SetLine(directive.Span.Start, directive.DirectiveToken.Text, XpsWebMetadataLineKind.Attribute, name, value);
+            }
+            else SetLine(directive.Span.Start, directive.DirectiveToken.Text);
         }
         return projected;
     }

@@ -1,10 +1,6 @@
 name: AI Compiler Machine Interface
 
-on:
-  push:
-    branches:
-      - ai-compiler-machine-interface
-  workflow_dispatch:
+on: []
 
 jobs:
   machine-interface:

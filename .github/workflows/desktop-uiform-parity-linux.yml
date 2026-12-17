@@ -1,7 +1,6 @@
 name: Desktop UIForm AST Runtime Smoke (Linux)
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

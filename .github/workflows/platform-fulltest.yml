@@ -1,11 +1,6 @@
 name: Platform FullTest
 
-on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main, test-openapi-import-class-skeletons]
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

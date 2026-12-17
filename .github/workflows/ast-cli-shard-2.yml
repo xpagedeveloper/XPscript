@@ -1,7 +1,6 @@
 name: AST CLI Shard 2 (Windows)
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

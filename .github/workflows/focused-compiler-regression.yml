@@ -1,16 +1,6 @@
 name: Focused Compiler Regression
 
-on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'src/XPScript.Compiler/**'
-      - 'src/XPScript.Compiler.Core/**'
-      - 'samples/is-nothing-unary-not-regression.xps'
-      - 'samples/function-not-byref-regression.xps'
-      - 'tests/ApplicationDebugRuntimeProbe/**'
-      - '.github/workflows/focused-compiler-regression.yml'
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

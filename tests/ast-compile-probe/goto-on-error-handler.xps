@@ -1,0 +1,14 @@
+Sub Main()
+    Dim zero As Integer
+    Dim value As Integer
+    On Error GoTo handler
+    GoTo JumpPoint
+    Error 7001, "unreachable"
+JumpPoint:
+    value = 10 / zero
+    Print "UNEXPECTED"
+    Exit Sub
+handler:
+    Print Err
+    Print "GOTO_ON_ERROR_HANDLER_OK"
+End Sub

@@ -1,7 +1,6 @@
 name: AST Lifecycle Isolation (Windows)
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

@@ -1,18 +1,6 @@
 name: SystemInventory Runtime
 
-on:
-  pull_request:
-    branches: [main]
-    paths:
-      - .github/workflows/systeminventory-runtime.yml
-      - samples/systeminventory-*.xps
-      - docs/systeminventory.md
-      - src/XPScript.Compiler/SystemInventory*.cs
-      - src/XPScript.Compiler/NetworkToolsObjectPreprocessor.cs
-      - src/XPScript.Compiler/BrowserWasmHttpCsrfPostProcessor.cs
-  push:
-    branches: [main]
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

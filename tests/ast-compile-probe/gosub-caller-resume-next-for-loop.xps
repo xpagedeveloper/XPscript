@@ -1,0 +1,15 @@
+Sub Main()
+    Dim i As Integer
+    Dim calls As Integer
+    On Error Resume Next
+    For i = 1 To 2
+        GoSub worker
+        calls = calls + 1
+    Next
+    Print calls
+    Print "GOSUB_CALLER_RESUME_NEXT_FOR_LOOP_OK"
+    Exit Sub
+worker:
+    Error 7001, "worker failure"
+    Return
+End Sub

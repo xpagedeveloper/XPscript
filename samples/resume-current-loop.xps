@@ -1,0 +1,20 @@
+Sub Main()
+    Dim i As Integer
+    Dim index As Integer
+    Dim attempts As Integer
+    Dim values(1) As Integer
+    index = 2
+    On Error GoTo handler
+    For i = 1 To 2
+        attempts = attempts + 1
+        values(index) = i
+    Next
+    Print values(0)
+    Print values(1)
+    Print attempts
+    Print "RESUME_CURRENT_LOOP_OK"
+    Exit Sub
+handler:
+    index = 0
+    Resume
+End Sub

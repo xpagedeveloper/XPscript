@@ -1,0 +1,19 @@
+Sub Main()
+    Dim index As Integer
+    Dim values(0) As Long
+    Dim attempts As Integer
+    index = 1
+    On Error GoTo handler
+    GoSub worker
+    Print values(0)
+    Print attempts
+    Print "GOSUB_CALLER_RESUME_CURRENT_OK"
+    Exit Sub
+worker:
+    attempts = attempts + 1
+    values(index) = 42
+    Return
+handler:
+    index = 0
+    Resume
+End Sub

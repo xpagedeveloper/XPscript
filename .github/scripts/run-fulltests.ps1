@@ -376,12 +376,90 @@ if ($runLanguageRuntime) {
     throw "AST numbered On Error handler routing failed.`n$($numberedErrorHandlers.Output)"
   }
   Write-Host 'END AST numbered On Error handler routing'
+  Write-Host 'BEGIN AST numbered handler GoSub loop CLI/MCP regression'
+  $numberedGoSubLoop = Run-Xps ./tests/ast-compile-probe/on-error-numbered-gosub-loop.xps on-error-numbered-gosub-loop
+  if ($numberedGoSubLoop.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('AFTER-1','AFTER-2','2','NUMBERED_GOSUB_LOOP_OK'))) { throw "AST numbered handler across GoSub loop failed (tests/ast-compile-probe/on-error-numbered-gosub-loop.xps).`n$($numberedGoSubLoop.Output)" }
+  $numberedGoSubLoopMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=on-error-numbered-gosub-loop') $compileTimeoutMilliseconds 'numbered handler GoSub loop CLI/MCP runtime parity'
+  if ($numberedGoSubLoopMcp.ExitCode -ne 0 -or $numberedGoSubLoopMcp.TimedOut -or $numberedGoSubLoopMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=on-error-numbered-gosub-loop') { throw "AST numbered handler GoSub loop MCP runtime failed (tests/ast-compile-probe/on-error-numbered-gosub-loop.xps).`n$($numberedGoSubLoopMcp.Output)" }
+  Write-Host 'END AST numbered handler GoSub loop CLI/MCP regression'
+  Write-Host 'BEGIN AST numbered handler Exit ForAll CLI/MCP regression'
+  $numberedExitForAll = Run-Xps ./tests/ast-compile-probe/on-error-numbered-exit-forall.xps on-error-numbered-exit-forall
+  if ($numberedExitForAll.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('0','1','NUMBERED_EXIT_FORALL_OK'))) { throw "AST numbered handler Exit ForAll regression failed (tests/ast-compile-probe/on-error-numbered-exit-forall.xps).`n$($numberedExitForAll.Output)" }
+  $numberedExitForAllMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=on-error-numbered-exit-forall') $compileTimeoutMilliseconds 'numbered handler Exit ForAll CLI/MCP runtime parity'
+  if ($numberedExitForAllMcp.ExitCode -ne 0 -or $numberedExitForAllMcp.TimedOut -or $numberedExitForAllMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=on-error-numbered-exit-forall') { throw "AST numbered handler Exit ForAll MCP runtime failed (tests/ast-compile-probe/on-error-numbered-exit-forall.xps).`n$($numberedExitForAllMcp.Output)" }
+  Write-Host 'END AST numbered handler Exit ForAll CLI/MCP regression'
+  Write-Host 'BEGIN AST nested handler error and Exit Do CLI/MCP regression'
+  $nestedHandlerExitDo = Run-Xps ./tests/ast-compile-probe/nested-handler-exit-do.xps nested-handler-exit-do
+  if ($nestedHandlerExitDo.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('1','0','1','NESTED_HANDLER_EXIT_DO_OK'))) { throw "AST nested handler error with Exit Do regression failed (tests/ast-compile-probe/nested-handler-exit-do.xps).`n$($nestedHandlerExitDo.Output)" }
+  $nestedHandlerExitDoMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=nested-handler-exit-do') $compileTimeoutMilliseconds 'nested handler error Exit Do CLI/MCP runtime parity'
+  if ($nestedHandlerExitDoMcp.ExitCode -ne 0 -or $nestedHandlerExitDoMcp.TimedOut -or $nestedHandlerExitDoMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=nested-handler-exit-do') { throw "AST nested handler error Exit Do MCP runtime failed (tests/ast-compile-probe/nested-handler-exit-do.xps).`n$($nestedHandlerExitDoMcp.Output)" }
+  Write-Host 'END AST nested handler error and Exit Do CLI/MCP regression'
+  Write-Host 'BEGIN AST caller handler across GoSub call CLI/MCP regression'
+  $callerHandlerGoSubCall = Run-Xps ./tests/ast-compile-probe/caller-handler-gosub-call.xps caller-handler-gosub-call
+  if ($callerHandlerGoSubCall.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('7101','1','CALLER_HANDLER_GOSUB_CALL_OK'))) { throw "AST caller handler across GoSub call regression failed (tests/ast-compile-probe/caller-handler-gosub-call.xps).`n$($callerHandlerGoSubCall.Output)" }
+  $callerHandlerGoSubCallMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=caller-handler-gosub-call') $compileTimeoutMilliseconds 'caller handler across GoSub call CLI/MCP runtime parity'
+  if ($callerHandlerGoSubCallMcp.ExitCode -ne 0 -or $callerHandlerGoSubCallMcp.TimedOut -or $callerHandlerGoSubCallMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=caller-handler-gosub-call') { throw "AST caller handler across GoSub call MCP runtime failed (tests/ast-compile-probe/caller-handler-gosub-call.xps).`n$($callerHandlerGoSubCallMcp.Output)" }
+  Write-Host 'END AST caller handler across GoSub call CLI/MCP regression'
+  Write-Host 'BEGIN AST GoTo with Resume Next CLI/MCP regression'
+  $gotoOnErrorResumeNext = Run-Xps ./tests/ast-compile-probe/goto-on-error-resume-next.xps goto-on-error-resume-next
+  if ($gotoOnErrorResumeNext.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('11','GOTO_ON_ERROR_RESUME_NEXT_OK'))) { throw "AST GoTo with Resume Next regression failed (tests/ast-compile-probe/goto-on-error-resume-next.xps).`n$($gotoOnErrorResumeNext.Output)" }
+  $gotoOnErrorResumeNextMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=goto-on-error-resume-next') $compileTimeoutMilliseconds 'GoTo with Resume Next CLI/MCP runtime parity'
+  if ($gotoOnErrorResumeNextMcp.ExitCode -ne 0 -or $gotoOnErrorResumeNextMcp.TimedOut -or $gotoOnErrorResumeNextMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=goto-on-error-resume-next') { throw "AST GoTo with Resume Next MCP runtime failed (tests/ast-compile-probe/goto-on-error-resume-next.xps).`n$($gotoOnErrorResumeNextMcp.Output)" }
+  Write-Host 'END AST GoTo with Resume Next CLI/MCP regression'
+  Write-Host 'BEGIN AST GoTo with On Error GoTo handler CLI/MCP regression'
+  $gotoOnErrorHandler = Run-Xps ./tests/ast-compile-probe/goto-on-error-handler.xps goto-on-error-handler
+  if ($gotoOnErrorHandler.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('11','GOTO_ON_ERROR_HANDLER_OK'))) { throw "AST GoTo with On Error GoTo handler regression failed (tests/ast-compile-probe/goto-on-error-handler.xps).`n$($gotoOnErrorHandler.Output)" }
+  $gotoOnErrorHandlerMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=goto-on-error-handler') $compileTimeoutMilliseconds 'GoTo with On Error GoTo CLI/MCP runtime parity'
+  if ($gotoOnErrorHandlerMcp.ExitCode -ne 0 -or $gotoOnErrorHandlerMcp.TimedOut -or $gotoOnErrorHandlerMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=goto-on-error-handler') { throw "AST GoTo with On Error GoTo MCP runtime failed (tests/ast-compile-probe/goto-on-error-handler.xps).`n$($gotoOnErrorHandlerMcp.Output)" }
+  Write-Host 'END AST GoTo with On Error GoTo handler CLI/MCP regression'
+  Write-Host 'BEGIN AST backward GoTo from error handler CLI/MCP regression'
+  $gotoBackwardErrorHandler = Run-Xps ./tests/ast-compile-probe/goto-backward-error-handler.xps goto-backward-error-handler
+  if ($gotoBackwardErrorHandler.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('2','1','GOTO_BACKWARD_ERROR_HANDLER_OK'))) { throw "AST backward GoTo from error handler regression failed (tests/ast-compile-probe/goto-backward-error-handler.xps).`n$($gotoBackwardErrorHandler.Output)" }
+  $gotoBackwardErrorHandlerMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=goto-backward-error-handler') $compileTimeoutMilliseconds 'backward GoTo from error handler CLI/MCP runtime parity'
+  if ($gotoBackwardErrorHandlerMcp.ExitCode -ne 0 -or $gotoBackwardErrorHandlerMcp.TimedOut -or $gotoBackwardErrorHandlerMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=goto-backward-error-handler') { throw "AST backward GoTo from error handler MCP runtime failed (tests/ast-compile-probe/goto-backward-error-handler.xps).`n$($gotoBackwardErrorHandlerMcp.Output)" }
+  Write-Host 'END AST backward GoTo from error handler CLI/MCP regression'
+  Write-Host 'BEGIN AST caller Resume Next across GoSub in numeric For CLI/MCP regression'
+  $gosubCallerResumeNextLoop = Run-Xps ./tests/ast-compile-probe/gosub-caller-resume-next-loop.xps gosub-caller-resume-next-loop
+  if ($gosubCallerResumeNextLoop.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('2','2','GOSUB_CALLER_RESUME_NEXT_LOOP_OK'))) { throw "AST caller Resume Next across GoSub in loop regression failed (tests/ast-compile-probe/gosub-caller-resume-next-loop.xps).`n$($gosubCallerResumeNextLoop.Output)" }
+  $gosubCallerResumeNextLoopMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=gosub-caller-resume-next-loop') $compileTimeoutMilliseconds 'caller Resume Next across GoSub in loop CLI/MCP runtime parity'
+  if ($gosubCallerResumeNextLoopMcp.ExitCode -ne 0 -or $gosubCallerResumeNextLoopMcp.TimedOut -or $gosubCallerResumeNextLoopMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=gosub-caller-resume-next-loop') { throw "AST caller Resume Next across GoSub in loop MCP runtime failed (tests/ast-compile-probe/gosub-caller-resume-next-loop.xps).`n$($gosubCallerResumeNextLoopMcp.Output)" }
+  Write-Host 'END AST caller Resume Next across GoSub in numeric For CLI/MCP regression'
+  Write-Host 'BEGIN AST On Error Resume Next across GoSub in numeric For CLI/MCP regression'
+  $gosubCallerResumeNextForLoop = Run-Xps ./tests/ast-compile-probe/gosub-caller-resume-next-for-loop.xps gosub-caller-resume-next-for-loop
+  if ($gosubCallerResumeNextForLoop.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('2','GOSUB_CALLER_RESUME_NEXT_FOR_LOOP_OK'))) { throw "AST On Error Resume Next across GoSub in loop regression failed (tests/ast-compile-probe/gosub-caller-resume-next-for-loop.xps).`n$($gosubCallerResumeNextForLoop.Output)" }
+  $gosubCallerResumeNextForLoopMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=gosub-caller-resume-next-for-loop') $compileTimeoutMilliseconds 'On Error Resume Next across GoSub in numeric For CLI/MCP runtime parity'
+  if ($gosubCallerResumeNextForLoopMcp.ExitCode -ne 0 -or $gosubCallerResumeNextForLoopMcp.TimedOut -or $gosubCallerResumeNextForLoopMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=gosub-caller-resume-next-for-loop') { throw "AST On Error Resume Next across GoSub in loop MCP runtime failed (tests/ast-compile-probe/gosub-caller-resume-next-for-loop.xps).`n$($gosubCallerResumeNextForLoopMcp.Output)" }
+  Write-Host 'END AST On Error Resume Next across GoSub in numeric For CLI/MCP regression'
+  Write-Host 'BEGIN AST On Error Resume Next across GoSub in ForAll CLI/MCP regression'
+  $gosubCallerResumeNextForAllLoop = Run-Xps ./tests/ast-compile-probe/gosub-caller-resume-next-forall-loop.xps gosub-caller-resume-next-forall-loop
+  if ($gosubCallerResumeNextForAllLoop.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('2','GOSUB_CALLER_RESUME_NEXT_FORALL_LOOP_OK'))) { throw "AST On Error Resume Next across GoSub in ForAll regression failed (tests/ast-compile-probe/gosub-caller-resume-next-forall-loop.xps).`n$($gosubCallerResumeNextForAllLoop.Output)" }
+  $gosubCallerResumeNextForAllLoopMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=gosub-caller-resume-next-forall-loop') $compileTimeoutMilliseconds 'On Error Resume Next across GoSub in ForAll CLI/MCP runtime parity'
+  if ($gosubCallerResumeNextForAllLoopMcp.ExitCode -ne 0 -or $gosubCallerResumeNextForAllLoopMcp.TimedOut -or $gosubCallerResumeNextForAllLoopMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=gosub-caller-resume-next-forall-loop') { throw "AST On Error Resume Next across GoSub in ForAll MCP runtime failed (tests/ast-compile-probe/gosub-caller-resume-next-forall-loop.xps).`n$($gosubCallerResumeNextForAllLoopMcp.Output)" }
+  Write-Host 'END AST On Error Resume Next across GoSub in ForAll CLI/MCP regression'
   Write-Host 'BEGIN AST Resume label runtime CLI/MCP regression'
   $resumeLabel = Run-Xps ./tests/ast-compile-probe/resume-label-runtime.xps resume-label-runtime
   if ($resumeLabel.Output -notmatch '(?m)^RESUME_LABEL_RUNTIME=OK\r?$') { throw "AST Resume label runtime regression failed (tests/ast-compile-probe/resume-label-runtime.xps).`n$($resumeLabel.Output)" }
   $resumeLabelMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-label-runtime') $compileTimeoutMilliseconds 'Resume label CLI/MCP runtime parity'
   if ($resumeLabelMcp.ExitCode -ne 0 -or $resumeLabelMcp.TimedOut -or $resumeLabelMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-label-runtime') { throw "AST Resume label MCP runtime regression failed (tests/ast-compile-probe/resume-label-runtime.xps).`n$($resumeLabelMcp.Output)" }
   Write-Host 'END AST Resume label runtime CLI/MCP regression'
+  Write-Host 'BEGIN AST Resume label inside loop CLI/MCP regression'
+  $resumeLabelLoop = Run-Xps ./tests/ast-compile-probe/resume-label-loop.xps resume-label-loop
+  if ($resumeLabelLoop.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('11','2','RESUME_LABEL_LOOP_OK'))) { throw "AST Resume label in loop runtime regression failed (tests/ast-compile-probe/resume-label-loop.xps).`n$($resumeLabelLoop.Output)" }
+  $resumeLabelLoopMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-label-loop') $compileTimeoutMilliseconds 'Resume label in loop CLI/MCP runtime parity'
+  if ($resumeLabelLoopMcp.ExitCode -ne 0 -or $resumeLabelLoopMcp.TimedOut -or $resumeLabelLoopMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-label-loop') { throw "Resume label in loop MCP runtime regression failed (tests/ast-compile-probe/resume-label-loop.xps).`n$($resumeLabelLoopMcp.Output)" }
+  Write-Host 'END AST Resume label inside loop CLI/MCP regression'
+  Write-Host 'BEGIN AST Resume label inside numeric For CLI/MCP regression'
+  $resumeLabelForLoop = Run-Xps ./tests/ast-compile-probe/resume-label-for-loop.xps resume-label-for-loop
+  if ($resumeLabelForLoop.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('20','2','RESUME_LABEL_FOR_LOOP_OK'))) { throw "AST Resume label in numeric For regression failed (tests/ast-compile-probe/resume-label-for-loop.xps).`n$($resumeLabelForLoop.Output)" }
+  $resumeLabelForLoopMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-label-for-loop') $compileTimeoutMilliseconds 'Resume label in numeric For CLI/MCP runtime parity'
+  if ($resumeLabelForLoopMcp.ExitCode -ne 0 -or $resumeLabelForLoopMcp.TimedOut -or $resumeLabelForLoopMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-label-for-loop') { throw "AST Resume label in numeric For MCP runtime failed (tests/ast-compile-probe/resume-label-for-loop.xps).`n$($resumeLabelForLoopMcp.Output)" }
+  Write-Host 'END AST Resume label inside numeric For CLI/MCP regression'
+  Write-Host 'BEGIN AST Resume label inside ForAll CLI/MCP regression'
+  $resumeLabelForAllLoop = Run-Xps ./tests/ast-compile-probe/resume-label-forall-loop.xps resume-label-forall-loop
+  if ($resumeLabelForAllLoop.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('11','12','2','RESUME_LABEL_FORALL_LOOP_OK'))) { throw "AST Resume label in ForAll regression failed (tests/ast-compile-probe/resume-label-forall-loop.xps).`n$($resumeLabelForAllLoop.Output)" }
+  $resumeLabelForAllLoopMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-label-forall-loop') $compileTimeoutMilliseconds 'Resume label in ForAll CLI/MCP runtime parity'
+  if ($resumeLabelForAllLoopMcp.ExitCode -ne 0 -or $resumeLabelForAllLoopMcp.TimedOut -or $resumeLabelForAllLoopMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-label-forall-loop') { throw "AST Resume label in ForAll MCP runtime failed (tests/ast-compile-probe/resume-label-forall-loop.xps).`n$($resumeLabelForAllLoopMcp.Output)" }
+  Write-Host 'END AST Resume label inside ForAll CLI/MCP regression'
   Write-Host 'BEGIN AST Resume Next loop runtime CLI/MCP regression'
   $resumeLoops = Run-Xps ./tests/ast-compile-probe/resume-loops.xps resume-loops
   if ($resumeLoops.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('3','11','12'))) { throw "AST Resume Next loop runtime regression failed (tests/ast-compile-probe/resume-loops.xps).`n$($resumeLoops.Output)" }
@@ -401,12 +479,30 @@ if ($runLanguageRuntime) {
   $goSubResumeCurrentMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=gosub-resume-current') $compileTimeoutMilliseconds 'GoSub Resume current CLI/MCP runtime parity'
   if ($goSubResumeCurrentMcp.ExitCode -ne 0 -or $goSubResumeCurrentMcp.TimedOut -or $goSubResumeCurrentMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=gosub-resume-current') { throw "AST GoSub Resume current MCP runtime regression failed (tests/ast-compile-probe/gosub-resume-current.xps).`n$($goSubResumeCurrentMcp.Output)" }
   Write-Host 'END AST GoSub Resume current CLI/MCP runtime regression'
+  Write-Host 'BEGIN AST Resume current loop retry CLI/MCP runtime regression'
+  $resumeCurrentLoop = Run-Xps ./samples/resume-current-loop.xps resume-current-loop
+  if ($resumeCurrentLoop.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('2','0','2','RESUME_CURRENT_LOOP_OK'))) { throw "AST Resume current loop retry failed (samples/resume-current-loop.xps).`n$($resumeCurrentLoop.Output)" }
+  $resumeCurrentLoopMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-current-loop') $compileTimeoutMilliseconds 'Resume current loop retry CLI/MCP runtime parity'
+  if ($resumeCurrentLoopMcp.ExitCode -ne 0 -or $resumeCurrentLoopMcp.TimedOut -or $resumeCurrentLoopMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-current-loop') { throw "Resume current loop retry MCP runtime failed (samples/resume-current-loop.xps).`n$($resumeCurrentLoopMcp.Output)" }
+  Write-Host 'END AST Resume current loop retry CLI/MCP runtime regression'
+  Write-Host 'BEGIN AST Resume current Do/ForAll retry CLI/MCP runtime regression'
+  $resumeCurrentDoForAll = Run-Xps ./samples/resume-current-do-forall.xps resume-current-do-forall
+  if ($resumeCurrentDoForAll.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('10','1','10','RESUME_CURRENT_DO_FORALL_OK'))) { throw "AST Resume current Do/ForAll retry failed (samples/resume-current-do-forall.xps).`n$($resumeCurrentDoForAll.Output)" }
+  $resumeCurrentDoForAllMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=resume-current-do-forall') $compileTimeoutMilliseconds 'Resume current Do/ForAll retry CLI/MCP runtime parity'
+  if ($resumeCurrentDoForAllMcp.ExitCode -ne 0 -or $resumeCurrentDoForAllMcp.TimedOut -or $resumeCurrentDoForAllMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=resume-current-do-forall') { throw "Resume current Do/ForAll retry MCP runtime failed (samples/resume-current-do-forall.xps).`n$($resumeCurrentDoForAllMcp.Output)" }
+  Write-Host 'END AST Resume current Do/ForAll retry CLI/MCP runtime regression'
   Write-Host 'BEGIN AST caller Resume Next across GoSub CLI/MCP runtime regression'
   $goSubCallerResumeNext = Run-Xps ./tests/ast-compile-probe/gosub-caller-resume-next.xps gosub-caller-resume-next
   if ($goSubCallerResumeNext.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('CALLER_CONTINUED','GOSUB_CALLER_RESUME_NEXT_OK'))) { throw "AST caller Resume Next across GoSub failed (tests/ast-compile-probe/gosub-caller-resume-next.xps).`n$($goSubCallerResumeNext.Output)" }
   $goSubCallerResumeNextMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=gosub-caller-resume-next') $compileTimeoutMilliseconds 'caller Resume Next across GoSub CLI/MCP runtime parity'
   if ($goSubCallerResumeNextMcp.ExitCode -ne 0 -or $goSubCallerResumeNextMcp.TimedOut -or $goSubCallerResumeNextMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=gosub-caller-resume-next') { throw "Caller Resume Next across GoSub MCP runtime failed (tests/ast-compile-probe/gosub-caller-resume-next.xps).`n$($goSubCallerResumeNextMcp.Output)" }
   Write-Host 'END AST caller Resume Next across GoSub CLI/MCP runtime regression'
+  Write-Host 'BEGIN AST caller Resume retry across GoSub CLI/MCP runtime regression'
+  $goSubCallerResumeCurrent = Run-Xps ./samples/gosub-caller-resume-current.xps gosub-caller-resume-current
+  if ($goSubCallerResumeCurrent.Output.Trim() -ne [string]::Join([Environment]::NewLine, @('42','2','GOSUB_CALLER_RESUME_CURRENT_OK'))) { throw "AST caller Resume retry across GoSub failed (samples/gosub-caller-resume-current.xps).`n$($goSubCallerResumeCurrent.Output)" }
+  $goSubCallerResumeCurrentMcp = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=gosub-caller-resume-current') $compileTimeoutMilliseconds 'caller Resume retry across GoSub CLI/MCP runtime parity'
+  if ($goSubCallerResumeCurrentMcp.ExitCode -ne 0 -or $goSubCallerResumeCurrentMcp.TimedOut -or $goSubCallerResumeCurrentMcp.Output -notmatch 'MCP_FOCUSED_RUNTIME_OK fixture=gosub-caller-resume-current') { throw "Caller Resume retry across GoSub MCP runtime failed (samples/gosub-caller-resume-current.xps).`n$($goSubCallerResumeCurrentMcp.Output)" }
+  Write-Host 'END AST caller Resume retry across GoSub CLI/MCP runtime regression'
   Write-Host 'BEGIN AST ReDim Preserve two-bound overlap CLI/MCP regression'
   $redimPreserveBounds = Run-Xps ./tests/ast-compile-probe/redim-preserve-bounds.xps redim-preserve-bounds
   if ($redimPreserveBounds.Output.Trim() -ne 'REDIM_PRESERVE_BOUNDS_OK') { throw "AST ReDim Preserve two-bound regression failed (tests/ast-compile-probe/redim-preserve-bounds.xps).`n$($redimPreserveBounds.Output)" }
@@ -874,6 +970,10 @@ if ((Should-Run 'notes') -and $Suite -ne 'language-runtime') {
   $notesVariantDocumentRead = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-variant-document-value-read') $compileTimeoutMilliseconds 'Variant Notes value-read compile parity'
   if ($notesVariantDocumentRead.ExitCode -ne 0 -or $notesVariantDocumentRead.TimedOut -or $notesVariantDocumentRead.Output -notmatch 'MCP_FOCUSED_COMPILE_OK fixture=notes-variant-document-value-read') { throw "Variant Notes value-read compile parity failed.`n$($notesVariantDocumentRead.Output)" }
   Write-Host 'NOTES_VARIANT_VALUE_READS_CLI_MCP_COMPILE_PARITY_OK'
+  $notesVariantSourceDispatch = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--notes-variant-source-only') $compileTimeoutMilliseconds 'Variant Notes generated C# dynamic dispatch ownership'
+  if ($notesVariantSourceDispatch.ExitCode -ne 0 -or $notesVariantSourceDispatch.Output -notmatch 'AST_NOTES_VARIANT_DYNAMIC_SOURCE_OK' -or $notesVariantSourceDispatch.Output -notmatch 'AST_NOTES_VARIANT_SET_NOTHING_SOURCE_OK') { throw "Variant Notes AST generated-source dispatch audit failed.`n$($notesVariantSourceDispatch.Output)" }
+  Write-Host 'NOTES_VARIANT_AST_DYNAMIC_SOURCE_OWNERSHIP_OK'
+  Write-Host 'NOTES_VARIANT_SET_NOTHING_AST_SOURCE_OK'
   Write-Host 'END Variant Notes value reads CLI/MCP compile parity'
   Write-Host 'BEGIN NotesAgent RunOnServer CLI/MCP compile parity'
   $notesAgentParity = Invoke-Bounded 'dotnet' @('run','--project','./tests/CompilerMcpProtocolProbe/CompilerMcpProtocolProbe.csproj','-c','Release','--','.', '--fixture-only=notes-agent-runtime-test') $compileTimeoutMilliseconds 'NotesAgent RunOnServer CLI/MCP compile parity'
@@ -1005,6 +1105,10 @@ if (Should-RunRuntimeSection 'objects') {
   Copy-Item './tests/ast-compile-probe/xpimage-parity.xps' $imageFixture
   $imageParity = Run-Xps $imageFixture xpimage-shared-runtime
   if ($imageParity.Output.Trim().Replace("`r`n", "`n") -ne "4`n6`n0`n0`n3`n2`nXPIMAGE_PARITY_OK") { throw 'Shared XPImage runtime parity regression did not complete.' }
+  $imageSources = Run-Xps ./tests/ast-compile-probe/xpimage-source-loaders.xps xpimage-source-loaders
+  if ($imageSources.Output.Trim() -ne 'XPIMAGE_SOURCE_LOADERS_OK') { throw 'XPImage source loading, error state or MIME type regression failed.' }
+  $readOnlyImageProperty = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/xpimage-readonly-property-error.xps','-o',(Join-Path $fullTestOutputRoot 'xpimage-readonly-property-error'),'--debug') $compileTimeoutMilliseconds 'XPImage read-only property diagnostic'
+  if ($readOnlyImageProperty.ExitCode -ne 2 -or $readOnlyImageProperty.Output -notmatch 'xpimage-readonly-property-error.xps:3:\d+: XPS2001:') { throw "XPImage Width assignment did not retain its source-mapped read-only diagnostic.`n$($readOnlyImageProperty.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=runtime-objects-complete'
 }
 

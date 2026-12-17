@@ -1,9 +1,6 @@
 name: OpenAPI CLI Investigation
 
-on:
-  push:
-    branches: [test-openapi-import-class-skeletons]
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

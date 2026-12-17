@@ -1,0 +1,3 @@
+Function Application() As String
+    Application = ""
+End Function

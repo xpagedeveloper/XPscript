@@ -1,7 +1,6 @@
 name: AST Finalizer Seam (Windows)
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

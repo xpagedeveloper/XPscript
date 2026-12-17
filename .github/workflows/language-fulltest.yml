@@ -1,32 +1,6 @@
 name: Language FullTest
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      skip_macos:
-        description: 'Skip the macOS language job for focused parity verification'
-        required: false
-        default: false
-        type: boolean
-      skip_language_fulltest:
-        description: 'Skip the long language corpus for focused CLI/MCP parity verification'
-        required: false
-        default: false
-        type: boolean
-      webiis_only:
-        description: 'Run the focused WebIIS packaging probe on Ubuntu'
-        required: false
-        default: false
-        type: boolean
-      ast_lexer_only:
-        description: 'Run the focused AST lexer and parsed-cache probe'
-        required: false
-        default: false
-        type: boolean
+on: []
 
 permissions:
   contents: read

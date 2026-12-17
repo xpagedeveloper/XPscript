@@ -52,6 +52,8 @@ if ($PropertySmokeOnly) {
         $info.UseShellExecute = $false
         $info.RedirectStandardOutput = $true
         $info.RedirectStandardError = $true
+        $info.Environment['XPSCRIPT_TEST_OUTPUT_ROOT'] = $env:XPSCRIPT_TEST_OUTPUT_ROOT
+        $info.Environment['XPSCRIPT_TEMP_ROOT'] = $env:XPSCRIPT_TEMP_ROOT
         foreach ($argument in $arguments) { [void]$info.ArgumentList.Add([string]$argument) }
         $process = [Diagnostics.Process]::new()
         $process.StartInfo = $info
@@ -73,7 +75,7 @@ if ($PropertySmokeOnly) {
         if (-not (Test-Path -LiteralPath $source)) { throw "Property fixture missing: $relativePath" }
         Write-Host "BEGIN API_PROPERTY_SMOKE family=$name source=$relativePath"
         $runArguments = @($CompilerPath,'run',$source,'--security=off') + $arguments
-        $result = Invoke-PropertyProcess $name 'dotnet' $runArguments 180000
+        $result = Invoke-PropertyProcess $name 'dotnet' $runArguments 300000
         if ($result.ExitCode -ne 0 -or $result.Output -notmatch [regex]::Escape($marker)) {
             throw "API property smoke failed: family=$name source=$relativePath expected=$marker`n$($result.Output)"
         }

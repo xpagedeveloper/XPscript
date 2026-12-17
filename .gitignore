@@ -62,7 +62,8 @@ tests/ast-compile-probe/size-literal-overflow-error.xps
 /.type-fixed-multidim-f04938b7bc734cd4b8302a2ff080b4c9
 /.type-lowering-smoke-1f5c0ef6056a445fa56f47fe9d18a41f
 /.type-native-baseline
-/tests
+!/tests/
+/tests/*
 !/tests/ast-compile-probe/
 !/tests/ast-compile-probe/redim-preserve-bounds.xps
 !/tests/ast-compile-probe/multidimensional-erase-runtime.xps

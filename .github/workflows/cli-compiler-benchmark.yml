@@ -1,7 +1,6 @@
 name: CLI Compiler Benchmark (Legacy vs AST)
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

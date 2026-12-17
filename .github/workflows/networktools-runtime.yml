@@ -1,18 +1,6 @@
 name: NetworkTools Runtime
 
-on:
-  pull_request:
-    branches: [main]
-    paths:
-      - .github/workflows/networktools-runtime.yml
-      - samples/networktools-*.xps
-      - docs/networktools*.md
-      - src/XPScript.Compiler/NetworkTools*.cs
-      - src/XPScript.Compiler/BrowserWasmHttpCsrfPostProcessor.cs
-      - src/XPScript.Compiler/AstCompiler.cs
-  push:
-    branches: [main]
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

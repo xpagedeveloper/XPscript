@@ -1,16 +1,6 @@
 name: Web Logging FullTest
 
-on:
-  pull_request:
-    paths:
-      - "src/XPScript.Web.*/**"
-      - "tests/WebRuntimeSmoke/**"
-      - ".github/workflows/web-logging-fulltest.yml"
-  push:
-    branches: [main]
-    paths:
-      - "src/XPScript.Web.*/**"
-      - "tests/WebRuntimeSmoke/**"
+on: []
 
 permissions:
   contents: read

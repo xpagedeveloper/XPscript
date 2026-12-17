@@ -1,7 +1,6 @@
 name: Kestrel Stress Hardening
 
-on:
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

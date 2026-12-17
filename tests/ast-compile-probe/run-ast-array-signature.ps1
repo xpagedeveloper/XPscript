@@ -68,6 +68,7 @@ foreach ($case in @(
 }
 foreach ($case in @(
     @('array-storage-bounds-error', 'XPS1012', 2),
+    @('procedure-array-rank-nine-error', 'XPS1012', 1),
     @('constructor-array-rank-error', 'XPS1012', 2),
     @('constructor-array-list-error', 'XPS1012', 2)
 )) {

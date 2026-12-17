@@ -1,11 +1,10 @@
 # Platform testing strategy
 
-- Windows: execute tests on the local development machine. GitHub Actions must not execute Windows tests; keep GitHub test matrices on Linux and/or macOS as appropriate. Windows build/compile-only validation may remain in GitHub Actions.
-- Web: execute tests locally, including web integration and browser verification.
-- WASM: execute tests locally.
-- Linux: execute tests in Codex Cloud against a committed GitHub revision. Record the tested SHA and results in `todo/CodexLinuxtest.json`.
-- macOS: execute tests using GitHub Actions workflows.
+- Tests: execute test suites locally on Windows only. Do not start, dispatch, or rely on GitHub Actions workflows for tests on any operating system. Test-capable GitHub workflow triggers are disabled by repository policy.
+- Web: execute available web integration and browser verification locally on Windows.
+- WASM: execute available WASM checks locally on Windows.
+- Linux and macOS: do not run or require tests for the fixed release gate. Historical evidence may be retained as supplemental information, but does not set current test policy.
 
-Do not treat a successful test on one platform as verification of another. Inspect shared suites before execution and exclude out-of-scope targets. Follow `knowledge/test-failure-feedback-rule.md` on every platform.
+Windows local results are the release test criterion. Inspect shared suites before execution and exclude out-of-scope targets. Follow `knowledge/test-failure-feedback-rule.md` for local tests.
 
-Android: execute compilation, emulator and available physical-device tests on the local development machine. Use supported API levels; exclude Android 11/API 30 from routine emulator testing. Record build and runtime results separately.
+Android: execute compilation and any available supported emulator/device tests locally on Windows. Use supported API levels; exclude Android 11/API 30 from routine emulator testing. Record build and runtime results separately. Device runtime remains conditional on a supported device being available.

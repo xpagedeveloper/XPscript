@@ -10,8 +10,10 @@ concerns and are not XPscript source processors.
 - Route and browser-WASM metadata discovery uses declaration and attribute
   syntax nodes. Route parameter binding, source sanitation, ServerSide markers,
   recursion checks, entry-point detection, and bound-parameter edits use AST
-  nodes and source spans. The route runtime parser retains a direct string
-  compatibility API; production compiler callers use the AST projection.
+  nodes and source spans. Route policy interpretation also consumes typed
+  metadata events populated from AST attribute names/values, declaration names,
+  and directive tokens. The direct string parser remains a compatibility API;
+  production compiler callers do not scan synthetic source lines.
 - `ReDim`, `Option Base`, `Option Compare`, `Type`, module array bounds,
   `DefType`, native declarations, and module/procedure signatures are parsed
   from syntax/token structures rather than regex source normalization.
@@ -21,10 +23,20 @@ concerns and are not XPscript source processors.
 
 ## Remaining active work
 
-The remaining source transformations are tracked by input type in
-`docs/ast-preprocessor-inventory.md`. The Notes Variant entries are
-compatibility behavior and host-runtime evidence gaps after deletion of the
-Notes source transform; they must not be counted as active regex rewrites.
+No active production XPscript source rewrite has been identified in the
+compiler/runtime source audit. The web route policy path now passes typed
+metadata events to the policy engine; its production path does not run the
+string/regex discovery adapter. The public
+`XpsWebRouteMetadataParser.Parse(string)` compatibility API still uses regexes
+for direct callers and tests, which is not the AST compiler route.
+
+The dormant `XpsServiceScriptParser`, service runtime generator and Windows
+service host implementation were removed after confirming there were no
+production callers. The actual `service install` CLI registers an existing
+executable; XPscript service-source compilation is documented as unsupported.
+The Notes Variant entries are compatibility behavior
+and host-runtime evidence gaps after deletion of the Notes source transform;
+they must not be counted as active regex rewrites.
 XPImage runtime selection uses parsed identifier, call and type-reference
 syntax through `AstRuntimeFeatureSupport`; `AstImageSupport` derives the public
 callable catalog from the runtime declaration and binds constructor/method
@@ -48,11 +60,10 @@ and build-metadata markers, which is outside the XPscript-source migration.
   by dependency selection and build configuration; it is not an XPscript
   source preprocessor.
 - `XpsWebRouteMetadataParser.Parse(string)` is a compatibility entry point for
-  direct callers and tests. The production compiler uses
-  `XpsWebSourceTransforms.ParseRouteMetadata` and its AST policy projection.
-- `XpsServiceScriptParser` contains a regex source parser but currently has no
-  production caller; it is dormant and must not be counted as an active
-  compilation rewrite until it is connected or removed.
+  direct callers and tests. The production compiler uses typed
+  `XpsWebMetadataLine` events built from syntax nodes.
+- Source-level service parsing has no implementation; only native service
+  installation for an existing executable is supported.
 
 ## Runtime object/property evidence
 

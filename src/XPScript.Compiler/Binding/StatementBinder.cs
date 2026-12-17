@@ -1083,7 +1083,8 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch, "CSV collection or property is read-only.", targetSyntax.Span));
             return null;
         }
-        if (target is BoundMemberAccessExpression imageMember && AstImageSupport.IsImage(imageMember.Receiver.SemanticType.Name))
+        if (target is BoundMemberAccessExpression imageMember && AstImageSupport.IsImage(imageMember.Receiver.SemanticType.Name) &&
+            !imageMember.IsWritableAccessor)
         {
             _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.TypeMismatch,
                 $"XPImage property '{AstImageSupport.MemberName(imageMember.Name)}' is read-only.", targetSyntax.Span));

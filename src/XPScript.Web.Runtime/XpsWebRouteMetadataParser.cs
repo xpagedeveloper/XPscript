@@ -20,6 +20,14 @@ public sealed record XpsWebRouteParseResult(
     IReadOnlyList<string> PrecompileTargets,
     string? Platform = null);
 
+public enum XpsWebMetadataLineKind { Other, Attribute, ClassStart, ClassEnd, Field, Procedure }
+
+public sealed record XpsWebMetadataLine(
+    string Text,
+    XpsWebMetadataLineKind Kind = XpsWebMetadataLineKind.Other,
+    string? Name = null,
+    string? Value = null);
+
 public sealed class XpsWebRouteMetadataParser
 {
     private static readonly Regex ProcedurePattern = new(
@@ -53,11 +61,45 @@ public sealed class XpsWebRouteMetadataParser
     public XpsWebRouteParseResult ParsePolicyProjection(string source)
         => ParseCore(source, parseParameterBindings: false);
 
+    public XpsWebRouteParseResult ParsePolicyLines(IReadOnlyList<XpsWebMetadataLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        return ParseCore(lines, parseParameterBindings: false);
+    }
+
     private XpsWebRouteParseResult ParseCore(string source, bool parseParameterBindings)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        var output = new StringBuilder(source.Length);
+        var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')
+            .Select(raw => CreateCompatibilityLine(raw)).ToArray();
+        return ParseCore(lines, parseParameterBindings);
+    }
+
+    private static XpsWebMetadataLine CreateCompatibilityLine(string raw)
+    {
+        var trimmed = raw.Trim();
+        var classMatch = ClassPattern.Match(raw);
+        if (classMatch.Success) return new XpsWebMetadataLine(raw, XpsWebMetadataLineKind.ClassStart, classMatch.Groups[1].Value);
+        if (trimmed.Equals("End Class", StringComparison.OrdinalIgnoreCase)) return new XpsWebMetadataLine(raw, XpsWebMetadataLineKind.ClassEnd);
+        if (trimmed.StartsWith("[", StringComparison.Ordinal) && trimmed.EndsWith("]", StringComparison.Ordinal))
+        {
+            var attribute = trimmed[1..^1].Trim();
+            var separator = attribute.IndexOfAny([':', '(']);
+            var name = separator < 0 ? attribute : attribute[..separator].Trim();
+            string? value = separator < 0 ? null : attribute[(separator + 1)..].Trim().TrimEnd(')');
+            if (value is { Length: >= 2 } && value[0] == '"' && value[^1] == '"') value = value[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
+            return new XpsWebMetadataLine(raw, XpsWebMetadataLineKind.Attribute, name, value);
+        }
+        var procedureMatch = ProcedurePattern.Match(raw);
+        if (procedureMatch.Success) return new XpsWebMetadataLine(raw, XpsWebMetadataLineKind.Procedure, procedureMatch.Groups[1].Value);
+        var fieldMatch = FieldPattern.Match(raw);
+        if (fieldMatch.Success) return new XpsWebMetadataLine(raw, XpsWebMetadataLineKind.Field, fieldMatch.Groups[1].Value);
+        return new XpsWebMetadataLine(raw);
+    }
+
+    private XpsWebRouteParseResult ParseCore(IReadOnlyList<XpsWebMetadataLine> lines, bool parseParameterBindings)
+    {
+        var output = new StringBuilder(lines.Sum(line => line.Text.Length + Environment.NewLine.Length));
         var pending = new List<string>();
         var fileDefaults = new List<string>();
         var pendingValidation = new List<string>();
@@ -70,24 +112,24 @@ public sealed class XpsWebRouteMetadataParser
         var fileDefaultsSectionOpen = false;
         var routeProcedureSeen = false;
 
-        foreach (var raw in lines)
+        foreach (var line in lines)
         {
+            var raw = line.Text;
             var trimmed = raw.Trim();
             if (fileDefaultsSectionOpen && trimmed.Length == 0)
                 fileDefaultsSectionOpen = false;
 
-            var classMatch = ClassPattern.Match(raw);
-            if (classMatch.Success)
+            if (line.Kind == XpsWebMetadataLineKind.ClassStart)
             {
                 fileDefaultsSectionOpen = false;
                 if (pending.Count > 0) throw new XpsWebRouteMetadataException("Web route attributes cannot be applied to a Class declaration.");
                 if (pendingValidation.Count > 0) throw new XpsWebRouteMetadataException("Validation attributes must immediately precede a class field.");
-                currentClass = classMatch.Groups[1].Value;
+                currentClass = line.Name ?? string.Empty;
                 output.AppendLine(raw);
                 continue;
             }
 
-            if (trimmed.Equals("End Class", StringComparison.OrdinalIgnoreCase))
+            if (line.Kind == XpsWebMetadataLineKind.ClassEnd)
             {
                 if (pendingValidation.Count > 0) throw new XpsWebRouteMetadataException("Validation attributes are not followed by a class field.");
                 currentClass = null;
@@ -95,9 +137,10 @@ public sealed class XpsWebRouteMetadataParser
                 continue;
             }
 
-            if (trimmed.StartsWith("[", StringComparison.Ordinal) && trimmed.EndsWith("]", StringComparison.Ordinal))
+            if (line.Kind == XpsWebMetadataLineKind.Attribute)
             {
-                var attribute = trimmed[1..^1].Trim();
+                var attribute = line.Name ?? string.Empty;
+                if (line.Value is not null) attribute += ":" + line.Value;
                 if (attribute.StartsWith("Platform:", StringComparison.OrdinalIgnoreCase))
                 {
                     if (pending.Count > 0) throw new XpsWebRouteMetadataException("Platform metadata must be declared at file level.");
@@ -140,7 +183,7 @@ public sealed class XpsWebRouteMetadataParser
 
                 // JsonName is compiler metadata for class members, not web-route metadata.
                 // Preserve it so the compiler/transpiler can consume it after route parsing.
-                if (currentClass is not null && attribute.StartsWith("JsonName(", StringComparison.OrdinalIgnoreCase))
+                if (currentClass is not null && line.Name?.Equals("JsonName", StringComparison.OrdinalIgnoreCase) == true)
                 {
                     output.AppendLine(raw);
                     continue;
@@ -201,9 +244,8 @@ public sealed class XpsWebRouteMetadataParser
                     continue;
                 }
                 if (currentClass is null) throw new XpsWebRouteMetadataException("Validation attributes may only be used on fields inside a Class.");
-                var field = FieldPattern.Match(raw);
-                if (!field.Success) throw new XpsWebRouteMetadataException("Validation attributes must immediately precede a class field declaration.");
-                var memberName = field.Groups[1].Value;
+                if (line.Kind != XpsWebMetadataLineKind.Field) throw new XpsWebRouteMetadataException("Validation attributes must immediately precede a class field declaration.");
+                var memberName = line.Name ?? string.Empty;
                 foreach (var validation in pendingValidation) validationRules.Add(ParseValidationRule(currentClass, memberName, validation));
                 pendingValidation.Clear();
             }
@@ -216,9 +258,8 @@ public sealed class XpsWebRouteMetadataParser
                     continue;
                 }
 
-                var procedure = ProcedurePattern.Match(raw);
-                if (!procedure.Success) throw new XpsWebRouteMetadataException("Web route attributes must immediately precede a Sub or Function declaration.");
-                var name = procedure.Groups[1].Value;
+                if (line.Kind != XpsWebMetadataLineKind.Procedure) throw new XpsWebRouteMetadataException("Web route attributes must immediately precede a Sub or Function declaration.");
+                var name = line.Name ?? string.Empty;
                 var effectiveAttributes = MergeFileDefaults(fileDefaults, pending);
                 var descriptor = BuildDescriptor(name, effectiveAttributes);
                 if (routePrefix is not null && descriptor.RouteTemplate is not null)

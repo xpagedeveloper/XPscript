@@ -1,0 +1,20 @@
+Sub Worker()
+    Error 7101, "worker failure"
+End Sub
+
+Sub Main()
+    Dim handled As Integer
+    On Error GoTo handler
+    GoSub callworker
+    Print "UNEXPECTED_CONTINUATION"
+    Exit Sub
+callworker:
+    Call Worker()
+    Return
+handler:
+    handled = handled + 1
+    If Err <> 7101 Then Error 7102, "caller received the wrong error"
+    Print Err
+    Print handled
+    Print "CALLER_HANDLER_GOSUB_CALL_OK"
+End Sub

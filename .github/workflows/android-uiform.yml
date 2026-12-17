@@ -1,10 +1,6 @@
 name: Android UIForm APKs
 
-on:
-  push:
-    branches: [android-runtime-uiform-mobile]
-    paths: ['todo/run-android-workflow.md']
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read

@@ -57,7 +57,10 @@ internal static class AstImageSupport
         foreach (var p in Properties)
         {
             var type = SemanticType(p.Type.ToString());
-            symbols.Declare(new PropertySymbol("XPImage." + p.Identifier.ValueText, type.RuntimeType, type));
+            var canWrite = p.AccessorList?.Accessors.Any(a => a.IsKind(SyntaxKind.SetAccessorDeclaration)) == true;
+            symbols.Declare(new PropertySymbol("XPImage." + p.Identifier.ValueText, type.RuntimeType, type,
+                CanRead: p.AccessorList?.Accessors.Any(a => a.IsKind(SyntaxKind.GetAccessorDeclaration)) == true || p.ExpressionBody is not null,
+                CanWrite: canWrite));
         }
         foreach (var m in Methods)
         {
