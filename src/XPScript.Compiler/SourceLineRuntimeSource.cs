@@ -583,7 +583,7 @@ internal static class XPScriptDebugRuntime
         if (_client is not null || _listener is null) return;
         _client = _listener.AcceptTcpClient();
         var stream = _client.GetStream();
-        _reader = new global::System.IO.StreamReader(stream, global::System.Text.Encoding.UTF8, false, 4096, true);
+        _reader = new global::System.IO.StreamReader(stream, global::System.Text.Encoding.UTF8, true, 4096, true);
         _writer = new global::System.IO.StreamWriter(stream, new global::System.Text.UTF8Encoding(false), 4096, true) { AutoFlush = true };
         Send(new { type = "hello", protocol = ProtocolVersion, runtime = "xpscript", pid = global::System.Environment.ProcessId, valueHistoryLimit = ValueHistoryLimit, maxTrackedValueChars = MaxTrackedValueChars, maxHistoryCharsPerVariable = MaxHistoryCharsPerVariable, supportsDataBreakpoints = true, supportsGlobalConditionBreakpoints = true, supportsDebuggerApi = true, supportsDebuggerVariables = true, supportsExceptionBreakpoints = true, supportsConditionalBreakpoints = true, supportsHitConditionalBreakpoints = true, supportsLogPoints = true, supportsPause = true, supportsGracefulCompletion = true, commandTransport = "single-reader" });
         _readerThread = new global::System.Threading.Thread(ReaderLoop) { IsBackground = true, Name = "XPscript Debugger Command Reader" };

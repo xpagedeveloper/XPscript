@@ -6,10 +6,15 @@ Option Declare
 Sub ApplicationStateDemo()
     Dim value As Variant
 
+    Call Application.Clear()
     Application.Add("site-name", "XPScript")
     Application.Set("release", "demo")
     value = Application.Get("site-name")
     Response.Write("SITE=" & CStr(value) & Chr(10))
+    Response.Write("RELEASE=" & CStr(Application.Get("release")) & Chr(10))
+    Response.Write("EXISTS=" & CStr(Application.Exists("release")) & Chr(10))
     Response.Write("REMOVED=" & CStr(Application.Remove("release")) & Chr(10))
-    Application.Clear()
+    Response.Write("COUNT=" & CStr(Application.Count) & Chr(10))
+    Call Application.Clear()
+    Response.Write("CLEARED=" & CStr(Application.Count = 0) & Chr(10))
 End Sub

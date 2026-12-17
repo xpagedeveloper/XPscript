@@ -1,0 +1,14 @@
+Sub Main()
+    Dim earlier As Date
+    Dim later As Date
+
+    earlier = DateNumber(2026, 1, 1)
+    later = DateNumber(2026, 1, 2)
+
+    If earlier < later Then Print "DATE_LT_OK"
+    If earlier <= later Then Print "DATE_LTE_OK"
+    If later > earlier Then Print "DATE_GT_OK"
+    If later >= earlier Then Print "DATE_GTE_OK"
+    If earlier <> later Then Print "DATE_NE_OK"
+    If earlier = earlier Then Print "DATE_EQ_OK"
+End Sub

@@ -1,0 +1,5 @@
+Class ReservedPropertyScope
+    Public Property Get Body() As String
+        Body = ""
+    End Property
+End Class

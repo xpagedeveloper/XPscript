@@ -39,9 +39,13 @@ jobs:
         run: npm run docs:audit
 
       - name: Build static documentation
+        env:
+          DOCS_REPOSITORY_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: npm run build
 
       - name: Verify generated links
+        env:
+          DOCS_REPOSITORY_BRANCH: ${{ github.head_ref || github.ref_name }}
         run: npm run docs:links
 
       - name: Publish branch preview files

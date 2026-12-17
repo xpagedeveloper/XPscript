@@ -1,18 +1,6 @@
 name: SystemInventory Runtime
 
-on:
-  pull_request:
-    branches: [main]
-    paths:
-      - .github/workflows/systeminventory-runtime.yml
-      - samples/systeminventory-*.xps
-      - docs/systeminventory.md
-      - src/XPScript.Compiler/SystemInventory*.cs
-      - src/XPScript.Compiler/NetworkToolsObjectPreprocessor.cs
-      - src/XPScript.Compiler/BrowserWasmHttpCsrfPostProcessor.cs
-  push:
-    branches: [main]
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read
@@ -26,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using XPScript.Compiler.Syntax;
 using XPScript.Web.Runtime;
 
 namespace XPScript.Web.Compiler;
@@ -8,7 +9,8 @@ internal sealed record XpsExplicitRouteMatch(
     string ScriptPath,
     string ProcedureName,
     XpsWebRouteDescriptor Descriptor,
-    IReadOnlyDictionary<string, string> RouteValues);
+    IReadOnlyDictionary<string, string> RouteValues,
+    bool MethodAllowed);
 
 internal sealed class XpsRestRouteIndex
 {
@@ -46,7 +48,8 @@ internal sealed class XpsRestRouteIndex
             selected.Entry.ScriptPath,
             selected.Entry.Descriptor.ProcedureName,
             selected.Entry.Descriptor,
-            selected.Values);
+            selected.Values,
+            methodMatch.Entry is not null);
     }
 
     private void Refresh(bool force)
@@ -60,13 +63,14 @@ internal sealed class XpsRestRouteIndex
 
         var next = new List<Entry>();
         var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var parser = new XpsWebRouteMetadataParser();
         foreach (var file in files)
         {
             XpsWebRouteParseResult parsed;
             try
             {
-                parsed = parser.Parse(File.ReadAllText(file));
+                var source = File.ReadAllText(file);
+                var syntax = new DeclarationParser(source).ParseCompilationUnit();
+                parsed = XpsWebSourceTransforms.ParseRouteMetadata(source, syntax);
             }
             catch (Exception ex)
             {

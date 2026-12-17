@@ -106,7 +106,12 @@ async Task VerifySymlinkFailuresAsync(string fixtureDll, string rid, string nati
     File.Copy(fixtureDll, Path.Combine(outsideDir, "ManagedReferenceFixture.dll"), true);
 
     var linkDir = Path.Combine(root, "outside-link");
-    Directory.CreateSymbolicLink(linkDir, outsideDir);
+    try { Directory.CreateSymbolicLink(linkDir, outsideDir); }
+    catch (IOException ex) when (OperatingSystem.IsWindows() && ex.HResult == unchecked((int)0x80070522))
+    {
+        Console.WriteLine("DEPENDENCY_SYMLINK_TESTS_SKIPPED=WINDOWS_PRIVILEGE_REQUIRED");
+        return;
+    }
     await ExpectCompileFailureAsync(source, "Reference \"outside-link/ManagedReferenceFixture.dll\"\nSub Main()\nEnd Sub", rid, "symbolic link");
 
     var broken = Path.Combine(root, "broken.dll");

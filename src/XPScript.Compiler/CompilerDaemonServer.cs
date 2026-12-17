@@ -122,6 +122,7 @@ public static class CompilerDaemonServer
                     {
                         var parameters = root.GetProperty("params");
                         var debug = parameters.TryGetProperty("debug", out var debugElement) && debugElement.ValueKind == JsonValueKind.True;
+                        var info = parameters.TryGetProperty("info", out var infoElement) && infoElement.ValueKind == JsonValueKind.True;
                         debugRequest = debug;
                         var source = parameters.GetProperty("source").GetString() ?? "";
                         var outputDirectory = parameters.GetProperty("outputDirectory").GetString() ?? "";
@@ -134,9 +135,23 @@ public static class CompilerDaemonServer
                         var sourceRoots = parameters.TryGetProperty("sourceRoots", out var rootsElement)
                             ? rootsElement.EnumerateArray().Select(value => value.GetString() ?? "").Where(value => value.Length > 0).ToArray()
                             : [];
-                        var sourcePreprocessors = parameters.TryGetProperty("sourcePreprocessors", out var preprocessorsElement)
-                            ? preprocessorsElement.EnumerateArray().Select(value => value.GetString() ?? "").Where(value => value.Length > 0).ToArray()
-                            : [];
+                        if (parameters.TryGetProperty("sourcePreprocessors", out _))
+                        {
+                            var diagnostic = new CompileDiagnostic
+                            {
+                                DiagnosticCode = CompilerDiagnosticCodes.SourceTransformRemoved,
+                                Category = "configuration",
+                                Description = "The source preprocessor option has been removed. Edit the XPScript source directly.",
+                                Properties = [new CompileDiagnosticProperty { Name = "option", Value = "sourcePreprocessors" }]
+                            };
+                            await WriteAsync(writer, id, CompileResult.Error([diagnostic])
+                                .WithOperation("compileRun")
+                                .WithContext(parameters.TryGetProperty("source", out var sourcePathElement) &&
+                                    sourcePathElement.ValueKind == JsonValueKind.String
+                                        ? sourcePathElement.GetString() ?? "program.xps"
+                                        : "program.xps", "ast")).ConfigureAwait(false);
+                            continue;
+                        }
 
                         // Compiler request configuration is AsyncLocal-scoped, but the complete
                         // run compiler pipeline has not yet been proven safe for concurrent writes,
@@ -146,8 +161,7 @@ public static class CompilerDaemonServer
                         try
                         {
                             using var securityScope = ApplicationSecurityModeContext.Push(securityMode);
-                            using var diagnosticMode = CompilerDiagnosticMode.Push(debug);
-                            using var preprocessorScope = SourcePreprocessorConfigurationContext.Push(sourcePreprocessors);
+                            using var diagnosticMode = CompilerDiagnosticMode.Push(debug, info);
                             using var includeScope = restricted ? IncludeSecurityContext.Push(sourceRoots) : null;
                             var result = await RunCompiler.CompileWithResultAsync(source, outputDirectory, runtimeIdentifier, debug, shutdown.Token).ConfigureAwait(false);
                             await WriteAsync(writer, id, result).ConfigureAwait(false);

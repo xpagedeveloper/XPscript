@@ -1,0 +1,5 @@
+Sub Main()
+    Print "Error$ Format$"
+    Print Format$(Date, "yyyy")
+    Print Error$
+End Sub

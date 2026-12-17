@@ -1,0 +1,10 @@
+Sub Main()
+    Dim docs As NotesDocumentCollection
+    ' docs(1), docs.Get(1), docs.GetNoteIdString(1), LBound(docs)
+    Print "docs(1)"
+    Print "docs.Get(1)"
+    Print "docs.GetNoteIdString(1)"
+    Print "LBound(docs)"
+    Print "UBound(docs, 1)"
+    Print "NOTES_COLLECTION_TEXT_OK"
+End Sub

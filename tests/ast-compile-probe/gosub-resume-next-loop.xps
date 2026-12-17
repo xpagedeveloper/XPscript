@@ -1,0 +1,16 @@
+Sub Main()
+    Dim i As Integer
+    Dim total As Integer
+    For i = 1 To 2
+        GoSub worker
+        total = total + i
+    Next
+    Print total
+    Print "GOSUB_RESUME_NEXT_LOOP_OK"
+    Exit Sub
+worker:
+    On Error Resume Next
+    Error 5, "expected"
+    Print "recovered"
+    Return
+End Sub

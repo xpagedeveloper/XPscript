@@ -1,0 +1,22 @@
+Sub Main()
+    Dim zero As Integer
+    Dim items List As Integer
+    Dim item As Integer
+    Dim attempts As Integer
+    items("first") = 1
+    items("second") = 2
+    On Error GoTo handler
+    ForAll item In items
+        attempts = attempts + 1
+RetryPoint:
+        item = item + (10 / zero)
+    End ForAll
+    Print items("first")
+    Print items("second")
+    Print attempts
+    Print "RESUME_LABEL_FORALL_LOOP_OK"
+    Exit Sub
+handler:
+    zero = 1
+    Resume RetryPoint
+End Sub

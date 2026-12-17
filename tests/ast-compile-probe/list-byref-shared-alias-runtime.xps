@@ -1,0 +1,20 @@
+Sub TouchPair(ByRef first As Long, ByRef second As Long)
+    first = first + 10
+    second = second + 20
+End Sub
+
+Function SumPair(ByRef first As Long, ByRef second As Long) As Long
+    first = first + 10
+    second = second + 20
+    SumPair = first + second
+End Function
+
+Sub Main()
+    Dim values List As Long
+    values("item") = 1
+    Call TouchPair(values("item"), values("item"))
+    Print values("item")
+    values("item") = 1
+    Print SumPair(values("item"), values("item"))
+    Print values("item")
+End Sub

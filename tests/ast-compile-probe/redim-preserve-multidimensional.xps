@@ -1,0 +1,21 @@
+Option Declare
+
+Sub Main()
+    Dim values() As Long
+    ReDim values(1 To 2, 3 To 4)
+    values(1, 3) = 13
+    values(1, 4) = 14
+    values(2, 3) = 23
+    values(2, 4) = 24
+
+    ReDim Preserve values(1 To 2, 3 To 6)
+    If LBound(values, 1) <> 1 Or UBound(values, 1) <> 2 Or LBound(values, 2) <> 3 Or UBound(values, 2) <> 6 Then Error 5, "Multidimensional Preserve growth changed bounds incorrectly"
+    If values(1, 3) <> 13 Or values(1, 4) <> 14 Or values(2, 3) <> 23 Or values(2, 4) <> 24 Then Error 5, "Multidimensional Preserve growth changed overlapping values"
+    If values(1, 5) <> 0 Or values(1, 6) <> 0 Or values(2, 5) <> 0 Or values(2, 6) <> 0 Then Error 5, "Multidimensional Preserve growth did not initialize new elements"
+
+    ReDim Preserve values(1 To 2, 3 To 3)
+    If LBound(values, 1) <> 1 Or UBound(values, 1) <> 2 Or LBound(values, 2) <> 3 Or UBound(values, 2) <> 3 Then Error 5, "Multidimensional Preserve shrink changed bounds incorrectly"
+    If values(1, 3) <> 13 Or values(2, 3) <> 23 Then Error 5, "Multidimensional Preserve shrink did not retain overlapping values"
+
+    Print "REDIM_PRESERVE_MULTIDIMENSIONAL_OK"
+End Sub

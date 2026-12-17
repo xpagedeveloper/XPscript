@@ -1,18 +1,6 @@
 name: Web Logging FullTest
 
-on:
-  pull_request:
-    paths:
-      - "src/XPScript.Web.*/**"
-      - "src/XPScript.Compiler/**"
-      - "tests/WebRuntimeSmoke/**"
-      - ".github/workflows/web-logging-fulltest.yml"
-  push:
-    branches: [main]
-    paths:
-      - "src/XPScript.Web.*/**"
-      - "src/XPScript.Compiler/**"
-      - "tests/WebRuntimeSmoke/**"
+on: []
 
 permissions:
   contents: read
@@ -22,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

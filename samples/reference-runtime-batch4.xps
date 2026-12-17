@@ -1,0 +1,8 @@
+Option Declare
+
+Sub Main()
+    Print "BASE64_ENCODE_CHARSET=" & Base64Encode("A", "utf-16le-nobom")
+    Print "BASE64_DECODE_CHARSET=" & Base64Decode("QQA=", "utf-16le-nobom")
+    Print "TOBASE64_CHARSET=" & ToBase64("A", "utf-16le-nobom")
+    Print "FROMBASE64_CHARSET=" & FromBase64("QQA=", "utf-16le-nobom")
+End Sub

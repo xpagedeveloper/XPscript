@@ -15,6 +15,19 @@ internal static class XPScriptTextIO
     private static readonly Dictionary<int, TextState> Files = new();
     private static readonly object FileLock = new();
 
+    public static bool IsTextOpen(object? fileNumberValue)
+    {
+        var fileNumber = XPScriptRuntime.CInt(fileNumberValue);
+        lock (FileLock) return Files.ContainsKey(fileNumber);
+    }
+
+    public static void CloseAll()
+    {
+        int[] numbers;
+        lock (FileLock) numbers = Files.Keys.ToArray();
+        foreach (var number in numbers) CloseFile(number);
+    }
+
     public static string ToBase64(object? value) => ToBase64(value, "utf-8");
 
     public static string ToBase64(object? value, object? charset)
@@ -211,6 +224,23 @@ internal static class XPScriptTextIO
         return sb.ToString().Trim();
     }
 
+    public static string InputChars(object? fileNumberValue, int count)
+    {
+        if (count < 0) throw new XPScriptRuntimeException(5, "Input$ count must be zero or greater.");
+        var reader = GetFile(XPScriptRuntime.CInt(fileNumberValue)).Reader
+            ?? throw new IOException("File is not open for input.");
+        if (count == 0) return string.Empty;
+        var buffer = new char[count];
+        var total = 0;
+        while (total < count)
+        {
+            var read = reader.Read(buffer, total, count - total);
+            if (read <= 0) throw new EndOfStreamException("Input$ requested more characters than remain in the file.");
+            total += read;
+        }
+        return new string(buffer);
+    }
+
     public static bool EOF(object? fileNumberValue)
     {
         var reader = GetFile(XPScriptRuntime.CInt(fileNumberValue)).Reader
@@ -234,9 +264,9 @@ internal static class XPScriptTextIO
         var charset = XPScriptRuntime.CStr(charsetValue).Trim().ToLowerInvariant().Replace("_", "-");
         return charset switch
         {
-            // Deterministic legacy/default behavior. FileSystemPortabilityPostProcessor
-            // rewrites Encoding.Default to XPScriptFileSystemRuntime.LegacyEncoding (Latin-1).
-            "" or "default" or "ansi" or "latin1" or "latin-1" or "iso-8859-1" => Encoding.Default,
+            "" or "default" => XPScriptRuntime.ByteEncoding,
+            "ansi" or "windows-1252" or "cp1252" => XPScriptRuntime.ResolveByteEncoding("windows-1252"),
+            "latin1" or "latin-1" or "iso-8859-1" or "iso8859-1" => Encoding.Latin1,
 
             // UTF-8 is BOM-less by default. Users who explicitly need a BOM can request it.
             "utf8" or "utf-8" => new UTF8Encoding(false, true),

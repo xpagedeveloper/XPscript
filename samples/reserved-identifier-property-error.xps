@@ -1,0 +1,8 @@
+Class Sample
+    Public Property Get Body() As String
+        Return ""
+    End Property
+End Class
+
+Sub Main()
+End Sub

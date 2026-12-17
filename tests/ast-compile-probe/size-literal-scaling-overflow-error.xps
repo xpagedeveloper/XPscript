@@ -1,0 +1,3 @@
+Sub Main()
+    Print 9223372036854775807kb
+End Sub

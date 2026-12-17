@@ -1,0 +1,13 @@
+Sub Main()
+    Dim item As Variant
+    Dim count As Long
+    On Error Resume Next
+    ForAll item In Array(1, 2)
+        Do
+            count = count + 1
+            Exit ForAll
+        Loop
+        count = count + 10
+    End ForAll
+    Print "ERROR_FLOW=" & count
+End Sub

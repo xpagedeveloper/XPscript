@@ -1,0 +1,12 @@
+Sub Main()
+    Dim value As Integer
+    value = 1
+    GoSub worker
+    GoTo afterWorker
+worker:
+    value = value + 1
+    Return
+afterWorker:
+    If value <> 2 Then Error 6341, "GoTo to a regular label after GoSub failed"
+    Print "GOSUB_GOTO_REGULAR_LABEL_OK"
+End Sub

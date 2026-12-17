@@ -5,30 +5,12 @@ internal static class NotesRuntimeIndexedValueSource
     public const string Code = """
 internal static class XPScriptNotesValueApi
 {
-    public static object GetDocumentItemValues(object? documentValue, object? nameValue)
-    {
-        var document = RequireDocument(documentValue);
-        var name = RequiredItemName(nameValue);
-        if (!document.TryGetItemInfo(name, out var info))
-            return LSOperatorArrayRuntime.CreateArray();
-        return CreateValuesArray(document, info);
-    }
-
-    public static object? GetDocumentItemValueAt(object? documentValue, object? nameValue, object? indexValue)
-    {
-        var document = RequireDocument(documentValue);
-        var name = RequiredItemName(nameValue);
-        if (!document.TryGetItemInfo(name, out var info))
-            throw new XPScriptRuntimeException(9, "Subscript out of range.");
-        return GetValueAt(document, info, indexValue);
-    }
-
     public static object GetItemValues(object? itemValue)
     {
         var item = RequireItem(itemValue);
         var document = item.Parent;
         var info = document.SessionForItem.Api.GetFirstItemInfo(document.NativeHandle, item.Name);
-        return CreateValuesArray(document, info);
+        return CreateDocumentValues(document, info);
     }
 
     public static object? GetItemValueAt(object? itemValue, object? indexValue)
@@ -39,7 +21,7 @@ internal static class XPScriptNotesValueApi
         return GetValueAt(document, info, indexValue);
     }
 
-    private static object CreateValuesArray(XPScriptNotesDocument document, XPScriptNotesItemInfo info)
+    internal static object CreateDocumentValues(XPScriptNotesDocument document, XPScriptNotesItemInfo info)
     {
         var session = document.SessionForItem;
         var values = session.Api.GetItemValues(document.NativeHandle, info, session);
@@ -63,19 +45,9 @@ internal static class XPScriptNotesValueApi
         return value;
     }
 
-    private static XPScriptNotesDocument RequireDocument(object? value) =>
-        value as XPScriptNotesDocument ?? throw new XPScriptRuntimeException(13, "GetItemValue requires a NotesDocument.");
-
     private static XPScriptNotesItem RequireItem(object? value) =>
         value as XPScriptNotesItem ?? throw new XPScriptRuntimeException(13, "Values requires a NotesItem.");
 
-    private static string RequiredItemName(object? value)
-    {
-        if (value is null) throw new XPScriptRuntimeException(5, "Notes item name is Nothing.");
-        var name = XPScriptRuntime.CStr(value).Trim();
-        if (name.Length == 0) throw new XPScriptRuntimeException(5, "Notes item name cannot be empty.");
-        return name;
-    }
 }
 
 internal sealed partial class XPScriptNotesNativeApi

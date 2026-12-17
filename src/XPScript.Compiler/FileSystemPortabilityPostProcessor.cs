@@ -12,7 +12,6 @@ internal sealed class FileSystemPortabilityPostProcessor
             m => $".{m.Groups[1].Value}(\"{m.Groups[2].Value}\", {m.Groups[3].Value})",
             System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-        generated = generated.Replace("Encoding.Default", "XPScriptFileSystemRuntime.LegacyEncoding", StringComparison.Ordinal);
         generated = generated.Replace("Path.GetFullPath(XPScriptRuntime.CStr(pathValue))", "XPScriptFileSystemRuntime.ResolvePath(pathValue)", StringComparison.Ordinal);
         generated = generated.Replace("Path.GetFullPath(CStr(pathValue))", "XPScriptFileSystemRuntime.ResolvePath(pathValue)", StringComparison.Ordinal);
         generated = generated.Replace("new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)", "XPScriptFileSystemRuntime.OpenInputStream(path)", StringComparison.Ordinal);

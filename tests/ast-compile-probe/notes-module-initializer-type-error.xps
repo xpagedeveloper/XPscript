@@ -1,0 +1,6 @@
+Option Declare
+Dim moduleSession As New NotesSession()
+Dim invalidModuleName As NotesName = moduleSession.CreateDateTime("2026-12-08")
+
+Sub Main()
+End Sub

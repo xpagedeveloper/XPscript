@@ -37,45 +37,35 @@ Sub Main()
     On Error GoTo 0
     Print "NODE_COUNT_ERR=" & CStr(errCode)
 
-    ' XPJsonObject.Set must reject an over-budget value and restore the old value.
+    ' XPJsonObject.Set must accept a payload beyond the removed aggregate byte limit.
     Set obj = New XPJsonObject
     Call obj.Set("payload", "safe")
     huge = String(16777217, "B")
-    On Error Resume Next
     Call obj.Set("payload", huge)
-    errCode = Err
-    On Error GoTo 0
-    Print "OBJECT_PAYLOAD_ERR=" & CStr(errCode)
-    Print "OBJECT_ROLLBACK=" & CStr(obj.Get("payload"))
+    Print "OBJECT_PAYLOAD_LENGTH=" & CStr(Len(obj.Get("payload")))
+    Print "OBJECT_PAYLOAD_SIZEBYTES=" & CStr(obj.SizeBytes())
 
-    ' XPJsonArray.Add must roll back a rejected over-budget append.
+    ' XPJsonArray.Add must accept a payload beyond the removed aggregate byte limit.
     Set arr = New XPJsonArray
     Call arr.Add("safe")
-    On Error Resume Next
     Call arr.Add(huge)
-    errCode = Err
-    On Error GoTo 0
-    Print "ARRAY_ADD_PAYLOAD_ERR=" & CStr(errCode)
+    Print "ARRAY_ADD_PAYLOAD_LENGTH=" & CStr(Len(arr.Get(1)))
     Print "ARRAY_ADD_COUNT=" & CStr(arr.Count)
 
-    ' XPJsonArray.Set must restore the previous element after a rejected mutation.
+    ' XPJsonArray.Set must accept a payload beyond the removed aggregate byte limit.
     On Error Resume Next
     Call arr.Set(0, huge)
     errCode = Err
     On Error GoTo 0
     Print "ARRAY_SET_PAYLOAD_ERR=" & CStr(errCode)
-    Print "ARRAY_SET_VALUE=" & CStr(arr.Get(0))
+    Print "ARRAY_SET_PAYLOAD_LENGTH=" & CStr(Len(arr.Get(0)))
 
-    ' Estimated payload can remain within 16 MiB while JSON syntax pushes the
-    ' serialized UTF-8 output over 16 MiB. Stringify must still reject it.
+    ' JSON syntax can grow serialized output beyond 16 MiB. Stringify must allow it.
     Set obj = New XPJsonObject
     huge = String(16777210, "C")
     Call obj.Set("x", huge)
-    On Error Resume Next
     huge = obj.Stringify()
-    errCode = Err
-    On Error GoTo 0
-    Print "STRINGIFY_SIZE_ERR=" & CStr(errCode)
+    Print "STRINGIFY_SIZE=" & CStr(Len(huge))
 
     ' Non-finite floating point values are not valid JSON numbers.
     nonFinite = CDbl("NaN")

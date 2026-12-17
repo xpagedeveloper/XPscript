@@ -1,0 +1,4 @@
+Sub Main()
+    Dim current As String
+    Get #MissingFile, 1, current
+End Sub

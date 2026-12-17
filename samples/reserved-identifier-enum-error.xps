@@ -1,0 +1,6 @@
+Enum XPJsonDocument
+    Value
+End Enum
+
+Sub Main()
+End Sub

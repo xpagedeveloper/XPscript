@@ -1,0 +1,12 @@
+Option Base 1
+
+Type Bucket
+    Values() As Integer
+End Type
+
+Sub Main()
+    Dim value As Bucket
+    ReDim value.Values(3)
+    Print LBound(value.Values)
+    Print UBound(value.Values)
+End Sub

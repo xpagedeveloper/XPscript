@@ -4,6 +4,8 @@ internal static class NetworkToolsPhase2RuntimePostProcessor
 {
     private const string Anchor = "    private static XPScriptNetworkInterfaceInfo CreateInterface(System.Net.NetworkInformation.NetworkInterface item)";
 
+    internal static string AstApiSurfaceSource => NetworkToolsRuntimeSource.Code + "\ninternal sealed class XPScriptNetworkTools {\n" + Methods + "\n}\n" + ResultTypes;
+
     public static string Transform(string generated)
     {
         if (!generated.Contains("internal sealed class XPScriptNetworkTools", StringComparison.Ordinal)) return generated;

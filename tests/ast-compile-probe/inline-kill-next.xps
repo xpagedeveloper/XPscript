@@ -1,0 +1,10 @@
+Sub Main()
+    Dim fileNumber As Integer
+    fileNumber = FreeFile
+    If IsFile("ast-inline-kill-next.txt") Then Kill "ast-inline-kill-next.txt"
+    Open "ast-inline-kill-next.txt" For Output As #fileNumber
+    Close #fileNumber
+    If True Then Kill "ast-inline-kill-next.txt"
+    If IsFile("ast-inline-kill-next.txt") Then Error 7422, "Inline Kill did not remove the file"
+    Print "INLINE_KILL_AST_OK"
+End Sub

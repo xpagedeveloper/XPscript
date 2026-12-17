@@ -1,0 +1,87 @@
+Function CanReadDynamic(values() As Long) As Boolean
+    On Error Resume Next
+    Dim item As Long
+    item = values(4, -1)
+    CanReadDynamic = (Err = 0)
+End Function
+
+Function CanGetDynamicBound(values() As Long) As Boolean
+    On Error Resume Next
+    Dim bound As Long
+    bound = LBound(values, 2)
+    CanGetDynamicBound = (Err = 0)
+End Function
+
+Sub Main()
+    Dim longs(-1 To 0, 2 To 3) As Long
+    longs(-1, 2) = 17
+    Erase longs
+    If longs(-1, 2) <> 0 Or LBound(longs, 1) <> -1 Or UBound(longs, 1) <> 0 Or LBound(longs, 2) <> 2 Or UBound(longs, 2) <> 3 Then
+        Error 5, "Two-dimensional Long Erase changed defaults or bounds"
+    End If
+
+    Dim doubles(1 To 2, -2 To -1) As Double
+    doubles(2, -1) = 2.5
+    Erase doubles
+    If doubles(2, -1) <> 0 Or LBound(doubles, 1) <> 1 Or UBound(doubles, 2) <> -1 Then
+        Error 5, "Two-dimensional Double Erase changed defaults or bounds"
+    End If
+
+    Dim flags(3 To 4, 5 To 6) As Boolean
+    flags(4, 6) = True
+    Erase flags
+    If flags(4, 6) Or LBound(flags, 1) <> 3 Or UBound(flags, 2) <> 6 Then
+        Error 5, "Two-dimensional Boolean Erase changed defaults or bounds"
+    End If
+
+    Dim bytes(1 To 2, 3 To 4, -1 To 0) As Byte
+    bytes(2, 4, 0) = 255
+    Erase bytes
+    If bytes(2, 4, 0) <> 0 Or LBound(bytes, 1) <> 1 Or UBound(bytes, 2) <> 4 Or LBound(bytes, 3) <> -1 Or UBound(bytes, 3) <> 0 Then
+        Error 5, "Three-dimensional Byte Erase changed defaults or bounds"
+    End If
+
+    Dim dynamicValues() As Long
+    ReDim dynamicValues(4 To 5, -1 To 0)
+    dynamicValues(4, -1) = 22
+    Erase dynamicValues
+    If CanReadDynamic(dynamicValues) Then Error 5, "Dynamic Erase did not deallocate the array"
+    If CanGetDynamicBound(dynamicValues) Then Error 5, "LBound succeeded after dynamic Erase"
+    ReDim dynamicValues(-2 To -1, 5 To 6)
+    If LBound(dynamicValues, 1) <> -2 Or UBound(dynamicValues, 1) <> -1 Or LBound(dynamicValues, 2) <> 5 Or UBound(dynamicValues, 2) <> 6 Or dynamicValues(-2, 5) <> 0 Then
+        Error 5, "Dynamic array did not reallocate with new bounds and defaults after Erase"
+    End If
+
+    Dim texts(-2 To -1, 4 To 5) As String
+    texts(-1, 5) = "changed"
+    Erase texts
+    If texts(-1, 5) <> "" Or LBound(texts, 1) <> -2 Or UBound(texts, 1) <> -1 Or LBound(texts, 2) <> 4 Or UBound(texts, 2) <> 5 Then
+        Error 5, "Two-dimensional String Erase changed defaults or bounds"
+    End If
+
+    Dim dates(1 To 2, -3 To -2) As Date
+    If dates(2, -2) <> DateNumber(1899, 12, 30) Then Error 5, "Two-dimensional Date array had a nonzero default"
+    dates(2, -2) = DateNumber(2026, 12, 14)
+    Erase dates
+    If dates(2, -2) <> DateNumber(1899, 12, 30) Or LBound(dates, 1) <> 1 Or UBound(dates, 1) <> 2 Or LBound(dates, 2) <> -3 Or UBound(dates, 2) <> -2 Then
+        Error 5, "Two-dimensional Date Erase changed defaults or bounds"
+    End If
+
+    Dim oneDimensionalDates(-1 To 1) As Date
+    oneDimensionalDates(0) = DateNumber(2026, 12, 14)
+    Erase oneDimensionalDates
+    If oneDimensionalDates(0) <> DateNumber(1899, 12, 30) Or LBound(oneDimensionalDates) <> -1 Or UBound(oneDimensionalDates) <> 1 Then
+        Error 5, "One-dimensional Date Erase changed defaults or bounds"
+    End If
+
+    Dim resizedDates() As Date
+    ReDim resizedDates(-2 To 0, 3 To 4)
+    If resizedDates(-2, 3) <> DateNumber(1899, 12, 30) Then Error 5, "ReDim Date array had a nonzero default"
+    resizedDates(0, 4) = DateNumber(2026, 12, 14)
+    ReDim resizedDates(-2 To 0, 3 To 5)
+    If resizedDates(-2, 3) <> DateNumber(1899, 12, 30) Or resizedDates(0, 4) <> DateNumber(1899, 12, 30) Or resizedDates(0, 5) <> DateNumber(1899, 12, 30) Then
+        Error 5, "ReDim Date array changed default values"
+    End If
+
+    Print "MULTIDIMENSIONAL_ERASE_RUNTIME=OK"
+End Sub

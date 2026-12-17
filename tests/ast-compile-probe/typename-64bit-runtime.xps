@@ -1,0 +1,24 @@
+Option Declare
+DefInt A-Z
+
+Sub Main()
+    Dim Apple
+    Apple = 40
+    Dim integerValue As Integer
+    integerValue = 40
+    Dim longValue As Long
+    longValue = 40
+
+    Print TypeName(40)
+    Print TypeName(2147483648)
+    Print TypeName(4294967295)
+    Print TypeName(4294967296)
+    Print TypeName(40 + 1)
+    Print TypeName(-40)
+    Print TypeName(40.0)
+    Print TypeName(Apple)
+    Print TypeName(integerValue)
+    Print TypeName(longValue)
+    Print TypeName(CInt(40))
+    Print TypeName(CLng(40))
+End Sub

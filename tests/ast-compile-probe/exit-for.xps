@@ -1,0 +1,15 @@
+Sub Main()
+    Dim outer As Long
+    Dim inner As Long
+    Dim count As Long
+    For outer = 1 To 3
+        For inner = 1 To 3
+            count = count + 1
+            Exit For
+        Next
+        count = count + 10
+        Exit For
+    Next
+    Print "COUNT=" & count
+    Print "OUTER=" & outer
+End Sub

@@ -1,0 +1,27 @@
+Sub Main()
+    Dim zero As Integer
+    Dim value As Integer
+    Dim doAttempts As Integer
+    Dim items List As Integer
+    Dim item As Integer
+    zero = 0
+    On Error GoTo handler
+    Do While doAttempts < 1
+        doAttempts = doAttempts + 1
+        value = 10 / zero
+        Exit Do
+    Loop
+    items("first") = 1
+    zero = 0
+    ForAll item In items
+        item = 10 / zero
+    End ForAll
+    Print value
+    Print doAttempts
+    Print items("first")
+    Print "RESUME_CURRENT_DO_FORALL_OK"
+    Exit Sub
+handler:
+    zero = 1
+    Resume
+End Sub

@@ -7,9 +7,13 @@ internal sealed partial class XPScriptNotesNativeApi : IDisposable
 {
     private const ushort TranslateLmbcsToUtf8 = 22;
     private const ushort TranslateUtf8ToLmbcs = 24;
+    private const ushort NotesStatusErrorMask = 0x3fff;
+    private const ushort ServerUnavailableStatus = 0x09de; // PKG_SERVER + 222
+    private const ushort ServerRestrictedStatus = 0x09fc; // PKG_SERVER + 252
     private readonly nint _library;
     private readonly string _runtimeDirectory;
     private readonly string _applicationDirectory;
+    internal string ApplicationDirectory => _applicationDirectory;
     private bool _initialized;
     private bool _disposed;
 
@@ -85,6 +89,37 @@ internal sealed partial class XPScriptNotesNativeApi : IDisposable
             return FromLmbcsZeroTerminated(buffer, capacity - 1);
         }
         finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer); }
+    }
+
+    internal bool PingServer(string serverName)
+    {
+        EnsureInitialized();
+        serverName = serverName.Trim();
+        if (serverName.Length == 0) return false;
+        if (!TryResolve<NSPingServerDelegate>("NSPingServer", out var ping) || ping is null) return false;
+
+        using var serverText = ToServerNameLmbcs(serverName);
+        // Both output arguments are optional. Pass NULL for reachability-only
+        // checks, matching the HCL C API example and Domino JNA's declaration.
+        var status = ping(serverText.Pointer, 0, 0);
+        var error = (ushort)(status & NotesStatusErrorMask);
+        XPScriptRuntimeDebugTrace.WriteLine("DEBUG NSPingServer server=" + serverName + " status=0x" + status.ToString("X4", System.Globalization.CultureInfo.InvariantCulture) + " error=0x" + error.ToString("X4", System.Globalization.CultureInfo.InvariantCulture));
+        return error == 0 || error == ServerUnavailableStatus || error == ServerRestrictedStatus;
+    }
+
+    private LmbcsBuffer ToServerNameLmbcs(string value)
+    {
+        // Domino JNX skips OSTranslate32 for printable ASCII, which is already
+        // byte-for-byte identical in UTF-8 and LMBCS Group 1.
+        if (value.Any(character => character <= 0x1f || character >= 0x80))
+            return ToLmbcs(value);
+
+        var bytes = System.Text.Encoding.UTF8.GetBytes(value);
+        var buffer = System.Runtime.InteropServices.Marshal.AllocHGlobal(bytes.Length + 1);
+        if (bytes.Length > 0)
+            System.Runtime.InteropServices.Marshal.Copy(bytes, 0, buffer, bytes.Length);
+        System.Runtime.InteropServices.Marshal.WriteByte(buffer, bytes.Length, 0);
+        return new LmbcsBuffer(buffer, bytes.Length);
     }
 
     internal nint OpenDatabase(string server, string file)
@@ -370,6 +405,7 @@ internal sealed partial class XPScriptNotesNativeApi : IDisposable
     [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Winapi)] internal delegate uint OSTranslate32Delegate(ushort mode, nint input, uint inputLength, uint outputSize, nint output);
     [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Winapi)] internal delegate ushort OSLoadStringDelegate(nint module, ushort code, nint output, ushort outputLength);
     [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Winapi)] internal delegate ushort SECKFMGetUserNameDelegate(nint output);
+    [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Winapi)] internal delegate ushort NSPingServerDelegate(nint serverName, nint loadIndex, nint clusterList);
     [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Winapi)] internal delegate ushort OSPathNetConstructDelegate(nint portName, nint serverName, nint fileName, nint pathName);
     [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Winapi)] internal delegate ushort NSFDbOpenDelegate(nint pathName, out nint db);
     [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Winapi)] internal delegate ushort NSFDbCloseDelegate(nint db);

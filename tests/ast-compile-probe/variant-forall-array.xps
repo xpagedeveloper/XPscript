@@ -1,0 +1,137 @@
+Option Declare
+Sub Main()
+    Dim values As Variant
+    Dim item As Variant
+    Dim total As Long
+    Dim visits As Long
+
+    Dim numbers(1 To 2) As Integer
+    numbers(1) = 3
+    numbers(2) = 4
+    values = numbers
+    ForAll item In values
+        total = total + CInt(item)
+        visits = visits + 1
+    End ForAll
+    If total <> 7 Or visits <> 2 Then Error 9980, "Variant integer array iteration failed"
+
+    Dim words(1 To 2) As String
+    words(1) = "red"
+    words(2) = "blue"
+    values = words
+    Dim joined As String
+    ForAll item In values
+        joined = joined + CStr(item)
+    End ForAll
+    If joined <> "redblue" Then Error 9981, "Variant string array iteration failed"
+
+    Dim flags(1 To 2) As Boolean
+    flags(1) = True
+    flags(2) = False
+    values = flags
+    visits = 0
+    ForAll item In values
+        If CBool(item) Then visits = visits + 1
+    End ForAll
+    If visits <> 1 Then Error 9989, "Variant Boolean array iteration failed"
+
+    Dim fractions(1 To 2) As Double
+    fractions(1) = 1.25
+    fractions(2) = 2.75
+    values = fractions
+    Dim fractionTotal As Double
+    ForAll item In values
+        fractionTotal = fractionTotal + CDbl(item)
+    End ForAll
+    If fractionTotal <> 4 Then Error 9990, "Variant Double array iteration failed"
+
+    Dim octets(1 To 2) As Byte
+    octets(1) = 3
+    octets(2) = 5
+    values = octets
+    Dim octetTotal As Long
+    ForAll item In values
+        octetTotal = octetTotal + CInt(item)
+    End ForAll
+    If octetTotal <> 8 Then Error 9991, "Variant Byte array iteration failed"
+
+    Dim mixed(1 To 2) As Variant
+    mixed(1) = 17
+    mixed(2) = "mixed"
+    values = mixed
+    joined = ""
+    ForAll item In values
+        joined = joined + CStr(item) + "|"
+    End ForAll
+    If joined <> "17|mixed|" Then Error 9992, "Variant element array iteration failed"
+
+    values = 41
+    visits = 0
+    ForAll item In values
+        visits = visits + 1
+        total = CInt(item)
+    End ForAll
+    If visits <> 1 Or total <> 41 Then Error 9982, "Variant scalar iteration failed"
+
+    values = "single"
+    visits = 0
+    ForAll item In values
+        visits = visits + 1
+        joined = CStr(item)
+    End ForAll
+    If visits <> 1 Or joined <> "single" Then Error 9983, "Variant string iteration failed"
+
+    values = Nothing
+    visits = 0
+    ForAll item In values
+        visits = visits + 1
+    End ForAll
+    If visits <> 1 Then Error 9987, "Variant Nothing iteration failed"
+
+    Dim document As XPJsonDocument
+    Dim jsonValues As XPJsonArray
+    Set document = JsonParse("[31,32]")
+    Set jsonValues = document.Root.AsArray()
+    values = jsonValues
+    joined = ""
+    ForAll item In values
+        joined = joined + CStr(item) + ","
+    End ForAll
+    If joined <> "31,32," Then Error 9988, "Variant-held JSON array iteration failed"
+
+    Dim matrix(1 To 2, 1 To 2) As Integer
+    matrix(1, 1) = 11
+    matrix(1, 2) = 12
+    matrix(2, 1) = 21
+    matrix(2, 2) = 22
+    joined = ""
+    values = matrix
+    ForAll item In values
+        joined = joined + CStr(item(0)) + ":" + CStr(item(1)) + "|"
+    End ForAll
+    If joined <> "11:12|21:22|" Then Error 9984, "Variant multidimensional array row iteration failed"
+
+    joined = ""
+    ForAll item In matrix
+        joined = joined + CStr(item(0)) + ":" + CStr(item(1)) + "|"
+    End ForAll
+    If joined <> "11:12|21:22|" Then Error 9985, "Typed multidimensional array row iteration failed"
+
+    Dim cube(1 To 2, 1 To 2, 1 To 2) As Integer
+    cube(1, 1, 1) = 1
+    cube(1, 1, 2) = 2
+    cube(1, 2, 1) = 3
+    cube(1, 2, 2) = 4
+    cube(2, 1, 1) = 5
+    cube(2, 1, 2) = 6
+    cube(2, 2, 1) = 7
+    cube(2, 2, 2) = 8
+    values = cube
+    joined = ""
+    ForAll item In values
+        joined = joined + CStr(item(0)) + CStr(item(1)) + CStr(item(2)) + CStr(item(3)) + "|"
+    End ForAll
+    If joined <> "1234|5678|" Then Error 9986, "Higher-dimensional array columns were not flattened into rows"
+
+    Print "VARIANT_FORALL_OK"
+End Sub

@@ -1,0 +1,21 @@
+Sub Main()
+    Dim folder As String
+    folder = Environ("XPSCRIPT_MCP_SPREADSHEET_DIR")
+    Dim filename As String
+    filename = folder & "/spreadsheet-mcp-roundtrip.xlsx"
+    Dim book As New XPSpreadsheet
+    Dim sheet As XPWorksheet
+    Set sheet = book.AddWorksheet("MCP")
+    sheet.Cell("A1").Value = "mcp workbook roundtrip"
+    Call book.SaveAs(filename)
+
+    Dim reopened As New XPSpreadsheet
+    Call reopened.Open(filename)
+    If reopened.Worksheet("MCP").Cell("A1").Text <> "mcp workbook roundtrip" Then
+        Error 9801, "MCP-generated spreadsheet file roundtrip failed"
+    End If
+    Call reopened.Close()
+    Call book.Close()
+    Kill filename
+    Print "SPREADSHEET_MCP_FILE_IO_OK"
+End Sub

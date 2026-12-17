@@ -1,0 +1,6 @@
+Option Declare
+
+Sub Main()
+    Print "STRCOMPARE_EQUAL=" & CStr(StrCompare("same", "same"))
+    Print "STRCOMPARE_ORDER=" & CStr(StrCompare("alpha", "beta"))
+End Sub

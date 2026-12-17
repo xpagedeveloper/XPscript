@@ -1,0 +1,40 @@
+Option Declare
+Sub Main()
+    Dim session As NotesSession
+    Dim database As NotesDatabase
+    Dim document As NotesDocument
+    Dim variantDocument As Variant
+    Dim item As NotesItem
+    Dim variantItem As Variant
+    Dim evaluationCount As Integer
+    evaluationCount = 0
+    Set session = New NotesSession()
+    Set database = session.GetDatabase("", "testxp.nsf")
+    Set document = database.CreateDocument()
+    Call document.ReplaceItemValue("Subject", Array("zero", "one"))
+    Set item = document.GetFirstItem("Subject")
+    Set variantItem = item
+    Set variantDocument = document
+    Print variantItem.Values(1)
+    Print variantDocument.GetItemValue("Subject")(1)
+    Print ReadVariantValue(variantDocument, NextValueIndex(evaluationCount))
+    Print ReadNestedVariantValue(variantDocument, "Subject", NextValueIndex(evaluationCount))
+    If evaluationCount <> 2 Then Error 5, "Variant receiver or index expression was evaluated more than once"
+    Call item.Recycle()
+    Call document.Recycle()
+    Call database.Recycle()
+    Call session.Recycle()
+End Sub
+
+Function NextValueIndex(ByRef evaluationCount As Integer) As Integer
+    evaluationCount = evaluationCount + 1
+    NextValueIndex = 1
+End Function
+
+Function ReadVariantValue(document As Variant, index As Integer) As Variant
+    ReadVariantValue = document.GetItemValue("Subject")(index)
+End Function
+
+Function ReadNestedVariantValue(document As Variant, itemName As String, index As Integer) As Variant
+    ReadNestedVariantValue = document.GetItemValue(itemName)(index)
+End Function

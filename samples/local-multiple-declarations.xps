@@ -1,0 +1,10 @@
+Sub Main()
+    Dim name As String, enabled As Boolean, total As Long
+    name = "XPscript"
+    enabled = True
+    total = 42
+
+    If enabled Then
+        Print name & ": " & CStr(total)
+    End If
+End Sub

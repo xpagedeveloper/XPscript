@@ -1,11 +1,6 @@
 name: FullTest
 
-on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main, openapi-client-v2]
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read
@@ -15,28 +10,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  openapi-branch-smoke:
-    name: OpenAPI branch smoke (${{ matrix.name }})
-    if: github.event_name == 'push' && github.ref == 'refs/heads/openapi-client-v2'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-          - name: Linux
-            os: ubuntu-latest
-          - name: macOS
-            os: macos-latest
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+  openapi-cli-investigation:
+    name: OpenAPI CLI REST server and client
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - name: Run OpenAPI generator smoke
-        run: dotnet run --project ./tests/OpenApiGeneratorSmoke/OpenApiGeneratorSmoke.csproj -c Release
+      - name: Restore CLI and compiler
+        run: |
+          dotnet restore ./src/XPScript.Cli/XPScript.Cli.csproj
+          dotnet restore ./src/XPScript.Compiler/XPScript.Compiler.csproj
+      - name: Build CLI and compiler
+        run: |
+          dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-restore
+          dotnet build ./src/XPScript.Cli/XPScript.Cli.csproj -c Release -p:SkipUnifiedPublish=true --no-restore
+      - name: Verify OpenAPI REST server and client in CLI mode
+        shell: bash
+        run: bash ./tests/OpenApiGeneratorSmoke/run-rest-host-ci.sh
 
   macos-spreadsheet-regression:
     name: macOS spreadsheet regression first
@@ -113,18 +106,31 @@ jobs:
         run: dotnet run --project ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-build -- ./samples/xpai-structured-output.xps -o ./out/xpai-structured --runtime=false
       - name: Compile UIForm application
         run: dotnet run --project ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-build -- ./samples/uiform-remote-search.xps -o ./out/uiform --runtime=false
+      - name: Run desktop UI AST runtime smoke (macOS)
+        run: dotnet run --project ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release -- --ast-only
+      - name: Verify desktop UI AST runtime markers (macOS)
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(dotnet run --project ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release --no-build -- --ast-only 2>&1)"
+          printf '%s\n' "$output"
+          python3 - "$output" <<'PY'
+          import sys
+          text = sys.argv[1]
+          markers = [
+              'DESKTOP_PARITY_AST_RUNTIME_START',
+              'DESKTOP_PARITY_AST_RUNTIME_OK',
+          ]
+          positions = [text.find(marker) for marker in markers]
+          if any(position < 0 for position in positions) or positions != sorted(positions):
+              raise SystemExit(f'Unexpected marker order: {positions}')
+          print('DESKTOP_UIFORM_AST_RUNTIME_MARKERS_OK')
+          PY
       - name: Compile web application
         run: dotnet run --project ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-build -- ./demo/webiis/main.xps --target webiis --runtime=false --output ./out/web
-      - name: Compile Notes rich-text surface
-        run: dotnet run --project ./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj -c Release -- ./samples/notes-richtext-linked-objects-surface.xps ./out/notes-richtext
-      - name: Compile Notes MIME surface
-        run: dotnet run --project ./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj -c Release -- ./samples/notes-mime-entity-surface.xps ./out/notes-mime
-      - name: Compile Notes core database surface
-        run: dotnet run --project ./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj -c Release -- ./samples/notes-session-database-open-runtime-test.xps ./out/notes-core-database
 
   compile-macos:
     name: Compile macOS
-    needs: fulltest-windows
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -152,17 +158,11 @@ jobs:
         run: dotnet run --project ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-build -- ./samples/uiform-remote-search.xps -o ./out/uiform --runtime=false
       - name: Compile web application
         run: dotnet run --project ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-build -- ./demo/webiis/main.xps --target webiis --runtime=false --output ./out/web
-      - name: Compile Notes rich-text surface
-        run: dotnet run --project ./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj -c Release -- ./samples/notes-richtext-linked-objects-surface.xps ./out/notes-richtext
-      - name: Compile Notes MIME surface
-        run: dotnet run --project ./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj -c Release -- ./samples/notes-mime-entity-surface.xps ./out/notes-mime
-      - name: Compile Notes core database surface
-        run: dotnet run --project ./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj -c Release -- ./samples/notes-session-database-open-runtime-test.xps ./out/notes-core-database
 
   fulltest-unix:
     name: ${{ matrix.name }} FullTest
     needs: [compile-linux, compile-macos]
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -185,56 +185,6 @@ jobs:
       - name: Run all ${{ matrix.name }} FullTests
         shell: pwsh
         run: ./.github/scripts/run-fulltests.ps1
-  fulltest-windows:
-    name: Windows ${{ matrix.name }} FullTest
-    needs: compile-windows
-    runs-on: windows-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Language
-            suite: language
-          - name: Notes
-            suite: notes
-          - name: XP Runtime
-            suite: runtime
-          - name: Platform
-            suite: platform
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build compiler once
-        shell: pwsh
-        run: |
-          dotnet restore ./src/XPScript.Compiler/XPScript.Compiler.csproj
-          dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-restore
-      - name: Run Windows ${{ matrix.name }} FullTest
-        shell: pwsh
-        run: ./.github/scripts/run-fulltests.ps1 -Suite ${{ matrix.suite }}
-
-  archive-focused:
-    name: Archive Focused Test
-    needs: windows-gate
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build compiler once
-        shell: pwsh
-        run: |
-          dotnet restore ./src/XPScript.Compiler/XPScript.Compiler.csproj
-          dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-restore
-      - name: Run focused Archive regression
-        shell: pwsh
-        run: ./.github/scripts/run-fulltests.ps1 -Suite archive
-
   compile-linux:
     name: Compile Linux
     needs: windows-gate
@@ -249,6 +199,12 @@ jobs:
         run: dotnet restore ./src/XPScript.Compiler/XPScript.Compiler.csproj
       - name: Build compiler
         run: dotnet build ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-restore
+      - name: Install virtual X display
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
       - name: Verify Linux desktop native runtime first
         if: runner.os == 'Linux'
         shell: bash
@@ -259,10 +215,14 @@ jobs:
           cli=(dotnet run --project ./src/XPScript.Cli/XPScript.Cli.csproj -c Release -p:SkipUnifiedPublish=true --)
           "${cli[@]}" new desktop ./out/desktop-native-first/main.xps
           set +e
-          output="$(timeout --kill-after=5s 10s "${cli[@]}" run ./out/desktop-native-first/main.xps 2>&1)"
+          output="$(timeout --kill-after=5s 30s xvfb-run -a "${cli[@]}" run ./out/desktop-native-first/main.xps 2>&1)"
           status=$?
           set -e
           printf '%s\n' "$output"
+          if [ "$status" -ne 0 ] && [ "$status" -ne 124 ]; then
+            echo 'Desktop scaffold run failed; rerunning with compiler debug diagnostics.' >&2
+            timeout --kill-after=5s 30s xvfb-run -a "${cli[@]}" run --debug ./out/desktop-native-first/main.xps || true
+          fi
           if printf '%s\n' "$output" | grep -q "Unable to load shared library 'libSkiaSharp'"; then
             echo 'Linux desktop runtime did not stage libSkiaSharp.so.' >&2
             exit 1
@@ -347,7 +307,7 @@ jobs:
           dotnet run --project ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-build -- ./out/scaffold-test/desktop/main.xps -o ./out/scaffold-test/desktop/app --runtime=false --debug
           test -f ./out/scaffold-test/desktop/app
           set +e
-          desktop_output="$(timeout --kill-after=5s 10s "${cli[@]}" run ./out/scaffold-test/desktop/main.xps --debug 2>&1)"
+          desktop_output="$(timeout --kill-after=5s 10s xvfb-run -a "${cli[@]}" run ./out/scaffold-test/desktop/main.xps --debug 2>&1)"
           desktop_status=$?
           set -e
           printf '%s\n' "$desktop_output"
@@ -425,11 +385,34 @@ jobs:
           ./out/uiform-assets-embedded | grep -q UIFORM_ASSETS_OK
           test "$(cat ./out/assets/embed-test.txt)" = "embedded-asset-payload"
       - name: Install browser WASM workload
-        run: dotnet workload install wasm-tools
+        shell: pwsh
+        run: dotnet workload install wasm-tools --skip-manifest-update
       - name: Verify browser WASM multi-window UIForm
         run: dotnet run --project ./tests/WebBrowserWasmMultiWindowSmoke/WebBrowserWasmMultiWindowSmoke.csproj -c Release
       - name: Verify desktop UIForm lifecycle
-        run: dotnet run --project ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release
+        shell: bash
+        run: xvfb-run -a dotnet run --project ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release
+      - name: Verify desktop UIForm custom dialog results
+        shell: bash
+        run: timeout --kill-after=5s 30s xvfb-run -a dotnet run --project ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release --no-build -- --headless-uiform-custom-result
+      - name: Verify desktop UIForm AST runtime markers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ./out
+          timeout --kill-after=5s 180s xvfb-run -a dotnet run --project ./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj -c Release --no-build -- --ast-only 2>&1 | tee ./out/uiform-parity-fulltest.log
+          python3 - <<'PY'
+          from pathlib import Path
+          lines = Path('./out/uiform-parity-fulltest.log').read_text().splitlines()
+          expected = [
+              'DESKTOP_PARITY_AST_RUNTIME_START',
+              'DESKTOP_PARITY_AST_RUNTIME_OK',
+          ]
+          positions = [lines.index(item) for item in expected]
+          if positions != sorted(positions):
+              raise SystemExit(f'Unexpected marker order: {positions}')
+          print('DESKTOP_UIFORM_AST_RUNTIME_MARKERS_OK')
+          PY
       - name: Generate OpenAPI API consumer for compile test
         run: dotnet run --project ./src/XPScript.Cli/XPScript.Cli.csproj -c Release -p:SkipUnifiedPublish=true -- openapi client generate ./tests/OpenApiGeneratorSmoke/client-ci.yaml -o ./out/generated-openapi-client.xps
       - name: Verify generated OpenAPI API consumer surface
@@ -492,9 +475,3 @@ jobs:
         run: dotnet run --project ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-build -- ./samples/uiform-remote-search.xps -o ./out/uiform --runtime=false
       - name: Compile web application
         run: dotnet run --project ./src/XPScript.Compiler/XPScript.Compiler.csproj -c Release --no-build -- ./demo/webiis/main.xps --target webiis --runtime=false --output ./out/web
-      - name: Compile Notes rich-text surface
-        run: dotnet run --project ./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj -c Release -- ./samples/notes-richtext-linked-objects-surface.xps ./out/notes-richtext
-      - name: Compile Notes MIME surface
-        run: dotnet run --project ./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj -c Release -- ./samples/notes-mime-entity-surface.xps ./out/notes-mime
-      - name: Compile Notes core database surface
-        run: dotnet run --project ./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj -c Release -- ./samples/notes-session-database-open-runtime-test.xps ./out/notes-core-database

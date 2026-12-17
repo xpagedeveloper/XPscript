@@ -1,0 +1,4 @@
+Sub Main()
+    Dim client As New XPHttpClient()
+    Dim node As New XPXmlNode()
+End Sub

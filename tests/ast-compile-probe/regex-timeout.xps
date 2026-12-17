@@ -1,0 +1,14 @@
+Option Declare
+
+Sub Main()
+    Dim sourceText As String
+    Dim index As Integer
+
+    For index = 1 To 1000
+        sourceText = sourceText & "a"
+    Next
+    sourceText = sourceText & "!"
+
+    If RegexValidate(sourceText, "(a+)+$") Then Error 9908, "Regex timeout pattern unexpectedly matched"
+    Error 9909, "Regex matching completed without the documented timeout"
+End Sub

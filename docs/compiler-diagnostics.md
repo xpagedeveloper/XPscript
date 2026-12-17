@@ -111,11 +111,21 @@ End Function
 
 Do not expose database credentials, AI credentials, Notes server state, or equivalent privileged state to Browser-WASM.
 
-### XPS8001-XPS8008: invocation/configuration diagnostics
+### XPS8001-XPS8006 and XPS8009-XPS8010: invocation/configuration diagnostics
 
-These cover missing/invalid source input (8001-8003), unsupported runtime identifier (8004), Web/IIS entry/output constraints (8005-8006), invalid source preprocessor configuration (8007), and source preprocessor failure (8008).
+These cover missing/invalid source input (8001-8003), unsupported runtime identifier (8004), Web/IIS entry/output constraints (8005-8006), oversized source (8009), and use of the removed source preprocessor option (8010). XPS8010 directs callers to edit XPScript source directly; source rewriting through compiler options and machine interfaces is no longer supported.
 
 Repair project/configuration failures at the configuration boundary rather than rewriting valid application semantics to hide them.
+
+### XPS9005-XPS9007: filesystem diagnostics
+
+These diagnostics identify compiler file-operation failures and include `path` and `operation` properties when available. With `--debug`, `debugDetails` contains the original exception and stack trace:
+
+- `XPS9005`: the path is invalid or could not be resolved.
+- `XPS9006`: access to a required path was denied.
+- `XPS9007`: another filesystem operation failed; debug output may include the platform I/O code as `upstreamCode`.
+
+The human-readable description includes the affected path and operation. Structured diagnostics include `path` and `operation`; output directory creation reports `create-output-directory`, and temporary compiler workspace creation reports `create-build-directory`. The CLI and MCP compile/validate error surfaces use the same filesystem mapping, preserving the diagnostic code and structured properties. Malformed source paths are validated before existence checks, so they report `XPS9005` instead of being mistaken for a missing source. A missing source file continues to use `XPS8003`; a missing required file during a later operation uses `XPS9007`. Supplying a directory where an output filename is required uses `XPS9005` and identifies that path.
 
 ### XPS9001-XPS9002: compiler fallback/internal diagnostics
 

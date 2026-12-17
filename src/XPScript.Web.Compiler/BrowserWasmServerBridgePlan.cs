@@ -1,7 +1,7 @@
 using XPScript.Compiler;
+using XPScript.Compiler.Syntax;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace XPScript.Web.Compiler;
 
@@ -26,31 +26,22 @@ internal sealed record BrowserWasmServerBridgePlan(
     private const string CapabilityVariable = "XpscriptWasmBridgeCapabilityCache";
     private const string CapabilityFunction = "XpscriptWasmBridgeCapability";
     private const string InvokeFunction = "XpscriptWasmBridgeInvoke";
-    private static readonly Regex SpinnerDelayMarker = new(@"__XPSCRIPT_SERVERSIDE__\s+SpinnerDelay=(\d+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-
-    private static readonly Regex ProcedureHeader = new(
-        @"^(?:(?:Static|Public|Private)\s+)*(Sub|Function)\s+([A-Za-z_]\w*)\s*\((.*)\)\s*(?:As\s+([A-Za-z_]\w*))?\s*$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex ModuleDeclaration = new(
-        @"^(?:(?:Dim|Static|Public|Private)\s+)([A-Za-z_]\w*)\s+(?:(?:List)\s+)?As\s+(?:New\s+)?([A-Za-z_]\w*)\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
     private static readonly HashSet<string> SerializableTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "Variant", "String", "Integer", "Long", "Double", "Single", "Boolean", "Byte", "Currency", "Date"
     };
 
-    public static BrowserWasmServerBridgePlan Create(string source, string sourceIdentity, IReadOnlyDictionary<string, BrowserWasmServerSideOptions> serverSideOptions)
+    public static BrowserWasmServerBridgePlan Create(string source, string sourceIdentity, IReadOnlyDictionary<string, BrowserWasmServerSideOptions> serverSideOptions,
+        CompilationUnitSyntax? parsedSyntax = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceIdentity);
 
         var lines = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        EnsureHelperNamesAreAvailable(source);
-
-        var procedures = ParseProcedures(lines);
-        var moduleGlobals = ParseModuleGlobals(lines, procedures);
+        var syntax = parsedSyntax ?? new DeclarationParser(source).ParseCompilationUnit();
+        EnsureHelperNamesAreAvailable(syntax);
+        var procedures = ParseProcedures(source, syntax);
+        var moduleGlobals = ParseModuleGlobals(syntax);
         var serverStateGlobals = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var pair in moduleGlobals)
@@ -59,20 +50,17 @@ internal sealed record BrowserWasmServerBridgePlan(
         }
 
         var remote = new HashSet<ProcedureBlock>();
+        var runtimeFeatures = new Dictionary<ProcedureBlock, RuntimeFeatures>();
         foreach (var procedure in procedures)
         {
-            var body = BodyText(lines, procedure);
-            if (!HasServerRuntimeFeature(body) && !HasServerSideMarker(body)) continue;
+            var features = RuntimeFeatures.DetectAst(ProcedureSource(source, procedure));
+            runtimeFeatures.Add(procedure, features);
+            if (!HasServerRuntimeFeature(features) && !serverSideOptions.ContainsKey(procedure.Name)) continue;
             ValidateRemoteProcedure(procedure);
             remote.Add(procedure);
 
             foreach (var global in moduleGlobals.Keys)
-            {
-                if (Regex.IsMatch(body,
-                    $@"\b{Regex.Escape(global)}\s*=\s*(?:New\s+)?(?:XPAi|XPDBSQLite|XPDbMsSql)\b",
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-                    serverStateGlobals.Add(global);
-            }
+                if (HasServerStateAssignment(ToCompilationUnit(procedure.Syntax), global)) serverStateGlobals.Add(global);
         }
 
         var changed = true;
@@ -82,8 +70,7 @@ internal sealed record BrowserWasmServerBridgePlan(
             foreach (var procedure in procedures)
             {
                 if (remote.Contains(procedure)) continue;
-                var body = BodyText(lines, procedure);
-                if (!serverStateGlobals.Any(global => Regex.IsMatch(body, $@"\b{Regex.Escape(global)}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
+                if (!serverStateGlobals.Any(global => ReferencesName(ToCompilationUnit(procedure.Syntax), global)))
                     continue;
                 ValidateRemoteProcedure(procedure);
                 remote.Add(procedure);
@@ -99,7 +86,6 @@ internal sealed record BrowserWasmServerBridgePlan(
         {
             ValidateSerializableSignature(procedure);
             var id = ProcedureId(sourceIdentity, procedure.Name);
-            var spinnerDelay = ReadSpinnerDelay(lines, procedure);
             var options = serverSideOptions.TryGetValue(procedure.Name, out var configured)
                 ? configured
                 : new BrowserWasmServerSideOptions(BrowserWasmServerSideOptions.DefaultSpinnerDelayMilliseconds, true, [], [], [], []);
@@ -110,7 +96,7 @@ internal sealed record BrowserWasmServerBridgePlan(
                 options.ForbiddenRules,
                 options.RequiredRoles,
                 options.ForbiddenRoles);
-            if (!manifest.TryAdd(id, new BrowserWasmServerBridgeProcedure(id, procedure.Name, procedure.IsFunction, procedure.ReturnType, procedure.Parameters, spinnerDelay, policy)))
+            if (!manifest.TryAdd(id, new BrowserWasmServerBridgeProcedure(id, procedure.Name, procedure.IsFunction, procedure.ReturnType, procedure.Parameters, options.SpinnerDelayMilliseconds, policy)))
                 throw new XpsWebCompilationException("browser-wasm server bridge generated a duplicate procedure id.");
         }
 
@@ -130,7 +116,28 @@ internal sealed record BrowserWasmServerBridgePlan(
                 continue;
             }
 
-            browser.AppendLine(lines[i]);
+            var headerEnd = procedure.Syntax switch
+            {
+                SubDeclarationSyntax sub => sub.CloseParenToken.Span.End,
+                FunctionDeclarationSyntax function => function.CloseParenToken.Span.End,
+                _ => procedure.Syntax.Span.End
+            };
+            var header = source[procedure.Syntax.Span.Start..headerEnd];
+            var byValParameters = procedure.Syntax switch
+            {
+                SubDeclarationSyntax sub => sub.Parameters,
+                FunctionDeclarationSyntax function => function.Parameters,
+                _ => []
+            };
+            var insertions = byValParameters.Where(parameter => !parameter.IsByVal)
+                .Select(parameter => parameter.Identifier.Span.Start - procedure.Syntax.Span.Start)
+                .OrderByDescending(index => index)
+                .ToArray();
+            foreach (var insertion in insertions)
+            {
+                header = header.Insert(insertion, "ByVal ");
+            }
+            browser.AppendLine(header);
             AppendStub(browser, manifest.Values.Single(x => x.Name.Equals(procedure.Name, StringComparison.OrdinalIgnoreCase)));
             browser.AppendLine(lines[procedure.EndLine]);
             i = procedure.EndLine;
@@ -141,102 +148,105 @@ internal sealed record BrowserWasmServerBridgePlan(
         return new BrowserWasmServerBridgePlan(
             browser.ToString(),
             manifest,
-            remote.Any(x => RuntimeFeatures.Detect(BodyText(lines, x)).Ai),
-            remote.Any(x => RuntimeFeatures.Detect(BodyText(lines, x)).Sqlite) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDBSQLite", StringComparison.OrdinalIgnoreCase)),
-            remote.Any(x => RuntimeFeatures.Detect(BodyText(lines, x)).MsSql) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDbMsSql", StringComparison.OrdinalIgnoreCase)));
+            remote.Any(x => runtimeFeatures[x].Ai),
+            remote.Any(x => runtimeFeatures[x].Sqlite) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDBSQLite", StringComparison.OrdinalIgnoreCase)),
+            remote.Any(x => runtimeFeatures[x].MsSql) || serverStateGlobals.Any(name => moduleGlobals.TryGetValue(name, out var type) && type.Equals("XPDbMsSql", StringComparison.OrdinalIgnoreCase)));
     }
 
-    private static bool HasServerRuntimeFeature(string source)
+    private static bool HasServerRuntimeFeature(RuntimeFeatures features)
     {
-        var features = RuntimeFeatures.Detect(source);
-        return features.Ai || features.Sqlite || features.MsSql || ContainsApplicationCryptoCode(source);
+        return features.Ai || features.Sqlite || features.MsSql || features.UsesApplicationCrypto;
     }
 
-    private static bool HasServerSideMarker(string source) =>
-        SpinnerDelayMarker.IsMatch(source);
-
-    private static bool ContainsApplicationCryptoCode(string source)
-    {
-        foreach (var line in source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
-        {
-            var clean = StripComment(line);
-            var code = new StringBuilder(clean.Length);
-            var inString = false;
-            for (var i = 0; i < clean.Length; i++)
-            {
-                if (clean[i] == '"')
-                {
-                    if (inString && i + 1 < clean.Length && clean[i + 1] == '"') { code.Append("  "); i++; continue; }
-                    inString = !inString;
-                    code.Append(' ');
-                    continue;
-                }
-                code.Append(inString ? ' ' : clean[i]);
-            }
-            if (Regex.IsMatch(code.ToString(), @"\bApplication\.Crypto\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
-                return true;
-        }
-        return false;
-    }
-
-    private static IReadOnlyList<ProcedureBlock> ParseProcedures(string[] lines)
+    private static IReadOnlyList<ProcedureBlock> ParseProcedures(string source, CompilationUnitSyntax syntax)
     {
         var result = new List<ProcedureBlock>();
-        var classDepth = 0;
-        for (var i = 0; i < lines.Length; i++)
+        foreach (var declaration in EnumerateDeclarations(syntax))
         {
-            var clean = StripComment(lines[i]).Trim();
-            if (Regex.IsMatch(clean, @"^(?:(?:Public|Private)\s+)?Class\b", RegexOptions.IgnoreCase)) { classDepth++; continue; }
-            if (Regex.IsMatch(clean, @"^End\s+Class$", RegexOptions.IgnoreCase)) { classDepth = Math.Max(0, classDepth - 1); continue; }
-            var match = ProcedureHeader.Match(clean);
-            if (!match.Success) continue;
-            var isFunction = match.Groups[1].Value.Equals("Function", StringComparison.OrdinalIgnoreCase);
-            var name = match.Groups[2].Value;
-            var returnType = isFunction && !string.IsNullOrWhiteSpace(match.Groups[4].Value) ? match.Groups[4].Value : isFunction ? "Variant" : "Void";
-            var parameters = ParseParameters(match.Groups[3].Value);
-            var endPattern = isFunction ? @"^End\s+Function$" : @"^End\s+Sub$";
-            var end = i + 1;
-            for (; end < lines.Length; end++) if (Regex.IsMatch(StripComment(lines[end]).Trim(), endPattern, RegexOptions.IgnoreCase)) break;
-            if (end >= lines.Length) throw new XpsWebCompilationException($"browser-wasm server bridge could not find the end of procedure '{name}'.");
-            result.Add(new ProcedureBlock(i, end, classDepth, name, isFunction, returnType, parameters));
-            i = end;
+            var name = declaration switch
+            {
+                SubDeclarationSyntax sub => sub.Identifier.Text,
+                FunctionDeclarationSyntax function => function.Identifier.Text,
+                _ => string.Empty
+            };
+            if (name.Length == 0) continue;
+            var (isFunction, returnType, parameterNodes, span) = declaration switch
+            {
+                SubDeclarationSyntax sub => (false, "Void", sub.Parameters, sub.Span),
+                FunctionDeclarationSyntax function => (true, function.ReturnType?.Identifier.Text ?? "Variant", function.Parameters, function.Span),
+                _ => throw new InvalidOperationException()
+            };
+            var startLine = LineNumberAt(source, span.Start) - 1;
+            var endLine = Math.Max(startLine, LineNumberAt(source, Math.Max(span.Start, span.End - 1)) - 1);
+            foreach (var parameter in parameterNodes)
+            {
+                if (parameter.IsExplicitByRef) throw ServerBridgeSignatureError(parameter.Identifier.Text, "ByRef", "ByVal scalar or Variant", "browser-wasm server bridge does not support ByRef parameters. Split the server operation into a value-returning helper function.");
+                if (parameter.IsArray || parameter.IsList) throw ServerBridgeSignatureError(parameter.Identifier.Text, "collection", "scalar or Variant", "browser-wasm server bridge does not support array or List parameters.");
+            }
+            var parameters = parameterNodes.Select(parameter => new BrowserWasmServerBridgeParameter(
+                parameter.Identifier.Text, parameter.Type?.Identifier.Text ?? "Variant")).ToArray();
+            var classDepth = IsNestedInClass(syntax, declaration) ? 1 : 0;
+            var procedureSyntax = declaration switch
+            {
+                SubDeclarationSyntax sub => new CompilationUnitSyntax([sub]),
+                FunctionDeclarationSyntax function => new CompilationUnitSyntax([function]),
+                _ => throw new InvalidOperationException()
+            };
+            var moduleFields = syntax.Declarations.OfType<ModuleFieldDeclarationSyntax>()
+                .Where(field => !IsNestedInClass(syntax, field))
+                .SelectMany(field => field.Fields)
+                .ToArray();
+            result.Add(new ProcedureBlock(startLine, endLine, classDepth, name, isFunction, returnType, parameters, declaration, moduleFields));
         }
-        return result;
+        return result.OrderBy(procedure => procedure.StartLine).ToArray();
     }
 
-    private static Dictionary<string, string> ParseModuleGlobals(string[] lines, IReadOnlyList<ProcedureBlock> procedures)
+    private static Dictionary<string, string> ParseModuleGlobals(CompilationUnitSyntax syntax)
     {
-        var procedureLines = new HashSet<int>();
-        foreach (var procedure in procedures) for (var i = procedure.StartLine; i <= procedure.EndLine; i++) procedureLines.Add(i);
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var classDepth = 0;
-        for (var i = 0; i < lines.Length; i++)
+        foreach (var declaration in EnumerateDeclarations(syntax))
         {
-            if (procedureLines.Contains(i)) continue;
-            var clean = StripComment(lines[i]).Trim();
-            if (Regex.IsMatch(clean, @"^(?:(?:Public|Private)\s+)?Class\b", RegexOptions.IgnoreCase)) { classDepth++; continue; }
-            if (Regex.IsMatch(clean, @"^End\s+Class$", RegexOptions.IgnoreCase)) { classDepth = Math.Max(0, classDepth - 1); continue; }
-            if (classDepth != 0) continue;
-            var match = ModuleDeclaration.Match(clean);
-            if (match.Success) result[match.Groups[1].Value] = match.Groups[2].Value;
+            if (declaration is not ModuleFieldDeclarationSyntax moduleFields) continue;
+            foreach (var field in moduleFields.Fields)
+                if (!IsNestedInClass(syntax, moduleFields) && field.TypeIdentifier is { } type)
+                    result[field.Identifier.Text] = type.Text;
         }
         return result;
     }
 
-    private static IReadOnlyList<BrowserWasmServerBridgeParameter> ParseParameters(string raw)
+    private static IEnumerable<SyntaxNode> EnumerateDeclarations(CompilationUnitSyntax syntax)
     {
-        var result = new List<BrowserWasmServerBridgeParameter>();
-        if (string.IsNullOrWhiteSpace(raw)) return result;
-        foreach (var part in SplitArguments(raw))
+        if (syntax.SourceFragments.Count > 0)
         {
-            var clean = part.Trim();
-            if (Regex.IsMatch(clean, @"\bByRef\b", RegexOptions.IgnoreCase)) throw ServerBridgeSignatureError(clean, "ByRef", "ByVal scalar or Variant", "browser-wasm server bridge does not support ByRef parameters. Split the server operation into a value-returning helper function.");
-            if (Regex.IsMatch(clean, @"\(\)\s*(?:As\b|$)", RegexOptions.IgnoreCase) || Regex.IsMatch(clean, @"\bList\b", RegexOptions.IgnoreCase)) throw ServerBridgeSignatureError(clean, "collection", "scalar or Variant", "browser-wasm server bridge does not support array or List parameters.");
-            var match = Regex.Match(clean, @"^(?:ByVal\s+)?([A-Za-z_]\w*)\s*(?:As\s+([A-Za-z_]\w*))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-            if (!match.Success) throw new XpsWebCompilationException("browser-wasm server bridge encountered an unsupported procedure parameter: " + clean);
-            result.Add(new BrowserWasmServerBridgeParameter(match.Groups[1].Value, string.IsNullOrWhiteSpace(match.Groups[2].Value) ? "Variant" : match.Groups[2].Value));
+            foreach (var fragment in syntax.SourceFragments)
+                foreach (var declaration in EnumerateDeclarations(fragment.Syntax)) yield return declaration;
+            yield break;
         }
-        return result;
+        if (syntax.Fragments.Count > 0)
+        {
+            foreach (var fragment in syntax.Fragments)
+                foreach (var declaration in EnumerateDeclarations(fragment)) yield return declaration;
+            yield break;
+        }
+        foreach (var declaration in syntax.Declarations)
+        {
+            yield return declaration;
+            if (declaration is ClassDeclarationSyntax @class)
+                foreach (var member in @class.Members.OfType<SyntaxNode>()) yield return member;
+        }
+    }
+
+    private static bool IsNestedInClass(CompilationUnitSyntax syntax, SyntaxNode target) =>
+        EnumerateDeclarations(syntax).OfType<ClassDeclarationSyntax>().Any(@class =>
+            @class.Members.Any(member => ReferenceEquals(member, target) ||
+                member.Span.Start <= target.Span.Start && member.Span.End >= target.Span.End));
+
+    private static int LineNumberAt(string source, int offset)
+    {
+        var line = 1;
+        for (var index = 0; index < Math.Min(offset, source.Length); index++)
+            if (source[index] == '\n') line++;
+        return line;
     }
 
     private static void ValidateRemoteProcedure(ProcedureBlock procedure)
@@ -298,21 +308,21 @@ internal sealed record BrowserWasmServerBridgePlan(
                 ["expectedType"] = expectedType
             });
 
-    private static int ReadSpinnerDelay(string[] lines, ProcedureBlock procedure)
-    {
-        var body = BodyText(lines, procedure);
-        var match = SpinnerDelayMarker.Match(body);
-        if (!match.Success || !int.TryParse(match.Groups[1].Value, out var delay))
-            return BrowserWasmServerSideOptions.DefaultSpinnerDelayMilliseconds;
-        return delay;
-    }
-
     private static bool IsServerStateGlobalLine(int lineIndex, string[] lines, IReadOnlyList<ProcedureBlock> procedures, IReadOnlyDictionary<string, string> moduleGlobals, IReadOnlySet<string> serverStateGlobals)
     {
         if (procedures.Any(p => lineIndex >= p.StartLine && lineIndex <= p.EndLine)) return false;
-        var match = ModuleDeclaration.Match(StripComment(lines[lineIndex]).Trim());
-        return match.Success && serverStateGlobals.Contains(match.Groups[1].Value) && moduleGlobals.ContainsKey(match.Groups[1].Value);
+        var sourceOffset = lines.Take(lineIndex).Sum(line => line.Length + 1);
+        return procedures.SelectMany(procedure => procedure.ModuleFields)
+            .Where(field => field.Span.Start <= sourceOffset && field.Span.End >= sourceOffset)
+            .Any(field => serverStateGlobals.Contains(field.Identifier.Text) && moduleGlobals.ContainsKey(field.Identifier.Text));
     }
+
+    private static CompilationUnitSyntax ToCompilationUnit(SyntaxNode syntax) => syntax switch
+    {
+        SubDeclarationSyntax sub => new CompilationUnitSyntax([sub]),
+        FunctionDeclarationSyntax function => new CompilationUnitSyntax([function]),
+        _ => throw new InvalidOperationException("Unsupported bridge procedure syntax.")
+    };
 
     private static void AppendStub(StringBuilder output, BrowserWasmServerBridgeProcedure procedure)
     {
@@ -341,7 +351,7 @@ internal sealed record BrowserWasmServerBridgePlan(
         output.AppendLine();
         output.AppendLine("Private " + CapabilityVariable + " As String");
         output.AppendLine();
-        output.AppendLine("Private Function " + CapabilityFunction + "(spinnerDelay As Integer) As String");
+        output.AppendLine("Private Function " + CapabilityFunction + "(ByVal spinnerDelay As Long) As String");
         output.AppendLine("    Dim http As New XPHttpClient");
         output.AppendLine("    Dim document As XPJsonDocument");
         output.AppendLine("    Dim root As Variant");
@@ -356,7 +366,7 @@ internal sealed record BrowserWasmServerBridgePlan(
         output.AppendLine("    " + CapabilityFunction + " = " + CapabilityVariable);
         output.AppendLine("End Function");
         output.AppendLine();
-        output.AppendLine("Private Function " + InvokeFunction + "(procedureId As String, arguments As Variant, spinnerDelay As Integer) As Variant");
+        output.AppendLine("Private Function " + InvokeFunction + "(ByVal procedureId As String, ByVal bridgeArgs As XPJsonArray, ByVal spinnerDelay As Long) As Variant");
         output.AppendLine("    Dim http As New XPHttpClient");
         output.AppendLine("    Dim payload As New XPJsonObject");
         output.AppendLine("    Dim response As XPHttpResponse");
@@ -366,18 +376,32 @@ internal sealed record BrowserWasmServerBridgePlan(
         output.AppendLine("    Call http.SetHeader(\"X-XPS-WASM-Spinner-Delay\", CStr(spinnerDelay))");
         output.AppendLine("    Call http.SetHeader(\"X-XPS-WASM-Capability\", " + CapabilityFunction + "(spinnerDelay))");
         output.AppendLine("    Call payload.Set(\"procedure\", procedureId)");
-        output.AppendLine("    Call payload.Set(\"arguments\", arguments)");
+        output.AppendLine("    Call payload.Set(\"arguments\", bridgeArgs)");
         output.AppendLine("    Set response = http.PostJson(\"__xpscript_bridge\", payload)");
         output.AppendLine("    Set document = response.Json()");
         output.AppendLine("    root = document.Root.AsObject()");
-        output.AppendLine("    " + InvokeFunction + " = root.Get(\"result\")");
+        output.AppendLine("    Dim bridgeResult As Variant");
+        output.AppendLine("    bridgeResult = root.Get(\"result\")");
+        output.AppendLine("    If TypeName(bridgeResult) = \"XPScriptJsonArray\" Then");
+        output.AppendLine("        If bridgeResult.Count = 1 Then bridgeResult = bridgeResult.Get(0)");
+        output.AppendLine("    End If");
+        output.AppendLine("    " + InvokeFunction + " = bridgeResult");
         output.AppendLine("    Call http.Dispose()");
         output.AppendLine("End Function");
     }
 
-    private static void EnsureHelperNamesAreAvailable(string source)
+    private static void EnsureHelperNamesAreAvailable(CompilationUnitSyntax syntax)
     {
-        foreach (var name in new[] { CapabilityVariable, CapabilityFunction, InvokeFunction }) if (Regex.IsMatch(source, $@"\b{Regex.Escape(name)}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) throw new XpsWebCompilationException("browser-wasm server bridge reserved identifier is already used by the source: " + name);
+        var identifiers = Descendants(syntax).SelectMany(node => node switch
+        {
+            NameExpressionSyntax expression => new[] { expression.IdentifierToken.Text },
+            ModuleFieldDeclaratorSyntax field => new[] { field.Identifier.Text },
+            SubDeclarationSyntax sub => new[] { sub.Identifier.Text },
+            FunctionDeclarationSyntax function => new[] { function.Identifier.Text },
+            _ => Array.Empty<string>()
+        }).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in new[] { CapabilityVariable, CapabilityFunction, InvokeFunction })
+            if (identifiers.Contains(name)) throw new XpsWebCompilationException("browser-wasm server bridge reserved identifier is already used by the source: " + name);
     }
 
     private static string ProcedureId(string sourceIdentity, string procedureName)
@@ -387,31 +411,36 @@ internal sealed record BrowserWasmServerBridgePlan(
     }
 
     private static bool IsServerType(string typeName) => typeName.Equals("XPAi", StringComparison.OrdinalIgnoreCase) || typeName.Equals("XPAiResponse", StringComparison.OrdinalIgnoreCase) || typeName.Equals("XPDBSQLite", StringComparison.OrdinalIgnoreCase) || typeName.Equals("XPDbMsSql", StringComparison.OrdinalIgnoreCase);
-    private static string BodyText(string[] lines, ProcedureBlock procedure) => string.Join("\n", lines[(procedure.StartLine + 1)..procedure.EndLine]);
+    private static string ProcedureSource(string source, ProcedureBlock procedure) =>
+        source[procedure.Syntax.Span.Start..procedure.Syntax.Span.End];
 
-    private static string StripComment(string line)
+    private static bool HasServerStateAssignment(CompilationUnitSyntax syntax, string global) =>
+        Descendants(syntax).OfType<AssignmentStatementSyntax>().Any(assignment =>
+            assignment.Target is NameExpressionSyntax name && name.IdentifierToken.Text.Equals(global, StringComparison.OrdinalIgnoreCase) &&
+            assignment.Expression is NewExpressionSyntax created && IsServerType(created.TypeName.Text));
+
+    private static bool ReferencesName(CompilationUnitSyntax syntax, string name) =>
+        Descendants(syntax).OfType<NameExpressionSyntax>().Any(expression => expression.IdentifierToken.Text.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    private static IEnumerable<SyntaxNode> Descendants(SyntaxNode root)
     {
-        var inString = false;
-        for (var i = 0; i < line.Length; i++)
+        var pending = new Stack<SyntaxNode>();
+        pending.Push(root);
+        while (pending.Count > 0)
         {
-            if (line[i] == '"') { if (inString && i + 1 < line.Length && line[i + 1] == '"') { i++; continue; } inString = !inString; continue; }
-            if (!inString && line[i] == '\'') return line[..i];
+            var current = pending.Pop();
+            yield return current;
+            foreach (var property in current.GetType().GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+            {
+                if (property.Name is "Parent" or "Span" or "Kind" || property.GetIndexParameters().Length != 0) continue;
+                var value = property.GetValue(current);
+                if (value is SyntaxNode child) pending.Push(child);
+                else if (value is System.Collections.IEnumerable children and not string)
+                    foreach (var item in children)
+                        if (item is SyntaxNode childNode) pending.Push(childNode);
+            }
         }
-        return line;
     }
 
-    private static IReadOnlyList<string> SplitArguments(string raw)
-    {
-        var result = new List<string>(); var start = 0; var depth = 0; var inString = false;
-        for (var i = 0; i < raw.Length; i++)
-        {
-            var c = raw[i];
-            if (c == '"') { if (inString && i + 1 < raw.Length && raw[i + 1] == '"') { i++; continue; } inString = !inString; continue; }
-            if (inString) continue;
-            if (c == '(') depth++; else if (c == ')') depth = Math.Max(0, depth - 1); else if (c == ',' && depth == 0) { result.Add(raw[start..i]); start = i + 1; }
-        }
-        result.Add(raw[start..]); return result;
-    }
-
-    private sealed record ProcedureBlock(int StartLine, int EndLine, int ClassDepth, string Name, bool IsFunction, string ReturnType, IReadOnlyList<BrowserWasmServerBridgeParameter> Parameters);
+    private sealed record ProcedureBlock(int StartLine, int EndLine, int ClassDepth, string Name, bool IsFunction, string ReturnType, IReadOnlyList<BrowserWasmServerBridgeParameter> Parameters, SyntaxNode Syntax, IReadOnlyList<ModuleFieldDeclaratorSyntax> ModuleFields);
 }

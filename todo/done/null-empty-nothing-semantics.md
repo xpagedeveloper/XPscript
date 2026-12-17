@@ -41,7 +41,7 @@ Status:
 
 - [x] Compile `Null` to the Variant `NULL` representation in normal compiled expressions; string literals and comments are excluded from rewriting and the behavior is cross-platform verified.
 - [x] `Set object = Nothing` clears the object reference through `LSRef<T>` semantics.
-- [x] Reject invalid `Nothing` value assignment outside object-reference `Set`; `Variant = Nothing` is rejected by `SourceTypeValidator` instead of silently becoming EMPTY. Cross-platform fixture: `samples/nothing-variant-assignment-error.xps`.
+- [x] Reject invalid `Nothing` value assignment outside object-reference `Set`; AST assignment binding rejects `Variant = Nothing` instead of silently becoming EMPTY. Cross-platform fixture: `samples/nothing-variant-assignment-error.xps`.
 - [x] Permit `Null` only for Variant-compatible direct assignments and parameters where the source type validator can resolve the target type; typed local and module-global scalar assignments are rejected with bounded XPScript diagnostics. Cross-platform fixtures: `samples/null-integer-assignment-error.xps`, `samples/null-module-global-assignment-error.xps`, `samples/null-variant-parameter.xps` and `samples/null-integer-parameter-error.xps`.
 
 ## Inspection functions

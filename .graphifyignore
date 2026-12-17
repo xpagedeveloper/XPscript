@@ -1,0 +1,12 @@
+
+
+# BEGIN CODEX SETUP MANAGED
+temptest/
+**/bin/
+**/obj/
+**/node_modules/
+**/.env*
+**/*.pfx
+**/*.pem
+**/*.key
+# END CODEX SETUP MANAGED

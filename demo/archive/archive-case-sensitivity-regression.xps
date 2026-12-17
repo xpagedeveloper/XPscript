@@ -2,6 +2,13 @@ Option Declare
 
 Sub Main()
     Dim archive As New Archive()
+    Dim expressionArchive As Archive
+    Set expressionArchive = New Archive
+    expressionArchive.Create("zip")
+    expressionArchive.AddText("constructor.txt", "constructor")
+    Dim copiedArchive As New Archive(expressionArchive.ToBytes(), False)
+    If copiedArchive.FileCount <> 1 Then Error 5, "Single-argument Archive constructor must open byte-backed archives"
+    Print "ARCHIVE_LITERAL=ARCHIVE.Path"
     archive.Create("zip")
 
     archive.AddText("Case/File.txt", "upper")
@@ -12,4 +19,5 @@ Sub Main()
     If archive.ReadText("case/file.txt") <> "lower" Then Error 5, "Archive case-sensitive lookup failed for lower-case entry"
 
     Print "ARCHIVE_CASE_SENSITIVITY=OK"
+    Print "ARCHIVE_CONSTRUCTOR_ARGUMENT=OK"
 End Sub

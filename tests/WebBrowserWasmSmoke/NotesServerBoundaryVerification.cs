@@ -23,6 +23,19 @@ Sub Main()
 End Sub
 """, "Notes runtime state", "ReadServerName", "Client");
 
+            VerifyRejected(root, "unannotated-xpnotes-http.xps", """
+[Platform:browser-wasm]
+
+Function ReadServerValue() As String
+    Dim request As New XPNotesHTTPRequest
+    ReadServerValue = "server"
+End Function
+
+Sub Main()
+    Print ReadServerValue()
+End Sub
+""", "Notes runtime state", "ReadServerValue", "Client");
+
             VerifyRejected(root, "module-notes.xps", """
 [Platform:browser-wasm]
 
@@ -32,6 +45,21 @@ Sub Main()
     Print "browser"
 End Sub
 """, "module-level state", "Notes", "Module");
+
+            VerifyStructuredRejected(root, "class-method-notes.xps", """
+[Platform:browser-wasm]
+
+Class Customer
+    Public Function ReadServerName() As String
+        Dim session As New NotesSession
+        ReadServerName = session.ServerName
+    End Function
+End Class
+
+Sub Main()
+    Print "browser"
+End Sub
+""", "ReadServerName", "ClassMethod", "XPS3002", "execution-context");
 
             VerifyRejected(root, "invalid-spinner-delay.xps", """
 [Platform:browser-wasm]
@@ -60,6 +88,20 @@ Sub Main()
     Print ReadServerName()
 End Sub
 """, "Invalid [ServerSide] syntax");
+
+            VerifyRejected(root, "duplicate-server-side-directive.xps", """
+[Platform:browser-wasm]
+
+[ServerSide]
+[ServerSide]
+Function ReadServerName() As String
+    ReadServerName = "server"
+End Function
+
+Sub Main()
+    Print ReadServerName()
+End Sub
+""", "may only be declared once");
 
             VerifyStructuredRejected(root, "entry-server-side.xps", """
 [Platform:browser-wasm]
@@ -108,6 +150,64 @@ End Function
 
 Sub Main()
     Print ReadServerName()
+End Sub
+""");
+
+            VerifyAccepted(root, "authorization-before-server-side.xps", """
+[Platform:browser-wasm]
+
+[Anonymous]
+[ServerSide]
+Function ReadServerName() As String
+    ReadServerName = "server"
+End Function
+
+Sub Main()
+    Print ReadServerName()
+End Sub
+""");
+
+            VerifyAccepted(root, "server-side-xpnotes-http.xps", """
+[Platform:browser-wasm]
+
+[ServerSide]
+Function ReadServerValue() As String
+    Dim request As New XPNotesHTTPRequest
+    ReadServerValue = "server"
+End Function
+
+Sub Main()
+    Print ReadServerValue()
+End Sub
+""");
+
+            VerifyAccepted(root, "server-side-json-compatibility-constructors.xps", """
+[Platform:browser-wasm]
+
+[ServerSide]
+Function ReadServerValue() As String
+    Dim navigator As New XPJSONNavigator("{""name"":""server""}")
+    Dim jsonObject As New XPJSONObject
+    Dim jsonArray As New XPJSONArray
+    Dim jsonElement As New XPJSONElement("name", "server")
+    ReadServerValue = "server"
+End Function
+
+Sub Main()
+    Print ReadServerValue()
+End Sub
+""");
+
+            VerifyAccepted(root, "runtime-names-in-comments-and-strings.xps", """
+[Platform:browser-wasm]
+
+Function ReadBrowserValue() As String
+    ' NotesSession XPImage Archive are only comment text here
+    ReadBrowserValue = "NotesSession XPImage Archive"
+End Function
+
+Sub Main()
+    Print ReadBrowserValue()
 End Sub
 """);
         }
@@ -188,7 +288,34 @@ End Sub
     {
         var path = Path.Combine(root, fileName);
         File.WriteAllText(path, source);
-        var unit = new XpsWebCompiler().CompileAsync(path, root).GetAwaiter().GetResult();
-        unit.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        var syntax = new XPScript.Compiler.Syntax.DeclarationParser(source).ParseCompilationUnit();
+        var options = BrowserWasmServerSideMetadata.ReadAnnotatedProcedureOptions(source, syntax);
+        var annotated = BrowserWasmServerSideMetadata.ReadAnnotatedProcedures(source, syntax);
+        var planningSource = BrowserWasmServerSideMetadata.InjectPlanningMarkers(source, syntax, annotated);
+        var plan = BrowserWasmServerBridgePlan.Create(planningSource, path, options);
+        BrowserWasmServerSideMetadata.ValidateExplicitBoundary(plan, annotated);
+        if (fileName == "authorization-before-server-side.xps")
+        {
+            var authorizationSource = BrowserWasmServerSideMetadata.TransformAuthorizationMetadata(source, syntax, annotated);
+            var routes = XpsWebSourceTransforms.ParseRouteMetadata(authorizationSource,
+                new XPScript.Compiler.Syntax.DeclarationParser(authorizationSource).ParseCompilationUnit());
+            if (!options["ReadServerName"].AllowAnonymous || routes.Platform != "browser-wasm" || routes.Routes.Count != 0 ||
+                routes.Source.Contains("[ServerSide]", StringComparison.Ordinal) || routes.Source.Contains("[Anonymous]", StringComparison.Ordinal))
+                throw new Exception("Browser-WASM authorization and ServerSide metadata leaked into HTTP route parsing.");
+        }
+        if (fileName == "spinner-delay-custom.xps" &&
+            (!options.TryGetValue("ReadServerName", out var serverOptions) || serverOptions.SpinnerDelayMilliseconds != 1000))
+            throw new Exception("AST [ServerSide] metadata did not preserve the custom spinner delay.");
+        if (fileName == "spinner-delay-zero.xps" &&
+            (!options.TryGetValue("ReadServerName", out var zeroOptions) || zeroOptions.SpinnerDelayMilliseconds != 0))
+            throw new Exception("AST [ServerSide] metadata did not preserve a zero spinner delay.");
+        if (source.Contains("[Authenticated]", StringComparison.Ordinal) || source.Contains("[Role:", StringComparison.Ordinal))
+        {
+            var cleaned = BrowserWasmServerSideMetadata.TransformAuthorizationMetadata(source, syntax, annotated);
+            if (cleaned.Contains("[Authenticated]", StringComparison.Ordinal) || cleaned.Contains("[Role:", StringComparison.Ordinal))
+                throw new Exception("AST authorization metadata transform retained bridge-only authorization attributes.");
+        }
+        if (annotated.Count > 0 && !planningSource.Contains("__XPSCRIPT_SERVERSIDE__ SpinnerDelay=", StringComparison.Ordinal))
+            throw new Exception("AST marker insertion missed the server-side procedure.");
     }
 }

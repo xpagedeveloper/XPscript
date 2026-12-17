@@ -1,0 +1,4 @@
+Sub Main()
+    Dim image As New XPImage(2, 3)
+    image.Width = 4
+End Sub

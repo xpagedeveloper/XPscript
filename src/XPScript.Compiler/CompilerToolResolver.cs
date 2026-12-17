@@ -8,8 +8,8 @@ internal static class CompilerToolResolver
 
         foreach (var candidate in PreferredDotnetCandidates(executableName))
         {
-            if (IsUsableAbsoluteFile(candidate))
-                return Path.GetFullPath(candidate);
+            if (TryResolveUsableAbsoluteFile(candidate, out var resolved))
+                return resolved;
         }
 
         var pathValue = Environment.GetEnvironmentVariable("PATH") ?? "";
@@ -29,8 +29,8 @@ internal static class CompilerToolResolver
                 continue;
             }
 
-            if (IsUsableAbsoluteFile(candidate))
-                return Path.GetFullPath(candidate);
+            if (TryResolveUsableAbsoluteFile(candidate, out var resolved))
+                return resolved;
         }
 
         throw new CompilerException(
@@ -58,8 +58,9 @@ internal static class CompilerToolResolver
         yield return "/opt/homebrew/share/dotnet/dotnet";
     }
 
-    private static bool IsUsableAbsoluteFile(string path)
+    private static bool TryResolveUsableAbsoluteFile(string path, out string resolvedPath)
     {
+        resolvedPath = string.Empty;
         try
         {
             if (!Path.IsPathRooted(path)) return false;
@@ -68,10 +69,15 @@ internal static class CompilerToolResolver
 
             var info = new FileInfo(full);
             if (info.LinkTarget is null && (info.Attributes & FileAttributes.ReparsePoint) == 0)
+            {
+                resolvedPath = full;
                 return true;
+            }
 
             var target = info.ResolveLinkTarget(returnFinalTarget: true);
-            return target is not null && File.Exists(target.FullName);
+            if (target is null || !File.Exists(target.FullName)) return false;
+            resolvedPath = Path.GetFullPath(target.FullName);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PathTooLongException)
         {

@@ -1,0 +1,10 @@
+Option Declare
+
+Sub Main()
+    If LenB("Å") <> 2 Then Error 1301, "UTF-8 LenB must count two bytes"
+    If InstrB("Åx", "x") <> 3 Then Error 1302, "UTF-8 InstrB byte offset mismatch"
+    If LeftB("Åx", 2) <> "Å" Then Error 1303, "UTF-8 LeftB mismatch"
+    If RightB("Åx", 1) <> "x" Then Error 1304, "UTF-8 RightB mismatch"
+    If MidB("Åx", 3, 1) <> "x" Then Error 1305, "UTF-8 MidB mismatch"
+    Print "OPTION_CHARSET_UTF8_OK"
+End Sub

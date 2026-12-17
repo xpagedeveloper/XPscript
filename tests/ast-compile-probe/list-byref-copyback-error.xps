@@ -1,0 +1,15 @@
+Sub UpdateThenFail(ByRef value As Long)
+    value = value + 10
+    Error 4310, "List element update before failure"
+End Sub
+
+Sub Main()
+    Dim values List As Long
+    values("item") = 1
+    On Error Resume Next
+    Call UpdateThenFail(values("item"))
+    If Err <> 4310 Then Error 4312, "unexpected procedure error"
+    If values("item") <> 11 Then Error 4313, "List element change was lost on error"
+    On Error GoTo 0
+    Print "LIST_BYREF_COPYBACK_ERROR=OK"
+End Sub

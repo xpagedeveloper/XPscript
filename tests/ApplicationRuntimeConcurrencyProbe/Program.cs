@@ -1,13 +1,14 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
-using XPScript.Compiler;
 
-var runtimeSourceType = typeof(CompilerDriver).Assembly.GetType("XPScript.Compiler.ApplicationRuntimeSource", throwOnError: true)!;
-var codeField = runtimeSourceType.GetField("Code", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-    ?? throw new InvalidOperationException("ApplicationRuntimeSource.Code was not found.");
+var compiler = Assembly.LoadFile(Path.GetFullPath("src/XPScript.Compiler/bin/Release/net10.0/XPScript.Compiler.Core.dll"));
+var runtimeSourceType = compiler.GetType("XPScript.Compiler.ApplicationRuntimeSource", throwOnError: true)!;
+var codeField = runtimeSourceType.GetField("CoreCode", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+    ?? throw new InvalidOperationException("ApplicationRuntimeSource.CoreCode was not found.");
 var runtimeSource = codeField.GetRawConstantValue() as string
     ?? throw new InvalidOperationException("ApplicationRuntimeSource.Code was not a constant string.");
+var repositoryRoot = Path.GetFullPath(".");
 
 var tempRoot = Path.Combine(Path.GetTempPath(), "XPScriptApplicationConcurrency", Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(tempRoot);
@@ -122,21 +123,33 @@ internal static class Program
     var start = new ProcessStartInfo
     {
         FileName = "dotnet",
-        WorkingDirectory = tempRoot,
+        WorkingDirectory = repositoryRoot,
         UseShellExecute = false,
         RedirectStandardOutput = true,
         RedirectStandardError = true
     };
     start.ArgumentList.Add("run");
     start.ArgumentList.Add("--project");
-    start.ArgumentList.Add("Probe.csproj");
+    start.ArgumentList.Add(Path.Combine(tempRoot, "Probe.csproj"));
     start.ArgumentList.Add("-c");
     start.ArgumentList.Add("Release");
 
     using var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start concurrency probe.");
     var stdoutTask = process.StandardOutput.ReadToEndAsync();
     var stderrTask = process.StandardError.ReadToEndAsync();
-    await process.WaitForExitAsync();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+    try
+    {
+        await process.WaitForExitAsync(timeout.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        try { process.Kill(entireProcessTree: true); } catch { }
+        await process.WaitForExitAsync();
+        var partialOutput = await stdoutTask;
+        var partialError = await stderrTask;
+        throw new TimeoutException($"Application runtime concurrency probe exceeded 3 minutes.\n{partialOutput}\n{partialError}");
+    }
     var stdout = await stdoutTask;
     var stderr = await stderrTask;
     if (process.ExitCode != 0)

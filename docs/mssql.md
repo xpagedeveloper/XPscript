@@ -66,6 +66,8 @@ Print CStr(row.Get("name"))
 
 `Scalar` returns the first column of the first row as a `Variant`. It returns null for SQL `NULL` or when no row is returned.
 
+Query and scalar results are limited to 16 MiB of JSON payload, 100000 JSON nodes. `MaxRows` independently limits the number of returned rows.
+
 ## Transactions
 
 One transaction can be active per `XPDbMsSql` instance.
@@ -98,4 +100,4 @@ Use `Rollback` to discard the transaction. `Close` attempts to roll back an acti
 | `Timeout` | Command timeout in seconds. Valid range is 0.1 to 300. |
 | `MaxRows` | Maximum rows returned by `Query`. Valid range is 1 to 50000. |
 
-SQL text is limited to 1 MiB. A command accepts at most 2100 parameters. Query results are limited to 1024 columns, 100000 JSON nodes and a 16 MiB payload. These limits prevent unbounded generated output and do not replace database permissions, query timeouts or server-side resource controls.
+SQL text is limited to 1 MiB. A command accepts at most 2100 parameters. Query results are limited to 1024 columns, 100000 JSON nodes and 16 MiB of estimated JSON payload; scalar strings and binary values are limited to 16 MiB. These limits do not replace database permissions, query timeouts or server-side resource controls.

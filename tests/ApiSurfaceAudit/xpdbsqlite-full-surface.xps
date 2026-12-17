@@ -1,0 +1,54 @@
+Option Declare
+
+Sub Main()
+    Dim db As New XPDBSQLite(":memory:")
+    Dim parameters As New XPJsonObject
+    Dim rows As XPJsonDocument
+
+    Dim path As String
+    Dim ro As Boolean
+    Dim openState As Boolean
+    Dim txState As Boolean
+    Dim affected As Long
+    Dim insertedId As Long
+    Dim scalarValue As Variant
+    Dim row As XPJsonObject
+    path = db.DatabasePath
+    ro = db.ReadOnly
+    openState = db.IsOpen
+    txState = db.InTransaction
+    If db.ReadOnly Or Not db.IsOpen Or db.InTransaction Or db.Timeout <> 30 Or db.MaxRows <> 10000 Then Error 9930, "SQLite initial property values mismatch"
+    If db.DatabasePath <> ":memory:" Then Error 9942, "SQLite database path mismatch"
+    db.Timeout = 15
+    db.MaxRows = 100
+    If db.Timeout <> 15 Or db.MaxRows <> 100 Then Error 9931, "SQLite configurable properties mismatch"
+    Call db.Open()
+    affected = db.Execute("CREATE TABLE IF NOT EXISTS api_surface(id INTEGER PRIMARY KEY, name TEXT)")
+    If Not db.IsOpen Or affected < 0 Then Error 9932, "SQLite open/create behavior mismatch"
+    Call db.Execute("DELETE FROM api_surface")
+    Call parameters.Set("name", "surface")
+    affected = db.Execute("INSERT INTO api_surface(name) VALUES ($name)", parameters)
+    insertedId = db.LastInsertRowId
+    If affected <> 1 Or insertedId < 1 Then Error 9933, "SQLite parameterized insert/last row id mismatch"
+    Set rows = db.Query("SELECT id, name FROM api_surface")
+    If rows.Size <> 1 Then Error 9934, "SQLite query row count mismatch"
+    Set row = rows.Root.AsArray().Get(0)
+    If CStr(row.Get("name")) <> "surface" Or CLng(row.Get("id")) <> insertedId Then Error 9935, "SQLite query values mismatch"
+    scalarValue = db.Scalar("SELECT COUNT(*) FROM api_surface")
+    If CLng(scalarValue) <> 1 Then Error 9936, "SQLite scalar query mismatch"
+    Call db.BeginTransaction()
+    If Not db.InTransaction Then Error 9937, "SQLite transaction did not start"
+    Call db.Execute("INSERT INTO api_surface(name) VALUES ('commit-check')")
+    Call db.Commit()
+    If db.InTransaction Or CLng(db.Scalar("SELECT COUNT(*) FROM api_surface")) <> 2 Then Error 9938, "SQLite commit mismatch"
+    Call db.BeginTransaction()
+    Call db.Execute("INSERT INTO api_surface(name) VALUES ('rollback-check')")
+    Call db.Rollback()
+    If db.InTransaction Or CLng(db.Scalar("SELECT COUNT(*) FROM api_surface")) <> 2 Then Error 9939, "SQLite rollback mismatch"
+    Call db.Close()
+    If db.IsOpen Then Error 9940, "SQLite close mismatch"
+    Call db.Open()
+    If Not db.IsOpen Then Error 9941, "SQLite reopen mismatch"
+    Call db.Dispose()
+    Print "XPDBSQLITE_FULL_SURFACE=OK"
+End Sub

@@ -27,6 +27,8 @@ if ($content -match '(?i)\bEvaluate\b') {
 }
 
 $required = @(
+    'NotesSession',
+    'NotesSession.PingServer',
     'NotesSession.HashPassword',
     'NotesSession.VerifyPassword',
     'NotesMIMEEntity',

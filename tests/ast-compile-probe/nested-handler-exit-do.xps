@@ -1,0 +1,30 @@
+Sub Worker()
+    Error 7001, "worker failure"
+End Sub
+
+Sub Middle()
+    On Error GoTo innerhandler
+    Call Worker()
+    Exit Sub
+innerhandler:
+    Error 7002, "middle handler failure"
+End Sub
+
+Sub Main()
+    Dim iterations As Integer
+    Dim handled As Integer
+    Dim afterCall As Integer
+    On Error GoTo outerhandler
+    Do While iterations < 2
+        iterations = iterations + 1
+        Call Middle()
+        afterCall = afterCall + 10
+outerhandler:
+        handled = handled + 1
+        Exit Do
+    Loop
+    Print iterations
+    Print afterCall
+    Print handled
+    Print "NESTED_HANDLER_EXIT_DO_OK"
+End Sub

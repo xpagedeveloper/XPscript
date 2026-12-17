@@ -1,0 +1,16 @@
+Sub Main()
+    Dim attempts As Integer
+    Dim handled As Integer
+    On Error GoTo handler
+RetryPoint:
+    attempts = attempts + 1
+    If attempts = 1 Then Error 7001, "first pass"
+    Print attempts
+    Print handled
+    Print "GOTO_BACKWARD_ERROR_HANDLER_OK"
+    Exit Sub
+handler:
+    handled = handled + 1
+    If handled = 1 Then GoTo RetryPoint
+    Resume Next
+End Sub

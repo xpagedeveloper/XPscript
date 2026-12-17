@@ -1,0 +1,4 @@
+Sub Main()
+    Dim docs As NotesDocumentCollection
+    Print docs.Get(1)
+End Sub

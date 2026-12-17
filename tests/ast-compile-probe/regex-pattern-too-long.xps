@@ -1,0 +1,12 @@
+Option Declare
+
+Sub Main()
+    Dim pattern As String
+    Dim index As Integer
+
+    For index = 1 To 4097
+        pattern = pattern & "a"
+    Next
+
+    Print RegexValidate(pattern, pattern)
+End Sub

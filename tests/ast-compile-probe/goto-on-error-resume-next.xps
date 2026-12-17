@@ -1,0 +1,12 @@
+Sub Main()
+    Dim value As Integer
+    On Error Resume Next
+    GoTo JumpPoint
+    Error 7001, "unreachable"
+JumpPoint:
+    value = value + 1
+    Error 7002, "resume next after goto"
+    value = value + 10
+    Print value
+    Print "GOTO_ON_ERROR_RESUME_NEXT_OK"
+End Sub

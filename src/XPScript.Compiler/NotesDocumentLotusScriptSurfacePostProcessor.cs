@@ -42,6 +42,7 @@ internal static class NotesDocumentLotusScriptSurfacePostProcessor
     }
 
     public long Size { get { EnsureAlive(); RequireOpenNoteHandle(); return Session.Api.GetDocumentSize(_handle); } }
+    public long SizeBytes { get { EnsureAlive(); RequireOpenNoteHandle(); return Session.Api.GetDocumentSize(_handle); } }
     public XPScriptNotesDocumentCollection Responses { get { EnsureAlive(); RequireOpenNoteHandle(); return new XPScriptNotesDocumentCollection(Session, Database, Session.Api.GetResponseIds(_handle)); } }
     public string ParentDocumentUNID
     {

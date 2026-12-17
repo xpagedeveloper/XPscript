@@ -1,0 +1,12 @@
+Option Declare
+
+Sub Main()
+    Dim session As NotesSession
+    Dim stream As NotesStream
+
+    Set session = New NotesSession()
+    Set stream = session.CreateStream()
+    stream.Position = 0
+    Call stream.Recycle()
+    Call session.Recycle()
+End Sub

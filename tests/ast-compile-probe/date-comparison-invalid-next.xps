@@ -1,0 +1,9 @@
+Class DateComparisonProbe
+    Public Function Invalid(enabled As Boolean) As Boolean
+        Dim moment As Date
+        Invalid = moment > enabled
+    End Function
+End Class
+
+Sub Main()
+End Sub

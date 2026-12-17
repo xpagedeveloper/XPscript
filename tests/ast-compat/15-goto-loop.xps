@@ -1,0 +1,16 @@
+Sub Main()
+    Dim i As Integer
+    i = 0
+    GoTo StartLoop
+    Print "skipped"
+StartLoop:
+    i = i + 1
+    If i < 3 Then
+        GoTo StartLoop
+    End If
+    Print CStr(i)
+    GoTo Done
+    Print "also skipped"
+Done:
+    Print "done"
+End Sub

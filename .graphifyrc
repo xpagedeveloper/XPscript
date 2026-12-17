@@ -1,0 +1,2 @@
+# XPscript files remain .xps in the graph; use the text extractor until an XPscript parser exists.
+language.xps=.txt

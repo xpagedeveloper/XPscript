@@ -81,6 +81,7 @@ internal static class XPScriptArchiveIteratorRuntime
 
     private static string? GetFullName(object __xpsIteratorEntry) =>
         __xpsIteratorEntry.GetType().GetProperty("FullName")?.GetValue(__xpsIteratorEntry)?.ToString();
+
 }
 """;
 }

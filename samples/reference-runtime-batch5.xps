@@ -1,0 +1,46 @@
+Option Declare
+
+Sub Main()
+    Dim firstRnd As Double
+    Dim repeatedRnd As Double
+    Dim negativeRnd As Double
+    Dim unseededRnd As Double
+    Dim positiveRnd As Double
+    Dim firstSeedValue As Double
+    Dim secondSeedValue As Double
+    Dim timerSeed As Double
+    Dim timerSeedValue As Double
+
+    timerSeed = Timer()
+    Randomize
+    Print "TIMER_RANGE=" & CStr((timerSeed >= 0) And (timerSeed < 86400))
+    Print "TIMER_TYPE=" & TypeName(Timer())
+    unseededRnd = Rnd()
+    Print "RANDOMIZE_NO_SEED=" & CStr((unseededRnd >= 0) And (unseededRnd < 1))
+
+    Randomize 123
+    firstRnd = Rnd()
+    repeatedRnd = Rnd(0)
+    Print "RND_ZERO_REPEAT=" & CStr(firstRnd = repeatedRnd)
+
+    negativeRnd = Rnd(-99)
+    Print "RND_NEGATIVE_REPEAT=" & CStr(negativeRnd = Rnd(-99))
+
+    positiveRnd = Rnd(1)
+    Print "RND_POSITIVE_RANGE=" & CStr((positiveRnd >= 0) And (positiveRnd < 1))
+
+    Randomize 123
+    firstSeedValue = Rnd()
+    secondSeedValue = Rnd()
+    Randomize 123
+    Print "RND_SEEDED_SEQUENCE=" & CStr(firstSeedValue = Rnd())
+    Print "RND_SEEDED_NEXT=" & CStr(secondSeedValue = Rnd())
+    Print "RND_NUMERIC_PROMOTION=" & CStr(Rnd() + 1 > 1)
+    Print "RND_TYPE=" & TypeName(Rnd())
+
+    timerSeed = Timer()
+    Randomize timerSeed
+    timerSeedValue = Rnd()
+    Randomize timerSeed
+    Print "RANDOMIZE_EXPLICIT_TIMER_REPLAY=" & CStr(timerSeedValue = Rnd())
+End Sub

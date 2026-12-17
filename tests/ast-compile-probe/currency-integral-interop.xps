@@ -1,0 +1,7 @@
+Sub Main()
+    Dim amount As Currency
+    amount = 10
+    amount = amount + 1
+    If amount <> 11 Then Error 9901, "Currency integral conversion or comparison failed"
+    Print "CURRENCY_INTEGRAL_INTEROP_OK"
+End Sub

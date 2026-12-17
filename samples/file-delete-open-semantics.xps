@@ -1,21 +1,21 @@
-' Manual cross-platform fixture for delete-while-open semantics.
-' Windows is expected to reject deletion because XPScript open handles do not grant FileShare.Delete.
-' Unix-like filesystems commonly allow unlink while the open handle remains valid.
+' Cross-platform fixture for delete-while-open semantics.
+' Windows blocks deletion while the handle is open; Unix-like filesystems commonly allow unlink.
 Sub Main()
     Dim f As Integer
+    Dim failure As Long
     f = FreeFile
 
+    If IsFile("xps-delete-open.bin") Then Kill "xps-delete-open.bin"
     Open "xps-delete-open.bin" For Binary As #f
-    On Error GoTo DeleteBlocked
-
+    On Error Resume Next
     Kill "xps-delete-open.bin"
-    Print "DELETE_WHILE_OPEN_SUCCEEDED Platform=" & Platform()
-    Close #f
-    Exit Sub
-
-DeleteBlocked:
-    Print "DELETE_WHILE_OPEN_BLOCKED Platform=" & Platform() & " Err=" & CStr(Err) & " Error=" & Error$
+    failure = Err
     On Error GoTo 0
     Close #f
-    Kill "xps-delete-open.bin"
+    If failure = 0 Then
+        Print "DELETE_WHILE_OPEN_SUCCEEDED"
+    Else
+        Print "DELETE_WHILE_OPEN_BLOCKED"
+    End If
+    If IsFile("xps-delete-open.bin") Then Kill "xps-delete-open.bin"
 End Sub

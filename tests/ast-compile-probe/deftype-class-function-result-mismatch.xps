@@ -1,0 +1,10 @@
+DefInt A-C
+
+Class Sample
+    Public Function Answer()
+        Answer = "not an integer"
+    End Function
+End Class
+
+Sub Main()
+End Sub

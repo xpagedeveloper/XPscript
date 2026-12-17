@@ -1,0 +1,22 @@
+Sub Main()
+    Dim client As New XPHttpClient
+    client.AllowPrivateNetwork = True
+    client.Timeout = 5
+    Call client.SetHeader("X-XPScript-Test", "mcp")
+
+    Dim response As XPHttpResponse
+    Set response = client.Get(Environ("XPSCRIPT_HTTP_TEST_HTTP") & "/get")
+    If response.StatusCode <> 200 Or response.Body <> "GET|mcp" Then Error 5, "MCP HTTP GET mismatch"
+    If response.Headers["X-Regression"] <> "mcp-http" Then Error 5, "MCP HTTP response header mismatch"
+
+    Set response = client.Post(Environ("XPSCRIPT_HTTP_TEST_HTTP") & "/post", "body")
+    If response.StatusCode <> 200 Or response.Body <> "POST|mcp|body" Then Error 5, "MCP HTTP POST mismatch"
+
+    Dim data As New XPJsonObject
+    Call data.Set("name", "Åsa")
+    Set response = client.PostJson(Environ("XPSCRIPT_HTTP_TEST_HTTP") & "/json", data)
+    If response.Json().Root.AsObject().Get("name") <> "Åsa" Then Error 5, "MCP HTTP JSON mismatch"
+
+    Call client.Dispose()
+    Print "HTTP_MCP_RUNTIME_OK"
+End Sub

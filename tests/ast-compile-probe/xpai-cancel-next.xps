@@ -1,0 +1,23 @@
+Public cancelAi As XPAi
+Public cancelledChunks As String
+
+Sub CancelOnFirstChunk(ByVal text As String)
+    cancelledChunks = cancelledChunks & text
+    Call cancelAi.Cancel()
+End Sub
+
+Sub Main()
+    Dim response As XPAiResponse
+    Set cancelAi = New XPAi(Environ("XPSCRIPT_AI_CANCEL_TEST_AI"), "test-key")
+    cancelAi.Model = "cancel-model"
+    cancelAi.UserPrompt = "cancel this stream"
+
+    On Error GoTo ExpectedCancellation
+    Set response = cancelAi.Stream("CancelOnFirstChunk")
+    Error 5, "Expected XPAi.Cancel to stop the active stream"
+
+ExpectedCancellation:
+    If InStr(Error$, "cancelled") = 0 Then Error 5, "XPAi.Cancel returned an unexpected error: " & Error$
+    If cancelledChunks <> "first" Then Error 5, "XPAi.Cancel did not invoke the first stream callback"
+    Print "XPAI_CANCEL_OK"
+End Sub

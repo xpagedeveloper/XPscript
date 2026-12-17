@@ -48,7 +48,8 @@ Sub Main()
     Dim name2 As NotesName
     Dim dt1 As NotesDateTime
     Dim dt2 As NotesDateTime
-    Dim agentResult As NotesAgentResult
+    Dim agent As NotesAgent
+    Dim agentRunResult As Variant
     Dim noteId As String
 
     If NOTES_INI = "" Then
@@ -191,12 +192,13 @@ Sub Main()
         ' Set docs = Nothing
 
         If AGENT_NAME <> "" Then
-            Set agentResult = localDb.RunAgent(AGENT_NAME)
-            If agentResult Is Not Nothing Then
-                Print "AGENT_SUCCESS=" & CStr(agentResult.Success)
-                Print "AGENT_OUTPUT=" & agentResult.Output
-                Call agentResult.Recycle()
-                Set agentResult = Nothing
+            Set agent = localDb.GetAgent(AGENT_NAME)
+            If Not agent Is Nothing Then
+                agentRunResult = agent.Run()
+                Print "AGENT_RETURN_CODE=" & CStr(agentRunResult)
+                Print "AGENT_RETURN_MESSAGE=" & agent.ReturnMessage
+                Call agent.Recycle()
+                Set agent = Nothing
             End If
         End If
     Else

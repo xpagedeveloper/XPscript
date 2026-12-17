@@ -1,0 +1,72 @@
+Option Declare
+
+Sub Main()
+    Dim domino As New XPHttpDbDominoRest("http://127.0.0.1:18082", "", "demo")
+    Dim supabase As New XPHttpDbSupabase("http://127.0.0.1:18082", "api-key")
+    Dim payload As New XPJsonObject
+    Dim result As XPJsonDocument
+    Dim root As XPJsonArray
+    Dim row As XPJsonObject
+    Dim token As String
+
+    domino.AllowPrivateNetwork = True
+    supabase.AllowPrivateNetwork = True
+    supabase.Timeout = 15
+    supabase.CertificateValidation = "strict"
+    Call supabase.SetApiKey("test-key")
+    Call supabase.SetBearerToken("user-token")
+    Call supabase.SetSchema("public")
+    If supabase.BaseUrl <> "http://127.0.0.1:18082" Or supabase.Schema <> "public" Or supabase.Timeout <> 15 Or supabase.CertificateValidation <> "Strict" Then Error 9950, "Supabase settings mismatch"
+    If domino.BaseUrl <> "http://127.0.0.1:18082" Or domino.DataSource <> "demo" Or domino.BearerToken <> "" Then Error 9951, "Domino initial settings mismatch"
+    Call payload.Set("name", "Ada")
+    token = domino.Login("CN=Test User/O=Example", "secret")
+    If token <> "login-token" Or domino.BearerToken <> token Then Error 9952, "Domino login/session state mismatch"
+    Call domino.SetDataSource("demo")
+    If domino.DataSource <> "demo" Then Error 9953, "Domino data source setting mismatch"
+    Set result = domino.CreateDocument(payload)
+    If CStr(result.Root.AsObject().Get("name")) <> "Ada" Then Error 9954, "Domino create response mismatch"
+    Set result = domino.GetDocument("0123456789ABCDEF0123456789ABCDEF")
+    If CStr(result.Root.AsObject().Get("name")) <> "Ada" Then Error 9955, "Domino get response mismatch"
+    Set result = domino.UpdateDocument("0123456789ABCDEF0123456789ABCDEF", payload)
+    If Not result.Root.AsObject().Get("updated") Then Error 9956, "Domino update response mismatch"
+    Set result = domino.PatchDocument("0123456789ABCDEF0123456789ABCDEF", payload)
+    If Not result.Root.AsObject().Get("patched") Then Error 9957, "Domino patch response mismatch"
+    If Not domino.DeleteDocument("0123456789ABCDEF0123456789ABCDEF") Then Error 9958, "Domino delete result mismatch"
+    Set result = domino.ListViews()
+    Set row = result.Root.AsArray().Get(0)
+    If CStr(row.Get("name")) <> "People" Then Error 9959, "Domino list views response mismatch"
+    Set result = domino.GetView("People", "count=10")
+    Set root = result.Root.AsArray()
+    Set row = root.Get(0)
+    If CStr(row.Get("name")) <> "Ada" Then Error 9960, "Domino view result mismatch"
+    Set result = domino.Query("Form = 'Customer'")
+    Set row = result.Root.AsArray().Get(0)
+    If CStr(row.Get("name")) <> "Ada" Then Error 9961, "Domino query result mismatch"
+    Set result = domino.ListForms()
+    Set row = result.Root.AsArray().Get(0)
+    If CStr(row.Get("name")) <> "Customer" Then Error 9962, "Domino list forms response mismatch"
+    Call domino.Logout()
+    If domino.BearerToken <> "" Then Error 9963, "Domino logout did not clear bearer token"
+
+    Set result = supabase.Select("customers", "select=*&id=eq.42")
+    Set row = result.Root.AsArray().Get(0)
+    If CLng(row.Get("id")) <> 42 Or CStr(row.Get("name")) <> "Ada" Then Error 9964, "Supabase select response mismatch"
+    If supabase.Eq("id", 42) <> "id=eq.42" Then Error 9970, "Supabase filter encoding mismatch"
+    Call supabase.Open()
+    Set result = supabase.Insert("customers", payload)
+    Set row = result.Root.AsArray().Get(0)
+    If CStr(row.Get("name")) <> "Ada" Then Error 9965, "Supabase insert response mismatch"
+    Set result = supabase.Update("customers", "id=eq.42", payload)
+    Set row = result.Root.AsArray().Get(0)
+    If CStr(row.Get("name")) <> "Ada" Then Error 9966, "Supabase update response mismatch"
+    Set result = supabase.Upsert("customers", payload)
+    Set row = result.Root.AsArray().Get(0)
+    If CStr(row.Get("name")) <> "Ada" Then Error 9967, "Supabase upsert response mismatch"
+    Set result = supabase.Rpc("hello", payload)
+    If CStr(result.Root.AsObject().Get("message")) <> "Hello" Then Error 9968, "Supabase RPC response mismatch"
+    Set result = supabase.Delete("customers", "id=eq.42")
+    Set row = result.Root.AsArray().Get(0)
+    If CLng(row.Get("id")) <> 42 Then Error 9969, "Supabase delete response mismatch"
+    Call supabase.Close()
+    Print "HTTPDB_DOMINO_SUPABASE_COMBINED=OK domino=12 supabase=7"
+End Sub

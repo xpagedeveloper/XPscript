@@ -27,7 +27,7 @@ public static class CompilerDiagnosticCatalog
             Define("XPS1011", "syntax", "The source references a removed native API.", "symbol", "expectedConstruct"),
             Define("XPS1012", "syntax", "Invalid XPScript syntax.", "foundToken", "expectedConstruct"),
             Define("XPS2001", "type", "A value does not match the required XPScript type.", "expectedType", "actualType"),
-            Define("XPS2002", "invocation", "A call supplies the wrong number of arguments.", "symbol", "expectedCount", "actualCount"),
+            Define("XPS2002", "argument", "A call supplies the wrong number of arguments.", "symbol", "expectedCount", "actualCount"),
             Define("XPS2003", "type", "An argument does not match the required parameter type.", "symbol", "parameterIndex", "expectedType", "actualType"),
             Define("XPS2004", "overload-resolution", "No declared overload accepts the supplied signature.", "symbol", "suppliedSignature", "candidateSignature"),
             Define("XPS2005", "overload-resolution", "More than one overload is an equally valid match.", "symbol", "suppliedSignature", "candidateSignature"),
@@ -54,11 +54,14 @@ public static class CompilerDiagnosticCatalog
             Define("XPS8004", "target", "The requested runtime identifier is unsupported.", "target"),
             Define("XPS8005", "packaging", "The Web/IIS entry file is invalid."),
             Define("XPS8006", "packaging", "The Web/IIS output location is inside the prohibited source location."),
-            Define("XPS8007", "preprocessing", "A configured source preprocessor is invalid.", "preprocessor"),
-            Define("XPS8008", "preprocessing", "A configured source preprocessor failed.", "preprocessor"),
             Define("XPS8009", "input", "The XPScript source exceeds the compiler source-size limit.", "maximumBytes", "actualBytes"),
+            Define("XPS8010", "configuration", "The source preprocessor option has been removed. Edit the XPScript source directly.", "option"),
             Define("XPS9001", "compilation", "Compilation failed without a more specific stable XPScript diagnostic."),
-            Define("XPS9002", "internal", "The compiler encountered an internal compilation failure.")
+            Define("XPS9002", "internal", "The compiler encountered an internal compilation failure."),
+            Define("XPS9003", "compilation", "The generated C# validation build exceeded its time limit."),
+            Define("XPS9005", "filesystem-path", "A compiler input or output path is invalid or could not be resolved.", "path", "operation"),
+            Define("XPS9006", "filesystem-access", "The compiler does not have permission to access a required path.", "path", "operation", "debugDetails"),
+            Define("XPS9007", "filesystem-io", "A filesystem operation required by compilation failed.", "path", "operation", "upstreamCode", "debugDetails")
         }.ToDictionary(x => x.DiagnosticCode, StringComparer.OrdinalIgnoreCase);
 
     public static CompilerDiagnosticDefinition? Find(string diagnosticCode)

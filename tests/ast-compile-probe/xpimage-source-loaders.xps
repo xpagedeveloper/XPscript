@@ -1,0 +1,27 @@
+Sub Main()
+    Dim image As New XPImage(2, 3, "#336699")
+    If Not image.IsLoaded Then Error 5, "New XPImage was not loaded"
+    If image.MimeType() <> "image/png" Then Error 5, "XPImage instance MIME type failed"
+    If XPImage.MimeType("jpg") <> "image/jpeg" Then Error 5, "XPImage static JPEG MIME type failed"
+
+    Dim source As String
+    source = "data:image/png;base64," & System.Convert.ToBase64String(image.ToBytes("png"))
+    image.Src = source
+    If Not image.IsLoaded Or image.LoadError <> "" Then Error 5, "XPImage Src data URI load failed"
+    If image.Width <> 2 Or image.Height <> 3 Or image.Src <> source Then Error 5, "XPImage Src load state failed"
+
+    image.Src = "missing-xpimage-source.png"
+    If image.IsLoaded Or image.LoadError = "" Then Error 5, "XPImage Src load failure was not reported"
+    image.Src = source
+    If Not image.IsLoaded Or image.LoadError <> "" Then Error 5, "XPImage Src recovery after load failure failed"
+
+    Dim loadError As Integer
+    On Error Resume Next
+    Dim missing As XPImage
+    Set missing = XPImage.Load("missing-xpimage-source.png")
+    loadError = Err
+    On Error GoTo 0
+    If loadError = 0 Or Not missing Is Nothing Then Error 5, "XPImage.Load did not reject a missing file"
+
+    Print "XPIMAGE_SOURCE_LOADERS_OK"
+End Sub

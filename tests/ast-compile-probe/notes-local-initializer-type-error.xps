@@ -1,0 +1,4 @@
+Sub Main()
+Dim session As NotesSession
+Dim userName As NotesName = session.UserName
+End Sub

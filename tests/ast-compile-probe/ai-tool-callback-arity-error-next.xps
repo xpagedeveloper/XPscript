@@ -1,0 +1,7 @@
+Sub WeatherCallback(ByVal toolCall As Variant)
+End Sub
+
+Sub Main()
+    Dim tool As New XPAITool("weather")
+    Call tool.AddFunction("get_weather", "Returns weather", "WeatherCallback", "tenant-42")
+End Sub

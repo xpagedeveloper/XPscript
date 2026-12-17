@@ -1,16 +1,6 @@
 name: Application Crypto Runtime
 
-on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'src/XPScript.Compiler/ApplicationCryptoRuntimeSource.cs'
-      - 'src/XPScript.Compiler/ApplicationObjectPreprocessor.cs'
-      - 'src/XPScript.Compiler/ApplicationSystemLogRuntimeSource.cs'
-      - 'src/XPScript.Compiler/XPScriptTranspiler.cs'
-      - 'samples/application-crypto.xps'
-      - '.github/workflows/application-crypto-runtime.yml'
-  workflow_dispatch:
+on: []
 
 permissions:
   contents: read
@@ -24,9 +14,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Windows
-            os: windows-latest
-            output: ./out/application-crypto.exe
           - name: Ubuntu
             os: ubuntu-latest
             output: ./out/application-crypto

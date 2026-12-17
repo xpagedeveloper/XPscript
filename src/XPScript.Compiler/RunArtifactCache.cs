@@ -27,12 +27,8 @@ internal sealed class RunArtifactCache
 
     public static async Task<RunArtifactCache> CreateAsync(
         string sourcePath,
-        string runtimeIdentifier,
-        IReadOnlyList<string> sourcePreprocessors)
+        string runtimeIdentifier)
     {
-        if (sourcePreprocessors.Count > 0)
-            return new RunArtifactCache(false, string.Empty, string.Empty);
-
         var snapshot = await XPScriptCompilationSnapshotBuilder.CreateForRunAsync(
             sourcePath,
             runtimeIdentifier,
@@ -43,7 +39,10 @@ internal sealed class RunArtifactCache
             typeof(CompilerDriver).Assembly.ManifestModule.ModuleVersionId.ToString("N"));
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant();
 
-        var localRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var configuredRoot = Environment.GetEnvironmentVariable("XPSCRIPT_TEMP_ROOT");
+        var localRoot = string.IsNullOrWhiteSpace(configuredRoot)
+            ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+            : Path.GetFullPath(configuredRoot);
         if (string.IsNullOrWhiteSpace(localRoot))
             localRoot = Path.GetTempPath();
 

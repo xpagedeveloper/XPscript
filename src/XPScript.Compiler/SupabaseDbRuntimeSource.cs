@@ -5,12 +5,15 @@ internal static class SupabaseDbRuntimeSource
     public const string Code = """
 internal sealed class XPScriptDbSupabase : XPScriptCaseInsensitiveDynamicObject, IDisposable
 {
+    private const int MaxQueryResultBytes = 16 * 1024 * 1024;
+    private const int MaxQueryResultNodes = 100_000;
+    private const int MaxQueryResultDepth = 64;
     private readonly XPScriptHttpDbSupabase? _rest;
     private readonly string _connectionString = "";
     private Npgsql.NpgsqlConnection? _connection;
     private Npgsql.NpgsqlTransaction? _transaction;
     private double _timeout = 30;
-    private int _maxRows = 10000;
+    private long _maxRows = 10000;
 
     public XPScriptDbSupabase(object? postgresConnectionString)
     {
@@ -46,7 +49,7 @@ internal sealed class XPScriptDbSupabase : XPScriptCaseInsensitiveDynamicObject,
         }
     }
 
-    public int MaxRows
+    public long MaxRows
     {
         get => _maxRows;
         set
@@ -126,13 +129,29 @@ internal sealed class XPScriptDbSupabase : XPScriptCaseInsensitiveDynamicObject,
             using var reader = command.ExecuteReader();
             var rows = new System.Text.Json.Nodes.JsonArray();
             var count = 0;
+            long payloadBytes = 0;
+            var nodeCount = 1;
             while (reader.Read())
             {
                 if (count >= _maxRows) throw new XPScriptRuntimeException(5, "Supabase PostgreSQL query result exceeds MaxRows.");
                 var row = new System.Text.Json.Nodes.JsonObject();
                 for (var i = 0; i < reader.FieldCount; i++)
-                    row[UniqueColumnName(row, reader.GetName(i), i)] = reader.IsDBNull(i) ? null : ToJsonNode(reader.GetValue(i));
+                {
+                    var name = UniqueColumnName(row, reader.GetName(i), i);
+                    payloadBytes = checked(payloadBytes + System.Text.Encoding.UTF8.GetByteCount(name));
+                    var node = reader.IsDBNull(i) ? null : ToJsonNode(reader.GetValue(i));
+                    if (node is not null)
+                    {
+                        payloadBytes = checked(payloadBytes + JsonPayloadBytes(node));
+                        nodeCount = checked(nodeCount + JsonNodeCount(node));
+                        EnsureQueryDepth(node, 0);
+                    }
+                    EnsureQueryBudget(nodeCount + 1, payloadBytes);
+                    row[name] = node;
+                }
                 rows.Add(row);
+                nodeCount = checked(nodeCount + 1);
+                EnsureQueryBudget(nodeCount, payloadBytes);
                 count++;
             }
             return new XPScriptJsonDocument(rows);
@@ -243,6 +262,44 @@ internal sealed class XPScriptDbSupabase : XPScriptCaseInsensitiveDynamicObject,
         byte[] bytes => System.Text.Json.Nodes.JsonValue.Create(Convert.ToBase64String(bytes)),
         _ => System.Text.Json.Nodes.JsonValue.Create(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture))
     };
+
+    private static void EnsureQueryBudget(int nodeCount, long payloadBytes)
+    {
+        if (nodeCount > MaxQueryResultNodes) throw new XPScriptRuntimeException(5, "Supabase PostgreSQL query result exceeds the 100000-node JSON limit.");
+        if (payloadBytes > MaxQueryResultBytes) throw new XPScriptRuntimeException(5, "Supabase PostgreSQL query result exceeds the 16 MiB JSON payload limit.");
+    }
+
+    private static void EnsureQueryDepth(System.Text.Json.Nodes.JsonNode? node, int depth)
+    {
+        if (node is null) return;
+        if (depth > MaxQueryResultDepth) throw new XPScriptRuntimeException(5, "Supabase PostgreSQL query result exceeds the 64-level JSON depth limit.");
+        if (node is System.Text.Json.Nodes.JsonObject obj) foreach (var pair in obj) EnsureQueryDepth(pair.Value, depth + 1);
+        else if (node is System.Text.Json.Nodes.JsonArray array) foreach (var item in array) EnsureQueryDepth(item, depth + 1);
+    }
+
+    private static int JsonNodeCount(System.Text.Json.Nodes.JsonNode? node)
+    {
+        if (node is null) return 0;
+        var count = 1;
+        if (node is System.Text.Json.Nodes.JsonObject obj) foreach (var pair in obj) count = checked(count + JsonNodeCount(pair.Value));
+        else if (node is System.Text.Json.Nodes.JsonArray array) foreach (var item in array) count = checked(count + JsonNodeCount(item));
+        return count;
+    }
+
+    private static long JsonPayloadBytes(System.Text.Json.Nodes.JsonNode? node)
+    {
+        if (node is null) return 0;
+        long bytes = node switch
+        {
+            System.Text.Json.Nodes.JsonObject obj => obj.Sum(pair => (long)System.Text.Encoding.UTF8.GetByteCount(pair.Key) + JsonPayloadBytes(pair.Value)),
+            System.Text.Json.Nodes.JsonArray array => array.Sum(item => JsonPayloadBytes(item)),
+            System.Text.Json.Nodes.JsonValue value when value.TryGetValue<string>(out var text) => System.Text.Encoding.UTF8.GetByteCount(text),
+            System.Text.Json.Nodes.JsonValue value when value.TryGetValue<bool>(out _) => 5,
+            System.Text.Json.Nodes.JsonValue => 32,
+            _ => 0
+        };
+        return bytes;
+    }
 
     private static object? ToXPScriptValue(object? value)
     {

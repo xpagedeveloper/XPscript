@@ -29,7 +29,7 @@ try
     }
     await Run();
     var skill=Path.Combine(home,".codex","skills","xpscript-development","SKILL.md");
-    if(!File.Exists(skill)||!(await File.ReadAllTextAsync(skill)).Contains("xpscript_validate")) throw new Exception("Skill was not installed.");
+    if(!File.Exists(skill)||!(await File.ReadAllTextAsync(skill)).Contains("xpscript_ast_validate")) throw new Exception("Skill was not installed.");
     var first=(await File.ReadAllLinesAsync(log)).Length;
     await Run();
     var calls=await File.ReadAllLinesAsync(log);

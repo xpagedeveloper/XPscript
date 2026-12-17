@@ -24,7 +24,9 @@ Function HandleGetWeather(call As Variant, tenant As String) As Variant
     Dim units As String
     city = CStr(call.Arguments.Get("city"))
     units = CStr(call.Arguments.Get("units"))
+    If call.ToolName = "session_weather" And (call.CallId <> "call-session-weather" Or call.SessionId <> "session-tool-response-2") Then Error 5, "Expected session tool callback to receive the active provider session ID"
     Print "TOOL-HANDLER=" & call.ToolName & ":" & call.FunctionName & ":" & city & ":" & units & ":" & tenant
+    Print "TOOL-CALL=" & call.CallId & ":" & call.SessionId
     HandleGetWeather = "weather:" & city & ":" & units
 End Function
 
@@ -34,15 +36,38 @@ Sub Main()
     Dim ai As XPAi
     Dim response As XPAiResponse
     Dim providerExtra As XPJsonObject
+    Dim messageSnapshot As XPJsonDocument
+    Dim currentMessages As XPJsonDocument
+    Dim parsedResult As XPJsonDocument
     Dim http As New XPHttpClient
     Dim httpRequest As Variant
-    Dim retrievalTool As New AITool("retrieval")
-    Dim mcpTool As New AITool("mcp")
+    Dim retrievalTool As New XPAITool("retrieval")
+    Dim mcpTool As New XPAITool("mcp")
+    Dim sessionWeatherTool As XPAITool
     Dim toolNames As Variant
     Dim toolLookup As Variant
+    Dim toolFunctionNames As Variant
+    Dim weatherFunction As XPAIToolFunction
+    Dim temporaryFunction As XPAIToolFunction
+    Dim toolMetadata As XPJsonObject
+    Dim toolContext As XPJsonObject
 
     Call retrievalTool.SetRequestProperty("tenant", "tenant-a")
     retrievalTool.Timeout = 12
+    Set toolContext = retrievalTool.GetRequestContext()
+    Call toolContext.Set("tenant", "caller-change")
+    If CStr(retrievalTool.GetRequestContext().Get("tenant")) <> "tenant-a" Then Error 5, "Expected GetRequestContext to return a defensive copy"
+    Call retrievalTool.RemoveRequestProperty("tenant")
+    Set toolContext = retrievalTool.GetRequestContext()
+    If toolContext.Contains("tenant") Then Error 5, "Expected RemoveRequestProperty to remove the context value"
+    Call retrievalTool.SetRequestProperty("tenant", "tenant-a")
+    Call retrievalTool.ClearRequestProperties()
+    Set toolContext = retrievalTool.GetRequestContext()
+    If toolContext.Contains("tenant") Then Error 5, "Expected ClearRequestProperties to clear the context"
+    Call retrievalTool.SetRequestProperty("tenant", "tenant-a")
+    Set toolMetadata = retrievalTool.ToJsonObject()
+    If CStr(toolMetadata.Get("name")) <> "retrieval" Or InStr(retrievalTool.ToJson(), "retrieval") = 0 Then Error 5, "Expected tool JSON helpers to expose tool metadata"
+    Print "TOOL-CONTEXT-HELPERS=OK"
 
     Set ai = New XPAi("openai", "test-key")
     Call ai.AddTool(retrievalTool)
@@ -97,11 +122,16 @@ Sub Main()
         Print response.Text
         Call ai.Dispose()
 
-        Dim weatherTool As New AITool("weather")
+        Dim weatherTool As New XPAITool("weather")
         weatherTool.Description = "Weather information"
         Call weatherTool.AddFunction("get_weather", "Returns weather for a city", "HandleGetWeather", "tenant-42")
         Call weatherTool.AddParameter("get_weather", "city", "string", "City name", True)
         Call weatherTool.AddParameter("get_weather", "units", "string", "metric or imperial", True)
+        Set weatherFunction = weatherTool.GetFunction("get_weather")
+        Set toolFunctionNames = weatherTool.GetFunctionNames()
+        If weatherFunction.ToolName <> "weather" Or weatherFunction.Name <> "get_weather" Or weatherFunction.Description <> "Returns weather for a city" Or weatherFunction.CallbackName <> "HandleGetWeather" Then Error 5, "Expected GetFunction to return the registered function metadata"
+        If CStr(toolFunctionNames.Get(0)) <> "get_weather" Or weatherFunction.ParameterCount() <> 2 Or Not weatherFunction.HasParameter("city") Then Error 5, "Expected function names and parameter accessors to reflect the registration"
+        Print "TOOL-FUNCTION-ACCESSORS=OK"
         Set ai = New XPAi(compatBase & "/tool/chat")
         ai.Model = "tool-model"
         ai.MaxToolIterations = 4
@@ -111,6 +141,14 @@ Sub Main()
         Call ai.AddMessage("user", "What is the weather in Stockholm?")
         Set response = ai.Complete()
         Print "TOOL-FINAL=" & response.Text
+        If Not weatherFunction.RemoveParameter("units") Or weatherFunction.HasParameter("units") Then Error 5, "Expected RemoveParameter to remove the selected function parameter"
+        Call weatherFunction.AddParameter("units", "string", "metric or imperial", True)
+        If weatherFunction.ParameterCount() <> 2 Or Not weatherFunction.HasParameter("units") Then Error 5, "Expected AddParameter on a function object to restore its parameter"
+        Call weatherTool.AddFunction("temporary", "Temporary metadata function", "HandleGetWeather", "tenant-temp")
+        Set temporaryFunction = weatherTool.GetFunction("temporary")
+        If temporaryFunction.ToolName <> "weather" Or temporaryFunction.CallbackName <> "HandleGetWeather" Then Error 5, "Expected temporary function lookup to return its owning tool and callback"
+        If Not weatherTool.RemoveFunction("temporary") Or weatherTool.RemoveFunction("temporary") Then Error 5, "Expected RemoveFunction to report and remove a function exactly once"
+        Print "TOOL-FUNCTION-MUTATION=OK"
         Call ai.Dispose()
 
         Set ai = New XPAi(compatBase & "/session/chat")
@@ -129,10 +167,35 @@ Sub Main()
         Call ai.NewRequest()
         Print "SESSION-AFTER-NEW=" & CStr(ai.HasSession)
         Print "SESSION-TOOLS=" & CStr(ai.ToolCount())
+        Set currentMessages = ai.GetMessages()
+        If currentMessages.Root.AsArray().Count <> 0 Then Error 5, "Expected NewRequest to clear conversation messages"
         Call ai.AddMessage("user", "Start fresh")
         Set response = ai.Complete()
         Print "SESSION-NEW=" & response.Text
         Print "SESSION-ID-NEW=" & ai.SessionId
+        Call ai.ResetSession()
+        If ai.HasSession Then Error 5, "Expected ResetSession to clear the stored provider identifier"
+        Set currentMessages = ai.GetMessages()
+        If currentMessages.Root.AsArray().Count <> 1 Then Error 5, "Expected ResetSession to preserve the user message"
+        If ai.ToolCount() <> 1 Or ai.SessionRequestProperty <> "previous_response_id" Then Error 5, "Expected ResetSession to preserve client configuration and tools"
+        Print "SESSION-RESET=OK"
+        Call ai.Dispose()
+
+        Set sessionWeatherTool = New XPAITool("session_weather")
+        Call sessionWeatherTool.AddFunction("get_weather", "Returns a session weather result", "HandleGetWeather", "tenant-session")
+        Call sessionWeatherTool.AddParameter("get_weather", "city", "string", "City name", True)
+        Call sessionWeatherTool.AddParameter("get_weather", "units", "string", "metric or imperial", True)
+        Set ai = New XPAi(compatBase & "/session/chat")
+        ai.Model = "session-tool-model"
+        ai.SessionRequestProperty = "previous_response_id"
+        Call ai.AddTool(sessionWeatherTool)
+        Call ai.AddMessage("user", "Start a session with tools")
+        Set response = ai.Complete()
+        If ai.SessionId <> "session-tool-response-1" Then Error 5, "Expected first session tool response to establish a session ID"
+        Call ai.AddMessage("user", "Run the session weather tool")
+        Set response = ai.Complete()
+        If response.Text <> "SESSION-TOOL-DONE" Then Error 5, "Expected session tool continuation to complete"
+        Print "SESSION-TOOL-CALL=OK"
         Call ai.Dispose()
 
         ' CI compatibility fixture uses a trusted local mock server.
@@ -152,9 +215,28 @@ Sub Main()
     Set ai = New XPAi(endpoint, "XPAI_SECRET_MARKER")
     ai.Model = "mock-model"
     ai.Timeout = 15
+    Call ai.SetPrompt("temporary system", "temporary user")
+    Call ai.ClearPrompt()
+    Print "PROMPT-CLEARED=" & CStr(ai.SystemPrompt = "" And ai.UserPrompt = "")
+    Call ai.SetPrompt("Answer briefly.", "Hello")
+    Call ai.AddMessage("assistant", "middle")
+    Set messageSnapshot = ai.GetMessages()
+    Print "MESSAGE-SNAPSHOT=" & CStr(messageSnapshot.Root.AsArray().Count)
+    Call ai.ClearMessages()
+    Set currentMessages = ai.GetMessages()
+    Print "MESSAGES-AFTER-CLEAR=" & CStr(currentMessages.Root.AsArray().Count)
+    Print "MESSAGE-SNAPSHOT-AFTER-CLEAR=" & CStr(messageSnapshot.Root.AsArray().Count)
+    Call ai.AddMessage("assistant", "middle")
+    Call ai.SetOption("discard_option", True)
+    Call ai.RemoveOption("discard_option")
+    Call ai.SetOption("discard_option", True)
+    Call ai.ClearOptions()
+    Call ai.SetOption("top_p", 0.9)
+    Call ai.SetHeader("X-Removed", "temporary")
+    Call ai.RemoveHeader("X-Removed")
+    Call ai.SetHeader("X-Removed", "temporary")
+    Call ai.ClearHeaders()
     Call ai.SetHeader("X-Provider", "xpscript-test")
-    Call ai.AddMessage("system", "Answer briefly.")
-    Call ai.AddMessage("user", "Hello")
     ai.Temperature = 0.2
     ai.MaxOutputTokens = 64
 
@@ -166,20 +248,47 @@ Sub Main()
     Print "TOKENS=" & CStr(response.Usage.Root.AsObject().Get("total_tokens"))
     Set providerExtra = response.RawJson.Root.AsObject().Get("provider_extra")
     Print "RAWEXTRA=" & CStr(providerExtra.Get("preserved"))
+    If response.Content <> response.Text Then Error 5, "Expected XPAiResponse.Content to alias Text"
+    If response.HasJsonResult Then Error 5, "Expected plain assistant text not to be classified as JSON"
+
+    ai.Model = "json-model"
+    Set response = ai.Complete()
+    If Not response.HasJsonResult Then Error 5, "Expected JSON assistant text to be recognized"
+    Set parsedResult = response.ResultJson
+    If CStr(parsedResult.Root.AsObject().Get("name")) <> "Ada" Then Error 5, "Expected ResultJson to parse the assistant JSON"
+    Print "RESULTJSON=" & CStr(parsedResult.Root.AsObject().Get("name"))
+    ai.Model = "mock-model"
 
     streamedText = ""
     Set response = ai.Stream("OnAiChunk")
     Print "STREAM=" & streamedText
     Print "COLLECTED=" & response.Text
 
+    ai.CollectStreamedResponse = False
+    streamedText = ""
+    Set response = ai.Stream("OnAiChunk")
+    If streamedText <> "hello world" Or response.Text <> "" Then Error 5, "Expected callbacks without collected streamed response text"
+    Print "STREAM-NOCOLLECT=OK"
+    ai.CollectStreamedResponse = True
+
     streamedText = ""
     Set response = ai.StreamCallback("OnAiChunkWithContext", "request-42", 7)
     Print "STREAM-CONTEXT=" & streamedText
 
+    streamedText = ""
+    Set response = ai.StreamCallback("OnAiChunk")
+    Print "STREAM-NO-CONTEXT=" & streamedText
+
     Call http.Dispose()
 
-    On Error GoTo ProviderError
     ai.Model = "error-model"
+    ai.ThrowOnHttpError = False
+    Set response = ai.Complete()
+    If response.StatusCode <> 400 Or response.IsSuccess Then Error 5, "Expected non-success response inspection when ThrowOnHttpError is false"
+    Print "HTTP-ERROR-RESPONSE=" & CStr(response.StatusCode) & ":" & CStr(response.IsSuccess)
+
+    ai.ThrowOnHttpError = True
+    On Error GoTo ProviderError
     Set response = ai.Complete()
     Print "PROVIDER-ERROR=FAILED"
     Exit Sub

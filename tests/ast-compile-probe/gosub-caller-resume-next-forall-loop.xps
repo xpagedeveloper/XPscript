@@ -1,0 +1,18 @@
+Sub Main()
+    Dim item As Integer
+    Dim calls As Integer
+    Dim values List As Integer
+    values("first") = 1
+    values("second") = 2
+    On Error Resume Next
+    ForAll item In values
+        GoSub worker
+        calls = calls + 1
+    End ForAll
+    Print calls
+    Print "GOSUB_CALLER_RESUME_NEXT_FORALL_LOOP_OK"
+    Exit Sub
+worker:
+    Error 7001, "worker failure"
+    Return
+End Sub

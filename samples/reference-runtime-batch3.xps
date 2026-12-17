@@ -1,0 +1,13 @@
+Option Declare
+
+Sub Main()
+    Print "ABS_FRACTION=" & CStr(Abs(-12.5) = 12.5)
+    Print "INT_NEGATIVE=" & CStr(Int(-3.2))
+    Print "ROUND_DEFAULT=" & CStr(Round(2.6))
+    Print "ROUND_DIGITS=" & CStr(Round(12.346, 2) = 12.35)
+    Print "ROUND_TIES_TO_EVEN=" & CStr(Round(2.5) = 2 And Round(3.5) = 4 And Round(-2.5) = -2)
+    Print "ROUND_NEGATIVE_PLACES=" & CStr(Round(1250, -2) = 1200 And Round(1350, -2) = 1400)
+    Print "ROUND_FRACTIONAL_PLACES=" & CStr(Round(12.345, 2.9) = 12.345)
+    Print "FORMAT_DEFAULT=" & Format(12345)
+    Print "FORMAT_MASK=" & Format(12345, "000000")
+End Sub

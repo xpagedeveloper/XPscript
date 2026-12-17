@@ -1,0 +1,10 @@
+Sub ToolCallback(ByVal toolCall As Variant, ByVal tenant As Variant)
+End Sub
+
+Sub Main()
+    Dim example As String
+    example = ".AddFunction(""fake"", ""description"", ""MissingStringCallback"")"
+    ' .AddFunction("commented", "description", "MissingCommentCallback")
+    Print example
+    Print "AI_TOOL_CALLBACK_LEXICAL_OK"
+End Sub

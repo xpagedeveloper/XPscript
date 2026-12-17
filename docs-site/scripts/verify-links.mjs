@@ -121,7 +121,22 @@ function relativeDisplay(path) {
   return relative(repoRoot, path).split(sep).join("/");
 }
 
+function resolveRepositoryTarget(url) {
+  const sitePath = stripBase(url.pathname, base);
+  if (sitePath === null) return null;
+  let repositoryPath;
+  try {
+    repositoryPath = decodeURIComponent(sitePath).replace(/^\/+/, "");
+  } catch {
+    return null;
+  }
+  const target = resolve(repoRoot, repositoryPath);
+  if (target !== repoRoot && !target.startsWith(`${repoRoot}${sep}`)) return null;
+  return target;
+}
+
 const base = normalizeBase(process.env.DOCS_BASE ?? "/XPscript");
+const repositoryBranch = process.env.DOCS_REPOSITORY_BRANCH ?? "main";
 
 if (!await exists(siteRoot)) {
   console.error(`Generated site directory does not exist: ${siteRoot}`);
@@ -182,9 +197,17 @@ for (const sourceFile of htmlFiles) {
       continue;
     }
 
-    if (url.hostname === "github.com" && url.pathname.startsWith("/xpagedeveloper/XPscript/blob/main/")) {
+    if (url.hostname === "docs.local") {
+      const repositoryTarget = resolveRepositoryTarget(url);
+      if (repositoryTarget && await exists(repositoryTarget)) {
+        repoLinksChecked += 1;
+        continue;
+      }
+    }
+
+    if (url.hostname === "github.com" && url.pathname.startsWith(`/xpagedeveloper/XPscript/blob/${repositoryBranch}/`)) {
       repoLinksChecked += 1;
-      const repoPath = url.pathname.slice("/xpagedeveloper/XPscript/blob/main/".length);
+      const repoPath = url.pathname.slice(`/xpagedeveloper/XPscript/blob/${repositoryBranch}/`.length);
       let decodedRepoPath;
       try {
         decodedRepoPath = decodeURIComponent(repoPath);

@@ -19,8 +19,10 @@ Run or compile:
 ```text
 xpscript run app.xps
 xpscript compile app.xps -o app
-xpscriptc app.xps -o app
+xpscript ast-compile app.xps -o app
 ```
+
+`compile` and `run` use AST. `ast-compile` and `ast-run` are explicit AST aliases.
 
 Target a runtime:
 
