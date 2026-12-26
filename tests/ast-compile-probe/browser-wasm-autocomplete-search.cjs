@@ -11,14 +11,34 @@ const input = {
     addEventListener(name, handler) { this.handlers[name] = handler; },
     setAttribute() {}
 };
+const carouselCalls = [];
+const carouselRoot = {
+    className: '',
+    children: [],
+    appendChild(child) { this.children.push(child); child.parentElement = this; },
+    closest() { return null; }
+};
+const carouselDocument = {
+    createElement(tag) {
+        return {
+            tagName: tag,
+            hidden: false,
+            disabled: false,
+            style: { cssText: '' },
+            setAttribute() {},
+            addEventListener(name, handler) { this.handlers ??= {}; this.handlers[name] = handler; },
+            appendChild(child) { (this.children ??= []).push(child); child.parentElement = this; }
+        };
+    }
+};
 const root = { querySelector() { return input; }, dispatchEvent() { formErrorEvents++; }, dataset: {} };
 globalThis.CSS = { escape: value => value };
-globalThis.document = { body: { appendChild() {} }, querySelector: () => input, getElementById: () => null, createElement: () => ({ replaceChildren() {}, appendChild() {} }) };
+globalThis.document = { body: { appendChild() {} }, querySelector: () => input, getElementById: () => null, createElement: tag => tag === 'div' ? { ...carouselDocument.createElement(tag), closest() { return null; } } : carouselDocument.createElement(tag) };
 
 let moduleSource = fs.readFileSync(modulePath, 'utf8')
     .replaceAll('export function ', 'function ')
     .replaceAll('applyLookupOptions(request,root);', 'globalThis.__xpsLastSearchRequest=request;applyLookupOptions(request,root);');
-moduleSource += '\nglobalThis.setEventDispatcher = setEventDispatcher; globalThis.enableRemoteLookups = enableRemoteLookups;';
+moduleSource += '\nglobalThis.setEventDispatcher = setEventDispatcher; globalThis.enableRemoteLookups = enableRemoteLookups; globalThis.createCarousel = createCarousel;';
 eval(moduleSource);
 
 setEventDispatcher(async (token, value) => {
@@ -53,6 +73,16 @@ async function main() {
     if (calls.length !== 2 || calls.some(call => call[0] !== 'change:customer'))
         throw new Error('Remote lookup change dispatch mismatch: ' + JSON.stringify(calls));
     console.log('BROWSER_WASM_REMOTE_CHANGE_TOKEN_OK');
+
+    calls.length = 0;
+    setEventDispatcher(async (token, value) => { carouselCalls.push([token, value]); return ''; });
+    const carousel = createCarousel({ name: 'slides', type: 'Carousel', onChangeHandler: 'SlideChanged', carouselSources: ['one.png', 'two.png'] });
+    const next = carousel.children.find(child => child.className === 'xps-carousel-next');
+    await next.handlers.click();
+    await next.handlers.click();
+    if (carouselCalls.length !== 1 || carouselCalls[0][0] !== 'change:slides' || carouselCalls[0][1] !== '1')
+        throw new Error('UICarousel.OnChange dispatch mismatch: ' + JSON.stringify(carouselCalls));
+    console.log('BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -439,10 +439,13 @@ function createCarousel(field){
     const controls=[];
     function show(delta){
         if(delta && (field.enabled===false || root.closest('[data-xps-enabled=false],:disabled')))return;
+        const previous=index;
         if(slides.length)index=field.carouselLoop?(index+delta+slides.length)%slides.length:Math.max(0,Math.min(index+delta,slides.length-1));
         slides.forEach((image,i)=>image.hidden=i!==index);
         for(const [button,step] of controls)
             button.disabled=field.enabled===false||slides.length<2||(!field.carouselLoop&&(index+step<0||index+step>=slides.length));
+        if(index!==previous&&(field.onChangeHandler||field.onChange)&&typeof eventDispatcher==='function')
+            void eventDispatcher('change:'+String(field.name||''),String(index));
     }
     for(const [step,label,glyph] of [[-1,'Previous','‹'],[1,'Next','›']]){
         const button=document.createElement('button');

@@ -12,6 +12,43 @@ if (args.Contains("--desktop-grid-only"))
     await DesktopGridProbe.RunAsync();
     return;
 }
+if (args.Contains("--browser-wasm-carousel-event-only"))
+{
+    var moduleBuilder = typeof(XPScript.Web.Compiler.XpsBrowserWasmCompiler).GetMethod("BrowserModuleSource", BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("Browser-WASM module source builder was not found.");
+    var browserModule = (string)moduleBuilder.Invoke(null, null)!;
+    var nodePath = new[] { "node", "node.exe" }.FirstOrDefault(candidate =>
+    {
+        try { using var check = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(candidate, "--version") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true }); return check is not null && check.WaitForExit(3000) && check.ExitCode == 0; }
+        catch { return false; }
+    }) ?? throw new InvalidOperationException("Node.js is required for the Browser-WASM generated-module carousel probe.");
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repoRoot = probeRoot!.Parent!.Parent!;
+    var temporaryRoot = Path.Combine(Path.GetTempPath(), "xps-browser-carousel-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(temporaryRoot);
+    try
+    {
+        var modulePath = Path.Combine(temporaryRoot, "module.js");
+        await File.WriteAllTextAsync(modulePath, browserModule);
+        var start = new System.Diagnostics.ProcessStartInfo(nodePath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        start.ArgumentList.Add(Path.Combine(repoRoot.FullName, "tests", "ast-compile-probe", "browser-wasm-autocomplete-search.cjs"));
+        start.ArgumentList.Add(modulePath);
+        using var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("Could not start Browser-WASM generated-module carousel probe.");
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try { await process.WaitForExitAsync(timeout.Token); }
+        catch (OperationCanceledException) { try { process.Kill(true); } catch { } throw new InvalidOperationException("Browser-WASM carousel Node probe timed out: " + await stderr); }
+        var output = await stdout + await stderr;
+        if (process.ExitCode != 0 || !output.Contains("BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK", StringComparison.Ordinal))
+            throw new InvalidOperationException("Browser-WASM carousel generated-module probe failed: " + output);
+        Console.Write(output);
+        Console.WriteLine("AST_BROWSER_WASM_CAROUSEL_CHANGE_RUNTIME_OK");
+    }
+    finally { try { Directory.Delete(temporaryRoot, true); } catch { } }
+    return;
+}
 if (args.Contains("--ui-event-dispatch-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
@@ -422,7 +459,8 @@ if (args.Contains("--ui-event-setter-retired-only"))
         !browserCompilerSource.Contains("let d=e._xpsOptionList||root?.querySelector('#'+CSS.escape(id))||document.getElementById(id)", StringComparison.Ordinal) ||
         !browserCompilerSource.Contains("applyLookupOptions(request,root);", StringComparison.Ordinal) ||
         !browserCompilerSource.Contains("if(f.dataSourceUrl){const refresh=async()=>", StringComparison.Ordinal) ||
-        !browserCompilerSource.Contains("eventDispatcher('change:'+String(f.name||''),String(e.value||''))", StringComparison.Ordinal))
+        !browserCompilerSource.Contains("eventDispatcher('change:'+String(f.name||''),String(e.value||''))", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("if(index!==previous&&(field.onChangeHandler||field.onChange)&&typeof eventDispatcher==='function')", StringComparison.Ordinal))
         throw new InvalidOperationException("Browser-WASM UIAutoComplete does not route OnSearch and independent OnChange through their dedicated callbacks.");
     var moduleBuilder = typeof(XPScript.Web.Compiler.XpsBrowserWasmCompiler).GetMethod("BrowserModuleSource", BindingFlags.NonPublic | BindingFlags.Static)
         ?? throw new InvalidOperationException("Browser-WASM module source builder was not found.");
@@ -447,9 +485,10 @@ if (args.Contains("--ui-event-setter-retired-only"))
         try { await browserNodeProcess.WaitForExitAsync(browserNodeTimeout.Token); }
         catch (OperationCanceledException) { try { browserNodeProcess.Kill(true); } catch { } throw new InvalidOperationException("Browser-WASM autocomplete Node probe timed out: " + await browserNodeErr); }
         var browserNodeOutput = await browserNodeOut + await browserNodeErr;
-        if (browserNodeProcess.ExitCode != 0 || !browserNodeOutput.Contains("BROWSER_WASM_ON_SEARCH_TOKEN_OK", StringComparison.Ordinal) || !browserNodeOutput.Contains("BROWSER_WASM_ON_SEARCH_OPTIONS_OK", StringComparison.Ordinal) || !browserNodeOutput.Contains("BROWSER_WASM_ON_SEARCH_ERROR_MESSAGE_OK", StringComparison.Ordinal) || !browserNodeOutput.Contains("BROWSER_WASM_REMOTE_CHANGE_TOKEN_OK", StringComparison.Ordinal))
+        if (browserNodeProcess.ExitCode != 0 || !browserNodeOutput.Contains("BROWSER_WASM_ON_SEARCH_TOKEN_OK", StringComparison.Ordinal) || !browserNodeOutput.Contains("BROWSER_WASM_ON_SEARCH_OPTIONS_OK", StringComparison.Ordinal) || !browserNodeOutput.Contains("BROWSER_WASM_ON_SEARCH_ERROR_MESSAGE_OK", StringComparison.Ordinal) || !browserNodeOutput.Contains("BROWSER_WASM_REMOTE_CHANGE_TOKEN_OK", StringComparison.Ordinal) || !browserNodeOutput.Contains("BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK", StringComparison.Ordinal))
             throw new InvalidOperationException("Browser-WASM autocomplete generated-module probe failed: " + browserNodeOutput);
         Console.WriteLine("AST_BROWSER_WASM_AUTOCOMPLETE_RUNTIME_OK");
+        Console.WriteLine("AST_BROWSER_WASM_CAROUSEL_CHANGE_RUNTIME_OK");
     }
     Console.WriteLine("AST_BROWSER_WASM_AUTOCOMPLETE_SEARCH_ROUTE_OK");
     var autoCompleteResponse = autoCompleteDispatch.Invoke(autoCompleteForm, ["search:product", "needle"])?.ToString()
@@ -2135,6 +2174,23 @@ if (args.Contains("--android-prerequisite-validation-only"))
 if (args.Contains("--notes-runtime-text-only"))
 {
     await VerifyNotesRuntimeTextOnlyAsync();
+    return;
+}
+if (args.Contains("--browser-wasm-carousel-event-source-only"))
+{
+    var repoRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (repoRoot is not null && !Directory.Exists(Path.Combine(repoRoot.FullName, "src", "XPScript.Web.Compiler"))) repoRoot = repoRoot.Parent;
+    var root = repoRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for Browser-WASM carousel event check.");
+    var browserSource = File.ReadAllText(Path.Combine(root, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
+    foreach (var contract in new[]
+    {
+        "const previous=index;",
+        "if(index!==previous&&(field.onChangeHandler||field.onChange)&&typeof eventDispatcher==='function')",
+        "void eventDispatcher('change:'+String(field.name||''),String(index));"
+    })
+        if (!browserSource.Contains(contract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Browser-WASM UICarousel change event contract is missing: " + contract);
+    Console.WriteLine("BROWSER_WASM_CAROUSEL_CHANGE_EVENT_SOURCE_OK");
     return;
 }
 if (args.Contains("--notes-variant-source-only"))

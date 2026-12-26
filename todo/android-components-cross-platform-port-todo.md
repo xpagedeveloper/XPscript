@@ -287,8 +287,11 @@ För varje komponent:
 
 - [x] `AddCarousel(name, sources...)` med Android ViewPager2-host.
 - [x] Index, loop, auto-advance, indicators och source normalization.
-- [>] Desktop rendering via the existing WebView bridge and server-web HTML rendering;
-  Browser-WASM rendering and runtime current-item event remain.
+- [>] Desktop WebView bridge rendering and change event are implemented and covered
+  by the focused local desktop bridge probe. Browser-WASM rendering and the
+  zero-based `OnChange` index dispatch are implemented and covered by the focused
+  generated-module Node probe. Server-web HTML rendering and Android-host
+  rendering/event wiring remain.
 - [ ] Swipe, mouse, keyboard, programmatic navigation och current-item event.
 
 ### WebView
