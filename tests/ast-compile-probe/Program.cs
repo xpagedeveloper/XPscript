@@ -227,12 +227,14 @@ if (args.Contains("--android-component-events-source-only"))
         ["dispatcher_apply"] = dispatcher.Contains("ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl)", StringComparison.Ordinal),
         ["wire_component_click"] = androidHost.Contains("WireComponentEvent(\"onClick\", \"click\"", StringComparison.Ordinal),
         ["wire_component_keyup"] = androidHost.Contains("WireComponentEvent(\"onKeyUp\", \"keyup\"", StringComparison.Ordinal),
+        ["carousel change routes selected index"] = androidHost.Contains("if (type == \"Carousel\" && editor is TabControl carouselControl", StringComparison.Ordinal) && androidHost.Contains("DispatchFieldChange(name, carouselControl.SelectedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture))", StringComparison.Ordinal),
         ["list_focus"] = androidHost.Contains("if (field.TryGetProperty(\"onFocus\", out var listFocus)", StringComparison.Ordinal) && androidHost.Contains("listBox.GotFocus += (_, _) => DispatchComponentEvent(name, \"focus\", listBox)", StringComparison.Ordinal),
         ["button_routes"] = buttonDispatcher.Contains("DispatchComponentEvent(buttonName, \"keyup\", actionButton, args)", StringComparison.Ordinal),
         ["editor_routes"] = editorDispatcher.Contains("DispatchComponentEvent(name, \"keyup\", editor, args)", StringComparison.Ordinal)
     };
     if (androidEventChecks.Values.Any(value => !value))
         throw new InvalidOperationException("Android event source checks failed: " + string.Join(", ", androidEventChecks.Where(item => !item.Value).Select(item => item.Key)));
+    Console.WriteLine("AST_ANDROID_CAROUSEL_CHANGE_EVENT_OK");
     var androidEventSourceChecks = new Dictionary<string, bool>
     {
         ["dispatcher applies callback state"] = dispatcher.Contains("ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl)", StringComparison.Ordinal),

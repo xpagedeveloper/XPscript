@@ -947,6 +947,16 @@ public static class AndroidFormHost
                 }
 
                 if (editor is Avalonia.Controls.ProgressBar progressControl) progressControls[name] = progressControl;
+                if (type == "Carousel" && editor is TabControl carouselControl &&
+                    field.TryGetProperty("onChange", out var carouselChangeHandler) && carouselChangeHandler.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrWhiteSpace(carouselChangeHandler.GetString()))
+                {
+                    carouselControl.SelectionChanged += (_, _) =>
+                    {
+                        if (carouselControl.SelectedIndex < 0) return;
+                        DispatchFieldChange(name, carouselControl.SelectedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    };
+                }
                 if (type == "FileField" && editor is Avalonia.Controls.Button fileButton)
                 {
                     fileFieldButtons[name] = fileButton;
