@@ -185,10 +185,10 @@ För varje komponent:
 
 ### Specialfält
 
-- [ ] `AddEmailField` med email-validering och rätt input mode.
-- [ ] `AddUrlField` med URL-validering och rätt input mode.
-- [ ] `AddPasswordField` med masking, reveal-policy och accessibility.
-- [ ] `AddHiddenField` utan visuellt editor-state men med binding/transport.
+- [ ] `AddEmailField` med email-validering och rätt input mode; Android renderer saknar explicit input mode.
+- [ ] `AddUrlField` med URL-validering och rätt input mode; Android renderer saknar explicit input mode.
+- [x] `AddPasswordField` masking finns i Android generated host; reveal-policy och accessibility återstår.
+- [x] `AddHiddenField` saknar editor och värdet bevaras vid submit i Android hosten.
 - [x] Android AST-host renderar WeekField som ISO-år/vecka-editor och bevarar HiddenField vid submit.
 
 ## Layout-, visual- och container-komponenter

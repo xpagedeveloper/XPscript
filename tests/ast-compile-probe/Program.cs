@@ -229,6 +229,17 @@ if (args.Contains("--android-component-events-source-only"))
         !androidHost.Contains("if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))", StringComparison.Ordinal))
         throw new InvalidOperationException("Android nested-grid attachment must occur after all component grids have been registered.");
     Console.WriteLine("AST_ANDROID_NESTED_GRID_ORDER_INDEPENDENT_OK");
+    foreach (var androidSpecialFieldContract in new[]
+    {
+        "\"PasswordField\" => new TextBox { PlaceholderText = placeholder, PasswordChar = '•', CornerRadius = new CornerRadius(fieldCornerRadius) },",
+        "\"EmailField\" or \"UrlField\" or \"TelField\" => new TextBox { PlaceholderText = placeholder, CornerRadius = new CornerRadius(fieldCornerRadius) },",
+        ".Where(x => !x.GetProperty(\"type\").GetString()!.Equals(\"HiddenField\", StringComparison.OrdinalIgnoreCase))",
+        ".Where(x => x.GetProperty(\"type\").GetString()!.Equals(\"HiddenField\", StringComparison.OrdinalIgnoreCase))",
+        "foreach (var hidden in hiddenValues) submitted[hidden.Key] = hidden.Value;"
+    })
+        if (!androidHost.Contains(androidSpecialFieldContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android special field contract is missing: " + androidSpecialFieldContract);
+    Console.WriteLine("AST_ANDROID_SPECIAL_FIELDS_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",
