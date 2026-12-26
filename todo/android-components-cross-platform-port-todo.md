@@ -209,7 +209,7 @@ För varje komponent:
 
 - [>] `AddEmailField` and `AddUrlField` request the matching Android keyboard
   content type; format validation and runtime keyboard behavior remain open.
-- [x] `AddPasswordField` masking finns i Android generated host; reveal-policy och accessibility återstår.
+- [x] `AddPasswordField` is masked in the Android generated host. Common label, focus, required-state, and accessibility properties are applied; reveal policy remains open.
 - [x] `AddHiddenField` saknar editor och värdet bevaras vid submit i Android hosten.
 - [x] Android AST-host renderar WeekField som ISO-år/vecka-editor och bevarar HiddenField vid submit.
 
