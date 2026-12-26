@@ -148,6 +148,9 @@ if (args.Contains("--android-listview-source-only"))
         !androidHost.Contains("Grid.SetColumn(rowPanel.Children[^1], columnIndex);", StringComparison.Ordinal) ||
         !androidHost.Contains("panel.Children.Add(header);", StringComparison.Ordinal) ||
         !androidHost.Contains("panel.Children.Add(list);", StringComparison.Ordinal) ||
+        !androidHost.Contains("var rowCount = updatedRows.GetArrayLength();", StringComparison.Ordinal) ||
+        !androidHost.Contains("listView.ItemsSource = Enumerable.Range(0, rowCount).ToArray();", StringComparison.Ordinal) ||
+        !androidHost.Contains("foreach (var selectedIndex in selectedIndexes.Where(index => index >= 0 && index < rowCount))", StringComparison.Ordinal) ||
         !androidHost.Contains("ancestorEnabled", StringComparison.Ordinal) ||
         !androidHost.Contains("ancestorVisible", StringComparison.Ordinal) ||
         !androidHost.Contains("InputElement.SetIsHoldingEnabled(listBox, true)", StringComparison.Ordinal) ||

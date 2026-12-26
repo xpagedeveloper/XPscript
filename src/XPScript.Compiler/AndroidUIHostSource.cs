@@ -1715,6 +1715,16 @@ public static class AndroidFormHost
                 if (editor is ListBox && field.TryGetProperty("listViewRows", out var updatedRows) && updatedRows.ValueKind == JsonValueKind.Array &&
                     fieldContainers.TryGetValue(name, out var listViewContainer))
                 {
+                    var listView = listViewContainer.Children.OfType<ListBox>().FirstOrDefault();
+                    if (listView is not null)
+                    {
+                        var selectedIndexes = listView.SelectedItems?.Cast<int>().ToArray() ?? Array.Empty<int>();
+                        var rowCount = updatedRows.GetArrayLength();
+                        listView.ItemsSource = Enumerable.Range(0, rowCount).ToArray();
+                        listView.SelectedItems?.Clear();
+                        foreach (var selectedIndex in selectedIndexes.Where(index => index >= 0 && index < rowCount))
+                            listView.SelectedItems?.Add(selectedIndex);
+                    }
                     var emptyState = listViewContainer.Children.OfType<TextBlock>().FirstOrDefault(item => item.Tag?.ToString() == "xps-listview-empty");
                     if (emptyState is not null) emptyState.IsVisible = updatedRows.GetArrayLength() == 0;
                 }
