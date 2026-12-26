@@ -432,6 +432,20 @@ internal sealed class UIFormEventDispatcherPostProcessor
         field.SetOptions(values);
     }
 
+    private static bool IsEnabledByAncestors(XPScriptUIComponent component)
+    {
+        for (var ancestor = component.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (!ancestor.Enabled) return false;
+        return true;
+    }
+
+    private static bool IsVisibleByAncestors(XPScriptUIComponent component)
+    {
+        for (var ancestor = component.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (!ancestor.Visible) return false;
+        return true;
+    }
+
     private string SerializeActionState(bool? accepted = null)
     {
         var result = System.Text.Json.JsonSerializer.Serialize(new
@@ -452,8 +466,10 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 label = field.Label,
                 selectedIndexes = field.ListSelection,
                 listViewRows = field.Type == "ListView" ? field.ListRows.Node : null,
-                visible = field.Visible,
-                enabled = field.Enabled,
+                visible = field.Visible && IsVisibleByAncestors(field),
+                enabled = field.Enabled && IsEnabledByAncestors(field),
+                ownVisible = field.Visible,
+                ownEnabled = field.Enabled,
                 focusable = field.Focusable,
                 isTabStop = field.IsTabStop,
                 accessibilityHidden = field.AccessibilityHidden,
@@ -489,16 +505,20 @@ internal sealed class UIFormEventDispatcherPostProcessor
             grids = _grids.Values.Select(grid => new
             {
                 id = grid.Id,
-                enabled = grid.Enabled,
-                visible = grid.Visible
+                enabled = grid.Enabled && IsEnabledByAncestors(grid),
+                visible = grid.Visible && IsVisibleByAncestors(grid),
+                ownEnabled = grid.Enabled,
+                ownVisible = grid.Visible
             }).ToArray(),
             mediaCommands = _mediaCommands.Select(command => new { name = command.Name, command = command.Command }).ToArray(),
             buttons = _buttons.Select(button => new
             {
                 name = button.Name,
                 label = button.Label,
-                visible = button.Visible,
-                enabled = button.Enabled,
+                visible = button.Visible && IsVisibleByAncestors(button),
+                enabled = button.Enabled && IsEnabledByAncestors(button),
+                ownEnabled = button.Enabled,
+                ownVisible = button.Visible,
                 style = button.Style,
                 result = button.Result.Length > 0 ? button.Result : button.Name,
                 id = button.Id,
