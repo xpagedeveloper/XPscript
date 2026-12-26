@@ -215,7 +215,7 @@ internal static class XPScriptUIDesktopAdapter
                 monthMinimum = field.MonthMinimum?.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
                 monthMaximum = field.MonthMaximum?.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
                 schemaValidationError = ReadValidationError(form, field.Name),
-                value = (field.Password || field.Type is "MultiListBox" or "MultiSelect" or "CheckBoxGroup") ? null : (data.Contains(field.Name) ? form.GetFieldValueString(field.Name) : null),
+                value = field.Type == "FileField" ? (data.Contains(field.Name) ? data.Get(field.Name) : null) : (field.Password || field.Type is "MultiListBox" or "MultiSelect" or "CheckBoxGroup") ? null : (data.Contains(field.Name) ? form.GetFieldValueString(field.Name) : null),
                 minLength = field.MinLength, maxLength = field.MaxLength, minimum = field.Minimum, maximum = field.Maximum, step = field.Type == "RangeField" ? field.Step : (double?)null, options = field.ChoiceOptions.Select(option => new { tag = option.Text, value = option.Value }).ToArray(), dataSourceUrl = field.DataSourceUrl, valueMember = field.ValueMember, labelMember = field.LabelMember, cornerRadius = field.CornerRadius, width = field.Width, height = field.Height, font = field.Font, fontSize = field.FontSize, tabName = field.TabName,
                 webViewSource = field.WebViewSource, webViewHtml = field.WebViewHtml, webViewUserAgent = field.WebViewUserAgent, webViewBackground = field.WebViewBackground, icon = field.IconName,
                 source = field.Type is "Video" or "Audio" ? field.Source : null,

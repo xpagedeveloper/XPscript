@@ -451,6 +451,11 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
         else
             OwnerOrThrow().SetFieldValue(Name, result);
     }
+    internal object? CreateValidatedFileValue(object? files)
+    {
+        SetFiles(files);
+        return OwnerOrThrow().GetFieldValue(Name);
+    }
     private bool AcceptsFile(string fileName, string contentType)
     {
         if (_accept.Length == 0) return true;

@@ -303,10 +303,10 @@ if (args.Contains("--android-component-events-source-only"))
     foreach (var androidSpecialFieldContract in new[]
     {
         "\"PasswordField\" => new TextBox { PlaceholderText = placeholder, PasswordChar = '•', CornerRadius = new CornerRadius(fieldCornerRadius) },",
-        "\"EmailField\" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Email),",
-        "\"UrlField\" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Url),",
-        "\"TelField\" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Digits),",
-        "TextInput.TextInputOptions.SetContentType(editor, contentType);",
+        "\"EmailField\" => CreateSpecialTextField(placeholder, fieldCornerRadius, Avalonia.Input.TextInput.TextInputContentType.Email),",
+        "\"UrlField\" => CreateSpecialTextField(placeholder, fieldCornerRadius, Avalonia.Input.TextInput.TextInputContentType.Url),",
+        "\"TelField\" => CreateSpecialTextField(placeholder, fieldCornerRadius, Avalonia.Input.TextInput.TextInputContentType.Digits),",
+        "Avalonia.Input.TextInput.TextInputOptions.SetContentType(editor, contentType);",
         ".Where(x => !x.GetProperty(\"type\").GetString()!.Equals(\"HiddenField\", StringComparison.OrdinalIgnoreCase))",
         ".Where(x => x.GetProperty(\"type\").GetString()!.Equals(\"HiddenField\", StringComparison.OrdinalIgnoreCase))",
         "foreach (var hidden in hiddenValues) submitted[hidden.Key] = hidden.Value;"
@@ -719,6 +719,21 @@ if (args.Contains("--android-component-events-source-only"))
     };
     if (androidEventSourceChecks.Values.Any(value => !value))
         throw new InvalidOperationException("Generated Android UI event source checks failed: " + string.Join("; ", androidEventSourceChecks.Where(item => !item.Value).Select(item => item.Key)));
+    foreach (var filePickerContract in new[]
+    {
+        "OpenFileField(string fieldName, long maxBytes, bool multiple, string accept)",
+        "Intent.ExtraAllowMultiple, multiple",
+        "OpenInputStream(uri)",
+        "output.Length > _pendingFileMaxBytes",
+        "Convert.ToBase64String(output.ToArray())",
+        "AcceptsAndroidFile(fileName, contentType)",
+        "GetAndroidMimeFilter(accept)",
+        "fileButton.Tag is JsonElement fileValue",
+        "DispatchFieldChange(name, fileJson)"
+    })
+        if (!androidHost.Contains(filePickerContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android UIFile picker contract is missing: " + filePickerContract);
+    Console.WriteLine("AST_ANDROID_UIFILE_BASE64_PICKER_OK");
     Console.WriteLine("AST_ANDROID_MULTI_CHOICE_CHANGE_CALLBACK_OK");
     Console.WriteLine("AST_ANDROID_COMPONENT_EVENTS_SOURCE_OK");
     Console.WriteLine("AST_ANDROID_COMPONENT_EVENT_PAYLOAD_CONTRACT_OK");

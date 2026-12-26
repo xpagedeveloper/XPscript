@@ -93,6 +93,23 @@ internal sealed class UIFormEventDispatcherPostProcessor
             }
             else
             {
+            if (field.Type == "FileField")
+            {
+                try
+                {
+                    using var submittedFileDocument = System.Text.Json.JsonDocument.Parse(submittedValue);
+                    if (submittedFileDocument.RootElement.ValueKind is not (System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array))
+                        throw new XPScriptRuntimeException(13, $"UIFile field '{field.Name}' submitted an unsupported file value type.");
+                    var parsedFileDocument = XPScriptNativeJson.Parse(submittedFileDocument.RootElement.GetRawText());
+                    var parsedFileValue = parsedFileDocument.Root.AsObject() as object ?? parsedFileDocument.Root.AsArray();
+                    SetFieldValue(field.Name, GetField(field.Name).CreateValidatedFileValue(parsedFileValue));
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    throw new XPScriptRuntimeException(13, $"UIFile field '{field.Name}' submitted invalid file JSON.");
+                }
+            }
+            else
             if (IsMultiValueType(field.Type))
             {
                 var submittedValues = ReadSubmittedValues(submittedValue);
@@ -323,7 +340,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
                     throw new XPScriptRuntimeException(13, $"UIFile field '{field.Name}' submitted an unsupported file value type.");
                 var fileDocument = XPScriptNativeJson.Parse(property.Value.GetRawText());
                 var fileValue = fileDocument.Root.AsObject() as object ?? fileDocument.Root.AsArray();
-                SetFieldValue(field.Name, fileValue);
+                GetField(field.Name).CreateValidatedFileValue(fileValue);
                 continue;
             }
             if (field.Type == "MultiListBox")
@@ -439,7 +456,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 dateTimeMaximum = field.DateTimeMaximum?.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
                 monthMinimum = field.MonthMinimum?.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
                 monthMaximum = field.MonthMaximum?.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
-                value = field.Password || field.Type is "PasswordField" or "MultiListBox" or "MultiSelect" or "CheckBoxGroup" or "Separator" or "Spacer" ? null : GetFieldValueString(field.Name),
+                value = field.Type == "FileField" ? GetFieldValue(field.Name) : field.Password || field.Type is "PasswordField" or "MultiListBox" or "MultiSelect" or "CheckBoxGroup" or "Separator" or "Spacer" ? null : GetFieldValueString(field.Name),
                 values = IsMultiValueType(field.Type) ? ReadSelectedValues(field.Name) : Array.Empty<string>(),
                 progressValue = field.Type == "ProgressBar" ? (double?)field.Value : null,
                 carouselIndex = field.Type == "Carousel" ? field.CarouselIndex : (int?)null,

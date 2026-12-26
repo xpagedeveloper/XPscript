@@ -45,9 +45,9 @@ internal sealed class GeneratedAndroidCarouselControl : UserControl
     private readonly StackPanel _root = new() { Spacing = 6 };
     private readonly Border _viewport = new() { ClipToBounds = true };
     private readonly ContentControl _slideContent = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
-    private readonly StackPanel _indicators = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Spacing = 8 };
-    private readonly Button _previous = new() { Content = "‹", MinWidth = 44, MinHeight = 44, Padding = new Thickness(4) };
-    private readonly Button _next = new() { Content = "›", MinWidth = 44, MinHeight = 44, Padding = new Thickness(4) };
+    private readonly StackPanel _indicators = new() { Orientation = Avalonia.Layout.Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Spacing = 8 };
+    private readonly Avalonia.Controls.Button _previous = new() { Content = "‹", MinWidth = 44, MinHeight = 44, Padding = new Thickness(4) };
+    private readonly Avalonia.Controls.Button _next = new() { Content = "›", MinWidth = 44, MinHeight = 44, Padding = new Thickness(4) };
     private readonly Grid _frame = new() { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
     private DispatcherTimer? _autoAdvanceTimer;
     private Point? _pointerStart;
@@ -118,7 +118,7 @@ internal sealed class GeneratedAndroidCarouselControl : UserControl
             image.HorizontalAlignment = HorizontalAlignment.Stretch;
             slide.Children.Add(image);
             slides.Add(slide);
-            var indicator = new Button { Content = "○", MinWidth = 32, MinHeight = 32, Padding = new Thickness(0) };
+            var indicator = new Avalonia.Controls.Button { Content = "○", MinWidth = 32, MinHeight = 32, Padding = new Thickness(0) };
             AutomationProperties.SetName(indicator, $"Carousel item {index + 1}");
             var capturedIndex = index;
             indicator.Click += (_, _) => SetCurrentIndex(capturedIndex, notify: true);
@@ -136,7 +136,7 @@ internal sealed class GeneratedAndroidCarouselControl : UserControl
         _previous.IsEnabled = Loop || _currentIndex > 0;
         _next.IsEnabled = Loop || _currentIndex + 1 < _sources.Count;
         for (var index = 0; index < _indicators.Children.Count; index++)
-            if (_indicators.Children[index] is Button indicator) indicator.Content = index == _currentIndex ? "●" : "○";
+            if (_indicators.Children[index] is Avalonia.Controls.Button indicator) indicator.Content = index == _currentIndex ? "●" : "○";
     }
 
     private void SetCurrentIndex(int index, bool notify)
@@ -222,22 +222,100 @@ public sealed class MainActivity : AvaloniaMainActivity
 {
     internal static event Action<string, string>? FilePicked;
     private static string _pendingFileField = string.Empty;
+    private static long _pendingFileMaxBytes = 8L * 1024 * 1024;
+    private static bool _pendingFileMultiple;
+    private static string _pendingFileAccept = string.Empty;
 
-    internal void OpenFileField(string fieldName)
+    internal void OpenFileField(string fieldName, long maxBytes, bool multiple, string accept)
     {
         _pendingFileField = fieldName ?? string.Empty;
+        _pendingFileMaxBytes = Math.Clamp(maxBytes, 1, 64L * 1024 * 1024);
+        _pendingFileMultiple = multiple;
+        _pendingFileAccept = accept ?? string.Empty;
         var intent = new global::Android.Content.Intent(global::Android.Content.Intent.ActionOpenDocument)
             .AddCategory(global::Android.Content.Intent.CategoryOpenable)
-            .SetType("*/*");
+            .SetType(GetAndroidMimeFilter(accept));
+        intent.PutExtra(global::Android.Content.Intent.ExtraAllowMultiple, multiple);
         StartActivityForResult(intent, 7102);
+    }
+
+    private static string GetAndroidMimeFilter(string accept)
+    {
+        var values = (accept ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var mime = values.FirstOrDefault(value => value.Contains('/') && !value.EndsWith("/*", StringComparison.Ordinal));
+        if (!string.IsNullOrWhiteSpace(mime)) return mime;
+        var wildcard = values.FirstOrDefault(value => value.EndsWith("/*", StringComparison.Ordinal));
+        return string.IsNullOrWhiteSpace(wildcard) ? "*/*" : wildcard;
     }
 
     protected override void OnActivityResult(int requestCode, global::Android.App.Result resultCode, global::Android.Content.Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
-        if (requestCode != 7102 || resultCode != Result.Ok || data?.Data is null || _pendingFileField.Length == 0) return;
-        FilePicked?.Invoke(_pendingFileField, data.Data.ToString() ?? string.Empty);
-        _pendingFileField = string.Empty;
+        if (requestCode != 7102 || resultCode != Result.Ok || data is null || _pendingFileField.Length == 0) return;
+        try
+        {
+            var uris = new List<global::Android.Net.Uri>();
+            if (data.Data is not null) uris.Add(data.Data);
+            if (data.ClipData is not null)
+                for (var index = 0; index < data.ClipData.ItemCount; index++)
+                    if (data.ClipData.GetItemAt(index)?.Uri is { } uri && !uris.Any(existing => existing.Equals(uri))) uris.Add(uri);
+            if (!_pendingFileMultiple && uris.Count > 1) uris = uris.Take(1).ToList();
+            var files = new List<object>();
+            foreach (var uri in uris)
+            {
+                var resolver = ContentResolver ?? throw new InvalidOperationException("Android content resolver is unavailable.");
+                var fileName = QueryDisplayName(resolver, uri);
+                var contentType = resolver.GetType(uri) ?? "application/octet-stream";
+                if (!AcceptsAndroidFile(fileName, contentType))
+                    throw new IOException($"{fileName} does not match the configured UIFile Accept types.");
+                using var input = resolver.OpenInputStream(uri) ?? throw new IOException("Android could not read the selected file.");
+                using var output = new MemoryStream();
+                var buffer = new byte[81920];
+                while (output.Length <= _pendingFileMaxBytes)
+                {
+                    var remaining = _pendingFileMaxBytes + 1 - output.Length;
+                    var read = input.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
+                    if (read <= 0) break;
+                    output.Write(buffer, 0, read);
+                    if (output.Length > _pendingFileMaxBytes)
+                        throw new IOException($"{fileName} exceeds the {_pendingFileMaxBytes} byte UIFile limit.");
+                }
+                files.Add(new { fileName, contentType, base64 = Convert.ToBase64String(output.ToArray()) });
+            }
+            FilePicked?.Invoke(_pendingFileField, JsonSerializer.Serialize(files));
+        }
+        catch (Exception exception)
+        {
+            Log.Error("XPScript", "Android UIFile selection failed: " + exception.Message);
+        }
+        finally
+        {
+            _pendingFileField = string.Empty;
+            _pendingFileMultiple = false;
+            _pendingFileAccept = string.Empty;
+        }
+    }
+
+    private static string QueryDisplayName(global::Android.Content.ContentResolver resolver, global::Android.Net.Uri uri)
+    {
+        const string displayNameColumn = "_display_name";
+        using var cursor = resolver.Query(uri, new[] { displayNameColumn }, null, null, null);
+        if (cursor is not null && cursor.MoveToFirst())
+        {
+            var index = cursor.GetColumnIndex(displayNameColumn);
+            var name = index >= 0 ? cursor.GetString(index) : null;
+            if (!string.IsNullOrWhiteSpace(name)) return global::System.IO.Path.GetFileName(name);
+        }
+        return "upload";
+    }
+
+    private static bool AcceptsAndroidFile(string fileName, string contentType)
+    {
+        if (string.IsNullOrWhiteSpace(_pendingFileAccept)) return true;
+        return _pendingFileAccept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(value => value.Length > 0 && value[0] == '.' && fileName.EndsWith(value, StringComparison.OrdinalIgnoreCase) ||
+                          value.EndsWith("/*", StringComparison.Ordinal) && contentType.StartsWith(value[..^1], StringComparison.OrdinalIgnoreCase) ||
+                          value.Equals(contentType, StringComparison.OrdinalIgnoreCase));
     }
 
     internal void RequestCameraPermission()
@@ -1102,9 +1180,9 @@ public static class AndroidFormHost
                     "RichTextField" => new TextBox { AcceptsReturn = true, MinHeight = 120, CornerRadius = new CornerRadius(fieldCornerRadius) },
                     "PasswordField" => new TextBox { PlaceholderText = placeholder, PasswordChar = '•', CornerRadius = new CornerRadius(fieldCornerRadius) },
                     "NumberField" or "DecimalField" or "CurrencyField" => CreateNumberField(field),
-                    "EmailField" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Email),
-                    "UrlField" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Url),
-                    "TelField" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Digits),
+                    "EmailField" => CreateSpecialTextField(placeholder, fieldCornerRadius, Avalonia.Input.TextInput.TextInputContentType.Email),
+                    "UrlField" => CreateSpecialTextField(placeholder, fieldCornerRadius, Avalonia.Input.TextInput.TextInputContentType.Url),
+                    "TelField" => CreateSpecialTextField(placeholder, fieldCornerRadius, Avalonia.Input.TextInput.TextInputContentType.Digits),
                     "ListBox" => CreateChoiceEditor(field, multiple: false, radio: false),
                     "ListView" => CreateListViewControl(listViewRows, listViewColumns,
                         field.TryGetProperty("multiSelect", out var multiSelect) && multiSelect.ValueKind == JsonValueKind.True,
@@ -1197,7 +1275,10 @@ public static class AndroidFormHost
                 if (type == "FileField" && editor is Avalonia.Controls.Button fileButton)
                 {
                     fileFieldButtons[name] = fileButton;
-                    fileButton.Click += (_, _) => MainActivity.Current?.OpenFileField(name);
+                    var maxFileBytes = field.TryGetProperty("maxFileBytes", out var maxFileBytesElement) && maxFileBytesElement.TryGetInt64(out var configuredMaxBytes) ? configuredMaxBytes : 8L * 1024 * 1024;
+                    var multiple = field.TryGetProperty("multiple", out var multipleElement) && multipleElement.ValueKind == JsonValueKind.True;
+                    var accept = field.TryGetProperty("accept", out var acceptElement) ? acceptElement.GetString() ?? string.Empty : string.Empty;
+                    fileButton.Click += (_, _) => MainActivity.Current?.OpenFileField(name, maxFileBytes, multiple, accept);
                 }
                 if (type is "Separator" or "Spacer" or "Image" or "Icon" or "Card" or "Panel" or "ScrollView" or "WebView" or "CameraPreview" or "FileField" or "Carousel" or "ProgressBar" or "ActivityIndicator")
                 {
@@ -1378,12 +1459,13 @@ public static class AndroidFormHost
                 AddFieldContainer(field, fieldContainer, targetPanel, targetGrid);
             }
 
-            MainActivity.FilePicked += (name, uri) =>
+            MainActivity.FilePicked += (name, fileJson) =>
             {
                 if (!fileFieldButtons.TryGetValue(name, out var button)) return;
-                button.Tag = uri;
-                button.Content = uri.Length == 0 ? "Choose file" : uri;
-                DispatchFieldChange(name, uri);
+                button.Tag = JsonDocument.Parse(fileJson).RootElement.Clone();
+                var files = JsonSerializer.Deserialize<JsonElement[]>(fileJson) ?? Array.Empty<JsonElement>();
+                button.Content = files.Length == 0 ? "Choose file" : string.Join(", ", files.Select(file => file.TryGetProperty("fileName", out var fileName) ? fileName.GetString() : "upload"));
+                DispatchFieldChange(name, fileJson);
             };
 
             var actions = new WrapPanel
@@ -1716,7 +1798,7 @@ public static class AndroidFormHost
                     fieldContainers.TryGetValue(name, out var listViewContainer))
                 {
                     var updatedRowSnapshot = updatedRows.EnumerateArray().Select(row => row.Clone()).ToArray();
-                    var listView = listViewContainer.Children.OfType<ListBox>().FirstOrDefault();
+                    var listView = (listViewContainer as Panel)?.Children.OfType<ListBox>().FirstOrDefault();
                     if (listView is not null)
                     {
                         var selectedIndexes = field.TryGetProperty("selectedIndexes", out var patchedIndexes) && patchedIndexes.ValueKind == JsonValueKind.Array
@@ -1729,7 +1811,7 @@ public static class AndroidFormHost
                         foreach (var selectedIndex in selectedIndexes.Where(index => index >= 0 && index < rowCount))
                             listView.SelectedItems?.Add(selectedIndex);
                     }
-                    var emptyState = listViewContainer.Children.OfType<TextBlock>().FirstOrDefault(item => item.Tag?.ToString() == "xps-listview-empty");
+                    var emptyState = (listViewContainer as Panel)?.Children.OfType<TextBlock>().FirstOrDefault(item => item.Tag?.ToString() == "xps-listview-empty");
                     if (emptyState is not null) emptyState.IsVisible = updatedRows.GetArrayLength() == 0;
                 }
                 if (fieldContainers.TryGetValue(name, out var hintContainer) && field.TryGetProperty("tooltip", out var tooltipValue) && tooltipValue.ValueKind == JsonValueKind.String)
@@ -2304,10 +2386,10 @@ public static class AndroidFormHost
         return text;
     }
 
-    private static TextBox CreateSpecialTextField(string placeholder, double cornerRadius, TextInput.TextInputContentType contentType)
+    private static TextBox CreateSpecialTextField(string placeholder, double cornerRadius, Avalonia.Input.TextInput.TextInputContentType contentType)
     {
         var editor = new TextBox { PlaceholderText = placeholder, CornerRadius = new CornerRadius(cornerRadius) };
-        TextInput.TextInputOptions.SetContentType(editor, contentType);
+        Avalonia.Input.TextInput.TextInputOptions.SetContentType(editor, contentType);
         return editor;
     }
 
@@ -2380,7 +2462,7 @@ public static class AndroidFormHost
                     throw;
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (System.OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
             }
             catch (Exception exception)
@@ -2400,7 +2482,7 @@ public static class AndroidFormHost
                         container.BorderBrush = Brushes.Gray;
                     });
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                catch (System.OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                 }
             }
@@ -2764,8 +2846,8 @@ public static class AndroidFormHost
         if (editor is Avalonia.Controls.DatePicker or Avalonia.Controls.TimePicker or AndroidDateTimeFieldEditor or AndroidMonthFieldEditor or AndroidWeekFieldEditor or AndroidColorFieldEditor)
             return GetTemporalEditorValue(editor);
 
-        if (editor is Avalonia.Controls.Button fileButton)
-            return fileButton.Tag?.ToString() ?? string.Empty;
+                if (editor is Avalonia.Controls.Button fileButton)
+                    return fileButton.Tag is JsonElement fileValue ? fileValue : fileButton.Tag?.ToString() ?? string.Empty;
 
         return editor switch
         {

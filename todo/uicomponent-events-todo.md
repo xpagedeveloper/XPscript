@@ -180,6 +180,12 @@ methods after migrating their callers.
   selection, and stores the shared Base64 JSON value shape. The focused desktop
   project build and Runtime FullTest source probe cover this route; native
   picker interaction still requires a manual desktop run.
+- [x] Android `UIFile` picker now honors `Accept`, `MaxFileBytes` and
+  `Multiple`, reads provider streams with a hard byte cap, and sends validated
+  Base64 JSON file objects into the shared UIForm state path. The generated APK
+  compiled locally, the Runtime FullTest Android source lane passes, and the
+  focused file-value runtime fixture passes. Device picker interaction remains
+  unverified.
 - [x] Align text length validation with telephone/rich-text fields and numeric
   range validation with decimal/currency controls; document the supported types.
 - [x] Packaged Browser-WASM on Windows Chrome verified nested-grid disable,
