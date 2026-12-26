@@ -177,6 +177,7 @@ För varje komponent:
 - [x] `AddSelect`, `AddListBox`, `AddMultiListBox`, `AddRadioGroup` finns i Android hostens typmappning.
 - [x] `AddOption(text, value)`-options visas med text och returnerar värdet; strängoptions använder samma text och värde.
 - [x] Single-/multi-selection, valt värde, change event och återställning av callback-värden täcks av Android Compiler Probe.
+- [x] Reactive option replacement restores selected scalar and multi values by option value; covered by the Android component event source probe.
 - [>] Empty state and accessible empty message are covered by source probes;
   keyboard/touch, focus and virtualization still need runtime verification.
 
@@ -397,3 +398,4 @@ För varje komponent:
 - [ ] Dokumentera Media3, ViewPager2 och övriga tredjepartslicenser.
 - [ ] Markera en komponent som klar först när API, implementation, policy,
   accessibility och regression finns på varje stödd plattform.
+

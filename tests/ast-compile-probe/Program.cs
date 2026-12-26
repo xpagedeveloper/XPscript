@@ -635,6 +635,17 @@ if (args.Contains("--android-component-events-source-only"))
     Console.WriteLine("AST_ANDROID_EDITOR_EVENT_ROUTES_OK");
     Console.WriteLine("AST_ANDROID_AUTOCOMPLETE_SEARCH_ROUTE_OK");
     Console.WriteLine("AST_ANDROID_CHOICE_TEXT_VALUE_OK");
+    foreach (var androidChoiceOptionUpdateContract in new[]
+    {
+        "ApplyEditorOptions(editor, optionValues.EnumerateArray()",
+        "SetEditorValues(editor, values);",
+        "comboBox.SelectedItem = options.FirstOrDefault(option => option.Value.Equals(selected.Value, StringComparison.Ordinal));",
+        "listBox.SelectedItems?.Add(option);",
+        "selected.Contains(option.Value, StringComparer.Ordinal)"
+    })
+        if (!androidHost.Contains(androidChoiceOptionUpdateContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Android choice option/selection reactive update contract is missing: " + androidChoiceOptionUpdateContract);
+    Console.WriteLine("AST_ANDROID_CHOICE_OPTION_REACTIVE_SELECTION_OK");
     Console.WriteLine("AST_ANDROID_GRID_ANCESTOR_STATE_OK");
     return;
 }
