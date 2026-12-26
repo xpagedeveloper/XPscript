@@ -302,6 +302,17 @@ if (args.Contains("--android-component-events-source-only"))
     })
         if (!androidHost.Contains(androidWebViewPolicyContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android WebView source policy is missing: " + androidWebViewPolicyContract);
+    foreach (var androidWebViewLifecycleContract in new[]
+    {
+        "RemoveWebViews(instanceId);",
+        "private static void RemoveWebViews(string instanceId)",
+        "if (instanceId.Length == 0) return;",
+        "var prefix = instanceId + \"\\u001f\";",
+        "pair.Key.StartsWith(prefix, StringComparison.Ordinal)",
+        "WebViews.TryRemove(pair.Key, out _);"
+    })
+        if (!androidHost.Contains(androidWebViewLifecycleContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android WebView lifecycle cleanup is missing: " + androidWebViewLifecycleContract);
     Console.WriteLine("AST_ANDROID_WEBVIEW_SOURCE_POLICY_OK");
     foreach (var androidFieldAccessibilityContract in new[]
     {

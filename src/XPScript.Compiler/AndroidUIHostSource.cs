@@ -867,6 +867,7 @@ public static class AndroidFormHost
                 foreach (var control in mediaControls.Values)
                     if (control is IDisposable disposable)
                         disposable.Dispose();
+                RemoveWebViews(instanceId);
             }
 
             var bootText = request.TryGetProperty("bootText", out var bootTextValue) ? bootTextValue.GetString() ?? string.Empty : string.Empty;
@@ -2188,6 +2189,15 @@ public static class AndroidFormHost
         }
         if (Dispatcher.UIThread.CheckAccess()) Execute(); else Dispatcher.UIThread.Invoke(Execute);
         return result;
+    }
+
+    private static void RemoveWebViews(string instanceId)
+    {
+        if (instanceId.Length == 0) return;
+        var prefix = instanceId + "\u001f";
+        foreach (var pair in WebViews)
+            if (pair.Key.StartsWith(prefix, StringComparison.Ordinal))
+                WebViews.TryRemove(pair.Key, out _);
     }
 
     private static string NavigateWebView(Avalonia.Controls.NativeWebView view, string? value)
