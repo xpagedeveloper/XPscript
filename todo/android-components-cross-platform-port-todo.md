@@ -145,11 +145,12 @@ För varje komponent:
 
 ### Date / Time / DateTime ranges
 
-- [>] The desktop and reactive UIForm request paths now serialize date, time,
-  datetime and month bounds; the focused source probe covers all eight bounds.
-- [ ] Shared submit validation must enforce the same temporal bounds on desktop,
-  Android and web. The desktop host has local temporal checks, but the shared
-  event dispatcher does not yet reject out-of-range values consistently.
+- [x] Desktop and reactive UIForm request paths serialize date, time, datetime
+  and month bounds; the focused source probe covers all eight bounds.
+- [x] Shared generated form runtime validates required and temporal ranges on
+  submit; Android keeps the form open and applies per-field validation errors.
+  The focused source probe covers the request, submit response, and host error
+  announcement paths.
 - [ ] Picker-level min/max behavior where the platform control supports it.
 
 ### RangeField / Slider

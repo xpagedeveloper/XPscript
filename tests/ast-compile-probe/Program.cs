@@ -390,6 +390,15 @@ if (args.Contains("--android-component-events-source-only"))
         if (!File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs")).Contains(actionTemporalRangeContract, StringComparison.Ordinal))
             throw new InvalidOperationException("UIForm action temporal range state is missing: " + actionTemporalRangeContract);
     Console.WriteLine("AST_UIFORM_ACTION_TEMPORAL_RANGE_STATE_OK");
+    foreach (var temporalSubmitValidationContract in new[]
+    {
+        "catch (XPScriptRuntimeException) { return SerializeActionState(false); }",
+        "return SerializeActionState(IsDataValid);",
+        "validationError = string.IsNullOrEmpty(field.ValidationError) ? GetValidationError(field.Name) : field.ValidationError"
+    })
+        if (!File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs")).Contains(temporalSubmitValidationContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("UIForm shared submit validation contract is missing: " + temporalSubmitValidationContract);
+    Console.WriteLine("AST_UIFORM_SHARED_SUBMIT_VALIDATION_OK");
     foreach (var androidReactiveAccessibilityContract in new[]
     {
         "if (field.TryGetProperty(\"accessibilityHidden\", out var accessibilityHiddenValue))",
