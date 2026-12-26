@@ -1574,6 +1574,17 @@ public static class AndroidFormHost
                 if (!ancestor.IsVisible) return false;
             return true;
         }
+        foreach (var (name, fieldContainer) in fieldContainers)
+        {
+            fieldContainer.IsVisible = fieldOwnVisible.GetValueOrDefault(name, true) && IsVisibleThroughAncestors(fieldParentIds.GetValueOrDefault(name, string.Empty));
+            if (editors.TryGetValue(name, out var editor))
+                editor.IsEnabled = fieldOwnEnabled.GetValueOrDefault(name, true) && IsEnabledThroughAncestors(fieldParentIds.GetValueOrDefault(name, string.Empty));
+        }
+        foreach (var (name, actionButton) in actionButtons)
+        {
+            actionButton.IsVisible = buttonOwnVisible.GetValueOrDefault(name, true) && IsVisibleThroughAncestors(buttonParentIds.GetValueOrDefault(name, string.Empty));
+            actionButton.IsEnabled = buttonOwnEnabled.GetValueOrDefault(name, true) && IsEnabledThroughAncestors(buttonParentIds.GetValueOrDefault(name, string.Empty));
+        }
         if (root.TryGetProperty("mediaCommands", out var mediaCommands) && mediaCommands.ValueKind == JsonValueKind.Array)
         {
             foreach (var command in mediaCommands.EnumerateArray())

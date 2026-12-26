@@ -532,6 +532,8 @@ if (args.Contains("--android-component-events-source-only"))
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",
+        "void RefreshDescendantState()",
+        "RefreshDescendantState();",
         "ApplyCallbackState(eventCallback(eventType + \":\" + name",
         "CreateListView(JsonElement field, out Action<JsonElement> updateRows)",
         "var listViewRowUpdates = new Dictionary<string, Action<JsonElement>>",
@@ -546,8 +548,8 @@ if (args.Contains("--android-component-events-source-only"))
         "field.TryGetProperty(\"ownVisible\", out var ownVisibleValue)",
         "buttonValue.TryGetProperty(\"ownEnabled\", out var ownButtonEnabledValue)",
         "buttonValue.TryGetProperty(\"ownVisible\", out var ownButtonVisibleValue)",
-        "AncestorsEnabled(fieldParents.GetValueOrDefault(pair.Key, string.Empty))",
-        "AncestorsVisible(buttonParents.GetValueOrDefault(pair.Key, string.Empty))",
+        "AncestorsEnabled(fieldParents.GetValueOrDefault(name, string.Empty))",
+        "AncestorsVisible(buttonParents.GetValueOrDefault(name, string.Empty))",
         "ApplyCallbackState(callbackResult)"
     })
         if (!androidRuntimeHost.Contains(standaloneStateContract, StringComparison.Ordinal))
@@ -659,6 +661,18 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidChoiceOptionUpdateContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Android choice option/selection reactive update contract is missing: " + androidChoiceOptionUpdateContract);
     Console.WriteLine("AST_ANDROID_CHOICE_OPTION_REACTIVE_SELECTION_OK");
+    foreach (var generatedGridRefreshContract in new[]
+    {
+        "foreach (var (name, fieldContainer) in fieldContainers)",
+        "fieldContainer.IsVisible = fieldOwnVisible.GetValueOrDefault(name, true) && IsVisibleThroughAncestors(fieldParentIds.GetValueOrDefault(name, string.Empty));",
+        "editor.IsEnabled = fieldOwnEnabled.GetValueOrDefault(name, true) && IsEnabledThroughAncestors(fieldParentIds.GetValueOrDefault(name, string.Empty));",
+        "foreach (var (name, actionButton) in actionButtons)",
+        "actionButton.IsVisible = buttonOwnVisible.GetValueOrDefault(name, true) && IsVisibleThroughAncestors(buttonParentIds.GetValueOrDefault(name, string.Empty));",
+        "actionButton.IsEnabled = buttonOwnEnabled.GetValueOrDefault(name, true) && IsEnabledThroughAncestors(buttonParentIds.GetValueOrDefault(name, string.Empty));"
+    })
+        if (!androidHost.Contains(generatedGridRefreshContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android callback must refresh descendant state for field-only and grid patches: " + generatedGridRefreshContract);
+    Console.WriteLine("AST_ANDROID_GRID_ANCESTOR_STATE_REFRESH_OK");
     Console.WriteLine("AST_ANDROID_GRID_ANCESTOR_STATE_OK");
     return;
 }

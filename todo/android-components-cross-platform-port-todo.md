@@ -173,6 +173,10 @@ För varje komponent:
   tab-stop and accessible-name/hidden-view contract; covered by the focused
   Runtime FullTest source probe. Keyboard/touch and device-level semantics
   remain unverified.
+- [x] Callback updates in generated and standalone Android hosts recompute
+  descendant enabled/visible state from each component's own state and its
+  ancestor grids, including when a callback changes only a field or button.
+  Covered by the focused Runtime FullTest grid and component probes.
 - [ ] Cross-platform runtime-regression; Android sample/regression finns.
 
 ### Select / ListBox / MultiListBox / RadioGroup

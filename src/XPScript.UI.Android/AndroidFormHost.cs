@@ -156,6 +156,19 @@ public static class AndroidFormHost
                 }
                 return true;
             }
+            void RefreshDescendantState()
+            {
+                foreach (var (name, editor) in editors)
+                {
+                    editor.IsEnabled = fieldEnabled.GetValueOrDefault(name, true) && AncestorsEnabled(fieldParents.GetValueOrDefault(name, string.Empty));
+                    editor.IsVisible = fieldVisible.GetValueOrDefault(name, true) && AncestorsVisible(fieldParents.GetValueOrDefault(name, string.Empty));
+                }
+                foreach (var (name, button) in actionButtons)
+                {
+                    button.IsEnabled = buttonEnabled.GetValueOrDefault(name, true) && AncestorsEnabled(buttonParents.GetValueOrDefault(name, string.Empty));
+                    button.IsVisible = buttonVisible.GetValueOrDefault(name, true) && AncestorsVisible(buttonParents.GetValueOrDefault(name, string.Empty));
+                }
+            }
             var eventBusy = false;
             void ApplyCallbackState(string? stateJson)
             {
@@ -170,16 +183,6 @@ public static class AndroidFormHost
                         if (id.Length == 0) continue;
                         if (changed.TryGetProperty("enabled", out var enabled)) gridEnabled[id] = enabled.ValueKind != JsonValueKind.False;
                         if (changed.TryGetProperty("visible", out var visible)) gridVisible[id] = visible.ValueKind != JsonValueKind.False;
-                    }
-                    foreach (var pair in editors)
-                    {
-                        pair.Value.IsEnabled = fieldEnabled.GetValueOrDefault(pair.Key, true) && AncestorsEnabled(fieldParents.GetValueOrDefault(pair.Key, string.Empty));
-                        pair.Value.IsVisible = fieldVisible.GetValueOrDefault(pair.Key, true) && AncestorsVisible(fieldParents.GetValueOrDefault(pair.Key, string.Empty));
-                    }
-                    foreach (var pair in actionButtons)
-                    {
-                        pair.Value.IsEnabled = buttonEnabled.GetValueOrDefault(pair.Key, true) && AncestorsEnabled(buttonParents.GetValueOrDefault(pair.Key, string.Empty));
-                        pair.Value.IsVisible = buttonVisible.GetValueOrDefault(pair.Key, true) && AncestorsVisible(buttonParents.GetValueOrDefault(pair.Key, string.Empty));
                     }
                 }
                 if (state.TryGetProperty("fields", out var changedFields) && changedFields.ValueKind == JsonValueKind.Array)
@@ -251,6 +254,7 @@ public static class AndroidFormHost
                         button.IsVisible = buttonVisible.GetValueOrDefault(name, true) && AncestorsVisible(buttonParents.GetValueOrDefault(name, string.Empty));
                     }
                 }
+                RefreshDescendantState();
             }
             void Trigger(string eventType, string componentName, Control? editor = null, Avalonia.Input.KeyEventArgs? key = null, string? eventValueOverride = null)
             {
