@@ -131,6 +131,8 @@ internal static class AstUiFormSupport
         .Append(new AstNativeObjectSurface.Member("UIComponent", "Focus", "void", [], [], false, false, false))
         .Concat(ConstructorNames.SelectMany(componentType => new[]
         {
+            new AstNativeObjectSurface.Member(componentType, "Width", "double?", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "Height", "double?", [], [], false, true, true),
             new AstNativeObjectSurface.Member(componentType, "AccessibleName", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member(componentType, "AccessibleDescription", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member(componentType, "AccessibleHelpText", "string", [], [], false, true, true),
@@ -186,8 +188,6 @@ internal static class AstUiFormSupport
         .Append(new AstNativeObjectSurface.Member("UIButton", "Result", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIButton", "Handler", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIButton", "CornerRadius", "double", [], [], false, true, true))
-        .Append(new AstNativeObjectSurface.Member("UIButton", "Width", "double?", [], [], false, true, true))
-        .Append(new AstNativeObjectSurface.Member("UIButton", "Height", "double?", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIButton", "Font", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIButton", "FontSize", "double?", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIButton", "OnClick", "string", [], [], false, true, true))

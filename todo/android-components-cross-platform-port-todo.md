@@ -266,9 +266,10 @@ För varje komponent:
 - [x] Portabelt glyph/fallback på desktop, server-web och Browser-WASM.
 - [x] Server-web icon semantics use `role="img"` with the explicit accessible
   name or component label and hide glyph text from assistive technology.
-- [ ] Common component sizing properties are not yet exposed to every typed UI
-  component; desktop/Android focus semantics and high-contrast rendering need
-  platform verification.
+- [x] Shared `Width` and `Height` are exposed to every constructible typed UI
+  component through the strict AST catalog. A focused strict-generation fixture
+  checks text, image, button and grid sizing. Desktop/Android focus semantics
+  and high-contrast rendering still need platform verification.
 
 ### Card / Panel
 

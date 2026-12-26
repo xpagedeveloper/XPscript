@@ -23,6 +23,22 @@ if (args.Contains("--uiform-image-data-uri-limit-only"))
     return;
 }
 
+if (args.Contains("--ui-component-sizing-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for UI component sizing compile check.");
+    var fixture = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-component-sizing.xps");
+    var sizingGenerated = await AstCompiler.GenerateSourceAsync(fixture,
+        Path.Combine(Path.GetTempPath(), "xps-ui-component-sizing-" + Guid.NewGuid().ToString("N")),
+        RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+    foreach (var dimension in new[] { "240", "36", "96", "64", "180", "42", "520", "360" })
+        if (!sizingGenerated.Contains(dimension, StringComparison.Ordinal))
+            throw new InvalidOperationException("UI component sizing did not generate the expected dimension: " + dimension);
+    Console.WriteLine("AST_UI_COMPONENT_SIZING_COMPILE_OK");
+    return;
+}
+
 if (args.Contains("--android-image-path-source-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
@@ -2808,6 +2824,11 @@ if (args.Contains("--uiform-component-construction-only"))
         if (listViewSupportSource.Contains("\"" + removedMember + "\"", StringComparison.Ordinal))
             throw new InvalidOperationException($"Unsupported standalone UIListView member '{removedMember}' remains in the strict AST declarations.");
     Console.WriteLine("AST_UI_LISTVIEW_RUNTIME_SURFACE_MATCH_OK");
+    var uiSizingCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
+    if (!uiSizingCatalog.Contains("new AstNativeObjectSurface.Member(componentType, \"Width\", \"double?\", [], [], false, true, true)", StringComparison.Ordinal) ||
+        !uiSizingCatalog.Contains("new AstNativeObjectSurface.Member(componentType, \"Height\", \"double?\", [], [], false, true, true)", StringComparison.Ordinal))
+        throw new InvalidOperationException("Width and Height must be exposed as shared sizing properties for every constructible UI component.");
+    Console.WriteLine("AST_UI_COMPONENT_SIZING_SURFACE_OK");
     var typedTabs = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-tab-container-typed.xps");
     var tabContainer = Path.Combine(repo.FullName, "samples", "ui-container-layout-properties.xps");
     await AstCompiler.GenerateSourceAsync(valid, Path.Combine(Path.GetTempPath(), "xps-ui-components-" + Guid.NewGuid().ToString("N")), allowDynamicMembers: false);

@@ -1,0 +1,20 @@
+Sub Main()
+    Dim form As New UIForm("Sizing")
+    Dim text As New UIText("name")
+    Dim image As New UIImage("logo")
+    Dim button As New UIButton("save")
+    Dim grid As New UIGrid(2)
+    text.Width = 240
+    text.Height = 36
+    image.Width = 96
+    image.Height = 64
+    button.Width = 180
+    button.Height = 42
+    grid.Width = 520
+    grid.Height = 360
+    Call form.Add(text)
+    Call form.Add(image)
+    Call form.Add(button)
+    Call form.Add(grid)
+    Print "UI_COMPONENT_SIZING_OK"
+End Sub
