@@ -580,13 +580,15 @@ This matrix describes the renderers currently present in the repository. “Brow
 | --- | --- | --- | --- |
 | Text input, multiline, checkbox | Yes | Yes | Partial: multiline and checkbox; basic text uses fallback |
 | Password, email, URL, hidden, number, decimal, currency, telephone, week | Yes | Partial: password and numeric family have explicit editors; other types may use text fallback | Partial: hidden is preserved on submit; week has an editor; other types may use text fallback |
-| Date, time, date-time, month, color | Yes | Yes | Partial: color has a custom editor; the other pickers use text fallback |
+| Date, time, date-time, month, color | Yes: native HTML color input | Yes: HSV swatches and editable hex value | Partial: HSV swatches and editable hex value; other pickers use text fallback |
 | Select, lookup/autocomplete, list and choice groups | Yes | Yes | No dedicated choice editor in the current host |
 | Range/slider, progress, activity indicator | Yes | Yes | No dedicated mapping in the current host |
 | Icon, separator, spacer, card/panel, scroll view | Yes | Yes | No dedicated mapping in the current host |
 | Image, audio, video, camera preview | Yes | Partial: image is available; audio/video use the existing WebView media backend; camera preview is a placeholder button | Yes: image/audio/video/camera preview have host-specific paths |
 | WebView, tabs and grid layout | Yes | Partial: WebView and tab handling; grid is primarily field layout | Partial: tabs and named-grid layout are handled by the host; no general WebView component mapping |
 | File field, rich text, list view, carousel | Yes | Partial: file picker button; rich text falls back to multiline text; other controls vary | No dedicated renderer mapping in the current host |
+
+`UIColor` uses a native HTML color input in server-rendered web and Browser-WASM. Desktop and Android provide an editable `#RRGGBB` text value and an 18-by-8 HSV swatch popup; selecting a swatch updates the editable value. Validation and submitted values use the same `#RRGGBB` format on all hosts. The desktop picker and submitted value are covered by the headless ColorField probe; Android popup interaction still requires an API 36 emulator or device.
 
 The Android host constructs dedicated controls for `CheckBox`, `TextArea`, `Video`, `CameraPreview`, `Audio`, `ColorField`, `Image` and embedded `UIListView`; unrecognized field types fall back to `TextBox`. The ListView displays configured row columns, supports single/multiple selection, and dispatches selection, click and double-tap events. The desktop host has explicit editor mappings for the types shown as supported or partial above. Browser rendering is broader and should be checked against the HTML renderer when adding new component types.
 
