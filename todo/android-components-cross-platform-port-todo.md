@@ -292,9 +292,16 @@ För varje komponent:
   zero-based `OnChange` index dispatch are implemented and covered by the focused
   generated-module Node probe. Server-web HTML rendering and non-looping slide
   navigation/boundary behavior are covered by the local Playwright smoke. Server
-  web `OnChange` delivery still needs end-to-end verification; Android host
-  rendering and event wiring remain.
-- [ ] Swipe, mouse, keyboard, programmatic navigation och current-item event.
+  web `OnChange` delivery still needs end-to-end verification. Generated Android
+  UIForms now render a swipeable carousel with indicators, previous/next buttons,
+  keyboard navigation, loop/boundary handling, optional auto-advance, selected
+  index callback dispatch, and callback-state index restoration. The Android
+  compiler source probe covers these host contracts. Runtime interaction still
+  needs an Android emulator.
+- [x] Generated Android host supports swipe, keyboard, programmatic index, and
+  current-item event dispatch. Mouse navigation uses the same pointer swipe path.
+- [ ] Verify Android carousel interaction on an emulator and server-web `OnChange`
+  delivery end to end.
 
 ### WebView
 

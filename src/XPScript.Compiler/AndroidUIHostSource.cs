@@ -40,6 +40,160 @@ using Avalonia.VisualTree;
 
 namespace XPScript.UI.Android;
 
+internal sealed class GeneratedAndroidCarouselControl : UserControl
+{
+    private readonly StackPanel _root = new() { Spacing = 6 };
+    private readonly Border _viewport = new() { ClipToBounds = true };
+    private readonly ContentControl _slideContent = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+    private readonly StackPanel _indicators = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Spacing = 8 };
+    private readonly Button _previous = new() { Content = "‹", MinWidth = 44, MinHeight = 44, Padding = new Thickness(4) };
+    private readonly Button _next = new() { Content = "›", MinWidth = 44, MinHeight = 44, Padding = new Thickness(4) };
+    private readonly Grid _frame = new() { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+    private DispatcherTimer? _autoAdvanceTimer;
+    private Point? _pointerStart;
+    private int _currentIndex;
+
+    public event EventHandler<int>? CurrentItemChanged;
+    public Func<string, Control>? LoadImage { get; set; }
+    public IReadOnlyList<string> Sources
+    {
+        get => _sources;
+        set
+        {
+            _sources = value?.ToArray() ?? Array.Empty<string>();
+            _currentIndex = Math.Clamp(_currentIndex, 0, Math.Max(0, _sources.Count - 1));
+            RebuildSlides();
+            RestartAutoAdvance();
+        }
+    }
+    private IReadOnlyList<string> _sources = Array.Empty<string>();
+    public bool Loop { get; set; }
+    public int? AutoAdvanceMilliseconds
+    {
+        get => _autoAdvanceMilliseconds;
+        set
+        {
+            if (value is < 250) throw new ArgumentOutOfRangeException(nameof(value), "Carousel auto-advance interval must be at least 250 milliseconds.");
+            _autoAdvanceMilliseconds = value;
+            RestartAutoAdvance();
+        }
+    }
+    private int? _autoAdvanceMilliseconds;
+    public int CurrentIndex
+    {
+        get => _currentIndex;
+        set => SetCurrentIndex(value, notify: false);
+    }
+
+    public GeneratedAndroidCarouselControl()
+    {
+        var imagePanel = new Grid { ClipToBounds = true };
+        imagePanel.Children.Add(_slideContent);
+        _viewport.Child = imagePanel;
+        _frame.Children.Add(_previous);
+        Grid.SetColumn(_viewport, 1);
+        _frame.Children.Add(_viewport);
+        Grid.SetColumn(_next, 2);
+        _frame.Children.Add(_next);
+        AutomationProperties.SetName(_previous, "Previous carousel item");
+        AutomationProperties.SetName(_next, "Next carousel item");
+        _root.Children.Add(_frame);
+        _root.Children.Add(_indicators);
+        Content = _root;
+        _previous.Click += (_, _) => Navigate(-1);
+        _next.Click += (_, _) => Navigate(1);
+        _viewport.AddHandler(InputElement.PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel);
+        _viewport.AddHandler(InputElement.PointerReleasedEvent, OnPointerReleased, RoutingStrategies.Tunnel);
+        AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    private void RebuildSlides()
+    {
+        var slides = new List<Control>(_sources.Count);
+        _indicators.Children.Clear();
+        for (var index = 0; index < _sources.Count; index++)
+        {
+            var slide = new Grid { MinHeight = 220, HorizontalAlignment = HorizontalAlignment.Stretch };
+            var image = LoadImage?.Invoke(_sources[index]) ?? new TextBlock { Text = "Image could not be loaded." };
+            image.HorizontalAlignment = HorizontalAlignment.Stretch;
+            slide.Children.Add(image);
+            slides.Add(slide);
+            var indicator = new Button { Content = "○", MinWidth = 32, MinHeight = 32, Padding = new Thickness(0) };
+            AutomationProperties.SetName(indicator, $"Carousel item {index + 1}");
+            var capturedIndex = index;
+            indicator.Click += (_, _) => SetCurrentIndex(capturedIndex, notify: true);
+            _indicators.Children.Add(indicator);
+        }
+        _slides = slides;
+        UpdatePresentation();
+    }
+
+    private IReadOnlyList<Control> _slides = Array.Empty<Control>();
+
+    private void UpdatePresentation()
+    {
+        _slideContent.Content = _currentIndex >= 0 && _currentIndex < _slides.Count ? _slides[_currentIndex] : null;
+        _previous.IsEnabled = Loop || _currentIndex > 0;
+        _next.IsEnabled = Loop || _currentIndex + 1 < _sources.Count;
+        for (var index = 0; index < _indicators.Children.Count; index++)
+            if (_indicators.Children[index] is Button indicator) indicator.Content = index == _currentIndex ? "●" : "○";
+    }
+
+    private void SetCurrentIndex(int index, bool notify)
+    {
+        if (_sources.Count == 0) index = 0;
+        else index = Loop ? (index % _sources.Count + _sources.Count) % _sources.Count : Math.Clamp(index, 0, _sources.Count - 1);
+        var changed = index != _currentIndex;
+        _currentIndex = index;
+        UpdatePresentation();
+        if (notify && changed) CurrentItemChanged?.Invoke(this, _currentIndex);
+    }
+
+    private void Navigate(int delta)
+    {
+        if (_sources.Count == 0) return;
+        var next = _currentIndex + delta;
+        if (!Loop && (next < 0 || next >= _sources.Count)) return;
+        SetCurrentIndex(next, notify: true);
+    }
+
+    private void OnPointerPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (!args.GetCurrentPoint(_viewport).Properties.IsLeftButtonPressed) return;
+        _pointerStart = args.GetPosition(_viewport);
+        args.Pointer.Capture(_viewport);
+    }
+
+    private void OnPointerReleased(object? sender, PointerReleasedEventArgs args)
+    {
+        if (_pointerStart is not { } start) return;
+        var delta = args.GetPosition(_viewport).X - start.X;
+        _pointerStart = null;
+        args.Pointer.Capture(null);
+        if (Math.Abs(delta) >= 48) Navigate(delta < 0 ? 1 : -1);
+    }
+
+    private void OnKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Left) { Navigate(-1); args.Handled = true; }
+        else if (args.Key == Key.Right) { Navigate(1); args.Handled = true; }
+    }
+
+    private void RestartAutoAdvance()
+    {
+        _autoAdvanceTimer?.Stop();
+        _autoAdvanceTimer = null;
+        if (_autoAdvanceMilliseconds is not > 0 || _sources.Count < 2) return;
+        _autoAdvanceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(_autoAdvanceMilliseconds.Value) };
+        _autoAdvanceTimer.Tick += (_, _) =>
+        {
+            if (_currentIndex + 1 >= _sources.Count && !Loop) { _autoAdvanceTimer?.Stop(); return; }
+            Navigate(1);
+        };
+        _autoAdvanceTimer.Start();
+    }
+}
+
 internal static class AndroidDebugMode
 {
     public const bool Enabled = __XPSCRIPT_ANDROID_DEBUG__;
@@ -947,14 +1101,14 @@ public static class AndroidFormHost
                 }
 
                 if (editor is Avalonia.Controls.ProgressBar progressControl) progressControls[name] = progressControl;
-                if (type == "Carousel" && editor is TabControl carouselControl &&
+                if (type == "Carousel" && editor is GeneratedAndroidCarouselControl carouselControl &&
                     field.TryGetProperty("onChange", out var carouselChangeHandler) && carouselChangeHandler.ValueKind == JsonValueKind.String &&
                     !string.IsNullOrWhiteSpace(carouselChangeHandler.GetString()))
                 {
-                    carouselControl.SelectionChanged += (_, _) =>
+                    carouselControl.CurrentItemChanged += (_, selectedIndex) =>
                     {
-                        if (carouselControl.SelectedIndex < 0) return;
-                        DispatchFieldChange(name, carouselControl.SelectedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        if (selectedIndex < 0) return;
+                        DispatchFieldChange(name, selectedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
                     };
                 }
                 if (type == "FileField" && editor is Avalonia.Controls.Button fileButton)
@@ -1391,6 +1545,8 @@ public static class AndroidFormHost
                     continue;
                 }
                 if (!editors.TryGetValue(name, out var editor)) continue;
+                if (editor is GeneratedAndroidCarouselControl carousel && field.TryGetProperty("carouselIndex", out var carouselIndexValue) && carouselIndexValue.TryGetInt32(out var carouselIndex))
+                    carousel.CurrentIndex = carouselIndex;
                 var validationError = field.TryGetProperty("validationError", out var validationValue)
                     ? validationValue.GetString() ?? string.Empty
                     : string.Empty;
@@ -1910,18 +2066,26 @@ public static class AndroidFormHost
 
     private static Control CreateCarousel(JsonElement field)
     {
-        var carousel = new TabControl { MinHeight = 220, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var sources = field.TryGetProperty("carouselSources", out var sourceValues) && sourceValues.ValueKind == JsonValueKind.Array
             ? sourceValues.EnumerateArray().Select(source => source.GetString() ?? string.Empty).Where(source => source.Length > 0).ToArray()
             : Array.Empty<string>();
-        foreach (var source in sources)
+        var index = field.TryGetProperty("carouselIndex", out var indexValue) && indexValue.TryGetInt32(out var selectedIndex) ? selectedIndex : 0;
+        var loop = field.TryGetProperty("carouselLoop", out var loopValue) && loopValue.ValueKind == JsonValueKind.True;
+        var autoAdvance = field.TryGetProperty("carouselAutoAdvance", out var autoAdvanceValue) && autoAdvanceValue.TryGetInt32(out var interval) ? interval : (int?)null;
+        return new GeneratedAndroidCarouselControl
         {
-            var imageField = JsonSerializer.SerializeToElement(new { imageSource = source });
-            carousel.Items.Add(new TabItem { Header = (carousel.Items.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Content = CreateImage(imageField) });
-        }
-        if (field.TryGetProperty("carouselIndex", out var indexValue) && indexValue.TryGetInt32(out var index))
-            carousel.SelectedIndex = Math.Clamp(index, 0, Math.Max(0, carousel.Items.Count - 1));
-        return carousel;
+            MinHeight = 220,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            LoadImage = source =>
+            {
+                var imageField = JsonSerializer.SerializeToElement(new { imageSource = source });
+                return CreateImage(imageField);
+            },
+            Loop = loop,
+            AutoAdvanceMilliseconds = autoAdvance,
+            Sources = sources,
+            CurrentIndex = index
+        };
     }
 
     private static Control CreateImage(JsonElement field)
