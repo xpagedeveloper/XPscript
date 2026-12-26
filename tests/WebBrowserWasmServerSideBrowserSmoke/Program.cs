@@ -12,6 +12,7 @@ var serverOnly = args.Contains("--server-only", StringComparer.OrdinalIgnoreCase
 var readOnlyOnly = args.Contains("--readonly-only", StringComparer.OrdinalIgnoreCase);
 var searchOnly = args.Contains("--search-only", StringComparer.OrdinalIgnoreCase);
 var gridOnly = args.Contains("--grid-only", StringComparer.OrdinalIgnoreCase);
+var carouselOnly = args.Contains("--carousel-only", StringComparer.OrdinalIgnoreCase);
 try
 {
     Environment.SetEnvironmentVariable("XPSCRIPT_WEB_CONSOLE_ERRORS", "1");
@@ -167,6 +168,7 @@ End Function
     await File.WriteAllTextAsync(Path.Combine(root, "server-ui.xps"), """
 Public ResultField As Variant
 Public EventResultField As Variant
+Public CarouselEventResultField As Variant
 Public ButtonResultField As Variant
 Public ListEventResultField As Variant
 Public ListFocusResultField As Variant
@@ -188,6 +190,10 @@ Sub Index()
     Dim action As New UIText("action")
     Dim result As New UIText("result")
     Dim eventResult As New UIText("eventResult")
+    Dim slides As New UICarousel("slides")
+    Call slides.AddSource("data:image/png;base64,AA==")
+    Call slides.AddSource("data:image/png;base64,AQ==")
+    slides.OnChange = RecordCarouselChange
     Dim buttonResult As New UIText("buttonResult")
     Dim listEventResult As New UIText("listEventResult")
     Dim listFocusResult As New UIText("listFocusResult")
@@ -237,6 +243,7 @@ Sub Index()
     customers.OnKeyUp = RecordServerListKey
     Set ResultField = result
     Set EventResultField = eventResult
+    Set CarouselEventResultField = eventResult
     Set ButtonResultField = buttonResult
     Set ListEventResultField = listEventResult
     Set ListFocusResultField = listFocusResult
@@ -259,6 +266,7 @@ Sub Index()
     Call form.Add(action)
     Call form.Add(result)
     Call form.Add(eventResult)
+    Call form.Add(slides)
     eventResult.SelectedValue = "WAITING"
     Call form.Add(buttonResult)
     Call form.Add(listEventResult)
@@ -293,6 +301,9 @@ End Sub
 
 Sub RecordServerChange(evt As UIEventObject)
     EventResultField.SelectedValue = evt.EventType & ":" & evt.EventId & ":" & CStr(evt.EventValue)
+End Sub
+Sub RecordCarouselChange(evt As UIEventObject)
+    evt.Form.GetField("eventResult").SelectedValue = evt.EventType & ":" & evt.EventId & ":" & CStr(evt.EventValue)
 End Sub
 
 Sub RecordServerChoiceChange(evt As UIEventObject)
@@ -454,6 +465,8 @@ End Sub
         File.Copy(Path.Combine(root, "server-search-ui.xps"), Path.Combine(root, "index.xps"), overwrite: true);
     else if (gridOnly)
         File.Copy(Path.Combine(root, "server-grid-ui.xps"), Path.Combine(root, "index.xps"), overwrite: true);
+    else if (carouselOnly)
+        File.Copy(Path.Combine(root, "server-ui.xps"), Path.Combine(root, "index.xps"), overwrite: true);
     else if (serverOnly)
         File.Copy(Path.Combine(root, "server-ui.xps"), Path.Combine(root, "index.xps"), overwrite: true);
     await using var dispatcher = new XpsWebDispatcher(root, new XpsWebCompilationCacheOptions { EnablePersistentCache = false, ConfigurationIdentity = "wasm-serverside-browser" });
@@ -481,7 +494,7 @@ End Sub
     page.PageError += (_, error) => errors.Add(error);
     page.Response += (_, response) => { if (response.Status >= 400) Console.WriteLine($"HTTP_ERROR {response.Status} {response.Url}"); };
     await page.RouteAsync("**/favicon.ico", route => route.FulfillAsync(new() { Status = 204 }));
-    if (!serverOnly && !readOnlyOnly && !searchOnly && !gridOnly)
+    if (!serverOnly && !readOnlyOnly && !searchOnly && !gridOnly && !carouselOnly)
     {
     await page.GotoAsync(address + "/", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 30000 });
     var gridAction = page.Locator("button[data-component-id='gridAction']");
@@ -615,7 +628,7 @@ End Sub
     Console.WriteLine("WASM_SERVERSIDE_EVENT_OK");
     }
 
-    await page.GotoAsync(address + (serverOnly || readOnlyOnly || searchOnly || gridOnly ? "/" : "/server-ui.xps"), new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 30000 });
+    await page.GotoAsync(address + (serverOnly || readOnlyOnly || searchOnly || gridOnly || carouselOnly ? "/" : "/server-ui.xps"), new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 30000 });
     if (gridOnly)
     {
         var childAction = page.Locator("button[data-xps-button='childAction']");
@@ -639,6 +652,18 @@ End Sub
         Console.WriteLine("SERVER_WEB_GRID_CHILD_EVENT_OK");
         if (errors.Count != 0) throw new Exception("Server-rendered grid state browser errors: " + string.Join(" | ", errors));
         Console.WriteLine("SERVER_WEB_GRID_INHERITED_STATE_OK");
+        return;
+    }
+    if (carouselOnly)
+    {
+        var carousel = page.Locator("[data-carousel='slides']");
+        await carousel.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 30000 });
+        await carousel.Locator(".xpscript-uiform-carousel-next").ClickAsync();
+        if (await carousel.GetAttributeAsync("data-carousel-index") != "1") throw new Exception("Server carousel did not advance to its next slide: " + await carousel.EvaluateAsync<string>("element => element.outerHTML") + " errors=" + string.Join(" | ", errors));
+        await carousel.Locator(".xpscript-uiform-carousel-next").ClickAsync();
+        if (await carousel.GetAttributeAsync("data-carousel-index") != "1") throw new Exception("Server carousel did not keep its zero-based selected index.");
+        if (errors.Count != 0) throw new Exception("Server carousel browser errors: " + string.Join(" | ", errors));
+        Console.WriteLine("SERVER_WEB_CAROUSEL_ON_CHANGE_OK");
         return;
     }
     if (searchOnly)

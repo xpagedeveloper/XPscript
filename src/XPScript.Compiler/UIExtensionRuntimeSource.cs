@@ -2689,6 +2689,27 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
                 case "Card":
                 case "Panel": html.Append("<div class=\"xpscript-uiform-container xpscript-uiform-").Append(field.Type.ToLowerInvariant()).Append("\"><div class=\"xpscript-uiform-container-children\"></div></div>"); break;
                 case "ScrollView": html.Append("<div class=\"xpscript-uiform-container xpscript-uiform-scrollview\" style=\"max-height:320px;overflow:auto\"><div class=\"xpscript-uiform-container-children\"></div></div>"); break;
+                case "Carousel":
+                    var carouselId = "xps_carousel_" + name;
+                    var carouselLoop = field.CarouselLoop ? "true" : "false";
+                    var renderedCarouselIndex = Math.Clamp(field.CarouselIndex, 0, Math.Max(0, field.CarouselSources.Count - 1));
+                    var carouselAutoAdvance = field.CarouselAutoAdvanceMilliseconds.GetValueOrDefault();
+                    html.Append("<div class=\"xpscript-uiform-carousel\" id=\"").Append(carouselId).Append("\" data-carousel=\"").Append(name)
+                        .Append("\" data-carousel-loop=\"").Append(carouselLoop).Append("\" data-carousel-auto-advance=\"")
+                        .Append(carouselAutoAdvance.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\" data-carousel-index=\"")
+                        .Append(renderedCarouselIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\">");
+                    for (var slideIndex = 0; slideIndex < field.CarouselSources.Count; slideIndex++)
+                    {
+                        html.Append("<img class=\"xpscript-uiform-carousel-slide\" data-carousel-index=\"")
+                            .Append(slideIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\" src=\"")
+                            .Append(System.Net.WebUtility.HtmlEncode(field.CarouselSources[slideIndex]))
+                            .Append("\" alt=\"").Append(label).Append("\" style=\"max-width:100%;max-height:320px;object-fit:contain;")
+                            .Append(slideIndex == renderedCarouselIndex ? "display:block" : "display:none").Append("\">");
+                    }
+                    html.Append("<button type=\"button\" class=\"xpscript-uiform-carousel-prev\" data-carousel-action=\"previous\" aria-label=\"Previous slide\"").Append(disabled).Append(">Previous</button>")
+                        .Append("<button type=\"button\" class=\"xpscript-uiform-carousel-next\" data-carousel-action=\"next\" aria-label=\"Next slide\"").Append(disabled).Append(">Next</button>")
+                        .Append("</div><input type=\"hidden\" name=\"").Append(name).Append("\" value=\"").Append(renderedCarouselIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\">");
+                    break;
                 case "EmailField": html.Append("<input type=\"email\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(length).Append(">"); break;
                 case "UrlField": html.Append("<input type=\"url\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(length).Append(">"); break;
                 case "PasswordField": html.Append("<input type=\"password\" autocomplete=\"new-password\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(disabled).Append(required).Append(length).Append(">"); break;
@@ -2892,7 +2913,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         "value=JSON.stringify({clickedIndex:Number(row.dataset.rowIndex),selectedIndexes:indexes});}" +
         "if(target.type==='checkbox'&&target.name){const group=target.closest('[data-xps-checkbox-group]');value=group?JSON.stringify(new FormData(f).getAll(target.name)):String(target.checked);}const token=ev[n+'|'+(table?'row':'')+type]||ev[n+'|'+type];if(!token)return;if(type==='contextmenu')e.preventDefault();if(type==='click'&&target.tagName==='BUTTON')e.preventDefault();const d=new FormData(f);d.set('__xps_uiform_event',token);d.set('__xps_uiform_event_value',value);const r=await fetch(location.href,{method:'POST',body:d,credentials:'same-origin',headers:{'X-XPScript-Event':'1'}});if(r.ok)await apply(await r.json());}" +
         "const searchTimers=new WeakMap();f.addEventListener('input',e=>{const target=e.target,n=target.name;if(!n||!ev[n+'|search']||target.matches(':disabled,[disabled]'))return;clearTimeout(searchTimers.get(target));searchTimers.set(target,setTimeout(()=>send({target,preventDefault(){}},'search'),180));},true);" +
-        "for(const [dom,name] of [['click','click'],['dblclick','dblclick'],['contextmenu','contextmenu'],['focusin','focusin'],['focusout','focusout'],['keydown','keydown'],['keyup','keyup'],['change','change']])f.addEventListener(dom,e=>send(e,name));})();</script>";
+        "function moveCarousel(button){const root=button.closest('[data-carousel]');if(!root)return false;const slides=[...root.querySelectorAll('.xpscript-uiform-carousel-slide')];let index=Number(root.dataset.carouselIndex)||0;const next=index+(button.dataset.carouselAction==='next'?1:-1),loop=root.dataset.carouselLoop==='true';if(next<0)index=loop?slides.length-1:0;else if(next>=slides.length)index=loop?0:slides.length-1;else index=next;if(index===Number(root.dataset.carouselIndex))return true;root.dataset.carouselIndex=String(index);slides.forEach((slide,i)=>slide.style.display=i===index?'block':'none');const input=f.querySelector('input[name=\"'+CSS.escape(root.dataset.carousel)+'\"]');if(input)input.value=String(index);if(ev[root.dataset.carousel+'|change']){const d=new FormData(f);d.set('__xps_uiform_event','change:'+root.dataset.carousel);d.set('__xps_uiform_event_value',String(index));fetch(location.href,{method:'POST',body:d,credentials:'same-origin',headers:{'X-XPScript-Event':'1'}});}return true;}f.addEventListener('click',e=>{const button=e.target.closest('[data-carousel-action]');if(button){e.preventDefault();e.stopPropagation();moveCarousel(button);}},true);for(const [dom,name] of [['click','click'],['dblclick','dblclick'],['contextmenu','contextmenu'],['focusin','focusin'],['focusout','focusout'],['keydown','keydown'],['keyup','keyup'],['change','change']])f.addEventListener(dom,e=>send(e,name));})();</script>";
 
     private static string BuildWebControlStyle(XPScriptUIField field)
     {
