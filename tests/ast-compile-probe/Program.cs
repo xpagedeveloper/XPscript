@@ -323,6 +323,17 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidProgressAccessibilityContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android progress accessibility label contract is missing: " + androidProgressAccessibilityContract);
     Console.WriteLine("AST_ANDROID_PROGRESS_ACCESSIBLE_LABELS_OK");
+    foreach (var androidProgressUpdateContract in new[]
+    {
+        "if (type == \"ProgressBar\")",
+        "if (field.TryGetProperty(\"progressValue\", out var progressValue) && progressValue.TryGetDouble(out var progress))",
+        "if (field.TryGetProperty(\"progressIndeterminate\", out var indeterminate))",
+        "else if (type == \"ActivityIndicator\" && field.TryGetProperty(\"activityRunning\", out var running))",
+        "progressControl.IsVisible = running.ValueKind != JsonValueKind.False;"
+    })
+        if (!androidHost.Contains(androidProgressUpdateContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android progress callback update contract is missing: " + androidProgressUpdateContract);
+    Console.WriteLine("AST_ANDROID_PROGRESS_CALLBACK_STATE_OK");
     foreach (var androidValidationAccessibilityContract in new[]
     {
         "AutomationProperties.SetLiveSetting(validationBlock, AutomationLiveSetting.Polite);",

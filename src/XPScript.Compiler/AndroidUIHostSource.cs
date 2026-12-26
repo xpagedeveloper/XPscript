@@ -1607,12 +1607,18 @@ public static class AndroidFormHost
                 if (name.Length == 0) continue;
                 if (progressControls.TryGetValue(name, out var progressControl))
                 {
-                    if (field.TryGetProperty("progressValue", out var progressValue) && progressValue.TryGetDouble(out var progress))
-                        progressControl.Value = Math.Clamp(progress, 0, 1);
-                    if (field.TryGetProperty("progressIndeterminate", out var indeterminate))
-                        progressControl.IsIndeterminate = indeterminate.ValueKind == JsonValueKind.True;
-                    if (field.TryGetProperty("activityRunning", out var running))
+                    var type = field.TryGetProperty("type", out var typeValue) ? typeValue.GetString() ?? string.Empty : string.Empty;
+                    if (type == "ProgressBar")
+                    {
+                        if (field.TryGetProperty("progressValue", out var progressValue) && progressValue.TryGetDouble(out var progress))
+                            progressControl.Value = Math.Clamp(progress, 0, 1);
+                        if (field.TryGetProperty("progressIndeterminate", out var indeterminate))
+                            progressControl.IsIndeterminate = indeterminate.ValueKind == JsonValueKind.True;
+                    }
+                    else if (type == "ActivityIndicator" && field.TryGetProperty("activityRunning", out var running))
+                    {
                         progressControl.IsVisible = running.ValueKind != JsonValueKind.False;
+                    }
                     continue;
                 }
                 if (!editors.TryGetValue(name, out var editor)) continue;
