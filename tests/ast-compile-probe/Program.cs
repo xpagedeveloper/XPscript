@@ -221,6 +221,14 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidTemporalFieldContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android temporal/color field contract is missing: " + androidTemporalFieldContract);
     Console.WriteLine("AST_ANDROID_TEMPORAL_FIELDS_OK");
+    var gridRegistrationStart = androidHost.IndexOf("foreach (var gridDefinition in grids.EnumerateArray())", StringComparison.Ordinal);
+    var gridAttachmentStart = gridRegistrationStart < 0 ? -1 : androidHost.IndexOf("foreach (var gridDefinition in grids.EnumerateArray())", gridRegistrationStart + 1, StringComparison.Ordinal);
+    var gridFieldStart = gridAttachmentStart < 0 ? -1 : androidHost.IndexOf("foreach (var field in fields)", gridAttachmentStart, StringComparison.Ordinal);
+    if (gridRegistrationStart < 0 || gridAttachmentStart <= gridRegistrationStart || gridFieldStart <= gridAttachmentStart ||
+        !androidHost.Contains("var grid = gridId.Length > 0 && componentGrids.TryGetValue(gridId, out var registeredGrid) ? registeredGrid : null;", StringComparison.Ordinal) ||
+        !androidHost.Contains("if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))", StringComparison.Ordinal))
+        throw new InvalidOperationException("Android nested-grid attachment must occur after all component grids have been registered.");
+    Console.WriteLine("AST_ANDROID_NESTED_GRID_ORDER_INDEPENDENT_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",

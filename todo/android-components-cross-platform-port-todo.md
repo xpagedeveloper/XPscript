@@ -203,13 +203,15 @@ För varje komponent:
 
 - [x] `AddCard(name[, label])`.
 - [x] `AddPanel(name[, label])`.
-- [ ] Nested child composition på alla plattformar.
+- [x] Android nested panel/scroll children and nested grids attach by parent ID; grid attach order is covered by source probe.
+- [ ] Runtime composition and nested-grid layout still need device verification; cross-platform parity remains open.
 - [ ] Padding, border, background, theme, visibility/enabled och responsive layout.
 
 ### ScrollView
 
 - [x] `AddScrollView(name[, label])` med bounded Android-rendering.
-- [ ] Nested child composition och regler mot obounded/nested scrolling.
+- [x] Android parent-ID child composition.
+- [ ] Rules against unbounded/nested scrolling and runtime layout verification.
 - [ ] Desktop/web scrolling, keyboard, touch, focus och accessibility.
 
 ### Tab, Grid, Button och bildinnehåll
