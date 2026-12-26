@@ -1960,20 +1960,26 @@ public static class AndroidFormHost
 
     private static Control CreateNumberField(JsonElement field)
     {
-        var minimum = ReadNumber(field, "minimum", -double.MaxValue);
-        var maximum = ReadNumber(field, "maximum", double.MaxValue);
-        if (maximum <= minimum) maximum = minimum + 1;
+        var minimum = ReadDecimal(field, "minimum", decimal.MinValue);
+        var maximum = ReadDecimal(field, "maximum", decimal.MaxValue);
+        if (maximum <= minimum && minimum < decimal.MaxValue) maximum = minimum + 1;
+        if (maximum < minimum) minimum = maximum;
         var editor = new NumericUpDown
         {
-            Minimum = (decimal)Math.Max(minimum, (double)decimal.MinValue),
-            Maximum = (decimal)Math.Min(maximum, (double)decimal.MaxValue),
-            Increment = (decimal)Math.Max(ReadNumber(field, "step", 1), double.Epsilon),
+            Minimum = minimum,
+            Maximum = maximum,
+            Increment = 1m,
             CornerRadius = new CornerRadius(field.TryGetProperty("cornerRadius", out var radius) && radius.TryGetDouble(out var value) ? value : 0)
         };
         if (field.TryGetProperty("value", out var currentValue) && currentValue.TryGetDecimal(out var current))
             editor.Value = Math.Clamp(current, editor.Minimum, editor.Maximum);
         return editor;
     }
+
+    private static decimal ReadDecimal(JsonElement element, string propertyName, decimal fallback)
+        => element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number)
+            ? number
+            : fallback;
 
     private static double ReadNumber(JsonElement element, string propertyName, double fallback)
     {

@@ -140,7 +140,9 @@ För varje komponent:
 - [x] `AddNumberField(name, label)` / Number, Decimal, Currency type mapping to Android `NumericUpDown`.
 - [x] Android AST-host använder `NumericUpDown` för Number/Decimal/Currency med min/max/step, initialvärde och change-event.
 - [x] Numeriskt startvärde clampas till min/max; min/max/step och invariant eventvärde täcks av source probe.
-- [ ] Precision, invalid input, locale och typed JSON binding.
+- [x] Android reads decimal limits and starting values as `decimal` directly,
+  avoiding overflow and precision loss from an intermediate `double`.
+- [ ] Precision, invalid input, locale and typed JSON binding across all hosts.
 - [ ] Locale, keyboard/input mode och binding.
 
 ### Date / Time / DateTime ranges

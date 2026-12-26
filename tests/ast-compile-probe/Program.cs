@@ -189,9 +189,9 @@ if (args.Contains("--android-component-events-source-only"))
         "checkBox.IsCheckedChanged += (_, _) => DispatchFieldChange(name, checkBox.IsChecked == true ? \"true\" : \"false\")",
         "toggleSwitch.IsCheckedChanged += (_, _) => DispatchFieldChange(name, toggleSwitch.IsChecked == true ? \"true\" : \"false\")",
         "NumericUpDown numericEditor => numericEditor.Value",
-        "var minimum = ReadNumber(field, \"minimum\", -double.MaxValue);",
-        "var maximum = ReadNumber(field, \"maximum\", double.MaxValue);",
-        "Increment = (decimal)Math.Max(ReadNumber(field, \"step\", 1), double.Epsilon)",
+        "var minimum = ReadDecimal(field, \"minimum\", decimal.MinValue);",
+        "var maximum = ReadDecimal(field, \"maximum\", decimal.MaxValue);",
+        "Increment = 1m,",
         "editor.Value = Math.Clamp(current, editor.Minimum, editor.Maximum);",
         "if (editor is NumericUpDown numericEditor)",
         "numericEditor.ValueChanged += (_, _) => DispatchFieldChange(name, numericEditor.Value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);",
@@ -286,6 +286,19 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidFieldFocusAccessibilityContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android field focus/accessibility contract is missing: " + androidFieldFocusAccessibilityContract);
     Console.WriteLine("AST_ANDROID_FIELD_FOCUS_ACCESSIBILITY_OK");
+    foreach (var androidDecimalFieldContract in new[]
+    {
+        "var minimum = ReadDecimal(field, \"minimum\", decimal.MinValue);",
+        "var maximum = ReadDecimal(field, \"maximum\", decimal.MaxValue);",
+        "Minimum = minimum,",
+        "Maximum = maximum,",
+        "Increment = 1m,",
+        "currentValue.TryGetDecimal(out var current)",
+        "private static decimal ReadDecimal(JsonElement element, string propertyName, decimal fallback)"
+    })
+        if (!androidHost.Contains(androidDecimalFieldContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android decimal field contract is missing: " + androidDecimalFieldContract);
+    Console.WriteLine("AST_ANDROID_DECIMAL_FIELD_BOUNDS_OK");
     foreach (var androidListViewEmptyContract in new[]
     {
         "Text = \"No items.\"",
