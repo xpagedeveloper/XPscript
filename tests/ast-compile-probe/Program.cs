@@ -294,6 +294,16 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidValidationAccessibilityContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android validation accessibility contract is missing: " + androidValidationAccessibilityContract);
     Console.WriteLine("AST_ANDROID_VALIDATION_ACCESSIBILITY_OK");
+    foreach (var androidFocusFirstErrorContract in new[]
+    {
+        "var focusFirstError = !action.RootElement.TryGetProperty(\"focusFirstError\", out var focusFirstErrorValue) || focusFirstErrorValue.ValueKind != JsonValueKind.False;",
+        "if (hasValidationErrors && focusFirstError)",
+        "if (fieldName.Length == 0 || !validationErrors.TryGetValue(fieldName, out var errorBlock) || !errorBlock.IsVisible) continue;",
+        "invalidEditor.Focus();"
+    })
+        if (!androidHost.Contains(androidFocusFirstErrorContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android first-validation-error focus contract is missing: " + androidFocusFirstErrorContract);
+    Console.WriteLine("AST_ANDROID_FOCUS_FIRST_VALIDATION_ERROR_OK");
     foreach (var androidUnsupportedComponentContract in new[]
     {
         "\"Map\" => CreateUnsupportedComponent(\"Map is not available in the Android UIForm host.\")",

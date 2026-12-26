@@ -123,8 +123,9 @@ För varje komponent:
 - [x] Placeholder, tooltip och deras reaktiva uppdatering hanteras i Android-hosten och täcks av source probe.
 - [x] Android control accessible name follows the field label and reactive label changes; covered by source probe.
 - [>] Email/URL/tel virtual keyboard content types and accessible field labels
-  are set by the generated host. Focus traversal, keyboard order, validation
-  announcements and device-level semantics remain open.
+  are set by the generated host. First-invalid-field focus after rejected
+  submit now follows `FocusFirstError`; focus traversal, keyboard order,
+  validation announcements and device-level semantics remain open.
 
 ### TextArea
 

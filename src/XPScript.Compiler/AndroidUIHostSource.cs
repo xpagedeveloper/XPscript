@@ -1457,8 +1457,23 @@ public static class AndroidFormHost
                     {
                         var state = eventCallback("submit:OK", submittedValues);
                         using var action = JsonDocument.Parse(state);
-                        ApplyActionState(state, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
-                        if (!action.RootElement.TryGetProperty("accepted", out var accepted) || accepted.ValueKind != JsonValueKind.True) return;
+                        var hasValidationErrors = ApplyActionState(state, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                        if (!action.RootElement.TryGetProperty("accepted", out var accepted) || accepted.ValueKind != JsonValueKind.True)
+                        {
+                            var focusFirstError = !action.RootElement.TryGetProperty("focusFirstError", out var focusFirstErrorValue) || focusFirstErrorValue.ValueKind != JsonValueKind.False;
+                            if (hasValidationErrors && focusFirstError)
+                            {
+                                foreach (var field in fields)
+                                {
+                                    var fieldName = field.GetProperty("name").GetString() ?? string.Empty;
+                                    if (fieldName.Length == 0 || !validationErrors.TryGetValue(fieldName, out var errorBlock) || !errorBlock.IsVisible) continue;
+                                    if (editors.TryGetValue(fieldName, out var invalidEditor) && invalidEditor.IsVisible && invalidEditor.IsEnabled && invalidEditor.Focusable)
+                                        invalidEditor.Focus();
+                                    break;
+                                }
+                            }
+                            return;
+                        }
                     }
                     catch (Exception exception)
                     {
