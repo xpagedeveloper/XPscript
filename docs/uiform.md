@@ -239,10 +239,19 @@ End Sub
 
 `UIForm.CornerRadius` is propagated to existing and subsequently added fields and buttons. `DefaultControlWidth`, `DefaultControlHeight`, `DefaultFont` and `DefaultFontSize` work the same way. UI components and `UIButton` expose `CornerRadius`, `Width`, `Height`, `Font` and `FontSize` as read/write properties. Dimensions and font sizes must be greater than 0 and no greater than 10000; `CornerRadius` must be between 0 and 1000. `Nothing` clears an optional dimension or font size.
 
-`UIButton.Result` is the string returned by a form action. It defaults to the
-button ID; set it when the application needs a separate result value. Browser-
-WASM publishes the result and current form values in the
-`xpscript:form-result` event after the button's `OnClick` handler completes.
+`UIButton.Result` is the string returned when a button completes a form. It
+defaults to the button ID; set it when the application needs a separate result
+value. A button with `OnClick` is an event action and leaves the form open.
+An unhandled button completes the form and Browser-WASM publishes the result
+and current field values in `xpscript:form-result`.
+
+```xpscript
+Dim form As New UIForm("Appointment")
+Dim save As New UIButton("save")
+save.Label = "Save appointment"
+save.Result = "appointment-saved"
+Call form.Add(save)
+```
 
 ## Fields
 

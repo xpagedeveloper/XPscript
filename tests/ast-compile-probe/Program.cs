@@ -2517,6 +2517,8 @@ if (args.Contains("--uiform-component-construction-only"))
     if (!validSource.Contains("Call scroll.Add(scrollChild)", StringComparison.Ordinal))
         throw new InvalidOperationException("The strict UI component fixture must attach a child to UIScrollView.");
     var desktopUiBridgeSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
+    var sharedUiRuntimeSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    var eventDispatcherSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs"));
     var desktopFormHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
     var browserUiSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
     var uiCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
@@ -2524,9 +2526,13 @@ if (args.Contains("--uiform-component-construction-only"))
     var browserActionDispatch = browserUiSource.IndexOf("await dispatchUiEvent(`button:${definition.name||''}`,JSON.stringify(collectValues()))", browserActionStart, StringComparison.Ordinal);
     var browserResultPublish = browserUiSource.IndexOf("publishResult(actionResult)", browserActionDispatch, StringComparison.Ordinal);
     if (!uiCatalog.Contains("new AstNativeObjectSurface.Member(\"UIButton\", \"Result\", \"string\"", StringComparison.Ordinal) ||
+        !desktopUiBridgeSource.Contains("result = button.Result.Length > 0 ? button.Result : button.Name", StringComparison.Ordinal) ||
+        !eventDispatcherSource.Contains("result = button.Result.Length > 0 ? button.Result : button.Name", StringComparison.Ordinal) ||
+        !sharedUiRuntimeSource.Contains("var result = System.Net.WebUtility.HtmlEncode(button.Result.Length > 0 ? button.Result : button.Name)", StringComparison.Ordinal) ||
         browserActionStart < 0 || browserActionDispatch <= browserActionStart || browserResultPublish <= browserActionDispatch ||
         !browserUiSource.Contains("const payload={result,values:collectValues()}", StringComparison.Ordinal))
-        throw new InvalidOperationException("Browser-WASM UIButton.Result must be exposed and published after its event handler with current form values.");
+        throw new InvalidOperationException("UIButton.Result must be exposed and preserved by desktop, Android, server web and Browser-WASM result paths.");
+    Console.WriteLine("AST_UI_BUTTON_RESULT_CROSS_HOST_SERIALIZATION_OK");
     Console.WriteLine("AST_UI_BUTTON_RESULT_PUBLISH_ORDER_OK");
     if (!validSource.Contains("progress.Value = 0.65", StringComparison.Ordinal) ||
         !validSource.Contains("indeterminate.IsIndeterminate = True", StringComparison.Ordinal) ||
