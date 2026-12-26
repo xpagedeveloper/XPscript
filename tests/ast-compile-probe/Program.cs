@@ -46,8 +46,14 @@ if (args.Contains("--ui-component-sizing-only"))
         "if(Number(grid.height)>0)node.style.height=String(grid.height)+'px'",
         "if(Number(field.width)>0)e.style.width=String(field.width)+'px'",
         "if(Number(field.height)>0)e.style.height=String(field.height)+'px'",
+        "if(field.font)e.style.fontFamily=String(field.font)",
+        "if(Number(field.fontSize)>0)e.style.fontSize=String(field.fontSize)+'px'",
         "if(Number(field.width)>0)wrap.style.width=String(field.width)+'px'",
-        "if(Number(field.height)>0)wrap.style.height=String(field.height)+'px'"
+        "if(Number(field.height)>0)wrap.style.height=String(field.height)+'px'",
+        "if(field.font)wrap.style.fontFamily=String(field.font)",
+        "if(Number(field.fontSize)>0)wrap.style.fontSize=String(field.fontSize)+'px'",
+        "if(definition.font)button.style.fontFamily=String(definition.font)",
+        "if(Number(definition.fontSize)>0)button.style.fontSize=String(definition.fontSize)+'px'"
     })
         if (!browserSource.Contains(sizingContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Browser-WASM UI component sizing renderer is missing: " + sizingContract);

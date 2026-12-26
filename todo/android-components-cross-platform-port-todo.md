@@ -298,6 +298,9 @@ För varje komponent:
   check actual padding/background/radius; Runtime FullTest checks AST surface
   and host wiring.
 - [ ] Border style, theme and responsive layout parity.
+- [x] Browser-WASM applies shared component `Font` and `FontSize` to field
+  wrappers, containers, grids and action buttons. The strict sizing probe guards
+  those renderer paths; the Browser-WASM generated-module smoke remains green.
 
 ### ScrollView
 
