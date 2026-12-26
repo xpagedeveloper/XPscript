@@ -141,6 +141,10 @@ if (args.Contains("--android-listview-source-only"))
         !androidHost.Contains("selectedIndexes.Where(index => index >= 0 && index < rows.Count).Distinct()", StringComparison.Ordinal) ||
         !androidHost.Contains("foreach (var index in validIndexes) list.SelectedItems?.Add(index)", StringComparison.Ordinal) ||
         !androidHost.Contains("list.SelectedIndex = validIndexes[0]", StringComparison.Ordinal) ||
+        !androidHost.Contains("var label = separator >= 0 ? columns[index][(separator + 1)..] : columns[index];", StringComparison.Ordinal) ||
+        !androidHost.Contains("header.Children.Add(new TextBlock { Text = label, FontWeight = FontWeight.Bold, Margin = new Thickness(6) });", StringComparison.Ordinal) ||
+        !androidHost.Contains("panel.Children.Add(header);", StringComparison.Ordinal) ||
+        !androidHost.Contains("panel.Children.Add(list);", StringComparison.Ordinal) ||
         !androidHost.Contains("ancestorEnabled", StringComparison.Ordinal) ||
         !androidHost.Contains("ancestorVisible", StringComparison.Ordinal) ||
         !androidHost.Contains("InputElement.SetIsHoldingEnabled(listBox, true)", StringComparison.Ordinal) ||

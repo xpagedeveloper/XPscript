@@ -1880,6 +1880,17 @@ public static class AndroidFormHost
 
     private static Control CreateListViewControl(IReadOnlyList<JsonElement> rows, IReadOnlyList<string> columns, bool multiSelect, IReadOnlyList<int> selectedIndexes)
     {
+        var panel = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), RowSpacing = 2 };
+        var header = new Grid { ColumnSpacing = 8 };
+        for (var index = 0; index < columns.Count; index++)
+        {
+            header.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            var separator = columns[index].IndexOf('|');
+            var label = separator >= 0 ? columns[index][(separator + 1)..] : columns[index];
+            header.Children.Add(new TextBlock { Text = label, FontWeight = FontWeight.Bold, Margin = new Thickness(6) });
+            Grid.SetColumn(header.Children[^1], index);
+        }
+        panel.Children.Add(header);
         var list = new ListBox
         {
             ItemsSource = Enumerable.Range(0, rows.Count).ToArray(),
@@ -1909,7 +1920,9 @@ public static class AndroidFormHost
         {
             list.SelectedIndex = validIndexes[0];
         }
-        return list;
+        Grid.SetRow(list, 1);
+        panel.Children.Add(list);
+        return panel;
     }
 
     private static Control CreateAudio(JsonElement field)
