@@ -73,6 +73,11 @@ if (args.Contains("--headless-uiform-lifecycle-date-time", StringComparer.Ordina
     await RunHeadlessUIFormLifecycleDateTimeProbe();
     return;
 }
+if (args.Contains("--headless-uiform-lifecycle-color", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormLifecycleColorProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -777,6 +782,41 @@ async Task RunHeadlessUIFormLifecycleDateTimeProbe()
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_DATE_TIME_PICKERS_OK");
+}
+
+async Task RunHeadlessUIFormLifecycleColorProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string instanceId = "headless-uiform-lifecycle-color";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-color","title":"Color","fields":[{"name":"color","label":"Color","type":"ColorField","value":"#112233"}]}""";
+    var changed = string.Empty;
+    DesktopApplicationHost.EnsureStarted();
+    DesktopFormLifecycleHost.Show(request, (token, value) => { if (token == "change:color") changed = value; return "{}"; });
+    Window? window = null;
+    for (var attempt = 0; attempt < 50 && window is null; attempt++)
+    {
+        await Task.Delay(20);
+        window = DesktopFormLifecycleHost.GetWindowForTests(instanceId);
+    }
+    if (window is null) throw new InvalidOperationException("Desktop modeless ColorField window was not created.");
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var editor = window.GetVisualDescendants().OfType<DesktopColorFieldEditor>().SingleOrDefault()
+            ?? throw new InvalidOperationException("Modeless ColorField did not render the shared picker control.");
+        if (editor.ValueEditor.Text != "#112233" || AutomationProperties.GetName(editor.PreviewButton) != "Choose color #112233")
+            throw new InvalidOperationException("Modeless ColorField initial value or accessible picker name was lost.");
+        editor.PreviewButton.Focus();
+        editor.PreviewButton.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Down, KeyModifiers = KeyModifiers.Alt });
+        if (!editor.PickerPopup.IsOpen) throw new InvalidOperationException("Modeless ColorField picker did not open from the keyboard.");
+        if (changed != "#112233") throw new InvalidOperationException("Modeless ColorField initial popup callback did not preserve the current value.");
+        var swatch = editor.Swatches.Children.OfType<Button>().First(button => AutomationProperties.GetName(button) == "Select #FF0000");
+        swatch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (editor.ValueEditor.Text != "#FF0000")
+            throw new InvalidOperationException($"Modeless ColorField swatch selection or change event failed: value={editor.ValueEditor.Text}; callback={changed}.");
+        window.Close();
+    });
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_COLOR_PICKER_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()

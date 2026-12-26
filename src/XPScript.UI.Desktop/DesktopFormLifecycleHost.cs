@@ -151,6 +151,7 @@ public static class DesktopFormLifecycleHost
                         case TextBox text: text.Text = value.GetString() ?? string.Empty; break;
                         case ComboBox combo: combo.Text = value.GetString() ?? string.Empty; break;
                         case CheckBox check: check.IsChecked = value.GetString()?.Equals("true", StringComparison.OrdinalIgnoreCase) == true; break;
+                        case DesktopColorFieldEditor colorEditor: colorEditor.ValueEditor.Text = value.GetString() ?? string.Empty; break;
                         case CalendarDatePicker datePicker:
                             datePicker.SelectedDate = DateTime.TryParseExact(value.GetString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var selectedDate) ? selectedDate.Date : null;
                             break;
@@ -299,6 +300,7 @@ public static class DesktopFormLifecycleHost
                     case ComboBox combo: combo.SelectionChanged += (_, _) => Fire(); break;
                     case ListBox list: list.SelectionChanged += (_, _) => Fire(); break;
                     case CheckBox check: check.Click += (_, _) => Fire(); break;
+                    case DesktopColorFieldEditor colorEditor: colorEditor.ValueChanged += (_, _) => Fire(); break;
                     case CalendarDatePicker date: date.PropertyChanged += (_, args) => { if (args.Property == CalendarDatePicker.SelectedDateProperty) Fire(); }; break;
                     case TimePicker time: time.SelectedTimeChanged += (_, _) => Fire(); break;
                     case StackPanel { Children.Count: 2 } dateTime when dateTime.Children[0] is CalendarDatePicker date && dateTime.Children[1] is TimePicker time:
@@ -378,6 +380,8 @@ public static class DesktopFormLifecycleHost
         if (type.Equals("WebView", StringComparison.OrdinalIgnoreCase)) return DesktopWebViewHost.Create(instanceId, name, Read(field, "webViewSource", "about:blank"), Read(field, "webViewHtml", string.Empty), Read(field, "webViewUserAgent", string.Empty), Read(field, "webViewBackground", string.Empty));
         if (type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase))
             return new CheckBox { Content = label, IsChecked = value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1", IsEnabled = enabled };
+        if (type.Equals("ColorField", StringComparison.OrdinalIgnoreCase))
+            return DesktopColorFieldEditor.Create(value);
         if (type.Equals("DateField", StringComparison.OrdinalIgnoreCase))
         {
             var picker = new CalendarDatePicker { IsEnabled = enabled };
@@ -467,6 +471,7 @@ public static class DesktopFormLifecycleHost
     private static string ReadEditor(Control editor) => editor switch
     {
         TextBox text => text.Text ?? string.Empty,
+        DesktopColorFieldEditor color => color.ValueEditor.Text ?? string.Empty,
         CalendarDatePicker date => date.SelectedDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
         TimePicker time => time.SelectedTime?.ToString("hh\\:mm\\:ss", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
         StackPanel { Children.Count: 2 } dateTime when dateTime.Children[0] is CalendarDatePicker date && dateTime.Children[1] is TimePicker time

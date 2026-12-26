@@ -203,10 +203,11 @@ För varje komponent:
 - [x] Android date/time/datetime/month/week/color editor mapping, invariant values and change events covered by source probe.
 - [>] Desktop DateField now uses `CalendarDatePicker` and applies configured
   minimum/maximum dates and selected value; this is covered by the local
-  `DESKTOP_UIFORM_DATE_PICKER_BOUNDS_OK` regression. The modeless desktop UIForm
-  now renders native date/time controls; its DateField bounds and DateField/
-  TimeField values are covered by `DESKTOP_UIFORM_LIFECYCLE_DATE_TIME_PICKERS_OK`.
-  Modeless DateTimeField/MonthField behavior and other platforms remain open.
+  `DESKTOP_UIFORM_DATE_PICKER_BOUNDS_OK` regression. Both modal and modeless
+  desktop UIForms use native date/time controls. The modeless probe covers
+  invariant values, change callbacks, DateField/DateTimeField/MonthField bounds,
+  and callback value restoration. TimeField has submit-time range validation;
+  Avalonia TimePicker has no min/max control API. Other platforms remain open.
 - [ ] Definiera locale, timezone, format, keyboard och accessibility.
 
 ### ColorField picker-strategi
@@ -216,9 +217,11 @@ För varje komponent:
 - [ ] Använd Androids native picker när en kompatibel Android/Avalonia-host
   finns tillgänglig och kan returnera `#RRGGBB` med change-event.
 - [ ] Använd desktop-native picker när Avalonia erbjuder en kompatibel control;
-  the installed Avalonia version does not include one. Desktop now renders the
-  shared 18×8 HSV swatch fallback with editable `#RRGGBB` text and submitted
-  value coverage through `DESKTOP_COLORFIELD_PICKER_SUBMIT_OK`.
+  the installed Avalonia version does not include one. Both modal and modeless
+  desktop UIForms use the shared 18×8 HSV swatch fallback with editable
+  `#RRGGBB` text; modal submit and modeless picker/change behavior are covered
+  by `DESKTOP_COLORFIELD_PICKER_SUBMIT_OK` and
+  `DESKTOP_UIFORM_LIFECYCLE_COLOR_PICKER_OK`.
 - [x] Behåll shared `XPImage.CreateColorMap(width, height)` som fallback för
   hosts utan native picker.
 - [x] Öppna fallback-kartan i en större host-overlay och mappa vald ruta till

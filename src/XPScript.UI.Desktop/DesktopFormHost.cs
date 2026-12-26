@@ -1001,53 +1001,7 @@ public static class DesktopFormHost
         };
 
     private static Control CreateColorPicker(DesktopFormField field)
-    {
-        var editor = new TextBox { Text = field.Value ?? string.Empty, PlaceholderText = "#RRGGBB", MinWidth = 120 };
-        var preview = new Button { Width = 36, Height = 32, Padding = new Thickness(0), Content = string.Empty, Focusable = true };
-        void UpdatePreview()
-        {
-            preview.Background = Avalonia.Media.Color.TryParse(editor.Text, out var color)
-                ? new SolidColorBrush(color)
-                : Brushes.Transparent;
-            AutomationProperties.SetName(preview, string.IsNullOrWhiteSpace(editor.Text) ? "Choose a color" : "Choose color " + editor.Text);
-        }
-        editor.TextChanged += (_, _) => UpdatePreview();
-        var picker = new Popup { Placement = PlacementMode.Bottom };
-        var swatches = new UniformGrid { Rows = 8, Columns = 18, Margin = new Thickness(6) };
-        for (var y = 0; y < 8; y++)
-        for (var x = 0; x < 18; x++)
-        {
-            var color = ColorMapColorAt(18, 8, x, y);
-            var button = new Button
-            {
-                Width = 24,
-                Height = 24,
-                Padding = new Thickness(0),
-                Background = new SolidColorBrush(Avalonia.Media.Color.Parse(color))
-            };
-            AutomationProperties.SetName(button, "Select " + color);
-            button.Click += (_, _) =>
-            {
-                editor.Text = color;
-                picker.IsOpen = false;
-            };
-            swatches.Children.Add(button);
-        }
-        picker.Child = new Border { Background = Brushes.White, BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), Child = swatches };
-        preview.Click += (_, _) => picker.IsOpen = !picker.IsOpen;
-        preview.KeyDown += (_, args) =>
-        {
-            if (args.Key != Key.Down || !args.KeyModifiers.HasFlag(KeyModifiers.Alt)) return;
-            picker.IsOpen = !picker.IsOpen;
-            args.Handled = true;
-        };
-        UpdatePreview();
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        row.Children.Add(editor);
-        row.Children.Add(preview);
-        ToolTip.SetTip(preview, "Choose color");
-        return new Grid { Children = { row, picker } };
-    }
+        => DesktopColorFieldEditor.Create(field.Value ?? string.Empty);
 
     private static string ColorMapColorAt(int width, int height, int x, int y)
     {
@@ -1064,6 +1018,8 @@ public static class DesktopFormHost
         };
         return $"#{(int)Math.Round(red * 255d):X2}{(int)Math.Round(green * 255d):X2}{(int)Math.Round(blue * 255d):X2}";
     }
+
+    internal static string ColorMapSwatchAt(int width, int height, int x, int y) => ColorMapColorAt(width, height, x, y);
 
     private static Border CreatePanelContainer(DesktopFormField field)
         => new()
@@ -1468,6 +1424,55 @@ public static class DesktopFormHost
 
     private static DesktopFormResult EmptyResult(string result) => new(result, new ReadOnlyDictionary<string, JsonElement>(new Dictionary<string, JsonElement>()));
     private static string LabelOrName(this DesktopFormField field) => string.IsNullOrWhiteSpace(field.Label) ? field.Name : field.Label;
+}
+
+internal sealed class DesktopColorFieldEditor : Grid
+{
+    public event EventHandler? ValueChanged;
+    public TextBox ValueEditor { get; }
+    public Button PreviewButton { get; }
+    public Popup PickerPopup { get; }
+    public UniformGrid Swatches { get; }
+
+    private DesktopColorFieldEditor(string value)
+    {
+        ValueEditor = new TextBox { Text = value, PlaceholderText = "#RRGGBB", MinWidth = 120 };
+        PreviewButton = new Button { Width = 36, Height = 32, Padding = new Thickness(0), Content = string.Empty, Focusable = true };
+        PickerPopup = new Popup { Placement = PlacementMode.Bottom };
+        Swatches = new UniformGrid { Rows = 8, Columns = 18, Margin = new Thickness(6) };
+        for (var y = 0; y < 8; y++)
+        for (var x = 0; x < 18; x++)
+        {
+            var color = DesktopFormHost.ColorMapSwatchAt(18, 8, x, y);
+            var button = new Button { Width = 24, Height = 24, Padding = new Thickness(0), Background = new SolidColorBrush(Avalonia.Media.Color.Parse(color)) };
+            AutomationProperties.SetName(button, "Select " + color);
+            button.Click += (_, _) => { ValueEditor.Text = color; PickerPopup.IsOpen = false; };
+            Swatches.Children.Add(button);
+        }
+        PickerPopup.Child = new Border { Background = Brushes.White, BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), Child = Swatches };
+        PreviewButton.Click += (_, _) => PickerPopup.IsOpen = !PickerPopup.IsOpen;
+        PreviewButton.KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Down || !args.KeyModifiers.HasFlag(KeyModifiers.Alt)) return;
+            PickerPopup.IsOpen = !PickerPopup.IsOpen;
+            args.Handled = true;
+        };
+        void UpdatePreview()
+        {
+            PreviewButton.Background = Avalonia.Media.Color.TryParse(ValueEditor.Text, out var color) ? new SolidColorBrush(color) : Brushes.Transparent;
+            AutomationProperties.SetName(PreviewButton, string.IsNullOrWhiteSpace(ValueEditor.Text) ? "Choose a color" : "Choose color " + ValueEditor.Text);
+        }
+        ValueEditor.TextChanged += (_, _) => { UpdatePreview(); ValueChanged?.Invoke(this, EventArgs.Empty); };
+        UpdatePreview();
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        row.Children.Add(ValueEditor);
+        row.Children.Add(PreviewButton);
+        Children.Add(row);
+        Children.Add(PickerPopup);
+        ToolTip.SetTip(PreviewButton, "Choose color");
+    }
+
+    public static DesktopColorFieldEditor Create(string value) => new(value);
 }
 
 internal sealed class DesktopDateTimeFieldEditor : StackPanel
