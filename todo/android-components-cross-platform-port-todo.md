@@ -339,12 +339,14 @@ För varje komponent:
 - [ ] `AddMap` med center, zoom, markers och marker-click event.
 - [ ] Location/GPS abstraction utan Android-typer i shared API.
 - [ ] Provider, license, network, privacy och unsupported-platform policy.
+- [x] Android UIForm reports Map as unavailable with an accessible explicit fallback.
 
 ### DocumentViewer / PDF
 
 - [ ] Portable source/API och security policy.
 - [ ] Android, desktop, server-web och WASM rendering eller capability error.
 - [ ] Navigation, zoom, lifecycle, download/cache och accessibility.
+- [x] Android UIForm reports DocumentViewer as unavailable with an accessible explicit fallback.
 
 ## Android-specifika leveranskontroller
 

@@ -282,6 +282,16 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidProgressAccessibilityContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android progress accessibility label contract is missing: " + androidProgressAccessibilityContract);
     Console.WriteLine("AST_ANDROID_PROGRESS_ACCESSIBLE_LABELS_OK");
+    foreach (var androidUnsupportedComponentContract in new[]
+    {
+        "\"Map\" => CreateUnsupportedComponent(\"Map is not available in the Android UIForm host.\")",
+        "\"DocumentViewer\" => CreateUnsupportedComponent(\"Document viewing is not available in the Android UIForm host.\")",
+        "private static Control CreateUnsupportedComponent(string message)",
+        "AutomationProperties.SetHelpText(text, \"Unsupported UIForm component\");"
+    })
+        if (!androidHost.Contains(androidUnsupportedComponentContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android unsupported component fallback is missing: " + androidUnsupportedComponentContract);
+    Console.WriteLine("AST_ANDROID_UNSUPPORTED_COMPONENTS_EXPLICIT_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",

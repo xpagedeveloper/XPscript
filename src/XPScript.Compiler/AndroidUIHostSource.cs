@@ -1060,6 +1060,8 @@ public static class AndroidFormHost
                     "ActivityIndicator" => CreateActivityIndicator(field),
                     "WebView" => CreateWebView(field, instanceId, name),
                     "CameraPreview" => CreateCameraPreview(),
+                    "Map" => CreateUnsupportedComponent("Map is not available in the Android UIForm host."),
+                    "DocumentViewer" => CreateUnsupportedComponent("Document viewing is not available in the Android UIForm host."),
                     "FileField" => new Avalonia.Controls.Button { Content = label.Length == 0 ? "Choose file" : label, HorizontalAlignment = HorizontalAlignment.Left },
                     "Carousel" => CreateCarousel(field),
                     "DateField" => new Avalonia.Controls.DatePicker(),
@@ -2119,6 +2121,14 @@ public static class AndroidFormHost
             return new TextBlock { Text = "Camera permission is required. Grant permission and reopen the form.", TextWrapping = TextWrapping.Wrap };
         }
         return new GeneratedAndroidCameraPreviewControl { MinHeight = 180 };
+    }
+
+    private static Control CreateUnsupportedComponent(string message)
+    {
+        var text = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8) };
+        AutomationProperties.SetName(text, message);
+        AutomationProperties.SetHelpText(text, "Unsupported UIForm component");
+        return text;
     }
 
     private static Control CreateCarousel(JsonElement field)
