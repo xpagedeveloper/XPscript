@@ -2317,9 +2317,9 @@ internal sealed partial class XPScriptUIField
             return generated + Environment.NewLine + applicationMarkers;
         string outputResult;
         if (applicationMarkers.Length != 0)
-            outputResult = await RunCompiler.CompileGeneratedWithDependenciesAsync(generated + Environment.NewLine + applicationMarkers, outputDirectory, false, cancellationToken, runtimeIdentifier, managedReferences.Managed, sourcePath, generatedSourceTransform is not null ? "Script" : null).ConfigureAwait(false);
+            outputResult = await RunCompiler.CompileGeneratedWithDependenciesAsync(generated + Environment.NewLine + applicationMarkers, outputDirectory, CompilerDiagnosticMode.Debug, cancellationToken, runtimeIdentifier, managedReferences.Managed, sourcePath, generatedSourceTransform is not null ? "Script" : null).ConfigureAwait(false);
         else if (runtimeIdentifier is not null || CompilePublishLayoutContext.IsConfigured)
-            outputResult = await RunCompiler.CompileGeneratedWithDependenciesAsync(generated, outputDirectory, false, cancellationToken, runtimeIdentifier, managedReferences.Managed, sourcePath, generatedSourceTransform is not null ? "Script" : null).ConfigureAwait(false);
+            outputResult = await RunCompiler.CompileGeneratedWithDependenciesAsync(generated, outputDirectory, CompilerDiagnosticMode.Debug, cancellationToken, runtimeIdentifier, managedReferences.Managed, sourcePath, generatedSourceTransform is not null ? "Script" : null).ConfigureAwait(false);
         else
             outputResult = await RunRoslynCompiler.CompileAsync(generated, outputDirectory, cancellationToken: cancellationToken).ConfigureAwait(false);
         phaseTiming.Mark("roslyn_build");

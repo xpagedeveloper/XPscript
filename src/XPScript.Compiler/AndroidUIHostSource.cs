@@ -391,6 +391,8 @@ public sealed class MainView : UserControl
 
         if (Interlocked.Exchange(ref _runtimeStarted, 1) == 0)
         {
+            if (AndroidDebugMode.Enabled)
+                System.Environment.SetEnvironmentVariable("XPSCRIPT_RUNTIME_DEBUG", "1");
             Console.AndroidLog = (text, isError) => Log.WriteLine(
                 isError ? LogPriority.Error : LogPriority.Info, "XPScript", text);
             _ = Task.Run(RunXPScript);
@@ -2170,7 +2172,7 @@ public static class AndroidFormHost
             Increment = 1m,
             CornerRadius = new CornerRadius(field.TryGetProperty("cornerRadius", out var radius) && radius.TryGetDouble(out var value) ? value : 0)
         };
-        if (field.TryGetProperty("value", out var currentValue) && currentValue.TryGetDecimal(out var current))
+        if (field.TryGetProperty("value", out var currentValue) && currentValue.ValueKind == JsonValueKind.Number && currentValue.TryGetDecimal(out var current))
             editor.Value = Math.Clamp(current, editor.Minimum, editor.Maximum);
         return editor;
     }

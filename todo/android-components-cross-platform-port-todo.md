@@ -64,6 +64,13 @@ För varje komponent:
   generated Android hosts for push/pop restoration.
 - [ ] Validate Android navigation on an emulator; local Android API/workload
   UI interaction remains unverified locally.
+- [x] Expanded Android UIForm fixture builds and renders through the AST
+  Avalonia host. Emulator launch uncovered `CreateNumberField` calling
+  `TryGetDecimal` on a string-backed value; the host now checks JSON kind first.
+  The local Android component source probe and compiler build pass, and the
+  expanded fixture now renders its controls on the emulator. Full field entry
+  and submit/result interaction remains open; the fixture's long scroll surface
+  requires a dedicated bounded interaction sample.
 - [ ] Implement the standalone dialog and nonblocking toast host APIs across
   desktop, server-web, Browser-WASM and Android. (The toast API is complete;
   standalone message/choice/input dialog parity remains.)

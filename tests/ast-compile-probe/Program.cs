@@ -366,8 +366,15 @@ if (args.Contains("--android-component-events-source-only"))
     var sharedRuntime = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
     var desktopBridge = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
     var androidRuntimeHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.UI.Android", "AndroidFormHost.cs"));
+    var astCompilerSource = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AstCompiler.cs"));
+    if (!desktopBridge.Contains("global::System.OperatingSystem.IsAndroid() && global::XPScript.UI.Android.AndroidDebugMode.Enabled", StringComparison.Ordinal))
+        throw new InvalidOperationException("Debug Android UIForm failures must preserve the inner host stack trace.");
+    if (!astCompilerSource.Contains("CompileGeneratedWithDependenciesAsync(generated, outputDirectory, CompilerDiagnosticMode.Debug", StringComparison.Ordinal) ||
+        !astCompilerSource.Contains("CompileGeneratedWithDependenciesAsync(generated + Environment.NewLine + applicationMarkers, outputDirectory, CompilerDiagnosticMode.Debug", StringComparison.Ordinal))
+        throw new InvalidOperationException("AST generated app builds must preserve --debug for runtime diagnostics.");
     foreach (var androidFieldHintContract in new[]
     {
+        "if (AndroidDebugMode.Enabled)\n                System.Environment.SetEnvironmentVariable(\"XPSCRIPT_RUNTIME_DEBUG\", \"1\");",
         "var placeholder = field.TryGetProperty(\"placeholder\", out var placeholderValue) && placeholderValue.ValueKind == JsonValueKind.String",
         "\"TextField\" => new TextBox { PlaceholderText = placeholder, CornerRadius = new CornerRadius(fieldCornerRadius) },",
         "\"TextArea\" => new TextBox { PlaceholderText = placeholder, AcceptsReturn = true, MinHeight = 120, CornerRadius = new CornerRadius(fieldCornerRadius) },",
@@ -393,6 +400,7 @@ if (args.Contains("--android-component-events-source-only"))
         "NumericUpDown numericEditor => numericEditor.Value",
         "var minimum = ReadDecimal(field, \"minimum\", decimal.MinValue);",
         "var maximum = ReadDecimal(field, \"maximum\", decimal.MaxValue);",
+        "currentValue.ValueKind == JsonValueKind.Number && currentValue.TryGetDecimal(out var current)",
         "Increment = 1m,",
         "editor.Value = Math.Clamp(current, editor.Minimum, editor.Maximum);",
         "if (editor is NumericUpDown numericEditor)",
