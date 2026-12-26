@@ -32,6 +32,10 @@ Sub Main()
     Dim nameField As New UIText("name")
     nameField.Label = "Name"
     Call form.Add(nameField)
+    Dim activity As New UIActivityIndicator("activity")
+    activity.Label = "Loading"
+    activity.IsRunning = True
+    Call form.Add(activity)
     Dim markets As New UIMultiListBox("markets")
     markets.Label = "Markets"
     Call markets.AddOption("Sweden")
@@ -117,7 +121,18 @@ End Sub
         Headless = true,
         ExecutablePath = chromiumPath
     });
-    var page = await browser.NewPageAsync();
+    var normalMotionContext = await browser.NewContextAsync(new BrowserNewContextOptions { ReducedMotion = ReducedMotion.NoPreference });
+    var normalMotionPage = await normalMotionContext.NewPageAsync();
+    await normalMotionPage.GotoAsync($"http://127.0.0.1:{port}/app.xps/", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
+    var normalMotionIndicator = normalMotionPage.GetByRole(AriaRole.Progressbar, new() { Name = "Loading" });
+    await normalMotionIndicator.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 120000 });
+    var normalMotionAnimation = await normalMotionIndicator.EvaluateAsync<string>("element => getComputedStyle(element).animationName");
+    if (normalMotionAnimation != "xpscript-uiform-spin")
+        throw new InvalidOperationException($"Browser-WASM activity animation was not active when motion is allowed: {normalMotionAnimation}.");
+    Console.WriteLine("WASM_BROWSER_ACTIVITY_NORMAL_MOTION_OK");
+    await normalMotionContext.CloseAsync();
+    var context = await browser.NewContextAsync(new BrowserNewContextOptions { ReducedMotion = ReducedMotion.Reduce });
+    var page = await context.NewPageAsync();
     var spreadsheetBoundaryPassed = false;
     var autocompleteChangePayload = string.Empty;
     var multiSelectChangePayload = string.Empty;
@@ -162,6 +177,13 @@ End Sub
         throw new InvalidOperationException($"WASM UIForm did not render input[name='name']. Page errors: {string.Join(" | ", browserErrors)}. DOM:\n{preview}", exception);
     }
     await name.FillAsync("Alice");
+    var activityIndicator = page.GetByRole(AriaRole.Progressbar, new() { Name = "Loading" });
+    await activityIndicator.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+    var reducedMotionAnimation = await activityIndicator.EvaluateAsync<string>("element => getComputedStyle(element).animationName");
+    var reducedMotionBusy = await activityIndicator.GetAttributeAsync("aria-busy");
+    if (reducedMotionAnimation != "none" || reducedMotionBusy != "true")
+        throw new InvalidOperationException($"Browser-WASM activity indicator ignored reduced-motion preference or running state: animation={reducedMotionAnimation}, busy={reducedMotionBusy}.");
+    Console.WriteLine("WASM_BROWSER_ACTIVITY_REDUCED_MOTION_OK");
     var product = page.Locator("input[name='product']");
     await product.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
     await product.FillAsync("needle");

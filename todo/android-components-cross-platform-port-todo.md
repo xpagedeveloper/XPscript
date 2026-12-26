@@ -390,7 +390,7 @@ För varje komponent:
 - [x] `AddActivityIndicator` med `IsRunning`.
 - [x] Desktop DTO carries progress value, indeterminate mode and activity running state; server-web and Browser-WASM render native progress indicators with accessible labels and reduced-motion-aware activity animation.
 - [x] Android progress/activity accessible name follows the field label and reactive updates.
-- [ ] Animation policy, reduced motion and cross-platform runtime regression.
+- [>] Browser-WASM activity animation honors `prefers-reduced-motion` and remains active with normal motion; both modes are covered by the Platform FullTest Playwright smoke. Desktop and Android system reduced-motion policies and runtime verification remain open.
 
 ## Device- och framtida rich-content-kontroller
 
