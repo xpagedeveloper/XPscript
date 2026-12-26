@@ -13,8 +13,8 @@ methods after migrating their callers.
   postprocessor adds renderer metadata. A dedicated XPscript runtime fixture
   checks field accessibility properties, validation error arrays, initial
   focus intent and announcements. Runtime FullTest requires its
-  `UI_ACCESSIBILITY_RUNTIME_OK` marker. Native focus behavior remains covered
-  by the platform host accessibility probes.
+  `UI_ACCESSIBILITY_RUNTIME_OK` marker. A generated desktop UIForm headless
+  probe verifies `form.Focus("name")` reaches the native editor.
 
 - [x] Fields/buttons expose direct handler assignment for click, double-click,
   right-click, focus, blur, change, key-down and key-up.

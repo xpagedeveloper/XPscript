@@ -114,6 +114,7 @@ internal sealed class UIFormAccessibilityPostProcessor
         var submitLineStart = generated.LastIndexOf('\n', Math.Max(start, submitIndex - 1));
         submitLineStart = submitLineStart < 0 ? submitIndex : submitLineStart + 1;
         var announcement = Block(
+            "        if (FocusFirstError && HasValidationErrors && _initialFocus.Length == 0) FocusFirstInvalid();",
             "        if (ValidationSummary && HasValidationErrors)",
             "            html.Append(\"<div class=\\\"xpscript-uiform-validation-summary\\\" role=\\\"alert\\\">\");",
             "            foreach (var item in _fields.Where(candidate => candidate.ValidationError.Length > 0))",

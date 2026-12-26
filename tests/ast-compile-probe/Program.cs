@@ -408,6 +408,9 @@ if (args.Contains("--android-component-events-source-only"))
     Console.WriteLine("AST_ANDROID_FOCUS_FIRST_VALIDATION_ERROR_OK");
     foreach (var desktopAccessibilityRequestContract in new[]
     {
+        "public static void FocusField(string instanceId, string fieldName)",
+        "public static string TryGetFocusedField(string instanceId, string fallback)",
+        "public static void Announce(string instanceId, string message, string priority)",
         "initialFocus = form.InitialFocus,",
         "validationSummary = form.ValidationSummary,",
         "focusFirstError = form.FocusFirstError,",

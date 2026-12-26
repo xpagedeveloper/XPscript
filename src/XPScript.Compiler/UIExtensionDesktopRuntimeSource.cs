@@ -78,6 +78,30 @@ internal static class XPScriptUIDesktopAdapter
     public static void BringToFront(string instanceId) => InvokeLifecycle("BringToFront", instanceId);
     public static void Center(string instanceId) => InvokeLifecycle("Center", instanceId);
 
+    public static void FocusField(string instanceId, string fieldName)
+    {
+        var type = Type.GetType("XPScript.UI.Desktop.DesktopAccessibilityHost, XPScript.UI.Desktop", throwOnError: false, ignoreCase: false);
+        var method = type?.GetMethod("FocusField", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, [typeof(string), typeof(string)], null);
+        try { method?.Invoke(null, [instanceId, fieldName]); }
+        catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null) { throw new XPScriptRuntimeException(5, "UIForm focus failed: " + ex.InnerException.Message); }
+    }
+
+    public static string TryGetFocusedField(string instanceId, string fallback)
+    {
+        var type = Type.GetType("XPScript.UI.Desktop.DesktopAccessibilityHost, XPScript.UI.Desktop", throwOnError: false, ignoreCase: false);
+        var method = type?.GetMethod("GetFocusedField", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, [typeof(string)], null);
+        try { return method?.Invoke(null, [instanceId]) as string ?? fallback; }
+        catch { return fallback; }
+    }
+
+    public static void Announce(string instanceId, string message, string priority)
+    {
+        var type = Type.GetType("XPScript.UI.Desktop.DesktopAccessibilityHost, XPScript.UI.Desktop", throwOnError: false, ignoreCase: false);
+        var method = type?.GetMethod("Announce", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, [typeof(string), typeof(string), typeof(string)], null);
+        try { method?.Invoke(null, [instanceId, message, priority]); }
+        catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null) { throw new XPScriptRuntimeException(5, "UIForm announcement failed: " + ex.InnerException.Message); }
+    }
+
     private static void InvokeLifecycle(string methodName, string instanceId)
     {
         var method = LifecycleHostType?.GetMethod(methodName, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, [typeof(string)], null);

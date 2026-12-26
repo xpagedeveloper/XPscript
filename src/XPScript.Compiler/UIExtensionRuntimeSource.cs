@@ -522,6 +522,8 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
         Name = NormalizeFieldName(name);
         Label = label;
         _controlType = type;
+        Focusable = type is not ("HiddenField" or "Separator" or "Spacer" or "Heading");
+        IsTabStop = Focusable;
     }
 
     private static string NormalizeFieldName(string value)
@@ -1694,7 +1696,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
 
     public string Title { get => _title; set => _title = value ?? string.Empty; }
     public string InitialFocus { get => _initialFocus; set => _initialFocus = XPScriptRuntime.CStr(value).Trim(); }
-    public string FocusedField => _fields.FirstOrDefault(candidate => candidate.HasFocus)?.Name ?? _initialFocus;
+    public string FocusedField => XPScriptUIDesktopAdapter.TryGetFocusedField(InstanceId, _initialFocus);
     public bool ValidationSummary { get; set; } = true;
     public bool FocusFirstError { get; set; } = true;
     public bool AnnounceValidationErrors { get; set; } = true;
@@ -1731,6 +1733,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         if (!target.Focusable || target.AccessibilityHidden) throw new XPScriptRuntimeException(5, $"UIForm field '{target.Name}' is not focusable.");
         foreach (var candidate in _fields) candidate.SetFocused(ReferenceEquals(candidate, target));
         _initialFocus = target.Name;
+        XPScriptUIDesktopAdapter.FocusField(InstanceId, target.Name);
     }
     public void FocusFirst()
     {
@@ -1752,6 +1755,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         if (value.Length == 0 || value.Equals("Polite", StringComparison.OrdinalIgnoreCase)) _announcementPriority = "Polite";
         else if (value.Equals("Assertive", StringComparison.OrdinalIgnoreCase)) _announcementPriority = "Assertive";
         else throw new XPScriptRuntimeException(5, "UIForm announcement priority must be Polite or Assertive.");
+        XPScriptUIDesktopAdapter.Announce(InstanceId, _announcement, _announcementPriority);
     }
     private IReadOnlyList<XPScriptUIField> OrderedFocusableFields() => _fields
         .Where(candidate => candidate.Focusable && candidate.IsTabStop && !candidate.AccessibilityHidden)

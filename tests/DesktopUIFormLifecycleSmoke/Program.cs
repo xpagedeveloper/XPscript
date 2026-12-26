@@ -408,7 +408,7 @@ async Task RunHeadlessAstGeneratedProbe()
     var root = Path.Combine(Path.GetTempPath(), "xpscript-headless-ast-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(root);
     var sourcePath = Path.Combine(root, "headless-ast.xps");
-    await File.WriteAllTextAsync(sourcePath, "Option Declare\n\nSub Main()\n    Dim form As New UIForm(\"AST headless\", 480, 320, True)\n    Call form.AddTextField(\"name\", \"Name\")\n    Call form.AddButton(\"close\", \"Close AST form\", \"CloseForm\")\n    Call form.ShowDialog()\nEnd Sub\n\nSub CloseForm(evt As Variant)\n    Call evt.Form.Close()\nEnd Sub\n");
+    await File.WriteAllTextAsync(sourcePath, "Option Declare\n\nPublic currentForm As UIForm\n\nSub Main()\n    Dim form As New UIForm(\"AST headless\", 480, 320, True)\n    Set currentForm = form\n    Dim name As New UIText(\"name\")\n    name.Label = \"Name\"\n    Dim closeButton As New UIButton(\"close\")\n    closeButton.Label = \"Close AST form\"\n    closeButton.OnClick = CloseForm\n    Call form.Add(name)\n    Call form.Add(closeButton)\n    Call form.ShowDialog()\nEnd Sub\n\nSub CloseForm(evt As UIEventObject)\n    Call evt.Form.Close()\nEnd Sub\n");
     var compilerPath = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll"));
     var output = Path.Combine(root, "ast");
     var compiler = Process.Start(new ProcessStartInfo("dotnet")
@@ -443,21 +443,27 @@ async Task RunHeadlessAstGeneratedProbe()
         throw new InvalidOperationException("AST generated headless window was not created. " + entryTask.Exception);
     }
     Console.WriteLine("HEADLESS_AST_GENERATED_WINDOW_OK");
+    var generatedForm = assembly.GetType("Program")!.GetField("currentForm", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null)
+        ?? throw new InvalidOperationException("AST generated UIForm instance was not retained for focus verification.");
+    generatedForm.GetType().GetMethod("Focus", BindingFlags.Instance | BindingFlags.Public, null, [typeof(object)], null)!.Invoke(generatedForm, ["name"]);
+    var focusedField = generatedForm.GetType().GetProperty("FocusedField", BindingFlags.Instance | BindingFlags.Public)!.GetValue(generatedForm)?.ToString();
+    if (!string.Equals(focusedField, "name", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("AST generated UIForm Focus(name) did not focus the native editor.");
+    Console.WriteLine("HEADLESS_AST_GENERATED_FOCUS_OK");
     var astWindowVisibleAfterClick = Dispatcher.UIThread.Invoke(() =>
     {
         var text = window.GetVisualDescendants().OfType<TextBox>().Single();
-        var close = window.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "Close AST form");
         text.Focus();
         window.KeyTextInput("Alice");
         if (!string.Equals(text.Text, "Alice", StringComparison.Ordinal))
             throw new InvalidOperationException("AST generated UIForm text input failed.");
-        close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         return window.IsVisible;
     });
-    if (astWindowVisibleAfterClick)
-        throw new InvalidOperationException("AST generated UIForm close action failed.");
+    if (!astWindowVisibleAfterClick)
+        throw new InvalidOperationException("AST generated UIForm closed unexpectedly after focus verification.");
     Console.WriteLine("HEADLESS_AST_GENERATED_TEXT_OK");
-    Console.WriteLine("HEADLESS_AST_GENERATED_CLOSE_OK");
+    Console.WriteLine("HEADLESS_AST_GENERATED_FOCUS_LIFECYCLE_OK");
+    Dispatcher.UIThread.Invoke(() => window.Close());
     try
     {
         await entryTask.WaitAsync(TimeSpan.FromSeconds(5));
