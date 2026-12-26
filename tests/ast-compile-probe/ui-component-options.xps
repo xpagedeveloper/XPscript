@@ -21,9 +21,12 @@ Public OptionFixtureMultiOptionsAttachReconciliation As Boolean
 Public OptionFixtureMultiOptionsBindReconciliation As Boolean
 Public OptionFixtureAddedOptionReconciliation As Boolean
 Public OptionFixtureButtonResult As String
+Public OptionFixtureButtonDefaultResult As String
 
 Sub Main()
     Dim resultButton As New UIButton("resultButton")
+    OptionFixtureButtonDefaultResult = resultButton.Result
+    If OptionFixtureButtonDefaultResult <> "resultButton" Then Error 5, "UIButton.Result should default to its ID"
     resultButton.Result = "appointment-saved"
     OptionFixtureButtonResult = resultButton.Result
     If OptionFixtureButtonResult <> "appointment-saved" Then Error 5, "UIButton.Result did not retain its custom result"

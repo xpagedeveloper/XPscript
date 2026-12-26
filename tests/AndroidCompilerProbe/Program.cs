@@ -320,6 +320,9 @@ if (!uiHostCode.Contains("var cancel = new Avalonia.Controls.Button { Content = 
     throw new Exception("Android default OK/Cancel buttons must retain Avalonia theme radius unless an explicit defaultButtonCornerRadius is supplied.");
 
 var androidFormHostSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.UI.Android", "AndroidFormHost.cs"));
+if (!androidFormHostSource.Contains("var buttonResult = buttonValue.TryGetProperty(\"result\", out var resultValue) ? resultValue.GetString() ?? buttonName : buttonName;", StringComparison.Ordinal) ||
+    !androidFormHostSource.Contains("new { result = buttonResult, values = JsonSerializer.Deserialize<Dictionary<string, object?>>(submittedValues) }", StringComparison.Ordinal))
+    throw new Exception("Android UIForm result buttons must return their configured result with submitted field values.");
 if (!androidFormHostSource.Contains("if (!hasClickHandler)\r\n                        {\r\n                            MainView.Current?.RestoreHome();\r\n                            completion.TrySetResult(result);", StringComparison.Ordinal) &&
     !androidFormHostSource.Contains("if (!hasClickHandler)\n                        {\n                            MainView.Current?.RestoreHome();\n                            completion.TrySetResult(result);", StringComparison.Ordinal))
     throw new Exception("Android component click handlers must leave the modal active instead of completing it as a result button.");

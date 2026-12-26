@@ -2445,6 +2445,8 @@ if (args.Contains("--uiform-component-construction-only"))
     var optionAssembly = Assembly.LoadFile(Path.Combine(optionOutput, "Generated.dll"));
     var optionProgram = optionAssembly.GetType("Program") ?? throw new InvalidOperationException("UI component options Program type missing.");
     optionProgram.GetMethod("Main")!.Invoke(null, null);
+    if (optionProgram.GetField("OptionFixtureButtonDefaultResult", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "resultButton")
+        throw new InvalidOperationException("UIButton.Result should default to its component ID.");
     if (optionProgram.GetField("OptionFixtureButtonResult", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "appointment-saved")
         throw new InvalidOperationException("UIButton.Result did not retain its custom completion value.");
     Console.WriteLine("AST_UI_BUTTON_CUSTOM_RESULT_OK");
