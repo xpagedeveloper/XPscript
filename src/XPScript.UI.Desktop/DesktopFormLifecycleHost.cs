@@ -119,6 +119,10 @@ public static class DesktopFormLifecycleHost
             .ToDictionary(field => Read(field, "name", string.Empty), field => Read(field, "value", string.Empty), StringComparer.OrdinalIgnoreCase);
         var containers = new Dictionary<string, Control>(StringComparer.OrdinalIgnoreCase);
         var containerContents = new Dictionary<string, StackPanel>(StringComparer.OrdinalIgnoreCase);
+        var grids = root.TryGetProperty("grids", out var gridArray) && gridArray.ValueKind == JsonValueKind.Array
+            ? gridArray.EnumerateArray().Select(grid => grid.Clone()).ToArray()
+            : Array.Empty<JsonElement>();
+        var gridControls = new Dictionary<string, Grid>(StringComparer.OrdinalIgnoreCase);
         foreach (var field in fields.Where(field => Read(field, "type", string.Empty) is "Card" or "Panel" or "ScrollView"))
         {
             var type = Read(field, "type", "TextField");
@@ -135,6 +139,34 @@ public static class DesktopFormLifecycleHost
             editors[name] = container;
         }
 
+        foreach (var gridDefinition in grids)
+        {
+            var name = Read(gridDefinition, "id", Read(gridDefinition, "name", string.Empty));
+            var columns = gridDefinition.TryGetProperty("columns", out var columnsValue) && columnsValue.TryGetInt32(out var count) ? Math.Clamp(count, 1, 24) : 1;
+            var grid = new Grid { IsEnabled = ReadBool(gridDefinition, "enabled", true), IsVisible = ReadBool(gridDefinition, "visible", true) };
+            for (var index = 0; index < columns; index++) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            gridControls[name] = grid;
+            editors[name] = grid;
+        }
+
+        foreach (var field in fields.Where(field => containers.ContainsKey(Read(field, "name", string.Empty))))
+        {
+            var name = Read(field, "name", string.Empty);
+            var parentId = Read(field, "parentId", string.Empty);
+            if (parentId.Length > 0 && containerContents.TryGetValue(parentId, out var parent)) parent.Children.Add(containers[name]);
+            else if (parentId.Length > 0 && gridControls.TryGetValue(parentId, out var parentGrid)) AddGridChild(parentGrid, containers[name], field);
+            else panel.Children.Add(containers[name]);
+        }
+        foreach (var gridDefinition in grids)
+        {
+            var id = Read(gridDefinition, "id", Read(gridDefinition, "name", string.Empty));
+            var parentId = Read(gridDefinition, "parentId", string.Empty);
+            var grid = gridControls[id];
+            if (parentId.Length > 0 && containerContents.TryGetValue(parentId, out var parent)) parent.Children.Add(grid);
+            else if (parentId.Length > 0 && gridControls.TryGetValue(parentId, out var parentGrid)) AddGridChild(parentGrid, grid, gridDefinition);
+            else panel.Children.Add(grid);
+        }
+
         foreach (var field in fields)
         {
             var type = Read(field, "type", "TextField");
@@ -149,15 +181,23 @@ public static class DesktopFormLifecycleHost
             wrap.Children.Add(editor);
             var parentId = Read(field, "parentId", string.Empty);
             if (parentId.Length > 0 && containerContents.TryGetValue(parentId, out var parent)) parent.Children.Add(wrap);
+            else if (parentId.Length > 0 && gridControls.TryGetValue(parentId, out var parentGrid)) AddGridChild(parentGrid, wrap, field);
             else panel.Children.Add(wrap);
         }
 
-        foreach (var field in fields.Where(field => containers.ContainsKey(Read(field, "name", string.Empty))))
+        static void AddGridChild(Grid grid, Control child, JsonElement position)
         {
-            var name = Read(field, "name", string.Empty);
-            var parentId = Read(field, "parentId", string.Empty);
-            if (parentId.Length > 0 && containerContents.TryGetValue(parentId, out var parent)) parent.Children.Add(containers[name]);
-            else panel.Children.Add(containers[name]);
+            var row = Math.Max(0, ReadInt(position, "layoutRow", 1) - 1);
+            var column = Math.Max(0, ReadInt(position, "layoutColumn", 1) - 1);
+            var columnSpan = Math.Max(1, ReadInt(position, "columnSpan", 1));
+            var rowSpan = Math.Max(1, ReadInt(position, "rowSpan", 1));
+            while (grid.RowDefinitions.Count < row + rowSpan) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            while (grid.ColumnDefinitions.Count < column + columnSpan) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            Grid.SetRow(child, row);
+            Grid.SetColumn(child, column);
+            Grid.SetRowSpan(child, rowSpan);
+            Grid.SetColumnSpan(child, columnSpan);
+            grid.Children.Add(child);
         }
 
         void ApplyCallbackState(string stateJson)

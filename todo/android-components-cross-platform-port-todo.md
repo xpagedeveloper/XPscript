@@ -280,9 +280,10 @@ För varje komponent:
   the Runtime FullTest source guard.
 - [ ] Rules against unbounded/nested scrolling and runtime layout verification.
 - [>] Desktop modal UIForms use a bounded form ScrollViewer; modeless desktop
-  UIForms now attach nested ScrollView children inside a bounded ScrollViewer,
-  covered by `DESKTOP_UIFORM_LIFECYCLE_SCROLLVIEW_OK`. Web explicit ScrollView
-  and keyboard/touch/focus/accessibility behavior remain open.
+  UIForms now attach nested ScrollView and positioned grid children inside a
+  bounded ScrollViewer, covered by `DESKTOP_UIFORM_LIFECYCLE_SCROLLVIEW_OK`.
+  Web explicit ScrollView and keyboard/touch/focus/accessibility behavior remain
+  open.
 
 ### Tab, Grid, Button och bildinnehåll
 
