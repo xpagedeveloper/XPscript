@@ -1111,6 +1111,19 @@ public static class AndroidFormHost
                 editor.IsEnabled = (!field.TryGetProperty("enabled", out var enabled) || enabled.ValueKind != JsonValueKind.False) && ancestorEnabled;
                 ApplyEditorReadOnly(editor, field.TryGetProperty("readOnly", out var readOnly) && readOnly.ValueKind == JsonValueKind.True);
                 fieldContainer.Children.Add(editor);
+                if (type == "ListView")
+                {
+                    var emptyState = new TextBlock
+                    {
+                        Text = "No items.",
+                        Tag = "xps-listview-empty",
+                        IsVisible = listViewRows.Length == 0,
+                        Margin = new Thickness(8),
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    };
+                    AutomationProperties.SetName(emptyState, "No items");
+                    fieldContainer.Children.Add(emptyState);
+                }
                 if (componentId.Length > 0)
                 {
                     if (editor is Border { Child: StackPanel cardPanel }) componentPanels[componentId] = cardPanel;
@@ -1574,6 +1587,12 @@ public static class AndroidFormHost
                 }
                 if (field.TryGetProperty("placeholder", out var placeholderValue) && placeholderValue.ValueKind == JsonValueKind.String && editor is TextBox textEditor)
                     textEditor.PlaceholderText = placeholderValue.GetString() ?? string.Empty;
+                if (editor is ListBox && field.TryGetProperty("listViewRows", out var updatedRows) && updatedRows.ValueKind == JsonValueKind.Array &&
+                    fieldContainers.TryGetValue(name, out var listViewContainer))
+                {
+                    var emptyState = listViewContainer.Children.OfType<TextBlock>().FirstOrDefault(item => item.Tag?.ToString() == "xps-listview-empty");
+                    if (emptyState is not null) emptyState.IsVisible = updatedRows.GetArrayLength() == 0;
+                }
                 if (fieldContainers.TryGetValue(name, out var hintContainer) && field.TryGetProperty("tooltip", out var tooltipValue) && tooltipValue.ValueKind == JsonValueKind.String)
                     ToolTip.SetTip(hintContainer, string.IsNullOrWhiteSpace(tooltipValue.GetString()) ? null : tooltipValue.GetString());
                 if (fieldContainers.TryGetValue(name, out var fieldContainer))

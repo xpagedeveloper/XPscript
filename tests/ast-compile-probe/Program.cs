@@ -262,6 +262,17 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidFieldAccessibilityContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android field accessibility label contract is missing: " + androidFieldAccessibilityContract);
     Console.WriteLine("AST_ANDROID_FIELD_ACCESSIBLE_LABELS_OK");
+    foreach (var androidListViewEmptyContract in new[]
+    {
+        "Text = \"No items.\"",
+        "Tag = \"xps-listview-empty\"",
+        "IsVisible = listViewRows.Length == 0",
+        "if (editor is ListBox && field.TryGetProperty(\"listViewRows\", out var updatedRows) && updatedRows.ValueKind == JsonValueKind.Array",
+        "if (emptyState is not null) emptyState.IsVisible = updatedRows.GetArrayLength() == 0;"
+    })
+        if (!androidHost.Contains(androidListViewEmptyContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android UIListView empty-state contract is missing: " + androidListViewEmptyContract);
+    Console.WriteLine("AST_ANDROID_LISTVIEW_EMPTY_STATE_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",

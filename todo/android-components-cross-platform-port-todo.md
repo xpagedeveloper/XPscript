@@ -231,8 +231,8 @@ För varje komponent:
 - [x] XPJsonArray-/XPJsonObject-backed rows; columns render their configured
   properties and initial single/multi selection indexes are restored with
   bounds checks. Focused source contract probe is in Runtime FullTest.
-- [ ] Item template, item-click, selection och empty state.
-- [ ] Virtualization, memory limits och cross-platform adapters.
+- [x] Item click, selection and reactive empty state are implemented and covered by source probes.
+- [ ] Custom item templates, virtualization, memory limits and cross-platform adapters.
 
 ## Media och rich content
 
