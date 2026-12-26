@@ -157,6 +157,8 @@ public static class CompilerSymbolCatalog
             Define("UIForm.AddGrid", "method", "UIForm.AddGrid(name As Variant, columns As Variant) As UIGrid", [new("name", "Variant"), new("columns", "Variant")], "UIGrid", "api.UIForm.AddGrid"),
             Define("UIForm.Insert", "method", "UIForm.Insert(existingId As Variant, component As Variant) As Boolean", [new("existingId", "Variant"), new("component", "Variant")], "Boolean", "api.UIForm.Insert"),
             Define("UIGrid.Add", "method", "UIGrid.Add(component As Variant) As Boolean", [new("component", "Variant")], "Boolean", "api.UIGrid.Add"),
+            Define("UIScrollView.Add", "method", "UIScrollView.Add(component As Variant) As Boolean", [new("component", "Variant")], "Boolean", "api.UIScrollView.Add"),
+            Define("UIScrollView.Insert", "method", "UIScrollView.Insert(existingId As Variant, component As Variant) As Boolean", [new("existingId", "Variant"), new("component", "Variant")], "Boolean", "api.UIScrollView.Insert"),
             Define("UIForm.GetButton", "method", "UIForm.GetButton(name As Variant) As UIButton", [new("name", "Variant")], "UIButton", "api.UIForm.GetButton"),
             Define("UIButton.OnClick", "property", "UIButton.OnClick As String", [], "String", "api.UIButton.OnClick"),
             Define("UIButton.OnDoubleClick", "property", "UIButton.OnDoubleClick As String", [], "String", "api.UIButton.OnDoubleClick"),

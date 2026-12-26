@@ -431,6 +431,10 @@ internal static class AstUiFormSupport
             ["object?"], ["component"], false, false, false))
         .Append(new AstNativeObjectSurface.Member("UIPanel", "Add", "bool",
             ["object?"], ["component"], false, false, false))
+        .Append(new AstNativeObjectSurface.Member("UIScrollView", "Insert", "bool",
+            ["object?", "object?"], ["existingId", "component"], false, false, false))
+        .Append(new AstNativeObjectSurface.Member("UIScrollView", "Add", "bool",
+            ["object?"], ["component"], false, false, false))
         .Concat(new[]
         {
             new AstNativeObjectSurface.Member("UIForm", "NewFieldRegion", "XPScriptUIFieldRegion", ["object?", "object?"], ["name", "regionId"], false, false, false),

@@ -17,6 +17,8 @@ suffix where the type is a field control, including `UIText`, `UINumber`,
 `UIVideo`, `UIMap`, `UIDocumentViewer`, and `UICameraPreview`. Configure each
 component and attach it with `form.Add(component)`
 or `grid.Add(component)`. `Add` and `Insert` return Boolean success values.
+Container components such as `UIPanel`, `UICard` and `UIScrollView` also accept
+children with `Add` and `Insert`.
 Use the component's `Position` object for row, column and span layout.
 Declare controls with their concrete component type or the shared `UIComponent`
 base type; `UIFormField` is retired. Form-level field factory methods are retired from

@@ -2509,6 +2509,19 @@ if (args.Contains("--uiform-component-construction-only"))
         !validSource.Contains("carousel.SourceCount <> 2", StringComparison.Ordinal))
         throw new InvalidOperationException("The strict UI component fixture no longer exercises UICarousel XPImage source assignment and count.");
     Console.WriteLine("AST_UI_CAROUSEL_XPIMAGE_SOURCE_FIXTURE_OK");
+    if (!validSource.Contains("Call scroll.Add(scrollChild)", StringComparison.Ordinal))
+        throw new InvalidOperationException("The strict UI component fixture must attach a child to UIScrollView.");
+    var desktopUiBridgeSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
+    var desktopFormHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
+    var browserUiSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
+    if (!desktopUiBridgeSource.Contains("parentId = field.Parent?.Id ?? string.Empty", StringComparison.Ordinal) ||
+        !desktopFormHostSource.Contains("if (field.ParentId.Length > 0 && containerContents.TryGetValue(field.ParentId, out var parentContent))", StringComparison.Ordinal) ||
+        !desktopFormHostSource.Contains("private static ScrollViewer CreateScrollContainer()", StringComparison.Ordinal) ||
+        !desktopFormHostSource.Contains("ScrollViewer { Content: StackPanel panel } => panel", StringComparison.Ordinal) ||
+        !browserUiSource.Contains("type==='scrollview'", StringComparison.Ordinal) ||
+        !browserUiSource.Contains("componentContainers.get(String(field.parentId||''))", StringComparison.Ordinal))
+        throw new InvalidOperationException("UIScrollView child parent identity is not serialized and attached by desktop and Browser-WASM hosts.");
+    Console.WriteLine("AST_UI_SCROLLVIEW_CHILD_HOST_WIRING_OK");
     var uiCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
     if (!uiCatalog.Contains("\"XPScriptUIComponent[]\" => \"UIComponent()\"", StringComparison.Ordinal))
         throw new InvalidOperationException("UIComponent.Children is not mapped to an indexable public XPscript component array.");

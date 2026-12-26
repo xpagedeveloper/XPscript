@@ -114,6 +114,8 @@ Component-first construction is available for the component types listed below.
 adds it to an explicit grid. Both return `True` on success and `False` when the
 component cannot be attached. `Insert(existingId, component)` inserts directly
 after a child with the matching ID and returns `False` when the ID is missing.
+`UIPanel`, `UICard` and `UIScrollView` also accept children through `Add` and
+`Insert`, using the same single-parent move and Boolean return behavior.
 An attached component may be moved by adding it to another parent; its identity
 is retained and the form registry remains unique. Legacy `Add...Field` factories still exist in the internal compatibility runtime, but are retired from the AST API and cannot be called from XPscript.
 
