@@ -926,6 +926,7 @@ public static class DesktopFormHost
             "TimeField" => CreateTimePicker(field),
             "DateTimeField" => CreateDateTimePicker(field),
             "MonthField" => CreateMonthPicker(field),
+            "ColorField" => CreateColorPicker(field),
             "PasswordField" => new TextBox { Text = string.Empty, PasswordChar = '•' },
             "CheckBox" => new CheckBox { IsChecked = bool.TryParse(value, out var b) && b },
             "Switch" => new ToggleSwitch { IsChecked = bool.TryParse(value, out var switchValue) && switchValue, Content = field.Label },
@@ -972,6 +973,65 @@ public static class DesktopFormHost
             IsIndeterminate = field.ProgressIndeterminate ?? false,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
+
+    private static Control CreateColorPicker(DesktopFormField field)
+    {
+        var editor = new TextBox { Text = field.Value ?? string.Empty, PlaceholderText = "#RRGGBB", MinWidth = 120 };
+        var preview = new Button { Width = 36, Height = 32, Padding = new Thickness(0), Content = string.Empty };
+        void UpdatePreview()
+        {
+            preview.Background = Avalonia.Media.Color.TryParse(editor.Text, out var color)
+                ? new SolidColorBrush(color)
+                : Brushes.Transparent;
+            AutomationProperties.SetName(preview, string.IsNullOrWhiteSpace(editor.Text) ? "Choose a color" : "Choose color " + editor.Text);
+        }
+        editor.TextChanged += (_, _) => UpdatePreview();
+        var picker = new Popup { Placement = PlacementMode.Bottom };
+        var swatches = new UniformGrid { Rows = 8, Columns = 18, Margin = new Thickness(6) };
+        for (var y = 0; y < 8; y++)
+        for (var x = 0; x < 18; x++)
+        {
+            var color = ColorMapColorAt(18, 8, x, y);
+            var button = new Button
+            {
+                Width = 24,
+                Height = 24,
+                Padding = new Thickness(0),
+                Background = new SolidColorBrush(Avalonia.Media.Color.Parse(color))
+            };
+            AutomationProperties.SetName(button, "Select " + color);
+            button.Click += (_, _) =>
+            {
+                editor.Text = color;
+                picker.IsOpen = false;
+            };
+            swatches.Children.Add(button);
+        }
+        picker.Child = new Border { Background = Brushes.White, BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), Child = swatches };
+        preview.Click += (_, _) => picker.IsOpen = !picker.IsOpen;
+        UpdatePreview();
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        row.Children.Add(editor);
+        row.Children.Add(preview);
+        ToolTip.SetTip(preview, "Choose color");
+        return new Grid { Children = { row, picker } };
+    }
+
+    private static string ColorMapColorAt(int width, int height, int x, int y)
+    {
+        var hue = width <= 1 ? 0d : (double)x / (width - 1) * 360d;
+        var saturation = height <= 1 ? 1d : (double)y / (height - 1);
+        var chroma = saturation;
+        var segment = hue / 60d;
+        var intermediate = chroma * (1d - Math.Abs(segment % 2d - 1d));
+        var (red, green, blue) = segment switch
+        {
+            < 1d => (chroma, intermediate, 0d), < 2d => (intermediate, chroma, 0d),
+            < 3d => (0d, chroma, intermediate), < 4d => (0d, intermediate, chroma),
+            < 5d => (intermediate, 0d, chroma), _ => (chroma, 0d, intermediate)
+        };
+        return $"#{(int)Math.Round(red * 255d):X2}{(int)Math.Round(green * 255d):X2}{(int)Math.Round(blue * 255d):X2}";
+    }
 
     private static Border CreatePanelContainer(DesktopFormField field)
         => new()
@@ -1254,6 +1314,8 @@ public static class DesktopFormHost
 
     private static string ReadEditorText(DesktopFormField field, Control editor)
     {
+        if (field.Type == "ColorField" && editor.GetVisualDescendants().OfType<TextBox>().FirstOrDefault() is { } colorEditor)
+            return colorEditor.Text ?? string.Empty;
         if (editor is TextBox textBox) return textBox.Text ?? string.Empty;
         if (editor is Slider slider) return slider.Value.ToString(CultureInfo.InvariantCulture);
         if (editor is CheckBox checkBox) return checkBox.IsChecked == true ? "true" : string.Empty;
@@ -1282,6 +1344,8 @@ public static class DesktopFormHost
 
     private static JsonElement? ReadEditorValue(DesktopFormField field, Control editor)
     {
+        if (field.Type == "ColorField" && editor.GetVisualDescendants().OfType<TextBox>().FirstOrDefault() is { } colorEditor)
+            return JsonSerializer.SerializeToElement((colorEditor.Text ?? string.Empty).ToLowerInvariant());
         if (editor is TextBox textBox)
         {
             var text = textBox.Text ?? string.Empty;

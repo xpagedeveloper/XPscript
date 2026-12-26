@@ -210,13 +210,14 @@ För varje komponent:
   server-web/Browser-WASM använder HTML `input type="color"`.
 - [ ] Använd Androids native picker när en kompatibel Android/Avalonia-host
   finns tillgänglig och kan returnera `#RRGGBB` med change-event.
-- [ ] Använd desktop-native picker när den valda Avalonia-versionen erbjuder
-  en kompatibel kontroll.
+- [ ] Använd desktop-native picker när Avalonia erbjuder en kompatibel control;
+  the installed Avalonia version does not include one. Desktop now renders the
+  shared 18×8 HSV swatch fallback with editable `#RRGGBB` text and submitted
+  value coverage through `DESKTOP_COLORFIELD_PICKER_SUBMIT_OK`.
 - [x] Behåll shared `XPImage.CreateColorMap(width, height)` som fallback för
   hosts utan native picker.
 - [x] Öppna fallback-kartan i en större host-overlay och mappa vald ruta till
-  `#RRGGBB`; Android använder shared `XPImage.ColorMapColorAt` och desktop
-  använder samma färgkartssemantik.
+  `#RRGGBB`; Android and desktop use the same HSV color-map semantics.
 
 ### Specialfält
 

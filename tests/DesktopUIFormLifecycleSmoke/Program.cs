@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.Loader;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -35,6 +36,11 @@ if (args.Contains("--headless-uilistview", StringComparer.Ordinal))
 if (args.Contains("--headless-uiform-custom-result", StringComparer.Ordinal))
 {
     await RunHeadlessUIFormCustomResultProbe();
+    return;
+}
+if (args.Contains("--headless-uiform-color-field", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormColorFieldProbe();
     return;
 }
 
@@ -500,6 +506,35 @@ async Task RunHeadlessUIFormCustomResultProbe()
         throw new InvalidOperationException("Custom UIForm action did not return its result and field values.");
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("HEADLESS_UIFORM_CUSTOM_RESULT_OK");
+}
+
+async Task RunHeadlessUIFormColorFieldProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string request = """{"title":"Color field","width":420,"height":280,"fields":[{"name":"color","label":"Color","type":"ColorField","value":"#112233","options":[]}],"buttons":[{"name":"save","label":"Save","result":"saved","visible":true,"enabled":true}],"showValidationErrors":false}""";
+    var dialogTask = Task.Run(() => DesktopFormHost.ShowDialog(request));
+    Window? window = null;
+    for (var attempt = 0; attempt < 100 && window is null; attempt++)
+    {
+        await Task.Delay(50);
+        window = DesktopFormHost.GetWindowForTests();
+    }
+    if (window is null) throw new InvalidOperationException("Headless ColorField window was not created.");
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var editor = window.GetVisualDescendants().OfType<TextBox>().Single();
+        var preview = window.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Choose color #112233");
+        preview.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var swatch = window.GetVisualDescendants().OfType<Button>().First(button => AutomationProperties.GetName(button) == "Select #FF0000");
+        swatch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (editor.Text != "#FF0000") throw new InvalidOperationException("Desktop ColorField swatch did not update its value editor.");
+        window.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "Save").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    });
+    using var result = JsonDocument.Parse(await dialogTask.WaitAsync(TimeSpan.FromSeconds(5)));
+    if (result.RootElement.GetProperty("result").GetString() != "saved" || result.RootElement.GetProperty("values").GetProperty("color").GetString() != "#ff0000")
+        throw new InvalidOperationException("Desktop ColorField did not submit the selected #RRGGBB value.");
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_COLORFIELD_PICKER_SUBMIT_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()
