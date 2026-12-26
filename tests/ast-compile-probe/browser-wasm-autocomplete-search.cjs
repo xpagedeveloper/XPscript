@@ -22,6 +22,7 @@ const carouselDocument = {
     createElement(tag) {
         return {
             tagName: tag,
+            dataset: {},
             hidden: false,
             disabled: false,
             style: { cssText: '' },
@@ -85,6 +86,26 @@ async function main() {
     if (carouselCalls.length !== 1 || carouselCalls[0][0] !== 'change:slides' || carouselCalls[0][1] !== '1')
         throw new Error('UICarousel.OnChange dispatch mismatch: ' + JSON.stringify(carouselCalls));
     console.log('BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK');
+    if (process.argv.includes('--button-result-only')) {
+    const resultRoot = { children: [], dataset: {}, replaceChildren(...children) { this.children = children; }, appendChild(child) { this.children.push(child); child.parentElement = this; }, dispatchEvent(event) { this.lastEvent = event; } };
+    globalThis.document.getElementById = id => id === 'xpscript-app' ? resultRoot : null;
+    globalThis.CustomEvent = class { constructor(type, options) { this.type = type; this.detail = options?.detail; } };
+    renderForm(JSON.stringify({ fields: [{ name: 'name', type: 'text', value: 'Alice' }], buttons: [{ name: 'complete', id: 'complete', label: 'Complete', result: 'custom-completion', siblingIndex: 0 }, { name: 'save', id: 'save', label: 'Save', onClick: 'SaveForm', siblingIndex: 1 }] }));
+    const buttons = resultRoot.children.find(child => child.children?.some(item => item.tagName === 'button'))?.children ?? [];
+    const complete = buttons.find(button => button.textContent === 'Complete');
+    const save = buttons.find(button => button.textContent === 'Save');
+    if (!complete?.handlers?.click || !save?.handlers?.click) throw new Error('Browser-WASM result fixture buttons did not render.');
+    await complete.handlers.click();
+    const result = JSON.parse(resultRoot.dataset.xpscriptResult || '{}');
+    if (result.result !== 'custom-completion' || result.values?.name !== 'Alice' || resultRoot.lastEvent?.type !== 'xpscript:form-result')
+        throw new Error('Browser-WASM custom button result mismatch: ' + JSON.stringify({ result, event: resultRoot.lastEvent }));
+    console.log('BROWSER_WASM_CUSTOM_BUTTON_RESULT_AND_VALUES_OK');
+    delete resultRoot.dataset.xpscriptResult;
+    await save.handlers.click();
+    if (resultRoot.dataset.xpscriptResult) throw new Error('Browser-WASM event button completed the form instead of dispatching its handler.');
+    console.log('BROWSER_WASM_EVENT_BUTTON_DOES_NOT_COMPLETE_OK');
+    return;
+    }
 
     root.children = [];
     renderForm(JSON.stringify({ fields: [{ name: 'document', type: 'DocumentViewer', source: 'manual.pdf' }, { name: 'map', type: 'Map' }] }));

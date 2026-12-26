@@ -31,7 +31,7 @@ if (args.Contains("--ui-accessibility-renderer-source-only"))
     Console.WriteLine("AST_UI_ACCESSIBILITY_FIRST_ERROR_RENDER_ORDER_OK");
     return;
 }
-if (args.Contains("--browser-wasm-carousel-event-only"))
+if (args.Contains("--browser-wasm-carousel-event-only") || args.Contains("--browser-wasm-button-result-only"))
 {
     var moduleBuilder = typeof(XPScript.Web.Compiler.XpsBrowserWasmCompiler).GetMethod("BrowserModuleSource", BindingFlags.NonPublic | BindingFlags.Static)
         ?? throw new InvalidOperationException("Browser-WASM module source builder was not found.");
@@ -53,17 +53,19 @@ if (args.Contains("--browser-wasm-carousel-event-only"))
         var start = new System.Diagnostics.ProcessStartInfo(nodePath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         start.ArgumentList.Add(Path.Combine(repoRoot.FullName, "tests", "ast-compile-probe", "browser-wasm-autocomplete-search.cjs"));
         start.ArgumentList.Add(modulePath);
-        using var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("Could not start Browser-WASM generated-module carousel probe.");
+        if (args.Contains("--browser-wasm-button-result-only")) start.ArgumentList.Add("--button-result-only");
+        using var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("Could not start Browser-WASM generated-module runtime probe.");
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         try { await process.WaitForExitAsync(timeout.Token); }
-        catch (OperationCanceledException) { try { process.Kill(true); } catch { } throw new InvalidOperationException("Browser-WASM carousel Node probe timed out: " + await stderr); }
+        catch (OperationCanceledException) { try { process.Kill(true); } catch { } throw new InvalidOperationException("Browser-WASM generated-module Node probe timed out: " + await stderr); }
         var output = await stdout + await stderr;
-        if (process.ExitCode != 0 || !output.Contains("BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK", StringComparison.Ordinal))
-            throw new InvalidOperationException("Browser-WASM carousel generated-module probe failed: " + output);
+        if (process.ExitCode != 0 || !output.Contains("BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK", StringComparison.Ordinal) || (args.Contains("--browser-wasm-button-result-only") && (!output.Contains("BROWSER_WASM_CUSTOM_BUTTON_RESULT_AND_VALUES_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_EVENT_BUTTON_DOES_NOT_COMPLETE_OK", StringComparison.Ordinal))))
+            throw new InvalidOperationException("Browser-WASM generated-module probe failed: " + output);
         Console.Write(output);
         Console.WriteLine("AST_BROWSER_WASM_CAROUSEL_CHANGE_RUNTIME_OK");
+        if (args.Contains("--browser-wasm-button-result-only")) Console.WriteLine("AST_BROWSER_WASM_BUTTON_RESULT_RUNTIME_OK");
     }
     finally { try { Directory.Delete(temporaryRoot, true); } catch { } }
     return;
@@ -2523,13 +2525,12 @@ if (args.Contains("--uiform-component-construction-only"))
     var browserUiSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
     var uiCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
     var browserActionStart = browserUiSource.IndexOf("actionResult=String(definition.result||definition.name||'Action')", StringComparison.Ordinal);
-    var browserActionDispatch = browserUiSource.IndexOf("await dispatchUiEvent(`button:${definition.name||''}`,JSON.stringify(collectValues()))", browserActionStart, StringComparison.Ordinal);
-    var browserResultPublish = browserUiSource.IndexOf("publishResult(actionResult)", browserActionDispatch, StringComparison.Ordinal);
+    var browserResultPublish = browserUiSource.IndexOf("publishResult(actionResult)", browserActionStart, StringComparison.Ordinal);
     if (!uiCatalog.Contains("new AstNativeObjectSurface.Member(\"UIButton\", \"Result\", \"string\"", StringComparison.Ordinal) ||
         !desktopUiBridgeSource.Contains("result = button.Result.Length > 0 ? button.Result : button.Name", StringComparison.Ordinal) ||
         !eventDispatcherSource.Contains("result = button.Result.Length > 0 ? button.Result : button.Name", StringComparison.Ordinal) ||
         !sharedUiRuntimeSource.Contains("var result = System.Net.WebUtility.HtmlEncode(button.Result.Length > 0 ? button.Result : button.Name)", StringComparison.Ordinal) ||
-        browserActionStart < 0 || browserActionDispatch <= browserActionStart || browserResultPublish <= browserActionDispatch ||
+        browserActionStart < 0 || browserResultPublish <= browserActionStart ||
         !browserUiSource.Contains("const payload={result,values:collectValues()}", StringComparison.Ordinal))
         throw new InvalidOperationException("UIButton.Result must be exposed and preserved by desktop, Android, server web and Browser-WASM result paths.");
     Console.WriteLine("AST_UI_BUTTON_RESULT_CROSS_HOST_SERIALIZATION_OK");
