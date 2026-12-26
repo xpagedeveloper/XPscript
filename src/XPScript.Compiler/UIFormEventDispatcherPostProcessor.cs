@@ -193,8 +193,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
             };
             if (field?.Type == "ListView" && normalizedKind is ("onclick" or "ondoubleclick" or "onrightclick"))
             {
-                if (clickedIndex < 0) clickedIndex = listSelectionIndexes.LastOrDefault(-1);
-                eventValue = clickedIndex >= 0 && clickedIndex < field.ListRows.Count ? field.ListRows.Get(clickedIndex) : field.GetSelectedRow();
+                eventValue = clickedIndex >= 0 && clickedIndex < field.ListRows.Count ? field.ListRows.Get(clickedIndex) : null;
             }
             callbackEvent = new XPScriptUIFormEvent(
                 this,

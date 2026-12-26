@@ -180,6 +180,7 @@ if (args.Contains("--android-listview-source-only"))
         !androidHost.Contains("if (args.HoldingState != HoldingState.Completed) return;", StringComparison.Ordinal) ||
         !androidHost.Contains("if (item.Bounds.Contains(position)) { clickedIndex = listBox.IndexFromContainer(item); break; }", StringComparison.Ordinal) ||
         !androidHost.Contains("DispatchListViewEvent(\"rightclick\", clickedIndex)", StringComparison.Ordinal) ||
+        androidHost.Contains("if (clickedIndex < 0 && indexes.Length > 0) clickedIndex = indexes[^1];", StringComparison.Ordinal) ||
         !androidHost.Contains("JsonSerializer.Serialize(new { clickedIndex, selectedIndexes = indexes })", StringComparison.Ordinal) ||
         !androidHost.Contains("int TappedRowIndex(TappedEventArgs args)", StringComparison.Ordinal) ||
         !androidHost.Contains("DispatchListViewEvent(\"doubleclick\", TappedRowIndex(args))", StringComparison.Ordinal) ||
@@ -187,6 +188,7 @@ if (args.Contains("--android-listview-source-only"))
         !androidHost.Contains("if (field.TryGetProperty(\"onDoubleClick\", out var listDoubleClick)", StringComparison.Ordinal))
         throw new InvalidOperationException("Android UIListView JSON rows, columns, bounded selection restore or selection event transport changed.");
     Console.WriteLine("AST_ANDROID_UI_LISTVIEW_STATE_SOURCE_OK");
+    Console.WriteLine("AST_ANDROID_UI_LISTVIEW_NO_ROW_CLICK_PRESERVED_OK");
     return;
 }
 if (args.Contains("--android-component-events-source-only"))
@@ -3389,7 +3391,7 @@ try
     Console.WriteLine("AST_UI_MEDIA_EVENT_OBJECT_OK");
     foreach (var eventName in new[] { "click", "doubleclick", "rightclick" })
     {
-        dispatch.Invoke(currentForm, [eventName + ":customers", "{\"selectedIndexes\":[0,1]}"]);
+        dispatch.Invoke(currentForm, [eventName + ":customers", "{\"clickedIndex\":1,\"selectedIndexes\":[0,1]}"]);
         var type = listProgram.GetField("CallbackType", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
         var id = listProgram.GetField("CallbackId", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
         var value = listProgram.GetField("CallbackValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
@@ -3406,6 +3408,12 @@ try
         if (storedRowCount != 2 || storedFirstName != "Ada" || storedSecondName != "Grace" || selectedCount != 2)
             throw new InvalidOperationException($"UIListView {eventName} selection was not persisted; form data rows={storedRowCount} ({storedFirstName},{storedSecondName}), selected rows={selectedCount}.");
     }
+    dispatch.Invoke(currentForm, ["rightclick:customers", "{\"clickedIndex\":-1,\"selectedIndexes\":[0,1]}"]);
+    var noRowEventWasEmpty = listProgram.GetField("LastListEventWasEmpty", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) is true;
+    var noRowSelectedNames = listProgram.GetField("SelectedNames", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+    if (!noRowEventWasEmpty || noRowSelectedNames != "Ada,Grace")
+        throw new InvalidOperationException("UIListView pointer event without a hit row must keep EventValue empty and preserve SelectedItems.");
+    Console.WriteLine("AST_UI_LISTVIEW_NO_ROW_CLICK_PRESERVED_OK");
     dispatch.Invoke(currentForm, ["click:customers", "{\"clickedIndex\":0,\"selectedIndexes\":[1]}"]);
     var clickedRow = listProgram.GetField("CallbackValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
     var selectedAfterToggle = (int)(currentList.GetType().GetProperty("SelectedCount")?.GetValue(currentList) ?? 0);

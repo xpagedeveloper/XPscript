@@ -1305,7 +1305,6 @@ public static class AndroidFormHost
                             var indexes = listBox.SelectionMode.HasFlag(SelectionMode.Multiple)
                                 ? listBox.SelectedItems?.Cast<object>().Select(item => Convert.ToInt32(item, System.Globalization.CultureInfo.InvariantCulture)).ToArray() ?? Array.Empty<int>()
                                 : listBox.SelectedItem is null ? Array.Empty<int>() : [Convert.ToInt32(listBox.SelectedItem, System.Globalization.CultureInfo.InvariantCulture)];
-                            if (clickedIndex < 0 && indexes.Length > 0) clickedIndex = indexes[^1];
                             var actionState = eventCallback(eventName + ":" + name, JsonSerializer.Serialize(new { clickedIndex, selectedIndexes = indexes }));
                             ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                         }

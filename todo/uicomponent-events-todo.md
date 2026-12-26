@@ -692,6 +692,12 @@ Node coverage; it still lacks a rendered browser interaction check.
   Android UIListView no-row pointer events preserve `clickedIndex = -1` instead
   of substituting the last selected row as a false click; the Android
   source/compiler probe guards this contract.
+  The shared UIForm dispatcher now preserves that distinction for every
+  ListView host: pointer `EventValue` is the row under the pointer or Nothing
+  when no row was hit, while `SelectedItems` still reports current selection.
+  The focused `--ui-list-view-events-only --debug` regression verifies both
+  the no-row case and explicit clicked-row payloads; Platform FullTest requires
+  `AST_UI_LISTVIEW_NO_ROW_CLICK_PRESERVED_OK`.
   right-click uses `HoldingRoutedEventArgs.Position` to hit-test the touched
   row, then sends it through the same `clickedIndex` payload. Desktop runtime
   and Android source/compiler probes pass; rendered Android interaction remains

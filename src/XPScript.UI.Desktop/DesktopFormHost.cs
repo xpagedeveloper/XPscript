@@ -1208,8 +1208,7 @@ public static class DesktopFormHost
         {
             var list = children.OfType<ListBox>().FirstOrDefault();
             var selected = list?.SelectedItems?.Cast<object>().Select(item => Convert.ToInt32(item, CultureInfo.InvariantCulture)).ToArray() ?? Array.Empty<int>();
-            var clickedIndex = selected.Length > 0 ? selected[^1] : -1;
-            return JsonSerializer.Serialize(new { clickedIndex, selectedIndexes = selected });
+            return JsonSerializer.Serialize(new { clickedIndex = -1, selectedIndexes = selected });
         }
         return ReadEditorText(field, editor);
     }

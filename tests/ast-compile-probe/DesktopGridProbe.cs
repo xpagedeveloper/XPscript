@@ -506,6 +506,10 @@ internal static class DesktopGridProbe
                 !source.Contains("clickedIndex = TappedRowIndex(args)", StringComparison.Ordinal) ||
                 !source.Contains("clickedIndex = PointerRowIndex(args)", StringComparison.Ordinal))
                 throw new Exception("Desktop UIListView pointer event routing or selected-index payload changed.");
+            var dispatcherSource = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs"));
+            if (!dispatcherSource.Contains("eventValue = clickedIndex >= 0 && clickedIndex < field.ListRows.Count ? field.ListRows.Get(clickedIndex) : null;", StringComparison.Ordinal) ||
+                dispatcherSource.Contains("if (clickedIndex < 0) clickedIndex = listSelectionIndexes.LastOrDefault(-1);", StringComparison.Ordinal))
+                throw new Exception("UIForm ListView pointer events must not substitute a selected row when hit testing returns no row.");
             Console.WriteLine("DESKTOP_LISTVIEW_EVENT_OK");
             return;
         }

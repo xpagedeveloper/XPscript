@@ -13,6 +13,8 @@ Public ButtonKeyMeta As Boolean
 Public CallbackType As String
 Public CallbackId As String
 Public CallbackValue As String
+Public LastListEventValue As Variant
+Public LastListEventWasEmpty As Boolean
 Public DoubleClickValue As String
 Public RightClickValue As String
 Public SelectedRowCount As Integer
@@ -243,6 +245,9 @@ End Sub
 Sub OnListClick(evt As UIEventObject)
     CallbackType = evt.EventType
     CallbackId = evt.EventId
+    Set LastListEventValue = evt.EventValue
+    LastListEventWasEmpty = IsEmpty(evt.EventValue)
+    If LastListEventWasEmpty Then Exit Sub
     CallbackValue = evt.EventValue.Get("name")
     SelectedRowCount = CurrentList.SelectedCount
     Dim selectedRows As Variant
@@ -258,6 +263,9 @@ End Sub
 Sub OnListDoubleClick(evt As UIEventObject)
     CallbackType = evt.EventType
     CallbackId = evt.EventId
+    Set LastListEventValue = evt.EventValue
+    LastListEventWasEmpty = IsEmpty(evt.EventValue)
+    If LastListEventWasEmpty Then Exit Sub
     DoubleClickValue = evt.Item.Get("name")
     SelectedRowCount = CurrentList.SelectedCount
 End Sub
@@ -265,6 +273,9 @@ End Sub
 Sub OnListRightClick(evt As UIEventObject)
     CallbackType = evt.EventType
     CallbackId = evt.EventId
+    Set LastListEventValue = evt.EventValue
+    LastListEventWasEmpty = IsEmpty(evt.EventValue)
+    If LastListEventWasEmpty Then Exit Sub
     RightClickValue = evt.SelectedItem.Get("name")
     SelectedRowCount = CurrentList.SelectedCount
 End Sub
