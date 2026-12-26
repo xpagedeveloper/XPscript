@@ -391,6 +391,8 @@ if (args.Contains("--android-component-events-source-only"))
         "Text = failureText, TextWrapping = TextWrapping.Wrap",
         "container.MinHeight = 96;",
         "private static async Task LoadAndroidImageAsync(",
+        "_ = LoadAndroidImageAsync(container, image, bootImage, \"Strict\", string.Empty);",
+        "_ = LoadAndroidImageAsync(container, image, imageSource, \"Strict\", label);",
         "var bytes = await ReadAndroidImageBytesAsync(source, certificateValidation).ConfigureAwait(false);",
         "await Dispatcher.UIThread.InvokeAsync(() =>",
         "using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);",

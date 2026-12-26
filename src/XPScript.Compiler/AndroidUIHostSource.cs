@@ -875,10 +875,9 @@ public static class AndroidFormHost
                 try
                 {
                     var image = new Avalonia.Controls.Image { MaxHeight = 240, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center };
-                    var bytes = ReadAndroidImageBytes(bootImage, "Strict");
-                    using var stream = new MemoryStream(bytes, writable: false);
-                    image.Source = new Bitmap(stream);
-                    panel.Children.Add(image);
+                    var container = new Border { Child = image, HorizontalAlignment = HorizontalAlignment.Center };
+                    panel.Children.Add(container);
+                    _ = LoadAndroidImageAsync(container, image, bootImage, "Strict", string.Empty);
                 }
                 catch (Exception exception)
                 {
@@ -2171,16 +2170,10 @@ public static class AndroidFormHost
         if (!string.IsNullOrWhiteSpace(icon)) content.Children.Add(new TextBlock { Text = icon, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
         if (!string.IsNullOrWhiteSpace(imageSource))
         {
-            try
-            {
-                var bytes = ReadAndroidImageBytes(imageSource, "Strict");
-                using var stream = new MemoryStream(bytes, writable: false);
-                content.Children.Add(new Avalonia.Controls.Image { Source = new Bitmap(stream), Width = 20, Height = 20, Stretch = Stretch.Uniform });
-            }
-            catch (Exception exception)
-            {
-                Log.Error("XPScript", "UIForm button image failed: " + exception.Message);
-            }
+            var image = new Avalonia.Controls.Image { Width = 20, Height = 20, Stretch = Stretch.Uniform };
+            var container = new Border { Child = image, Width = 20, Height = 20 };
+            content.Children.Add(container);
+            _ = LoadAndroidImageAsync(container, image, imageSource, "Strict", label);
         }
         content.Children.Add(new TextBlock { Text = label, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
         return content;
@@ -2327,36 +2320,6 @@ public static class AndroidFormHost
         }
         ValidateAndroidImageSize(buffer.Length);
         return buffer.ToArray();
-    }
-
-    private static byte[] ReadAndroidImageBytes(string source, string certificateValidation)
-    {
-        var value = (source ?? string.Empty).Trim();
-        if (value.Length == 0) throw new InvalidOperationException("UIForm image source is empty.");
-
-        if (value.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
-        {
-            var comma = value.IndexOf(',');
-            if (comma <= 0 || !value[..comma].Contains(";base64", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("UIForm Android Image supports base64 data:image URLs.");
-            var bytes = Convert.FromBase64String(value[(comma + 1)..]);
-            ValidateAndroidImageSize(bytes.LongLength);
-            return bytes;
-        }
-
-        if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-        {
-            using var http = CreateAndroidImageHttpClient(certificateValidation);
-            var bytes = http.GetByteArrayAsync(uri).GetAwaiter().GetResult();
-            ValidateAndroidImageSize(bytes.LongLength);
-            return bytes;
-        }
-
-        var path = ResolveAndroidImagePath(value);
-        var info = new FileInfo(path);
-        if (!info.Exists) throw new FileNotFoundException("UIForm image asset was not found.", path);
-        ValidateAndroidImageSize(info.Length);
-        return File.ReadAllBytes(path);
     }
 
     private static string ResolveAndroidImagePath(string source)
