@@ -78,9 +78,11 @@ internal sealed class UIFormMediaButtonsPostProcessor
             text.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase);
         if (isImageDataUri)
         {
-            const long maximumDataUriCharacters = 128L * 1024 * 1024;
+            const long maximumImageBytes = 32L * 1024 * 1024;
+            const long maximumDataUriHeaderCharacters = 128;
+            var maximumDataUriCharacters = ((maximumImageBytes + 2L) / 3L) * 4L + maximumDataUriHeaderCharacters;
             if (text.Length > maximumDataUriCharacters)
-                throw new XPScriptRuntimeException(5, "UIForm image data URI exceeds the supported size limit.");
+                throw new XPScriptRuntimeException(5, "UIForm image data URI exceeds the 32 MiB image size limit.");
         }
         else if (text.Length > 4096)
             throw new XPScriptRuntimeException(5, $"UIForm {kind} source must contain at most 4096 characters.");
