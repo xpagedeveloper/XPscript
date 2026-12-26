@@ -265,6 +265,18 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidFieldAccessibilityContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android field accessibility label contract is missing: " + androidFieldAccessibilityContract);
     Console.WriteLine("AST_ANDROID_FIELD_ACCESSIBLE_LABELS_OK");
+    foreach (var androidFieldFocusAccessibilityContract in new[]
+    {
+        "editor.Focusable = !accessibilityHidden && (!field.TryGetProperty(\"focusable\", out var focusableValue) || focusableValue.ValueKind != JsonValueKind.False);",
+        "editor.IsTabStop = !accessibilityHidden && (!field.TryGetProperty(\"isTabStop\", out var tabStopValue) || tabStopValue.ValueKind != JsonValueKind.False);",
+        "AutomationProperties.SetAccessibilityView(editor, accessibilityHidden ? AccessibilityView.Raw : AccessibilityView.Control);",
+        "AutomationProperties.SetAccessKey(editor, accessKeyValue.GetString() ?? string.Empty);",
+        "AutomationProperties.SetAcceleratorKey(editor, hotKeyValue.GetString() ?? string.Empty);",
+        "if (field.TryGetProperty(\"accessibilityHidden\", out var accessibilityHiddenValue))"
+    })
+        if (!androidHost.Contains(androidFieldFocusAccessibilityContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android field focus/accessibility contract is missing: " + androidFieldFocusAccessibilityContract);
+    Console.WriteLine("AST_ANDROID_FIELD_FOCUS_ACCESSIBILITY_OK");
     foreach (var androidListViewEmptyContract in new[]
     {
         "Text = \"No items.\"",
@@ -313,11 +325,24 @@ if (args.Contains("--android-component-events-source-only"))
         "accessibilityHidden = field.AccessibilityHidden,",
         "focusable = field.Focusable,",
         "isTabStop = field.IsTabStop,",
-        "tabIndex = field.TabIndex,"
+        "tabIndex = field.TabIndex,",
+        "accessKey = field.AccessKey,",
+        "hotKey = field.HotKey,"
     })
         if (!UIExtensionDesktopRuntimeSource.Code.Contains(desktopAccessibilityRequestContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Desktop UIForm request accessibility contract is missing: " + desktopAccessibilityRequestContract);
     Console.WriteLine("AST_UIFORM_ACCESSIBILITY_REQUEST_OPTIONS_OK");
+    foreach (var actionAccessibilityContract in new[]
+    {
+        "focusable = field.Focusable,",
+        "isTabStop = field.IsTabStop,",
+        "accessibilityHidden = field.AccessibilityHidden,",
+        "accessKey = field.AccessKey,",
+        "hotKey = field.HotKey,"
+    })
+        if (!File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs")).Contains(actionAccessibilityContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("UIForm action accessibility state is missing: " + actionAccessibilityContract);
+    Console.WriteLine("AST_UIFORM_ACTION_ACCESSIBILITY_STATE_OK");
     foreach (var androidUnsupportedComponentContract in new[]
     {
         "\"Map\" => CreateUnsupportedComponent(\"Map is not available in the Android UIForm host.\")",

@@ -124,8 +124,10 @@ För varje komponent:
 - [x] Android control accessible name follows the field label and reactive label changes; covered by source probe.
 - [>] Email/URL/tel virtual keyboard content types and accessible field labels
   are set by the generated host. First-invalid-field focus after rejected
-  submit now follows `FocusFirstError`; focus traversal, keyboard order,
-  validation announcements and device-level semantics remain open.
+  submit follows `FocusFirstError`; field focusability, tab-stop, hidden
+  accessibility view, access key and hot key settings are applied initially
+  and after actions. Focus traversal order, validation announcements and
+  device-level semantics remain open.
 
 ### TextArea
 

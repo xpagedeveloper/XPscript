@@ -1102,6 +1102,14 @@ public static class AndroidFormHost
 
                 AutomationProperties.SetAutomationId(editor, "xps-field-" + (componentId.Length > 0 ? componentId : name));
                 if (!string.IsNullOrWhiteSpace(label)) AutomationProperties.SetName(editor, label);
+                var accessibilityHidden = field.TryGetProperty("accessibilityHidden", out var accessibilityHiddenValue) && accessibilityHiddenValue.ValueKind == JsonValueKind.True;
+                editor.Focusable = !accessibilityHidden && (!field.TryGetProperty("focusable", out var focusableValue) || focusableValue.ValueKind != JsonValueKind.False);
+                editor.IsTabStop = !accessibilityHidden && (!field.TryGetProperty("isTabStop", out var tabStopValue) || tabStopValue.ValueKind != JsonValueKind.False);
+                AutomationProperties.SetAccessibilityView(editor, accessibilityHidden ? AccessibilityView.Raw : AccessibilityView.Control);
+                if (field.TryGetProperty("accessKey", out var accessKeyValue) && accessKeyValue.ValueKind == JsonValueKind.String)
+                    AutomationProperties.SetAccessKey(editor, accessKeyValue.GetString() ?? string.Empty);
+                if (field.TryGetProperty("hotKey", out var hotKeyValue) && hotKeyValue.ValueKind == JsonValueKind.String)
+                    AutomationProperties.SetAcceleratorKey(editor, hotKeyValue.GetString() ?? string.Empty);
                 if (field.TryGetProperty("width", out var widthValue) && widthValue.ValueKind == JsonValueKind.Number && widthValue.TryGetDouble(out var width)) editor.Width = width;
                 if (field.TryGetProperty("height", out var heightValue) && heightValue.ValueKind == JsonValueKind.Number && heightValue.TryGetDouble(out var height)) editor.Height = height;
                 if (editor is TemplatedControl styledEditor)
@@ -1597,6 +1605,17 @@ public static class AndroidFormHost
                     continue;
                 }
                 if (!editors.TryGetValue(name, out var editor)) continue;
+                if (field.TryGetProperty("accessibilityHidden", out var accessibilityHiddenValue))
+                {
+                    var hidden = accessibilityHiddenValue.ValueKind == JsonValueKind.True;
+                    editor.Focusable = !hidden && (!field.TryGetProperty("focusable", out var focusableValue) || focusableValue.ValueKind != JsonValueKind.False);
+                    editor.IsTabStop = !hidden && (!field.TryGetProperty("isTabStop", out var tabStopValue) || tabStopValue.ValueKind != JsonValueKind.False);
+                    AutomationProperties.SetAccessibilityView(editor, hidden ? AccessibilityView.Raw : AccessibilityView.Control);
+                }
+                if (field.TryGetProperty("accessKey", out var updatedAccessKey) && updatedAccessKey.ValueKind == JsonValueKind.String)
+                    AutomationProperties.SetAccessKey(editor, updatedAccessKey.GetString() ?? string.Empty);
+                if (field.TryGetProperty("hotKey", out var updatedHotKey) && updatedHotKey.ValueKind == JsonValueKind.String)
+                    AutomationProperties.SetAcceleratorKey(editor, updatedHotKey.GetString() ?? string.Empty);
                 if (editor is GeneratedAndroidCarouselControl carousel && field.TryGetProperty("carouselIndex", out var carouselIndexValue) && carouselIndexValue.TryGetInt32(out var carouselIndex))
                     carousel.CurrentIndex = carouselIndex;
                 var validationError = field.TryGetProperty("validationError", out var validationValue)
