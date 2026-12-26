@@ -240,7 +240,8 @@ För varje komponent:
 
 - [x] Tab- och named-grid-layout används av Android UIForm.
 - [ ] Portera tab navigation, grid sizing och responsive behavior.
-- [ ] Button icon/image content på alla plattformar.
+- [x] Android generated buttons render icon text and async-loaded image content.
+- [ ] Verify button icon/image appearance and interaction on each supported platform.
 - [ ] Native image rendering, fallback och source-policy.
 
 ## Data-driven kontroll
