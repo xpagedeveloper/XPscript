@@ -1,0 +1,18 @@
+Sub Main()
+    Dim form As New UIForm("Component sizing")
+    Dim nameField As New UIText("name")
+    Dim card As New UICard("details")
+    Dim saveButton As New UIButton("save")
+
+    nameField.Width = 320
+    nameField.Height = 48
+    card.Width = 640
+    card.Height = 320
+    saveButton.Width = 160
+    saveButton.Height = 48
+
+    Call form.Add(card)
+    Call form.Add(nameField)
+    Call form.Add(saveButton)
+    Print "UI_COMPONENT_SIZING_OK"
+End Sub

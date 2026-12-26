@@ -32,6 +32,10 @@ if (args.Contains("--ui-component-sizing-only"))
     var sizingGenerated = await AstCompiler.GenerateSourceAsync(fixture,
         Path.Combine(Path.GetTempPath(), "xps-ui-component-sizing-" + Guid.NewGuid().ToString("N")),
         RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+    var sampleFixture = Path.Combine(repo.FullName, "samples", "ui-component-sizing.xps");
+    _ = await AstCompiler.GenerateSourceAsync(sampleFixture,
+        Path.Combine(Path.GetTempPath(), "xps-ui-component-sizing-sample-" + Guid.NewGuid().ToString("N")),
+        RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
     foreach (var dimension in new[] { "240", "36", "96", "64", "180", "42", "520", "360" })
         if (!sizingGenerated.Contains(dimension, StringComparison.Ordinal))
             throw new InvalidOperationException("UI component sizing did not generate the expected dimension: " + dimension);

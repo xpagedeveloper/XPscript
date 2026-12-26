@@ -49,6 +49,8 @@ Sub Main()
     Dim rich As New UIRichText("rich")
 
     field.Label = "Text"
+    field.Width = 240
+    field.Height = 36
     directButton.Label = "Direct button"
     directButton.OnClick = "Save"
     directButton.Width = 180
@@ -58,6 +60,8 @@ Sub Main()
     Call form.Add(directButton)
     Dim imageSource As New XPImage(2, 2, "#336699")
     image.Source = imageSource
+    image.Width = 96
+    image.Height = 64
     Dim carouselImage As New XPImage(2, 2, "#ff9900")
     carousel.Source = Array(imageSource, carouselImage)
     If carousel.SourceCount <> 2 Then Error 5, "UICarousel Source did not retain both XPImage slides"
@@ -148,6 +152,8 @@ Sub Main()
     If Err = 0 Then Error 5, "UIFile should reject a limit above 64 MiB"
     On Error GoTo 0
     Set grid = form.AddGridColumns(12)
+    grid.Width = 520
+    grid.Height = 360
     Call grid.AddNewRow()
     Set saveButton = New UIButton("save")
     saveButton.Label = "Save"

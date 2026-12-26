@@ -36,6 +36,8 @@ for supported events, payloads, component types and executable samples.
 its descendants in the rendered form but leaves them visible. Each descendant
 keeps its own `Enabled` value; enabling the grid again restores those individual
 settings, including controls that were already disabled.
+`Width` and `Height` are optional positive pixel dimensions on constructible UI
+components. Leave them unset to use the host's default sizing.
 
 Set mandatory validation with `field.Required = True` and text validation with
 `field.RegexPattern = "^[A-Z]+$"`. Assign an empty string to `RegexPattern` to
