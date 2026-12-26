@@ -659,11 +659,11 @@ End Sub
         var carousel = page.Locator("[data-carousel='slides']");
         await carousel.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 30000 });
         await carousel.Locator(".xpscript-uiform-carousel-next").ClickAsync();
-        if (await carousel.GetAttributeAsync("data-carousel-index") != "1") throw new Exception("Server carousel did not advance to its next slide: " + await carousel.EvaluateAsync<string>("element => element.outerHTML") + " errors=" + string.Join(" | ", errors));
+        if (await carousel.GetAttributeAsync("data-carousel-index") != "1") throw new Exception("Server carousel did not advance to its next slide.");
         await carousel.Locator(".xpscript-uiform-carousel-next").ClickAsync();
         if (await carousel.GetAttributeAsync("data-carousel-index") != "1") throw new Exception("Server carousel did not keep its zero-based selected index.");
         if (errors.Count != 0) throw new Exception("Server carousel browser errors: " + string.Join(" | ", errors));
-        Console.WriteLine("SERVER_WEB_CAROUSEL_ON_CHANGE_OK");
+        Console.WriteLine("SERVER_WEB_CAROUSEL_NAVIGATION_OK");
         return;
     }
     if (searchOnly)
