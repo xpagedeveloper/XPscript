@@ -82,6 +82,17 @@ internal static class DesktopGridProbe
             !html.Contains("index:i", StringComparison.Ordinal) ||
             !html.Contains("window.invokeCSharpAction", StringComparison.Ordinal))
             throw new Exception("Desktop carousel HTML did not emit the registered slide-change event.");
+        var parsedRequest = XpsUIDesktopRuntimeBridge.ParseRequest(JsonSerializer.Serialize(new DesktopFormRequest("Carousel", 320, 240, true, [
+            new DesktopFormField("slides", "Slides", "Carousel", false, null, null, null, null, null, Array.Empty<DesktopFormOption>())
+            {
+                OnChangeHandler = "SlideChanged",
+                CarouselSources = ["data:image/png;base64,AA==", "data:image/png;base64,AQ=="]
+            }
+        ]) { InstanceId = "carousel-parse-probe" }));
+        var parsedCarousel = parsedRequest.Fields.Single();
+        if (parsedCarousel.Type != "WebView" || parsedCarousel.WebViewHtml.Length == 0 ||
+            parsedCarousel.OnChangeHandler != "SlideChanged" || parsedCarousel.CarouselSources.Count != 2)
+            throw new Exception("Desktop carousel request was not transformed into a WebView while preserving its event metadata.");
         var tryRead = typeof(DesktopFormHost).Assembly.GetType("XPScript.UI.Desktop.DesktopMediaHost")!
             .GetMethod("TryReadCarouselEvent", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
         object?[] valid = ["{\"kind\":\"xps-carousel\",\"field\":\"slides\",\"index\":1}", "slides", 2, -1];

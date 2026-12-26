@@ -132,7 +132,9 @@ public static class DesktopFormHost
                 fieldLabels[field.Name] = label;
                 fieldPanel.Children.Add(label);
             }
-            var editor = CreateEditor(request.InstanceId, field);
+            var editor = field.Type == "Carousel"
+                ? DesktopWebViewHost.Create(request.InstanceId, field.Name, field.WebViewSource, field.WebViewHtml, field.WebViewUserAgent, field.WebViewBackground)
+                : CreateEditor(request.InstanceId, field);
             if (GetContainerContent(editor) is { } containerContent)
                 containerContents[field.Name] = containerContent;
             ApplyEditorState(field, editor);
