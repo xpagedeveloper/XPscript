@@ -128,25 +128,26 @@ För varje komponent:
 
 ### NumberField
 
-- [ ] `AddNumberField(name, label)`
+- [x] `AddNumberField(name, label)` / Number, Decimal, Currency type mapping to Android `NumericUpDown`.
 - [x] Android AST-host använder `NumericUpDown` för Number/Decimal/Currency med min/max/step, initialvärde och change-event.
-- [ ] Numerisk parsing, precision, min/max och invalid input.
+- [x] Numeriskt startvärde clampas till min/max; min/max/step och invariant eventvärde täcks av source probe.
+- [ ] Precision, invalid input, locale och typed JSON binding.
 - [ ] Locale, keyboard/input mode och binding.
 
 ### RangeField / Slider
 
-- [ ] `AddRangeField(name, label)`.
+- [x] `AddRangeField(name, label)` / `AddSlider(name, label)` type mapping.
 - [x] `AddSlider(name, label)` med `Value` och validerad `Step`.
-- [ ] Minimum, maximum, step, programmatisk uppdatering och change event.
+- [x] Minimum, maximum, step, initialt clampat värde och change event täcks av source probe.
 - [ ] Keyboard/touch, tick/snap, focus och accessibility.
 - [x] Cross-platform runtime-regression; Android sample/regression finns och
   desktop/Browser-WASM renderar Slider/RangeField.
 
 ### CheckBox / Switch
 
-- [ ] `AddCheckBox(name, label)`.
+- [x] `AddCheckBox(name, label)` / checkbox type mapping och bool state.
 - [x] `AddSwitch(name, label)` med bool-värde och Android-rendering.
-- [ ] Shared binding, action-state, change event och disabled state.
+- [x] Shared callback state, change event och disabled state hanteras av Android hosten.
 - [ ] Keyboard/touch, focus och accessibility.
 - [ ] Cross-platform runtime-regression; Android sample/regression finns.
 

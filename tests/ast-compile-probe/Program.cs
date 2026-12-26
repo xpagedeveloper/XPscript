@@ -182,6 +182,25 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidFieldHintContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android UIForm placeholder/tooltip contract is missing: " + androidFieldHintContract);
     Console.WriteLine("AST_ANDROID_FIELD_HINTS_OK");
+    foreach (var androidScalarFieldContract in new[]
+    {
+        "\"CheckBox\" => new Avalonia.Controls.CheckBox()",
+        "\"Switch\" => new Avalonia.Controls.ToggleSwitch()",
+        "checkBox.IsCheckedChanged += (_, _) => DispatchFieldChange(name, checkBox.IsChecked == true ? \"true\" : \"false\")",
+        "toggleSwitch.IsCheckedChanged += (_, _) => DispatchFieldChange(name, toggleSwitch.IsChecked == true ? \"true\" : \"false\")",
+        "NumericUpDown numericEditor => numericEditor.Value",
+        "var minimum = ReadNumber(field, \"minimum\", -double.MaxValue);",
+        "var maximum = ReadNumber(field, \"maximum\", double.MaxValue);",
+        "Increment = (decimal)Math.Max(ReadNumber(field, \"step\", 1), double.Epsilon)",
+        "editor.Value = Math.Clamp(current, editor.Minimum, editor.Maximum);",
+        "if (editor is NumericUpDown numericEditor)",
+        "numericEditor.ValueChanged += (_, _) => DispatchFieldChange(name, numericEditor.Value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);",
+        "var slider = new Slider { Minimum = minimum, Maximum = maximum, TickFrequency = step, IsSnapToTickEnabled = true };",
+        "slider.Value = Math.Clamp(current, minimum, maximum);"
+    })
+        if (!androidHost.Contains(androidScalarFieldContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android scalar/number field contract is missing: " + androidScalarFieldContract);
+    Console.WriteLine("AST_ANDROID_SCALAR_FIELDS_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",
