@@ -248,7 +248,11 @@ if (args.Contains("--android-component-events-source-only"))
     var gridFieldStart = gridAttachmentStart < 0 ? -1 : androidHost.IndexOf("foreach (var field in fields)", gridAttachmentStart, StringComparison.Ordinal);
     if (gridRegistrationStart < 0 || gridAttachmentStart <= gridRegistrationStart || gridFieldStart <= gridAttachmentStart ||
         !androidHost.Contains("var grid = gridId.Length > 0 && componentGrids.TryGetValue(gridId, out var registeredGrid) ? registeredGrid : null;", StringComparison.Ordinal) ||
-        !androidHost.Contains("if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))", StringComparison.Ordinal))
+        !androidHost.Contains("if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))", StringComparison.Ordinal) ||
+        !androidHost.Contains("Grid.SetRow(grid, gridRows);", StringComparison.Ordinal) ||
+        !androidHost.Contains("Grid.SetColumn(grid, gridColumn);", StringComparison.Ordinal) ||
+        !androidHost.Contains("Grid.SetColumnSpan(grid, gridColumnSpan);", StringComparison.Ordinal) ||
+        !androidHost.Contains("Grid.SetRowSpan(grid, gridRowSpan);", StringComparison.Ordinal))
         throw new InvalidOperationException("Android nested-grid attachment must occur after all component grids have been registered.");
     Console.WriteLine("AST_ANDROID_NESTED_GRID_ORDER_INDEPENDENT_OK");
     foreach (var androidSpecialFieldContract in new[]

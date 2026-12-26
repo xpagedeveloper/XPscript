@@ -249,6 +249,10 @@ För varje komponent:
 - [x] Tab- och named-grid-layout används av Android UIForm.
 - [x] Android generated UIForms render tabs, restore the requested active tab,
   and apply callback `activeTab` changes; covered by the Android compiler probe.
+- [x] Generated Android nested grids apply their `Position.Row`, `Column`,
+  `ColumnSpan` and `RowSpan` within the parent grid; spans and columns are
+  clamped to valid parent-grid bounds and covered by the Runtime FullTest
+  Android component source probe.
 - [ ] Port grid sizing and responsive behavior; verify tab interaction and
   grid layout on an Android device.
 - [x] Android generated buttons render icon text and async-loaded image content.

@@ -977,6 +977,16 @@ public static class AndroidFormHost
                     var gridId = gridDefinition.TryGetProperty("id", out var gridIdValue) ? gridIdValue.GetString() ?? gridName : gridName;
                     if (gridName.Length > 0) namedGrids[gridName] = grid;
                     if (gridId.Length > 0) componentGrids[gridId] = grid;
+                    var gridColumns = Math.Max(1, columns);
+                    var gridRows = gridDefinition.TryGetProperty("layoutRow", out var layoutRowValue) && layoutRowValue.TryGetInt32(out var layoutRow) ? Math.Max(0, layoutRow - 1) : 0;
+                    var gridColumn = gridDefinition.TryGetProperty("layoutColumn", out var layoutColumnValue) && layoutColumnValue.TryGetInt32(out var layoutColumn) ? Math.Clamp(layoutColumn - 1, 0, gridColumns - 1) : 0;
+                    var gridColumnSpan = gridDefinition.TryGetProperty("columnSpan", out var gridColumnSpanValue) && gridColumnSpanValue.TryGetInt32(out var configuredColumnSpan) ? Math.Clamp(configuredColumnSpan, 1, gridColumns - gridColumn) : gridColumns;
+                    var gridRowSpan = gridDefinition.TryGetProperty("rowSpan", out var gridRowSpanValue) && gridRowSpanValue.TryGetInt32(out var configuredRowSpan) ? Math.Max(1, configuredRowSpan) : 1;
+                    while (grid.RowDefinitions.Count < gridRows + gridRowSpan) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                    Grid.SetRow(grid, gridRows);
+                    Grid.SetColumn(grid, gridColumn);
+                    Grid.SetColumnSpan(grid, gridColumnSpan);
+                    Grid.SetRowSpan(grid, gridRowSpan);
                     var gridTabName = gridDefinition.TryGetProperty("tabName", out var gridTabValue) ? gridTabValue.GetString() ?? string.Empty : string.Empty;
                     var gridParentId = gridDefinition.TryGetProperty("parentId", out var gridParentValue) ? gridParentValue.GetString() ?? string.Empty : string.Empty;
                     if (gridId.Length > 0) gridParentIds[gridId] = gridParentId;
