@@ -440,6 +440,23 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidImageFailureContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android image failure fallback is missing: " + androidImageFailureContract);
     Console.WriteLine("AST_ANDROID_IMAGE_FAILURE_FALLBACK_OK");
+    foreach (var androidCameraLifecycleContract in new[]
+    {
+        "\"CameraPreview\" => CreateCameraPreview(),",
+        "private static Control CreateCameraPreview()",
+        "activity?.RequestCameraPermission();",
+        "Camera permission is required. Grant permission and reopen the form.",
+        "internal sealed class GeneratedAndroidCameraPreviewControl : NativeControlHost",
+        "public Task<string> CapturePhotoAsync(string outputPath)",
+        "Camera photo output path must remain inside the application sandbox.",
+        "if (MainActivity.Current is not ILifecycleOwner lifecycleOwner)",
+        "_cameraProvider.BindToLifecycle(lifecycleOwner, CameraSelector.DefaultBackCamera, preview, _imageCapture);",
+        "_cameraProvider?.UnbindAll();",
+        "_previewView?.Dispose();"
+    })
+        if (!androidHost.Contains(androidCameraLifecycleContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android CameraPreview lifecycle contract is missing: " + androidCameraLifecycleContract);
+    Console.WriteLine("AST_ANDROID_CAMERA_LIFECYCLE_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",

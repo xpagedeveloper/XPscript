@@ -355,7 +355,11 @@ För varje komponent:
 ### CameraPreview
 
 - [x] `AddCameraPreview(name[, label])` och Android unavailable-state fallback.
-- [ ] Android camera service, permissions, lifecycle, capture och privacy.
+- [x] Android CameraX preview, runtime permission gate, activity lifecycle binding,
+  sandboxed photo capture method and native control disposal; compiler source
+  probe and local Android host build pass.
+- [ ] Connect capture to the public UIForm field/event/value contract and verify
+  permission prompt, capture, background/resume and privacy behavior on emulator.
 - [x] Desktop file-picker fallback for image capture.
 - [x] Server-web/WASM HTML camera/upload input with `accept="image/*"` and
   `capture="environment"`.
