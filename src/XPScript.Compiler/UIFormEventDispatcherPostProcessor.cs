@@ -37,6 +37,26 @@ internal sealed class UIFormEventDispatcherPostProcessor
 
         var kind = eventToken[..separator];
         var controlName = eventToken[(separator + 1)..];
+        if (kind.Equals("file", StringComparison.OrdinalIgnoreCase))
+        {
+            var fileField = FindField(controlName);
+            if (fileField.Type != "FileField")
+                throw new XPScriptRuntimeException(5, $"UIForm field '{fileField.Name}' is not a UIFile component.");
+            try
+            {
+                using var submittedFileDocument = System.Text.Json.JsonDocument.Parse(submittedValue);
+                if (submittedFileDocument.RootElement.ValueKind is not (System.Text.Json.JsonValueKind.Array or System.Text.Json.JsonValueKind.Object))
+                    throw new XPScriptRuntimeException(13, $"UIFile field '{fileField.Name}' submitted an unsupported file value type.");
+                var parsedFileDocument = XPScriptNativeJson.Parse(submittedFileDocument.RootElement.GetRawText());
+                var parsedFileValue = parsedFileDocument.Root.AsObject() as object ?? parsedFileDocument.Root.AsArray();
+                SetFieldValue(fileField.Name, fileField.BuildValidatedFileValue(parsedFileValue));
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                throw new XPScriptRuntimeException(13, $"UIFile field '{fileField.Name}' submitted invalid file JSON.");
+            }
+            return SerializeActionState();
+        }
         string handlerName;
         var useEventCallback = false;
         object?[] callbackArguments = [];
@@ -102,7 +122,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
                         throw new XPScriptRuntimeException(13, $"UIFile field '{field.Name}' submitted an unsupported file value type.");
                     var parsedFileDocument = XPScriptNativeJson.Parse(submittedFileDocument.RootElement.GetRawText());
                     var parsedFileValue = parsedFileDocument.Root.AsObject() as object ?? parsedFileDocument.Root.AsArray();
-                    SetFieldValue(field.Name, GetField(field.Name).CreateValidatedFileValue(parsedFileValue));
+                    SetFieldValue(field.Name, GetField(field.Name).BuildValidatedFileValue(parsedFileValue));
                 }
                 catch (System.Text.Json.JsonException)
                 {
@@ -340,7 +360,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
                     throw new XPScriptRuntimeException(13, $"UIFile field '{field.Name}' submitted an unsupported file value type.");
                 var fileDocument = XPScriptNativeJson.Parse(property.Value.GetRawText());
                 var fileValue = fileDocument.Root.AsObject() as object ?? fileDocument.Root.AsArray();
-                GetField(field.Name).CreateValidatedFileValue(fileValue);
+                SetFieldValue(field.Name, GetField(field.Name).BuildValidatedFileValue(fileValue));
                 continue;
             }
             if (field.Type == "MultiListBox")

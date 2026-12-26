@@ -4,9 +4,11 @@ Public FileFixtureRejectsType As Boolean
 Public FileFixtureRejectsSize As Boolean
 Public FileFixtureRejectsBase64 As Boolean
 Public FileFixtureClearsValue As Boolean
+Public CurrentForm As Variant
 
 Sub Main()
     Dim form As New UIForm("File values")
+    Set CurrentForm = form
     Dim singleFile As New UIFile("single")
     singleFile.Accept = ".txt,text/plain"
     singleFile.MaxFileBytes = 3

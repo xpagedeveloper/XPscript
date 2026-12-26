@@ -104,6 +104,33 @@ if (args.Contains("--ui-event-dispatch-only"))
         throw new InvalidOperationException("UICarousel accepted an out-of-range slide index.");
     }
     catch (TargetInvocationException ex) when (ex.InnerException?.GetType().Name == "XPScriptRuntimeException") { }
+    var fileFixture = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-file-set-files.xps");
+    var fileOutput = Path.Combine(Path.GetTempPath(), "xps-ui-file-dispatch-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var fileGeneratedSource = await AstCompiler.GenerateSourceAsync(fileFixture, fileOutput, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        await RunRoslynCompiler.CompileAsync(fileGeneratedSource, fileOutput, true);
+        var fileAssembly = Assembly.LoadFile(Path.Combine(fileOutput, "Generated.dll"));
+        var fileProgram = fileAssembly.GetType("Program") ?? throw new InvalidOperationException("UIFile dispatch fixture Program type missing.");
+        fileProgram.GetMethod("Main")!.Invoke(null, null);
+        var fileForm = fileProgram.GetField("CurrentForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException("UIFile dispatch fixture did not create its form.");
+        var fileDispatch = fileForm.GetType().GetMethod("DispatchRegisteredEvent", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("UIFile dispatcher was not installed.");
+        _ = fileDispatch.Invoke(fileForm, ["file:single", "[{\"fileName\":\"event.txt\",\"contentType\":\"text/plain\",\"base64\":\"YWJj\"}]"]);
+        var getFileValue = fileForm.GetType().GetMethod("GetFieldValue")!;
+        var submittedFile = getFileValue.Invoke(fileForm, ["single"]);
+        if (submittedFile is null || submittedFile.GetType().Name != "XPScriptJsonObject" ||
+            submittedFile.GetType().GetMethod("Get")!.Invoke(submittedFile, ["fileName"])?.ToString() != "event.txt")
+            throw new InvalidOperationException("UIFile file: dispatch did not store the validated canonical object.");
+        try
+        {
+            _ = fileDispatch.Invoke(fileForm, ["file:single", "[{\"fileName\":\"bad.txt\",\"contentType\":\"text/plain\",\"base64\":\"not base64!\"}]"]);
+            throw new InvalidOperationException("UIFile file: dispatch accepted invalid Base64.");
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException?.GetType().Name == "XPScriptRuntimeException") { }
+    }
+    finally { try { Directory.Delete(fileOutput, true); } catch { } }
     var androidHostPath = Path.Combine(repo.FullName, "src", "XPScript.UI.Android", "AndroidFormHost.cs");
     var androidHostSource = File.ReadAllText(androidHostPath);
     if (!androidHostSource.Contains("value is Array ? JsonSerializer.Serialize(value)", StringComparison.Ordinal))
@@ -123,6 +150,7 @@ if (args.Contains("--ui-event-dispatch-only"))
     Console.WriteLine("AST_UI_EVENT_TYPE_NORMALIZATION_OK");
     Console.WriteLine("AST_UI_KEYBOARD_MODIFIER_PAYLOAD_OK");
     Console.WriteLine("AST_UI_CAROUSEL_ONCHANGE_OK");
+    Console.WriteLine("AST_UIFILE_DISPATCH_VALIDATION_OK");
     return;
 }
 if (args.Contains("--ui-listview-catalog-only"))
@@ -729,7 +757,8 @@ if (args.Contains("--android-component-events-source-only"))
         "AcceptsAndroidFile(fileName, contentType)",
         "GetAndroidMimeFilter(accept)",
         "fileButton.Tag is JsonElement fileValue",
-        "DispatchFieldChange(name, fileJson)"
+        "DispatchFileSelection(name, fileJson)",
+        "eventCallback(\"file:\" + fieldName, fileJson)"
     })
         if (!androidHost.Contains(filePickerContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android UIFile picker contract is missing: " + filePickerContract);

@@ -911,6 +911,25 @@ public static class AndroidFormHost
                 }
             }
 
+            void DispatchFileSelection(string fieldName, string fileJson)
+            {
+                if (eventCallback is null || dispatchingFieldChange) return;
+                try
+                {
+                    dispatchingFieldChange = true;
+                    var state = eventCallback("file:" + fieldName, fileJson);
+                    ApplyActionState(state, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                }
+                catch (Exception exception)
+                {
+                    Log.Error("XPScript", "Android UIFile callback failed: " + exception.Message);
+                }
+                finally
+                {
+                    dispatchingFieldChange = false;
+                }
+            }
+
             string SerializeEditorChangeValue(Control editor)
             {
                 var value = GetEditorValue(editor);
@@ -1465,7 +1484,7 @@ public static class AndroidFormHost
                 button.Tag = JsonDocument.Parse(fileJson).RootElement.Clone();
                 var files = JsonSerializer.Deserialize<JsonElement[]>(fileJson) ?? Array.Empty<JsonElement>();
                 button.Content = files.Length == 0 ? "Choose file" : string.Join(", ", files.Select(file => file.TryGetProperty("fileName", out var fileName) ? fileName.GetString() : "upload"));
-                DispatchFieldChange(name, fileJson);
+                DispatchFileSelection(name, fileJson);
             };
 
             var actions = new WrapPanel

@@ -412,6 +412,11 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
     public void SetFiles(object? files)
     {
         EnsureFileField();
+        OwnerOrThrow().SetFieldValue(Name, BuildValidatedFileValue(files));
+    }
+    internal object BuildValidatedFileValue(object? files)
+    {
+        EnsureFileField();
         var source = files switch
         {
             XPScriptJsonArray array => Enumerable.Range(0, array.Count).Select(index => array.Get(index)).ToArray(),
@@ -444,17 +449,9 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
             target.Set("length", bytes.LongLength);
             target.Set("base64", base64);
         }
-        if (result.Count == 0)
-            OwnerOrThrow().SetFieldValue(Name, string.Empty);
-        else if (!Multiple && result.Count == 1)
-            OwnerOrThrow().SetFieldValue(Name, result.Get(0));
-        else
-            OwnerOrThrow().SetFieldValue(Name, result);
-    }
-    internal object? CreateValidatedFileValue(object? files)
-    {
-        SetFiles(files);
-        return OwnerOrThrow().GetFieldValue(Name);
+        if (result.Count == 0) return string.Empty;
+        if (!Multiple && result.Count == 1) return result.Get(0);
+        return result;
     }
     private bool AcceptsFile(string fileName, string contentType)
     {
