@@ -115,6 +115,8 @@ public static class DesktopFormLifecycleHost
         var fields = root.TryGetProperty("fields", out var fieldArray) && fieldArray.ValueKind == JsonValueKind.Array
             ? fieldArray.EnumerateArray().Select(x => x.Clone()).ToArray()
             : Array.Empty<JsonElement>();
+        var hiddenValues = fields.Where(field => Read(field, "type", string.Empty).Equals("HiddenField", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(field => Read(field, "name", string.Empty), field => Read(field, "value", string.Empty), StringComparer.OrdinalIgnoreCase);
 
         foreach (var field in fields)
         {
@@ -198,6 +200,11 @@ public static class DesktopFormLifecycleHost
             foreach (var field in fields)
             {
                 var name = Read(field, "name", string.Empty);
+                if (hiddenValues.TryGetValue(name, out var hiddenValue))
+                {
+                    values[name] = hiddenValue;
+                    continue;
+                }
                 if (!editors.TryGetValue(name, out var editor)) continue;
                 var type = Read(field, "type", "TextField");
                 if (type.Equals("MultiListBox", StringComparison.OrdinalIgnoreCase) && editor is ListBox list)

@@ -83,6 +83,11 @@ if (args.Contains("--headless-uiform-lifecycle-special-text", StringComparer.Ord
     await RunHeadlessUIFormLifecycleSpecialTextProbe();
     return;
 }
+if (args.Contains("--headless-uiform-lifecycle-hidden", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormLifecycleHiddenProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -860,6 +865,36 @@ async Task RunHeadlessUIFormLifecycleSpecialTextProbe()
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_SPECIAL_TEXT_OK");
+}
+
+async Task RunHeadlessUIFormLifecycleHiddenProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string instanceId = "headless-uiform-lifecycle-hidden";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-hidden","title":"Hidden value","fields":[{"name":"token","label":"Token","type":"HiddenField","value":"retained-token"}],"buttons":[{"name":"continue","label":"Continue","visible":true,"enabled":true}]}""";
+    string callbackValue = string.Empty;
+    DesktopApplicationHost.EnsureStarted();
+    DesktopFormLifecycleHost.Show(request, (token, value) => { if (token == "button:continue") callbackValue = value; return "{}"; });
+    Window? window = null;
+    for (var attempt = 0; attempt < 50 && window is null; attempt++)
+    {
+        await Task.Delay(20);
+        window = DesktopFormLifecycleHost.GetWindowForTests(instanceId);
+    }
+    if (window is null) throw new InvalidOperationException("Desktop modeless hidden-field window was not created.");
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        if (window.GetVisualDescendants().OfType<TextBox>().Any())
+            throw new InvalidOperationException("Desktop modeless HiddenField rendered a visible text editor.");
+        var button = window.GetVisualDescendants().OfType<Button>().Single(control => control.Content?.ToString() == "Continue");
+        button.Command?.Execute(null);
+        using var value = JsonDocument.Parse(callbackValue);
+        if (value.RootElement.GetProperty("token").GetString() != "retained-token")
+            throw new InvalidOperationException("Desktop modeless HiddenField value was missing from callback state.");
+        window.Close();
+    });
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_HIDDEN_VALUE_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()

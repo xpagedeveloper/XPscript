@@ -238,7 +238,9 @@ För varje komponent:
   desktop modeless coverage verifies that the editor is masked while its real
   value round-trips. Reveal policy and platform-specific keyboard/accessibility
   behavior remain open.
-- [x] `AddHiddenField` saknar editor och värdet bevaras vid submit i Android hosten.
+- [>] `AddHiddenField` has no editor and preserves its value in Android submit
+  and desktop modeless callback state; covered by
+  `DESKTOP_UIFORM_LIFECYCLE_HIDDEN_VALUE_OK`. Other hosts remain open.
 - [x] Android AST-host renderar WeekField som ISO-år/vecka-editor och bevarar HiddenField vid submit.
 
 ## Layout-, visual- och container-komponenter
