@@ -718,6 +718,12 @@ Node coverage; it still lacks a rendered browser interaction check.
   focused `--desktop-grid-only --debug` passed with `DESKTOP_LISTVIEW_EVENT_OK`.
   The same rendered probe now selects two rows and checks that both indexes are
   retained in selection and blur payloads; it passed without compiler warnings.
+  Standalone Android UIForm component `OnClick` now dispatches on Avalonia's
+  completed `TappedEvent`, matching the generated Android host instead of
+  firing on pointer-down. `AST_ANDROID_CLICK_COMPLETED_TAP_OK` guards this
+  contract in Runtime FullTest; the focused Android source probe and
+  `AndroidCompilerProbe` pass. The Android project itself could not build in
+  this environment because API 36 `android.jar` is not installed.
   Right-click gesture behavior still differs by platform: Android uses a
   completed long hold, desktop uses secondary-button release, and web cancels
   the browser context menu. Server-rendered Playwright now asserts that the

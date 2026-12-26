@@ -228,6 +228,10 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidFieldHintContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android UIForm placeholder/tooltip contract is missing: " + androidFieldHintContract);
     Console.WriteLine("AST_ANDROID_FIELD_HINTS_OK");
+    if (!androidRuntimeHost.Contains("editor.AddHandler(Avalonia.Input.InputElement.TappedEvent, (_, _) => Trigger(\"click\", name, editor))", StringComparison.Ordinal) ||
+        androidRuntimeHost.Contains("editor.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent, (_, _) => Trigger(\"click\", name, editor))", StringComparison.Ordinal))
+        throw new InvalidOperationException("Standalone Android UIForm OnClick must dispatch on completed tap, matching the generated Android host.");
+    Console.WriteLine("AST_ANDROID_CLICK_COMPLETED_TAP_OK");
     if (sharedRuntime.Contains("CapturePhoto(object? outputPath)", StringComparison.Ordinal))
         throw new InvalidOperationException("Camera capture was added to UIForm before the public field/event contract was completed.");
     foreach (var androidScalarFieldContract in new[]

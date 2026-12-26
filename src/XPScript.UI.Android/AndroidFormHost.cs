@@ -380,7 +380,7 @@ public static class AndroidFormHost
                         if (Handler("onKeyDown")) listView.AddHandler(InputElement.KeyDownEvent, (_, args) => Trigger("keydown", name, listView, args));
                         if (Handler("onKeyUp")) listView.AddHandler(InputElement.KeyUpEvent, (_, args) => Trigger("keyup", name, listView, args));
                     }
-                    if (type != "ListView" && Handler("onClick")) editor.AddHandler(Avalonia.Input.InputElement.PointerPressedEvent, (_, _) => Trigger("click", name, editor));
+                    if (type != "ListView" && Handler("onClick")) editor.AddHandler(Avalonia.Input.InputElement.TappedEvent, (_, _) => Trigger("click", name, editor));
                     if (type != "ListView" && Handler("onDoubleClick")) editor.AddHandler(Avalonia.Input.InputElement.DoubleTappedEvent, (_, _) => Trigger("doubleclick", name, editor));
                     if (type != "ListView" && Handler("onRightClick"))
                     {
