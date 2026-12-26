@@ -213,6 +213,11 @@ methods after migrating their callers.
   returns the index in action-state JSON, and rejects out-of-range values. The
   focused event fixture passes `AST_UI_CAROUSEL_ONCHANGE_OK`; Runtime FullTest
   requires it. Host controls still need to send carousel navigation changes.
+  The desktop WebView carousel now reports changed indices through a restricted
+  `xps-carousel` message carrying the exact component name and bounded integer
+  index. Desktop dispatch invokes the shared `OnChange` handler and the shared
+  event probe validates accepted and rejected bridge messages. The desktop
+  FullTest probe requires `DESKTOP_CAROUSEL_EVENT_BRIDGE_OK`.
   Android source checks pass, but rendered Android interaction remains open
   until a supported emulator/device is available.
   The Android compiler probe now guards callback option replacement before

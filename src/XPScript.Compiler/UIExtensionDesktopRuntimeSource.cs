@@ -156,6 +156,7 @@ internal static class XPScriptUIDesktopAdapter
                 selectedIndexes = field.ListSelection,
                 multiSelect = field.Type == "ListView" && field.MultiSelect,
                 onSearchHandler = field.OnSearchHandler,
+                onChangeHandler = field.OnChangeHandler,
                 hasChangeHandler = field.OnChangeHandler.Length > 0 || field.RefreshHandler.Length > 0,
                 onChange = field.OnChangeHandler,
                 changeCallback = field.OnChangeHandler.Length > 0 && field.Type is ("MultiListBox" or "MultiSelect" or "CheckBoxGroup"),

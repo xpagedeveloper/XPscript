@@ -15,6 +15,7 @@ internal static class DesktopGridProbe
         await VerifyMultiChoiceEventAsync();
         await VerifyAutocompleteProviderAsync();
         await VerifyPanelCompositionAsync();
+        VerifyDesktopCarouselEventBridge();
         await VerifyGridCallbackStateAsync();
         const string request = """
         {"title":"Grid regression","width":400,"height":320,
@@ -64,6 +65,40 @@ internal static class DesktopGridProbe
         }
         await run;
         throw new Exception("Grid window closed before inspection.");
+    }
+
+    private static void VerifyDesktopCarouselEventBridge()
+    {
+        var bridge = typeof(DesktopFormHost).Assembly.GetType("XPScript.UI.Desktop.XpsUIDesktopRuntimeBridge")!;
+        var createHtml = bridge.GetMethod("CreateCarouselHtml", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var fieldType = typeof(DesktopFormHost).Assembly.GetType("XPScript.UI.Desktop.DesktopFormField")!;
+        var options = Array.CreateInstance(typeof(DesktopFormOption), 0);
+        var field = Activator.CreateInstance(fieldType, "slides", "Slides", "Carousel", false, null, null, null, null, null, options)!;
+        fieldType.GetProperty("CarouselSources")!.SetValue(field, new[] { "data:image/png;base64,AA==", "data:image/png;base64,AQ==" });
+        fieldType.GetProperty("OnChangeHandler")!.SetValue(field, "SlideChanged");
+        var html = (string)createHtml.Invoke(null, [field])!;
+        if (!html.Contains("kind:'xps-carousel'", StringComparison.Ordinal) ||
+            !html.Contains("field:\"slides\"", StringComparison.Ordinal) ||
+            !html.Contains("index:i", StringComparison.Ordinal) ||
+            !html.Contains("window.invokeCSharpAction", StringComparison.Ordinal))
+            throw new Exception("Desktop carousel HTML did not emit the registered slide-change event.");
+        var tryRead = typeof(DesktopFormHost).Assembly.GetType("XPScript.UI.Desktop.DesktopMediaHost")!
+            .GetMethod("TryReadCarouselEvent", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        object?[] valid = ["{\"kind\":\"xps-carousel\",\"field\":\"slides\",\"index\":1}", "slides", 2, -1];
+        if (!(bool)tryRead.Invoke(null, valid)! || (int)valid[3]! != 1)
+            throw new Exception("Desktop carousel message did not preserve the selected slide index.");
+        foreach (var rejected in new[]
+        {
+            "not json",
+            "{\"kind\":\"xps-carousel\",\"field\":\"other\",\"index\":1}",
+            "{\"kind\":\"xps-carousel\",\"field\":\"slides\",\"index\":2}",
+            "{\"kind\":\"xps-media\",\"field\":\"slides\",\"index\":1}"
+        })
+        {
+            object?[] invalid = [rejected, "slides", 2, -1];
+            if ((bool)tryRead.Invoke(null, invalid)!) throw new Exception("Desktop carousel bridge accepted an invalid or unauthorized message: " + rejected);
+        }
+        Console.WriteLine("DESKTOP_CAROUSEL_EVENT_BRIDGE_OK");
     }
 
     private static async Task VerifyGridCallbackStateAsync()

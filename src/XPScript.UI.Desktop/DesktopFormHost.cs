@@ -462,9 +462,19 @@ public static class DesktopFormHost
             };
         }
 
+        foreach (var carouselField in request.Fields.Where(field => field.Type == "Carousel" && field.OnChangeHandler.Length > 0))
+        {
+            if (DesktopWebViewHost.GetForTests(request.InstanceId, carouselField.Name) is not { } carouselView) continue;
+            carouselView.WebMessageReceived += (_, args) =>
+            {
+                if (!DesktopMediaHost.TryReadCarouselEvent(args.Body, carouselField.Name, carouselField.CarouselSources.Count, out var selectedIndex)) return;
+                TriggerEvent("change:" + carouselField.Name, carouselField, carouselView, selectedIndex.ToString(CultureInfo.InvariantCulture));
+            };
+        }
+
         if (eventCallback is not null)
         {
-            foreach (var sourceField in request.Fields.Where(field => request.HasValidationSchema || field.ChangeCallback || field.OnChangeHandler.Length > 0 || field.RefreshHandler.Length > 0 || field.OnSearchHandler.Length > 0 || field.OnClick.Length + field.OnDoubleClick.Length + field.OnRightClick.Length + field.OnFocus.Length + field.OnBlur.Length + field.OnKeyDown.Length + field.OnKeyUp.Length > 0))
+            foreach (var sourceField in request.Fields.Where(field => field.Type != "Carousel" && (request.HasValidationSchema || field.ChangeCallback || field.OnChangeHandler.Length > 0 || field.RefreshHandler.Length > 0 || field.OnSearchHandler.Length > 0 || field.OnClick.Length + field.OnDoubleClick.Length + field.OnRightClick.Length + field.OnFocus.Length + field.OnBlur.Length + field.OnKeyDown.Length + field.OnKeyUp.Length > 0)))
             {
                 if (!editors.TryGetValue(sourceField.Name, out var sourceEditor)) continue;
                 var eventKind = sourceField.ChangeCallback

@@ -4,6 +4,24 @@ namespace XPScript.UI.Desktop;
 
 internal static class DesktopMediaHost
 {
+    internal static bool TryReadCarouselEvent(string? body, string expectedFieldName, int slideCount, out int selectedIndex)
+    {
+        selectedIndex = -1;
+        if (string.IsNullOrWhiteSpace(body) || slideCount < 1) return false;
+        try
+        {
+            using var message = System.Text.Json.JsonDocument.Parse(body);
+            var root = message.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object ||
+                !root.TryGetProperty("kind", out var kind) || kind.GetString() != "xps-carousel" ||
+                !root.TryGetProperty("field", out var fieldName) || fieldName.GetString() != expectedFieldName ||
+                !root.TryGetProperty("index", out var index) || !index.TryGetInt32(out selectedIndex) ||
+                selectedIndex < 0 || selectedIndex >= slideCount) return false;
+            return true;
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
     internal static bool TryReadEvent(string? body, string expectedFieldName, out string eventName, out string eventValue)
     {
         eventName = string.Empty;
