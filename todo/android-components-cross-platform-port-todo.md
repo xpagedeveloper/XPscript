@@ -290,9 +290,9 @@ För varje komponent:
 - [>] Desktop WebView bridge rendering and change event are implemented and covered
   by the focused local desktop bridge probe. Browser-WASM rendering and the
   zero-based `OnChange` index dispatch are implemented and covered by the focused
-  generated-module Node probe. Server-web HTML rendering and non-looping slide
-  navigation/boundary behavior are covered by the local Playwright smoke. Server
-  web `OnChange` delivery still needs end-to-end verification. Generated Android
+  generated-module Node probe. Server-web HTML rendering, non-looping slide
+  navigation/boundary behavior and `OnChange` callback delivery are covered by
+  the focused local Playwright smoke. Generated Android
   UIForms now render a swipeable carousel with indicators, previous/next buttons,
   keyboard navigation, loop/boundary handling, optional auto-advance, selected
   index callback dispatch, and callback-state index restoration. The Android
@@ -300,8 +300,7 @@ För varje komponent:
   needs an Android emulator.
 - [x] Generated Android host supports swipe, keyboard, programmatic index, and
   current-item event dispatch. Mouse navigation uses the same pointer swipe path.
-- [ ] Verify Android carousel interaction on an emulator and server-web `OnChange`
-  delivery end to end.
+- [ ] Verify Android carousel interaction on an emulator.
 
 ### WebView
 

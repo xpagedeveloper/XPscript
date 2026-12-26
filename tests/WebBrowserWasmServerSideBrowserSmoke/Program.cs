@@ -659,6 +659,7 @@ End Sub
         var carousel = page.Locator("[data-carousel='slides']");
         await carousel.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 30000 });
         await carousel.Locator(".xpscript-uiform-carousel-next").ClickAsync();
+        await page.WaitForFunctionAsync("() => document.querySelector('input[name=eventResult]')?.value === 'onchange:slides:1'", null, new PageWaitForFunctionOptions { Timeout = 10000 });
         if (await carousel.GetAttributeAsync("data-carousel-index") != "1") throw new Exception("Server carousel did not advance to its next slide.");
         await carousel.Locator(".xpscript-uiform-carousel-next").ClickAsync();
         if (await carousel.GetAttributeAsync("data-carousel-index") != "1") throw new Exception("Server carousel did not keep its zero-based selected index.");
