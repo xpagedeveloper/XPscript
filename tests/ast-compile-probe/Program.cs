@@ -738,9 +738,11 @@ if (args.Contains("--android-component-events-source-only"))
     Console.WriteLine("AST_ANDROID_IMAGE_FAILURE_FALLBACK_OK");
     foreach (var androidPackagedImagePathContract in new[]
     {
-        "var isPackagedAsset = normalized.StartsWith(assetsPrefix, StringComparison.OrdinalIgnoreCase);",
-        "if (isPackagedAsset) EnsureAndroidPackagedAssetPath(candidate, localAssets, baseDirectory);",
-        "private static void EnsureAndroidPackagedAssetPath(string candidate, string localAssets, string baseDirectory)",
+        "if (normalized.StartsWith(assetsPrefix, StringComparison.OrdinalIgnoreCase))",
+        "if (!candidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))",
+        "EnsureAndroidPackagedAssetPath(candidate, root);",
+        "private static void EnsureAndroidPackagedAssetPath(string candidate, string root)",
+        "var candidates = new[]\n        {\n            Path.GetFullPath(Path.Combine(baseDirectory, normalized)),",
         "UIForm packaged image path must remain inside an application assets directory.",
         "UIForm packaged image assets may not resolve through symbolic links or reparse points."
     })

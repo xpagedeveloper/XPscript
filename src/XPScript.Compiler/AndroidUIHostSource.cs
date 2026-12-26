@@ -2616,32 +2616,36 @@ public static class AndroidFormHost
         var normalized = value.Replace('/', Path.DirectorySeparatorChar);
         var baseDirectory = Path.GetFullPath(AppContext.BaseDirectory);
         var assetsPrefix = "assets" + Path.DirectorySeparatorChar;
-        var isPackagedAsset = normalized.StartsWith(assetsPrefix, StringComparison.OrdinalIgnoreCase);
-        var assetRelative = isPackagedAsset ? normalized[assetsPrefix.Length..] : normalized;
-        var localAssets = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "assets");
+        if (normalized.StartsWith(assetsPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var assetRelative = normalized[assetsPrefix.Length..];
+            var roots = new[]
+            {
+                Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "assets"),
+                Path.Combine(baseDirectory, "assets")
+            };
+            foreach (var rootPath in roots)
+            {
+                var root = Path.GetFullPath(rootPath);
+                var candidate = Path.GetFullPath(Path.Combine(root, assetRelative));
+                if (!candidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("UIForm packaged image path must remain inside an application assets directory.");
+                EnsureAndroidPackagedAssetPath(candidate, root);
+                if (File.Exists(candidate)) return candidate;
+            }
+            return Path.GetFullPath(Path.Combine(roots[0], assetRelative));
+        }
+
         var candidates = new[]
         {
-            Path.GetFullPath(Path.Combine(localAssets, assetRelative)),
             Path.GetFullPath(Path.Combine(baseDirectory, normalized)),
-            Path.GetFullPath(Path.Combine(baseDirectory, "assets", assetRelative)),
             Path.GetFullPath(Path.Combine(System.Environment.CurrentDirectory, normalized))
         };
-        foreach (var candidate in candidates)
-            if (File.Exists(candidate))
-            {
-                if (isPackagedAsset) EnsureAndroidPackagedAssetPath(candidate, localAssets, baseDirectory);
-                return candidate;
-            }
-        if (isPackagedAsset) EnsureAndroidPackagedAssetPath(candidates[0], localAssets, baseDirectory);
-        return candidates[0];
+        return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
     }
 
-    private static void EnsureAndroidPackagedAssetPath(string candidate, string localAssets, string baseDirectory)
+    private static void EnsureAndroidPackagedAssetPath(string candidate, string root)
     {
-        var roots = new[] { Path.GetFullPath(localAssets), Path.GetFullPath(Path.Combine(baseDirectory, "assets")) };
-        var root = roots.FirstOrDefault(value => candidate.StartsWith(value + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
-        if (root is null) throw new InvalidOperationException("UIForm packaged image path must remain inside an application assets directory.");
-
         if (Directory.Exists(root) && (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
             throw new InvalidOperationException("UIForm packaged image assets may not resolve through symbolic links or reparse points.");
         var current = root;
