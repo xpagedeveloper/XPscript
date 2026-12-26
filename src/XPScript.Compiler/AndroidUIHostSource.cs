@@ -1458,7 +1458,9 @@ public static class AndroidFormHost
                         }
                     };
                     actions.Children.Add(actionButton);
-                    if (buttonParentIds[buttonName].Length > 0 && componentGrids.TryGetValue(buttonParentIds[buttonName], out var buttonParentGrid))
+                    if (buttonParentIds[buttonName].Length > 0 && componentPanels.TryGetValue(buttonParentIds[buttonName], out var buttonParentPanel))
+                        buttonParentPanel.Children.Add(actionButton);
+                    else if (buttonParentIds[buttonName].Length > 0 && componentGrids.TryGetValue(buttonParentIds[buttonName], out var buttonParentGrid))
                     {
                         var parentColumns = gridColumnCounts.GetValueOrDefault(buttonParentIds[buttonName], 1);
                         var row = buttonValue.TryGetProperty("layoutRow", out var buttonRowValue) && buttonRowValue.TryGetInt32(out var configuredButtonRow) ? Math.Max(0, configuredButtonRow - 1) : buttonParentGrid.RowDefinitions.Count;

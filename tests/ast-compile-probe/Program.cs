@@ -692,6 +692,8 @@ if (args.Contains("--android-component-events-source-only"))
     Console.WriteLine("AST_ANDROID_GRID_ANCESTOR_STATE_REFRESH_OK");
     foreach (var generatedGridButtonContract in new[]
     {
+        "if (buttonParentIds[buttonName].Length > 0 && componentPanels.TryGetValue(buttonParentIds[buttonName], out var buttonParentPanel))",
+        "buttonParentPanel.Children.Add(actionButton);",
         "if (buttonParentIds[buttonName].Length > 0 && componentGrids.TryGetValue(buttonParentIds[buttonName], out var buttonParentGrid))",
         "Grid.SetRow(actionButton, row);",
         "Grid.SetColumn(actionButton, column);",
@@ -702,6 +704,10 @@ if (args.Contains("--android-component-events-source-only"))
     })
         if (!androidHost.Contains(generatedGridButtonContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android buttons must honor parent grid position while preserving footer fallback: " + generatedGridButtonContract);
+    var buttonPanelParentRoute = androidHost.IndexOf("buttonParentPanel.Children.Add(actionButton);", StringComparison.Ordinal);
+    var buttonGridParentRoute = androidHost.IndexOf("out var buttonParentGrid", buttonPanelParentRoute, StringComparison.Ordinal);
+    if (buttonPanelParentRoute < 0 || buttonGridParentRoute <= buttonPanelParentRoute)
+        throw new InvalidOperationException("Generated Android button parent routing must check panel containers before grid containers.");
     Console.WriteLine("AST_ANDROID_GRID_BUTTON_POSITION_OK");
     Console.WriteLine("AST_ANDROID_GRID_ANCESTOR_STATE_OK");
     return;

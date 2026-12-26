@@ -237,6 +237,10 @@ För varje komponent:
 - [x] Generated Android grids parented to Card, Panel or ScrollView now attach
   to the corresponding component content instead of the form root; covered by
   the Runtime FullTest Android component source probe.
+- [x] Generated Android buttons parented to Card, Panel or ScrollView attach
+  to that component's content; grid buttons keep their positioned placement
+  and unparented buttons remain in the footer. Covered by the Runtime FullTest
+  Android component source probe.
 - [ ] Runtime composition and nested-grid layout still need device verification; cross-platform parity remains open.
 - [ ] Padding, border, background, theme, visibility/enabled och responsive layout.
 
