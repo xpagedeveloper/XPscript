@@ -687,9 +687,14 @@ Node coverage; it still lacks a rendered browser interaction check.
   pointer tokens. The focused `--server-only` smoke initially returned after `SERVER_WEB_COMPONENT_EVENT_OK`, skipping the markers required by FullTest. Removed that early return; the focused mode now passes `SERVER_WEB_COMPONENT_EVENT_OK`, `SERVER_WEB_RIGHT_CLICK_CANCEL_OK`, `SERVER_WEB_SCALAR_CHECKBOX_EVENT_OK`, `SERVER_WEB_RADIO_EVENT_VALUE_OK`, `SERVER_WEB_CHECKBOX_GROUP_EVENT_VALUES_OK`, `SERVER_WEB_CHOICE_STATE_PATCH_OK`, `SERVER_WEB_LISTVIEW_ROW_EVENTS_OK`, `SERVER_WEB_BUTTON_NO_SUBMIT_OK` and `SERVER_WEB_EVENT_PAYLOADS_OK`. The focused `--server-only` smoke passes all ListView events,
   UIButton no-submit and payload assertions. Marker:
   `SERVER_WEB_LISTVIEW_ROW_EVENTS_OK`.
-- [ ] Keep event names, handler signature, payload semantics, event ordering and
-  cancellation behavior identical on Android, desktop, server web and WASM;
-  backend-specific wiring may differ only below that shared contract. The
+- [x] Keep event names, handler signature and payload semantics identical on
+  Android, desktop, server web and WASM; backend-specific wiring may differ
+  only below that shared contract. The shared dispatcher, desktop rendered
+  probe, server-rendered Playwright smoke, Browser-WASM smoke and Android
+  compiler/source probes assert normalized event names, handler payload shape,
+  keys/modifiers, selected rows, and pointer row identity. Rendered Android
+  behavior and cross-host gesture timing/cancellation remain open in the
+  separate device-only item below. The
   executable dispatcher fixture now passes a browser-shaped `keydown` payload
   and verifies `UIEventObject.EventId`, `EventType`, key/code and all modifier
   booleans. `docs/uiform.md` documents the current event-specific names:
