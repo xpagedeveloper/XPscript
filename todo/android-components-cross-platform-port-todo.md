@@ -165,6 +165,7 @@ För varje komponent:
 - [x] `AddDateTimeField`.
 - [x] `AddMonthField`.
 - [x] `AddColorField`.
+- [x] Android date/time/datetime/month/week/color editor mapping, invariant values and change events covered by source probe.
 - [ ] Portera native picker-/editor-semantik till övriga plattformar.
 - [ ] Definiera locale, timezone, format, keyboard och accessibility.
 

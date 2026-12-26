@@ -201,6 +201,26 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidScalarFieldContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android scalar/number field contract is missing: " + androidScalarFieldContract);
     Console.WriteLine("AST_ANDROID_SCALAR_FIELDS_OK");
+    foreach (var androidTemporalFieldContract in new[]
+    {
+        "\"DateField\" => new Avalonia.Controls.DatePicker()",
+        "\"TimeField\" => new Avalonia.Controls.TimePicker()",
+        "\"DateTimeField\" => new AndroidDateTimeFieldEditor()",
+        "\"MonthField\" => new AndroidMonthFieldEditor()",
+        "\"WeekField\" => new AndroidWeekFieldEditor()",
+        "\"ColorField\" => new AndroidColorFieldEditor()",
+        "datePicker.SelectedDateChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(datePicker) ?? string.Empty);",
+        "timePicker.SelectedTimeChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(timePicker) ?? string.Empty);",
+        "dateTimeEditor.TimeEditor.SelectedTimeChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(dateTimeEditor) ?? string.Empty);",
+        "colorField.ValueEditor.TextChanged += (_, _) => DispatchFieldChange(name, colorField.ValueEditor.Text ?? string.Empty);",
+        "date.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture) + \"T\" +",
+        "weekYear",
+        "return year.ToString(\"0000\", System.Globalization.CultureInfo.InvariantCulture) + \"-W\" +",
+        "if (editor is AndroidColorFieldEditor colorEditor)"
+    })
+        if (!androidHost.Contains(androidTemporalFieldContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android temporal/color field contract is missing: " + androidTemporalFieldContract);
+    Console.WriteLine("AST_ANDROID_TEMPORAL_FIELDS_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",
