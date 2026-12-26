@@ -151,6 +151,26 @@ public static class DesktopFormLifecycleHost
                         case TextBox text: text.Text = value.GetString() ?? string.Empty; break;
                         case ComboBox combo: combo.Text = value.GetString() ?? string.Empty; break;
                         case CheckBox check: check.IsChecked = value.GetString()?.Equals("true", StringComparison.OrdinalIgnoreCase) == true; break;
+                        case CalendarDatePicker datePicker:
+                            datePicker.SelectedDate = DateTime.TryParseExact(value.GetString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var selectedDate) ? selectedDate.Date : null;
+                            break;
+                        case TimePicker timePicker:
+                            timePicker.SelectedTime = TimeSpan.TryParseExact(value.GetString(), new[] { "hh\\:mm", "hh\\:mm\\:ss" }, System.Globalization.CultureInfo.InvariantCulture, out var selectedTime) ? selectedTime : null;
+                            break;
+                        case StackPanel { Children.Count: 2 } dateTime when dateTime.Children[0] is CalendarDatePicker date && dateTime.Children[1] is TimePicker time:
+                            if (DateTime.TryParse(value.GetString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var selectedDateTime))
+                            {
+                                date.SelectedDate = selectedDateTime.Date;
+                                time.SelectedTime = selectedDateTime.TimeOfDay;
+                            }
+                            break;
+                        case StackPanel { Children.Count: 2 } month when month.Children[0] is NumericUpDown year && month.Children[1] is ComboBox monthValue:
+                            if (DateTime.TryParseExact(value.GetString(), "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var selectedMonth))
+                            {
+                                year.Value = selectedMonth.Year;
+                                monthValue.SelectedIndex = selectedMonth.Month - 1;
+                            }
+                            break;
                         case ListBox list when list.SelectionMode == SelectionMode.Single:
                             list.SelectedItem = value.GetString() ?? string.Empty;
                             break;

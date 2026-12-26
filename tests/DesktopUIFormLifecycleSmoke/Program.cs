@@ -618,7 +618,7 @@ async Task RunHeadlessUIFormTextAreaProbe()
         "{\"name\":\"notes\",\"label\":\"Notes\",\"type\":\"TextArea\",\"value\":\"start\",\"width\":360,\"height\":144," +
         "\"fontSize\":18,\"accessibleName\":\"Meeting notes\",\"accessibleDescription\":\"Write the discussion summary\",\"focusable\":true,\"isTabStop\":true}]}";
     DesktopApplicationHost.EnsureStarted();
-    DesktopFormLifecycleHost.Show(request, (_, _) => "{}");
+    DesktopFormLifecycleHost.Show(request, (_, _) => """{"fields":[{"name":"date","value":"2026-07-20"},{"name":"time","value":"09:30:00"},{"name":"meeting","value":"2026-07-20T09:30:00"},{"name":"month","value":"2026-07"}]}""");
     Window? window = null;
     for (var attempt = 0; attempt < 50 && window is null; attempt++)
     {
@@ -716,9 +716,14 @@ async Task RunHeadlessUIFormLifecycleDateTimeProbe()
 {
     DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
     const string instanceId = "headless-uiform-lifecycle-dates";
-    const string request = """{"instanceId":"headless-uiform-lifecycle-dates","title":"Dates","fields":[{"name":"date","label":"Date","type":"DateField","value":"2026-06-15","dateMinimum":"2026-01-01","dateMaximum":"2026-12-31"},{"name":"time","label":"Time","type":"TimeField","value":"14:05:06","timeMinimum":"08:00:00","timeMaximum":"18:00:00"},{"name":"meeting","label":"Meeting","type":"DateTimeField","value":"2026-06-15T14:05:06","dateTimeMinimum":"2026-01-01T08:00:00","dateTimeMaximum":"2026-12-31T18:00:00"},{"name":"month","label":"Month","type":"MonthField","value":"2026-06","monthMinimum":"2026-01","monthMaximum":"2026-12"}]}""";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-dates","title":"Dates","fields":[{"name":"date","label":"Date","type":"DateField","value":"2026-06-15","dateMinimum":"2026-01-01","dateMaximum":"2026-12-31"},{"name":"time","label":"Time","type":"TimeField","value":"14:05:06","timeMinimum":"08:00:00","timeMaximum":"18:00:00"},{"name":"meeting","label":"Meeting","type":"DateTimeField","value":"2026-06-15T14:05:06","dateTimeMinimum":"2026-01-01T08:00:00","dateTimeMaximum":"2026-12-31T18:00:00"},{"name":"month","label":"Month","type":"MonthField","value":"2026-06","monthMinimum":"2026-01","monthMaximum":"2026-12"}],"buttons":[{"name":"update","label":"Update","visible":true,"enabled":true}]}""";
     DesktopApplicationHost.EnsureStarted();
-    DesktopFormLifecycleHost.Show(request, (_, _) => "{}");
+    var callbackCount = 0;
+    DesktopFormLifecycleHost.Show(request, (_, _) =>
+    {
+        callbackCount++;
+        return """{"fields":[{"name":"date","value":"2026-07-20"},{"name":"time","value":"09:30:00"},{"name":"meeting","value":"2026-07-20T09:30:00"},{"name":"month","value":"2026-07"}]}""";
+    });
     Window? window = null;
     for (var attempt = 0; attempt < 50 && window is null; attempt++)
     {
@@ -728,22 +733,24 @@ async Task RunHeadlessUIFormLifecycleDateTimeProbe()
     if (window is null) throw new InvalidOperationException("Desktop modeless date/time UIForm window was not created.");
     Dispatcher.UIThread.Invoke(() =>
     {
+        window.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "Update").Command?.Execute(null);
+        if (callbackCount != 1) throw new InvalidOperationException("Modeless date/time callback did not run.");
         var datePickers = window.GetVisualDescendants().OfType<CalendarDatePicker>().ToArray();
         var timePickers = window.GetVisualDescendants().OfType<TimePicker>().ToArray();
         if (datePickers.Length != 2 || timePickers.Length != 2)
             throw new InvalidOperationException($"Modeless date/time fields rendered unexpected controls: dates={datePickers.Length}, times={timePickers.Length}.");
         var datePicker = datePickers.FirstOrDefault(picker => picker.DisplayDateStart == new DateTime(2026, 1, 1));
-        var timePicker = timePickers.FirstOrDefault(picker => picker.SelectedTime == new TimeSpan(14, 5, 6));
-        if (datePicker is null || datePicker.DisplayDateEnd != new DateTime(2026, 12, 31) || datePicker.SelectedDate != new DateTime(2026, 6, 15) || timePicker is null)
-            throw new InvalidOperationException("Modeless native date/time values or DateField bounds were not applied.");
+        var timePicker = timePickers.FirstOrDefault(picker => picker.SelectedTime == new TimeSpan(9, 30, 0));
+        if (datePicker is null || datePicker.DisplayDateEnd != new DateTime(2026, 12, 31) || datePicker.SelectedDate != new DateTime(2026, 7, 20) || timePicker is null)
+            throw new InvalidOperationException($"Modeless native date/time values or DateField bounds were not applied: dates={string.Join(';', datePickers.Select(p => $"{p.SelectedDate:yyyy-MM-dd}[{p.DisplayDateStart:yyyy-MM-dd},{p.DisplayDateEnd:yyyy-MM-dd}]"))}; times={string.Join(';', timePickers.Select(p => p.SelectedTime?.ToString() ?? "null"))}.");
         var dateTimeEditor = window.GetVisualDescendants().OfType<StackPanel>().FirstOrDefault(panel => panel.Children.Count == 2 && panel.Children[0] is CalendarDatePicker && panel.Children[1] is TimePicker)
             ?? throw new InvalidOperationException("Modeless DateTimeField did not render date and time controls together.");
         var monthEditor = window.GetVisualDescendants().OfType<StackPanel>().FirstOrDefault(panel => panel.Children.Count == 2 && panel.Children[0] is NumericUpDown && panel.Children[1] is ComboBox)
             ?? throw new InvalidOperationException("Modeless MonthField did not render year and month controls together.");
         var readEditor = typeof(DesktopFormLifecycleHost).GetMethod("ReadEditor", BindingFlags.NonPublic | BindingFlags.Static)
             ?? throw new InvalidOperationException("Modeless editor value reader missing.");
-        if ((string?)readEditor.Invoke(null, [dateTimeEditor]) != "2026-06-15T14:05:06" ||
-            (string?)readEditor.Invoke(null, [monthEditor]) != "2026-06")
+        if ((string?)readEditor.Invoke(null, [dateTimeEditor]) != "2026-07-20T09:30:00" ||
+            (string?)readEditor.Invoke(null, [monthEditor]) != "2026-07")
             throw new InvalidOperationException("Modeless DateTimeField or MonthField did not serialize its invariant value.");
         window.Close();
     });
