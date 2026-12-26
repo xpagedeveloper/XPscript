@@ -694,6 +694,11 @@ public static class DesktopFormLifecycleHost
         if (field.TryGetProperty("height", out var height) && height.TryGetDouble(out var heightValue) && heightValue > 0) control.Height = heightValue;
         if (field.TryGetProperty("fontSize", out var fontSize) && fontSize.TryGetDouble(out var fontSizeValue) && fontSizeValue > 0 && control is TemplatedControl templatedControl)
             templatedControl.FontSize = fontSizeValue;
+        if (field.TryGetProperty("tooltip", out var tooltip) && tooltip.ValueKind == JsonValueKind.String)
+        {
+            var text = tooltip.GetString();
+            ToolTip.SetTip(control, string.IsNullOrEmpty(text) ? null : text);
+        }
         DesktopAccessibilityHost.ApplyField(field, control, Read(field, "label", Read(field, "name", string.Empty)));
     }
 

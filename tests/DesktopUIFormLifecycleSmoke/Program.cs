@@ -859,7 +859,7 @@ async Task RunHeadlessUIFormLifecycleSpecialTextProbe()
 {
     DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
     const string instanceId = "headless-uiform-lifecycle-special-text";
-    const string request = """{"instanceId":"headless-uiform-lifecycle-special-text","title":"Contact","fields":[{"name":"email","label":"Email","type":"EmailField","value":"ada@example.com","placeholder":"Email address","maxLength":48},{"name":"site","label":"Website","type":"UrlField","value":"https://example.com","placeholder":"Website URL","maxLength":96},{"name":"secret","label":"Secret","type":"PasswordField","value":"s3cret","placeholder":"Password","maxLength":32}]}""";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-special-text","title":"Contact","fields":[{"name":"email","label":"Email","type":"EmailField","value":"ada@example.com","placeholder":"Email address","tooltip":"Email help","maxLength":48},{"name":"site","label":"Website","type":"UrlField","value":"https://example.com","placeholder":"Website URL","tooltip":"Website help","maxLength":96},{"name":"secret","label":"Secret","type":"PasswordField","value":"s3cret","placeholder":"Password","tooltip":"Password help","maxLength":32}]}""";
     DesktopApplicationHost.EnsureStarted();
     DesktopFormLifecycleHost.Show(request, (_, _) => "{}");
     Window? window = null;
@@ -879,6 +879,8 @@ async Task RunHeadlessUIFormLifecycleSpecialTextProbe()
             throw new InvalidOperationException("Desktop EmailField/UrlField lost initial values, placeholder or maximum length.");
         if (password.Text != "s3cret" || password.PlaceholderText != "Password" || password.MaxLength != 32)
             throw new InvalidOperationException("Desktop PasswordField did not retain its actual value and configured input properties.");
+        if ((string?)ToolTip.GetTip(email) != "Email help" || (string?)ToolTip.GetTip(site) != "Website help" || (string?)ToolTip.GetTip(password) != "Password help")
+            throw new InvalidOperationException("Desktop special text field tooltip metadata was not applied.");
         email.Text = "new@example.net";
         site.Focus();
         site.Text = "https://new.example.net";

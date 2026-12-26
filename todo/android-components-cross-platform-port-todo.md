@@ -133,6 +133,7 @@ För varje komponent:
   still needs a device check.
 - [x] Textvärde, change-event och read-only state finns i Android hosten och täcks av source probe.
 - [x] Placeholder, tooltip och deras reaktiva uppdatering hanteras i Android-hosten och täcks av source probe.
+- [x] Desktop Email/URL/password fields apply initial placeholder and tooltip metadata; the local headless lifecycle probe checks the actual Avalonia controls. The modeless lifecycle host now applies tooltip metadata too.
 - [x] Android control accessible name follows the field label and reactive label changes; covered by source probe.
 - [>] Email/URL/tel virtual keyboard content types and accessible field labels
   are set by the generated host. First-invalid-field focus after rejected
