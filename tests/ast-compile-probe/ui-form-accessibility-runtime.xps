@@ -18,7 +18,6 @@ Sub Main()
     If form.GetValidationErrors("first").Count <> 1 Then Error 5, "Expected one field validation error"
     If form.ValidationErrors.Count <> 1 Then Error 5, "Expected one form validation error"
 
-    form.InitialFocus = "first"
     first.AccessibilityHidden = True
 
     form.ValidationSummary = True

@@ -12,6 +12,19 @@ if (args.Contains("--desktop-grid-only"))
     await DesktopGridProbe.RunAsync();
     return;
 }
+if (args.Contains("--ui-accessibility-renderer-source-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var root = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for UI accessibility renderer contract check.");
+    var postProcessor = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIFormAccessibilityPostProcessor.cs"));
+    const string firstErrorFocus = "FocusFirstError && HasValidationErrors && _initialFocus.Length == 0) FocusFirstInvalid();";
+    const string validationSummary = "if (ValidationSummary && HasValidationErrors)";
+    if (!postProcessor.Contains(firstErrorFocus, StringComparison.Ordinal) || postProcessor.IndexOf(firstErrorFocus, StringComparison.Ordinal) > postProcessor.IndexOf(validationSummary, StringComparison.Ordinal))
+        throw new InvalidOperationException("UIForm first-validation-error focus must run before the web validation summary is rendered.");
+    Console.WriteLine("AST_UI_ACCESSIBILITY_FIRST_ERROR_RENDER_ORDER_OK");
+    return;
+}
 if (args.Contains("--browser-wasm-carousel-event-only"))
 {
     var moduleBuilder = typeof(XPScript.Web.Compiler.XpsBrowserWasmCompiler).GetMethod("BrowserModuleSource", BindingFlags.NonPublic | BindingFlags.Static)
