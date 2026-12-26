@@ -296,7 +296,7 @@ if (args.Contains("--android-component-events-source-only"))
     Console.WriteLine("AST_ANDROID_VALIDATION_ACCESSIBILITY_OK");
     foreach (var androidFocusFirstErrorContract in new[]
     {
-        "var focusFirstError = !action.RootElement.TryGetProperty(\"focusFirstError\", out var focusFirstErrorValue) || focusFirstErrorValue.ValueKind != JsonValueKind.False;",
+        "var focusFirstError = !request.TryGetProperty(\"focusFirstError\", out var focusFirstErrorValue) || focusFirstErrorValue.ValueKind != JsonValueKind.False;",
         "if (hasValidationErrors && focusFirstError)",
         "if (fieldName.Length == 0 || !validationErrors.TryGetValue(fieldName, out var errorBlock) || !errorBlock.IsVisible) continue;",
         "invalidEditor.Focus();"

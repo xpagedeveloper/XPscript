@@ -722,6 +722,7 @@ public static class AndroidFormHost
             using var document = JsonDocument.Parse(requestJson);
             var request = document.RootElement;
             var instanceId = request.TryGetProperty("instanceId", out var instanceIdValue) ? instanceIdValue.GetString() ?? string.Empty : string.Empty;
+            var focusFirstError = !request.TryGetProperty("focusFirstError", out var focusFirstErrorValue) || focusFirstErrorValue.ValueKind != JsonValueKind.False;
             var fields = request.TryGetProperty("fields", out var fieldArray) && fieldArray.ValueKind == JsonValueKind.Array
                 ? fieldArray.EnumerateArray()
                     .Where(x => !x.GetProperty("type").GetString()!.Equals("HiddenField", StringComparison.OrdinalIgnoreCase))
@@ -1460,7 +1461,6 @@ public static class AndroidFormHost
                         var hasValidationErrors = ApplyActionState(state, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                         if (!action.RootElement.TryGetProperty("accepted", out var accepted) || accepted.ValueKind != JsonValueKind.True)
                         {
-                            var focusFirstError = !action.RootElement.TryGetProperty("focusFirstError", out var focusFirstErrorValue) || focusFirstErrorValue.ValueKind != JsonValueKind.False;
                             if (hasValidationErrors && focusFirstError)
                             {
                                 foreach (var field in fields)
