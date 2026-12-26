@@ -114,7 +114,7 @@ logo.Source = "assets/new-logo.png"
 logo.ImageAltText = "Updated company logo"
 ```
 
-Server-rendered web and browser WebAssembly render Image as an HTML `img` element. Desktop resolves local app assets from the executable directory first and the `xpscript run` working directory second. HTTP(S) and base64 `data:image/...` sources are also supported.
+Server-rendered web and browser WebAssembly render Image as an HTML `img` element. Desktop resolves local app assets from the executable directory first and the `xpscript run` working directory second. HTTP(S) and base64 `data:image/...` sources are also supported. Local files, HTTP responses and decoded image data are limited to 32 MiB; image data URI text is bounded to the Base64 expansion of that byte limit plus its header. Ordinary paths and URLs remain limited to 4,096 characters. Local paths cannot traverse parent segments or symbolic links/reparse points. Android reads packaged `assets/...` files with read-only file access and checks that every existing path segment stays inside an application assets directory.
 
 ## WebView
 

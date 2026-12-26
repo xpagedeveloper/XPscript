@@ -383,7 +383,15 @@ För varje komponent:
   ersätter den.
 - [x] `UIImage.Source` accepts an in-memory XPImage and stores a PNG snapshot;
   verified by `samples/ui-image-xpimage-source.xps` in Runtime FullTest.
-- [ ] `assets/...`, `data:image`, HTTP/HTTPS och lokala filer enligt platform policy.
+- [x] `assets/...`, `data:image`, HTTP/HTTPS and local files follow the shared
+  source policy: ordinary sources are limited to 4,096 characters, image data
+  URIs are bounded to the Base64 expansion of a 32 MiB image, and desktop,
+  Android and browser-facing sources enforce the same 32 MiB image limit.
+  Local paths reject parent traversal and symbolic links/reparse points;
+  Android packaged assets are read with `FileAccess.Read` and stay inside an
+  application assets root. Compiler, Android source and desktop runtime checks
+  cover the policy; the UI component probe and DesktopImageHost probe remain in
+  Runtime FullTest.
 - [x] Android image load/decode failures show a visible placeholder using the
   image alt text when available and expose the same failure text to accessibility;
   covered by the focused Android source probe.

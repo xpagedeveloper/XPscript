@@ -35,6 +35,8 @@ if (args.Contains("--android-image-path-source-only"))
         "EnsureAndroidImagePathHasNoReparsePoints(rootedPath);",
         "EnsureAndroidImagePathHasNoReparsePoints(candidate);",
         "private static void EnsureAndroidImagePathHasNoReparsePoints(string candidate)",
+        "new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true)",
+        "EnsureAndroidPackagedAssetPath(candidate, root);",
         "UIForm image paths may not resolve through symbolic links or reparse points."
     })
         if (!androidHost.Contains(contract, StringComparison.Ordinal))
