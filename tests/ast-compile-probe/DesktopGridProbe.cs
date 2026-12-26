@@ -90,6 +90,8 @@ internal static class DesktopGridProbe
         foreach (var rejected in new[]
         {
             "not json",
+            "{\"kind\":7,\"field\":\"slides\",\"index\":1}",
+            "{\"kind\":\"xps-carousel\",\"field\":7,\"index\":1}",
             "{\"kind\":\"xps-carousel\",\"field\":\"other\",\"index\":1}",
             "{\"kind\":\"xps-carousel\",\"field\":\"slides\",\"index\":2}",
             "{\"kind\":\"xps-media\",\"field\":\"slides\",\"index\":1}"

@@ -13,8 +13,8 @@ internal static class DesktopMediaHost
             using var message = System.Text.Json.JsonDocument.Parse(body);
             var root = message.RootElement;
             if (root.ValueKind != System.Text.Json.JsonValueKind.Object ||
-                !root.TryGetProperty("kind", out var kind) || kind.GetString() != "xps-carousel" ||
-                !root.TryGetProperty("field", out var fieldName) || fieldName.GetString() != expectedFieldName ||
+                !root.TryGetProperty("kind", out var kind) || kind.ValueKind != System.Text.Json.JsonValueKind.String || kind.GetString() != "xps-carousel" ||
+                !root.TryGetProperty("field", out var fieldName) || fieldName.ValueKind != System.Text.Json.JsonValueKind.String || fieldName.GetString() != expectedFieldName ||
                 !root.TryGetProperty("index", out var index) || !index.TryGetInt32(out selectedIndex) ||
                 selectedIndex < 0 || selectedIndex >= slideCount) return false;
             return true;
