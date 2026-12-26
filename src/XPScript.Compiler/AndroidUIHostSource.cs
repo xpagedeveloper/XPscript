@@ -2010,6 +2010,10 @@ public static class AndroidFormHost
                 return absolute;
             throw new InvalidOperationException("UIForm WebView source must use HTTP, HTTPS, an app-local file, or about:blank.");
         }
+        if (Path.IsPathRooted(source) || source.Contains("..", StringComparison.Ordinal))
+            throw new InvalidOperationException("UIForm WebView local source must be an app asset path without '..'.");
+        if (!source.StartsWith("assets/", StringComparison.OrdinalIgnoreCase) && !source.StartsWith("assets\\", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("UIForm WebView local source must use the app assets/ directory.");
         return new Uri(ResolveAndroidImagePath(source));
     }
 

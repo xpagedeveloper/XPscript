@@ -246,6 +246,8 @@ if (args.Contains("--android-component-events-source-only"))
         "absolute.Scheme is \"http\" or \"https\"",
         "absolute.IsFile && absolute.AbsolutePath.StartsWith(\"/android_asset/\", StringComparison.OrdinalIgnoreCase)",
         "absolute.Scheme.Equals(\"about\", StringComparison.OrdinalIgnoreCase) && absolute.AbsoluteUri.Equals(\"about:blank\", StringComparison.OrdinalIgnoreCase)",
+        "if (Path.IsPathRooted(source) || source.Contains(\"..\", StringComparison.Ordinal))",
+        "if (!source.StartsWith(\"assets/\", StringComparison.OrdinalIgnoreCase) && !source.StartsWith(\"assets\\\\\", StringComparison.OrdinalIgnoreCase))",
         "return new Uri(ResolveAndroidImagePath(source));",
         "UIForm WebView source must use HTTP, HTTPS, an app-local file, or about:blank."
     })
