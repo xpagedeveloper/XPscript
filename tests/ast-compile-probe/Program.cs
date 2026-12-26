@@ -292,6 +292,16 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidUnsupportedComponentContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android unsupported component fallback is missing: " + androidUnsupportedComponentContract);
     Console.WriteLine("AST_ANDROID_UNSUPPORTED_COMPONENTS_EXPLICIT_OK");
+    foreach (var androidImageFailureContract in new[]
+    {
+        "var failureText = string.IsNullOrWhiteSpace(altText) ? \"Image unavailable.\" : altText + \" (image unavailable)\";",
+        "AutomationProperties.SetName(image, failureText);",
+        "Text = failureText, TextWrapping = TextWrapping.Wrap",
+        "MinHeight = 96,"
+    })
+        if (!androidHost.Contains(androidImageFailureContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android image failure fallback is missing: " + androidImageFailureContract);
+    Console.WriteLine("AST_ANDROID_IMAGE_FAILURE_FALLBACK_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",

@@ -247,7 +247,10 @@ För varje komponent:
 - [x] `UIImage.Source` accepts an in-memory XPImage and stores a PNG snapshot;
   verified by `samples/ui-image-xpimage-source.xps` in Runtime FullTest.
 - [ ] `assets/...`, `data:image`, HTTP/HTTPS och lokala filer enligt platform policy.
-- [ ] Loaded lifecycle, decode errors och read-only packaged assets.
+- [x] Android image load/decode failures show a visible placeholder using the
+  image alt text when available and expose the same failure text to accessibility;
+  covered by the focused Android source probe.
+- [ ] Loaded lifecycle, broader decode errors och read-only packaged assets.
 
 ### Audio
 

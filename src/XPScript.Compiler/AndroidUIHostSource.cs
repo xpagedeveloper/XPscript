@@ -2171,6 +2171,16 @@ public static class AndroidFormHost
         catch (Exception exception)
         {
             Log.Error("XPScript", "UIForm image failed: " + exception.Message);
+            var failureText = string.IsNullOrWhiteSpace(altText) ? "Image unavailable." : altText + " (image unavailable)";
+            AutomationProperties.SetName(image, failureText);
+            return new Border
+            {
+                Child = new TextBlock { Text = failureText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8) },
+                MinHeight = 96,
+                BorderThickness = new Thickness(1),
+                BorderBrush = Brushes.Gray,
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
         }
         return image;
     }
