@@ -382,6 +382,15 @@ public static class DesktopFormLifecycleHost
             return new CheckBox { Content = label, IsChecked = value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1", IsEnabled = enabled };
         if (type.Equals("ColorField", StringComparison.OrdinalIgnoreCase))
             return DesktopColorFieldEditor.Create(value);
+        if (type.Equals("EmailField", StringComparison.OrdinalIgnoreCase) || type.Equals("UrlField", StringComparison.OrdinalIgnoreCase))
+            return new TextBox
+            {
+                Text = value,
+                IsEnabled = enabled,
+                IsReadOnly = ReadBool(field, "readOnly", false),
+                PlaceholderText = Read(field, "placeholder", string.Empty),
+                MaxLength = ReadInt(field, "maxLength", 0)
+            };
         if (type.Equals("DateField", StringComparison.OrdinalIgnoreCase))
         {
             var picker = new CalendarDatePicker { IsEnabled = enabled };

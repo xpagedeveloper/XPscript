@@ -78,6 +78,11 @@ if (args.Contains("--headless-uiform-lifecycle-color", StringComparer.Ordinal))
     await RunHeadlessUIFormLifecycleColorProbe();
     return;
 }
+if (args.Contains("--headless-uiform-lifecycle-special-text", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormLifecycleSpecialTextProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -817,6 +822,41 @@ async Task RunHeadlessUIFormLifecycleColorProbe()
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_COLOR_PICKER_OK");
+}
+
+async Task RunHeadlessUIFormLifecycleSpecialTextProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string instanceId = "headless-uiform-lifecycle-special-text";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-special-text","title":"Contact","fields":[{"name":"email","label":"Email","type":"EmailField","value":"ada@example.com","placeholder":"Email address","maxLength":48},{"name":"site","label":"Website","type":"UrlField","value":"https://example.com","placeholder":"Website URL","maxLength":96}]}""";
+    DesktopApplicationHost.EnsureStarted();
+    DesktopFormLifecycleHost.Show(request, (_, _) => "{}");
+    Window? window = null;
+    for (var attempt = 0; attempt < 50 && window is null; attempt++)
+    {
+        await Task.Delay(20);
+        window = DesktopFormLifecycleHost.GetWindowForTests(instanceId);
+    }
+    if (window is null) throw new InvalidOperationException("Desktop modeless EmailField/UrlField window was not created.");
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var editors = window.GetVisualDescendants().OfType<TextBox>().ToArray();
+        var email = editors.SingleOrDefault(editor => editor.Text == "ada@example.com");
+        var site = editors.SingleOrDefault(editor => editor.Text == "https://example.com");
+        if (email is null || site is null || email.PlaceholderText != "Email address" || site.PlaceholderText != "Website URL" || email.MaxLength != 48 || site.MaxLength != 96)
+            throw new InvalidOperationException("Desktop EmailField/UrlField lost initial values, placeholder or maximum length.");
+        email.Text = "new@example.net";
+        site.Focus();
+        site.Text = "https://new.example.net";
+        window.Focus();
+        var readEditor = typeof(DesktopFormLifecycleHost).GetMethod("ReadEditor", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("Modeless editor value reader missing.");
+        if ((string?)readEditor.Invoke(null, [email]) != "new@example.net" || (string?)readEditor.Invoke(null, [site]) != "https://new.example.net")
+            throw new InvalidOperationException("Desktop EmailField/UrlField values did not round-trip.");
+        window.Close();
+    });
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_SPECIAL_TEXT_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()
