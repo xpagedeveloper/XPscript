@@ -387,9 +387,16 @@ if (args.Contains("--android-component-events-source-only"))
     foreach (var androidImageFailureContract in new[]
     {
         "var failureText = string.IsNullOrWhiteSpace(altText) ? \"Image unavailable.\" : altText + \" (image unavailable)\";",
-        "AutomationProperties.SetName(image, failureText);",
+        "AutomationProperties.SetName(container, failureText);",
         "Text = failureText, TextWrapping = TextWrapping.Wrap",
-        "MinHeight = 96,"
+        "container.MinHeight = 96;",
+        "private static async Task LoadAndroidImageAsync(",
+        "var bytes = await ReadAndroidImageBytesAsync(source, certificateValidation).ConfigureAwait(false);",
+        "await Dispatcher.UIThread.InvokeAsync(() =>",
+        "using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);",
+        "return await ReadAndroidImageStreamAsync(remoteStream).ConfigureAwait(false);",
+        "if (buffer.Length + count > MaximumAndroidImageBytes)",
+        "private static async Task<byte[]> ReadAndroidImageStreamAsync(Stream source)"
     })
         if (!androidHost.Contains(androidImageFailureContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android image failure fallback is missing: " + androidImageFailureContract);

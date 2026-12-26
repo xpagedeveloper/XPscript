@@ -259,6 +259,10 @@ För varje komponent:
 - [x] Android image load/decode failures show a visible placeholder using the
   image alt text when available and expose the same failure text to accessibility;
   covered by the focused Android source probe.
+- [x] Android UIForm image file/network reads run asynchronously; remote bodies
+  are streamed with a 32 MiB cap before they can exhaust memory, and image or
+  failure content is applied on the UI thread. Covered by the focused source
+  probe.
 - [ ] Loaded lifecycle, broader decode errors och read-only packaged assets.
 
 ### Audio

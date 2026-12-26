@@ -2242,28 +2242,91 @@ public static class AndroidFormHost
         var source = field.TryGetProperty("imageSource", out var sourceValue) ? sourceValue.GetString() ?? string.Empty : string.Empty;
         var altText = field.TryGetProperty("imageAltText", out var altValue) ? altValue.GetString() ?? string.Empty : string.Empty;
         var certificateValidation = field.TryGetProperty("imageCertificateValidation", out var certificateValue) ? certificateValue.GetString() ?? "Strict" : "Strict";
+        var container = new Border
+        {
+            Child = image,
+            MinHeight = 48,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        if (!string.IsNullOrWhiteSpace(altText)) AutomationProperties.SetName(image, altText);
+        _ = LoadAndroidImageAsync(container, image, source, certificateValidation, altText);
+        return container;
+    }
+
+    private static async Task LoadAndroidImageAsync(Border container, Avalonia.Controls.Image image, string source, string certificateValidation, string altText)
+    {
         try
         {
-            var bytes = ReadAndroidImageBytes(source, certificateValidation);
+            var bytes = await ReadAndroidImageBytesAsync(source, certificateValidation).ConfigureAwait(false);
             using var stream = new MemoryStream(bytes, writable: false);
-            image.Source = new Bitmap(stream);
-            if (!string.IsNullOrWhiteSpace(altText)) AutomationProperties.SetName(image, altText);
+            var bitmap = new Bitmap(stream);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                image.Source = bitmap;
+                container.Child = image;
+            });
         }
         catch (Exception exception)
         {
             Log.Error("XPScript", "UIForm image failed: " + exception.Message);
             var failureText = string.IsNullOrWhiteSpace(altText) ? "Image unavailable." : altText + " (image unavailable)";
-            AutomationProperties.SetName(image, failureText);
-            return new Border
+            await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                Child = new TextBlock { Text = failureText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8) },
-                MinHeight = 96,
-                BorderThickness = new Thickness(1),
-                BorderBrush = Brushes.Gray,
-                HorizontalAlignment = HorizontalAlignment.Stretch
-            };
+                AutomationProperties.SetName(container, failureText);
+                container.Child = new TextBlock { Text = failureText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8) };
+                container.MinHeight = 96;
+                container.BorderThickness = new Thickness(1);
+                container.BorderBrush = Brushes.Gray;
+            });
         }
-        return image;
+    }
+
+    private static async Task<byte[]> ReadAndroidImageBytesAsync(string source, string certificateValidation)
+    {
+        var value = (source ?? string.Empty).Trim();
+        if (value.Length == 0) throw new InvalidOperationException("UIForm image source is empty.");
+        if (value.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+        {
+            var comma = value.IndexOf(',');
+            if (comma <= 0 || !value[..comma].Contains(";base64", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("UIForm Android Image supports base64 data:image URLs.");
+            if ((long)(value.Length - comma - 1) > ((MaximumAndroidImageBytes + 2L) / 3L) * 4L)
+                throw new InvalidOperationException("UIForm image exceeds the 32 MiB limit.");
+            var bytes = Convert.FromBase64String(value[(comma + 1)..]);
+            ValidateAndroidImageSize(bytes.LongLength);
+            return bytes;
+        }
+
+        if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+        {
+            using var http = CreateAndroidImageHttpClient(certificateValidation);
+            using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength is long contentLength && contentLength > MaximumAndroidImageBytes)
+                throw new InvalidOperationException("UIForm image exceeds the 32 MiB limit.");
+            await using var remoteStream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            return await ReadAndroidImageStreamAsync(remoteStream).ConfigureAwait(false);
+        }
+
+        var path = ResolveAndroidImagePath(value);
+        await using var localStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        return await ReadAndroidImageStreamAsync(localStream).ConfigureAwait(false);
+    }
+
+    private static async Task<byte[]> ReadAndroidImageStreamAsync(Stream source)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        while (true)
+        {
+            var count = await source.ReadAsync(chunk).ConfigureAwait(false);
+            if (count == 0) break;
+            if (buffer.Length + count > MaximumAndroidImageBytes)
+                throw new InvalidOperationException("UIForm image exceeds the 32 MiB limit.");
+            await buffer.WriteAsync(chunk.AsMemory(0, count)).ConfigureAwait(false);
+        }
+        ValidateAndroidImageSize(buffer.Length);
+        return buffer.ToArray();
     }
 
     private static byte[] ReadAndroidImageBytes(string source, string certificateValidation)
