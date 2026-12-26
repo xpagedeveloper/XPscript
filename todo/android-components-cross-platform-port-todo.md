@@ -357,6 +357,10 @@ För varje komponent:
   local, data and HTTP(S) source forms with path traversal/symlink checks;
   covered by `DESKTOP_UIFORM_LIFECYCLE_MEDIA_OK`. Native playback and media
   callback runtime behavior remain to be verified on supported desktops.
+- [>] Desktop modeless FileField and CameraPreview now render picker buttons and
+  preserve FileField JSON / CameraPreview path callback values; covered by
+  `DESKTOP_UIFORM_LIFECYCLE_FILE_FIELDS_OK`. Native picker interaction and
+  platform camera capability remain open.
 
 ### Audio
 

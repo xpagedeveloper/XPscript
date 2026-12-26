@@ -108,6 +108,11 @@ if (args.Contains("--headless-uiform-lifecycle-media", StringComparer.Ordinal))
     await RunHeadlessUIFormLifecycleMediaProbe();
     return;
 }
+if (args.Contains("--headless-uiform-lifecycle-file-fields", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormLifecycleFileFieldsProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -1042,6 +1047,40 @@ async Task RunHeadlessUIFormLifecycleMediaProbe()
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_MEDIA_OK");
+}
+
+async Task RunHeadlessUIFormLifecycleFileFieldsProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string instanceId = "headless-uiform-lifecycle-file-fields";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-file-fields","title":"Files","fields":[{"name":"upload","label":"Upload","type":"FileField","accept":".txt","maxFileBytes":4096},{"name":"photo","label":"Photo","type":"CameraPreview"}],"buttons":[{"name":"save","label":"Save","visible":true,"enabled":true}]}""";
+    string callbackValue = string.Empty;
+    DesktopApplicationHost.EnsureStarted();
+    DesktopFormLifecycleHost.Show(request, (_, value) => { callbackValue = value; return "{}"; });
+    Window? window = null;
+    for (var attempt = 0; attempt < 50 && window is null; attempt++)
+    {
+        await Task.Delay(20);
+        window = DesktopFormLifecycleHost.GetWindowForTests(instanceId);
+    }
+    if (window is null) throw new InvalidOperationException("Desktop modeless file-fields window was not created.");
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var buttons = window.GetVisualDescendants().OfType<Button>().ToArray();
+        var upload = buttons.SingleOrDefault(button => button.Content?.ToString() == "Upload")
+            ?? throw new InvalidOperationException("Desktop modeless FileField did not render its picker button.");
+        var photo = buttons.SingleOrDefault(button => button.Content?.ToString() == "Photo")
+            ?? throw new InvalidOperationException("Desktop modeless CameraPreview did not render its picker button.");
+        upload.Tag = JsonDocument.Parse("""{"fileName":"note.txt","contentType":"text/plain","length":4,"base64":"dGVzdA=="}""").RootElement.Clone();
+        photo.Tag = "C:\\images\\photo.png";
+        buttons.Single(button => button.Content?.ToString() == "Save").Command?.Execute(null);
+        using var payload = JsonDocument.Parse(callbackValue);
+        if (payload.RootElement.GetProperty("upload").GetProperty("fileName").GetString() != "note.txt" || payload.RootElement.GetProperty("photo").GetString() != "C:\\images\\photo.png")
+            throw new InvalidOperationException("Desktop modeless FileField/CameraPreview values were not preserved in callback state.");
+        window.Close();
+    });
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_FILE_FIELDS_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()

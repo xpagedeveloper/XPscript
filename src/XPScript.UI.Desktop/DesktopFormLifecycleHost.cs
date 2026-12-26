@@ -211,6 +211,7 @@ public static class DesktopFormLifecycleHost
             {
                 var name = Read(returned, "name", string.Empty);
                 if (!editors.TryGetValue(name, out var editor)) continue;
+                var fieldType = Read(fields.FirstOrDefault(field => Read(field, "name", string.Empty).Equals(name, StringComparison.OrdinalIgnoreCase)), "type", string.Empty);
                 if (returned.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.String)
                 {
                     switch (editor)
@@ -241,6 +242,10 @@ public static class DesktopFormLifecycleHost
                             break;
                         case ListBox list when list.SelectionMode == SelectionMode.Single:
                             list.SelectedItem = value.GetString() ?? string.Empty;
+                            break;
+                        case Button fileButton when fieldType is "FileField" or "CameraPreview":
+                            fileButton.Tag = value.GetString() ?? string.Empty;
+                            fileButton.Content = fileButton.Tag;
                             break;
                     }
                 }
@@ -279,7 +284,7 @@ public static class DesktopFormLifecycleHost
                 }
                 else
                 {
-                    values[name] = ReadEditor(editor);
+                    values[name] = editor is Button { Tag: JsonElement fileValue } ? fileValue : editor is Button button ? button.Tag?.ToString() ?? string.Empty : ReadEditor(editor);
                 }
             }
             return JsonSerializer.Serialize(values);
@@ -398,6 +403,45 @@ public static class DesktopFormLifecycleHost
                         year.ValueChanged += (_, _) => Fire();
                         monthValue.SelectionChanged += (_, _) => Fire();
                         break;
+                    case Button fileButton when Read(fields.FirstOrDefault(field => Read(field, "name", string.Empty).Equals(name, StringComparison.OrdinalIgnoreCase)), "type", string.Empty) is "FileField" or "CameraPreview":
+                        fileButton.Click += (_, _) =>
+                        {
+                            var sourceDefinition = fields.FirstOrDefault(field => Read(field, "name", string.Empty).Equals(name, StringComparison.OrdinalIgnoreCase));
+                            var isImage = Read(sourceDefinition, "type", string.Empty) == "CameraPreview";
+                            var accept = Read(sourceDefinition, "accept", string.Empty);
+                            var multiple = !isImage && ReadBool(sourceDefinition, "multiple", false);
+                            var requestJson = JsonSerializer.Serialize(new
+                            {
+                                title = Read(sourceDefinition, "label", name),
+                                filter = isImage ? "Images|*.png;*.jpg;*.jpeg;*.webp" : string.IsNullOrWhiteSpace(accept) ? "All files|*.*" : "Accepted files|" + string.Join(';', accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(value => value.StartsWith('.')).Select(value => "*" + value).DefaultIfEmpty("*.*")),
+                                multiple
+                            });
+                            var pathsJson = multiple ? DesktopDialogHost.ShowOpenFilesDialog(requestJson) : string.Empty;
+                            var path = pathsJson.Length > 0 ? string.Empty : DesktopDialogHost.ShowOpenFileDialog(requestJson);
+                            var selectedPaths = pathsJson.Length > 0 ? JsonSerializer.Deserialize<string[]>(pathsJson) ?? Array.Empty<string>() : path.Length > 0 ? [path] : Array.Empty<string>();
+                            if (selectedPaths.Length == 0) return;
+                            if (isImage)
+                            {
+                                fileButton.Tag = selectedPaths[0];
+                                fileButton.Content = selectedPaths[0];
+                            }
+                            else
+                            {
+                                var maximum = ReadLong(sourceDefinition, "maxFileBytes", 8L * 1024 * 1024);
+                                var files = new List<object>();
+                                foreach (var selectedPath in selectedPaths)
+                                {
+                                    var info = new FileInfo(selectedPath);
+                                    if (!info.Exists || info.Length > maximum) return;
+                                    var bytes = File.ReadAllBytes(selectedPath);
+                                    files.Add(new { fileName = info.Name, contentType = "application/octet-stream", length = bytes.LongLength, base64 = Convert.ToBase64String(bytes) });
+                                }
+                                fileButton.Tag = multiple ? JsonSerializer.SerializeToElement(files) : JsonSerializer.SerializeToElement(files[0]);
+                                fileButton.Content = string.Join(", ", selectedPaths.Select(Path.GetFileName));
+                            }
+                            Fire();
+                        };
+                        break;
                     case TextBox text: text.LostFocus += (_, _) => Fire(); break;
                 }
             }
@@ -506,6 +550,8 @@ public static class DesktopFormLifecycleHost
             var running = ReadBool(field, "activityRunning", true);
             return new ProgressBar { IsIndeterminate = running, IsVisible = running, IsEnabled = enabled };
         }
+        if (type.Equals("FileField", StringComparison.OrdinalIgnoreCase) || type.Equals("CameraPreview", StringComparison.OrdinalIgnoreCase))
+            return new Button { Content = label.Length > 0 ? label : type == "FileField" ? "Choose file" : "Choose image", HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, IsEnabled = enabled };
         if (type.Equals("DateField", StringComparison.OrdinalIgnoreCase))
         {
             var picker = new CalendarDatePicker { IsEnabled = enabled };
@@ -634,4 +680,7 @@ public static class DesktopFormLifecycleHost
             && number > 0
             ? number
             : fallback;
+
+    private static long ReadLong(JsonElement root, string name, long fallback)
+        => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) && number > 0 ? number : fallback;
 }
