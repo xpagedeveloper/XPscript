@@ -3021,6 +3021,7 @@ if (args.Contains("--source-emission-only"))
 }
 {
     if (args.Contains("--ui-list-view-events-only")) { await RunListEventsAsync(); return; }
+    if (args.Contains("--ui-checkbox-switch-web-only")) { await RunCheckBoxSwitchWebAsync(); return; }
     var registry = typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.AstObjectSupportRegistry", throwOnError: true)!;
     var objects = (System.Collections.IEnumerable)registry.GetField("Objects")!.GetValue(null)!;
     foreach (var item in objects)
@@ -3290,6 +3291,55 @@ finally
     try { Directory.Delete(schemaEnabledOutput, recursive: true); } catch { }
 }
 
+static async Task RunCheckBoxSwitchWebAsync()
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var fixturePath = Path.Combine(probeRoot!.FullName, "ui-list-view-event-dispatch.xps");
+    var outputPath = Path.Combine(Path.GetTempPath(), "xps-ui-check-switch-web-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(outputPath);
+    try
+    {
+        var source = await AstCompiler.GenerateSourceAsync(fixturePath, outputPath, RuntimeInformation.RuntimeIdentifier);
+        await RunRoslynCompiler.CompileAsync(source, outputPath, true);
+        var assembly = Assembly.LoadFile(Path.Combine(outputPath, "Generated.dll"));
+        var program = assembly.GetType("Program") ?? throw new InvalidOperationException("UI checkbox/switch probe Program type missing.");
+        program.GetMethod("Main")!.Invoke(null, null);
+        object CurrentForm() => program.GetField("CurrentForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException("UI checkbox/switch probe form was not created.");
+        string ModuleString(string name) => program.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() ?? string.Empty;
+        var form = CurrentForm();
+        var render = form.GetType().GetMethod("RenderWebForm", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null)
+            ?? throw new InvalidOperationException("UIForm web renderer was not found.");
+        var html = render.Invoke(form, null)?.ToString() ?? string.Empty;
+        if (!html.Contains("id=\"xps_enabledCheck\" name=\"enabledCheck\" value=\"1\"", StringComparison.Ordinal) ||
+            !html.Contains("id=\"xps_alertsSwitch\" name=\"alertsSwitch\" value=\"1\"", StringComparison.Ordinal) ||
+            !html.Contains("enabledCheck|change", StringComparison.Ordinal) || !html.Contains("alertsSwitch|change", StringComparison.Ordinal))
+            throw new InvalidOperationException("Server-rendered UIForm checkbox/switch markup or event route is missing.");
+        var dispatch = form.GetType().GetMethod("DispatchRegisteredEvent", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("UIForm event dispatcher was not installed.");
+        var checkResponse = dispatch.Invoke(form, ["change:enabledCheck", "1"])?.ToString() ?? "{}";
+        var switchResponse = dispatch.Invoke(form, ["change:alertsSwitch", "true"])?.ToString() ?? "{}";
+        static string? StateValue(string response, string name)
+        {
+            using var state = System.Text.Json.JsonDocument.Parse(response);
+            return state.RootElement.GetProperty("fields").EnumerateArray()
+                .Single(field => field.GetProperty("name").GetString() == name).GetProperty("value").GetString();
+        }
+        if (StateValue(checkResponse, "enabledCheck") != "True" || StateValue(switchResponse, "alertsSwitch") != "True" ||
+            ModuleString("CheckBoxEventType") != "onchange" || ModuleString("SwitchEventType") != "onchange" ||
+            ModuleString("CheckBoxEventValue") != "True" || ModuleString("SwitchEventValue") != "True")
+            throw new InvalidOperationException("UIForm checkbox/switch submission or callback did not preserve boolean values.");
+        _ = dispatch.Invoke(form, ["change:enabledCheck", ""]);
+        if (!Equals(form.GetType().GetMethod("GetFieldValue")!.Invoke(form, ["enabledCheck"]), false))
+            throw new InvalidOperationException("Unchecked checkbox submission did not persist false.");
+        Console.WriteLine("AST_UI_WEB_CHECKBOX_SWITCH_BOOL_STATE_OK");
+    }
+    finally
+    {
+        try { Directory.Delete(outputPath, recursive: true); } catch { }
+    }
+}
 static async Task RunListEventsAsync()
 {
 var listEventFixtureRoot = new DirectoryInfo(AppContext.BaseDirectory);
@@ -3607,6 +3657,7 @@ finally
 {
     try { Directory.Delete(listEventOutput, recursive: true); } catch { }
 }
+
 
 }
 

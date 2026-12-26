@@ -1,5 +1,9 @@
 Public CurrentForm As Variant
 Public CurrentList As Variant
+Public CheckBoxEventType As String
+Public CheckBoxEventValue As Boolean
+Public SwitchEventType As String
+Public SwitchEventValue As Boolean
 Public ButtonEventType As String
 Public ButtonEventId As String
 Public ButtonKeyEventType As String
@@ -67,6 +71,8 @@ Sub Main()
     Dim eventListBox As New UIListBox("eventArea")
     Dim eventRadio As New UIRadioButton("eventRadio")
     Dim eventChoices As New UICheckBoxGroup("eventChoices")
+    Dim enabledCheck As New UICheckBox("enabledCheck")
+    Dim alertsSwitch As New UISwitch("alertsSwitch")
 
     Call first.Set("id", "42")
     Call first.Set("name", "Ada")
@@ -104,6 +110,10 @@ Sub Main()
     eventChoices.SetOptions(Array("SCI", "ART"))
     eventChoices.ReadOnly = True
     eventChoices.OnChange = OnChoiceGroupChanged
+    enabledCheck.Label = "Enabled check"
+    enabledCheck.OnChange = OnCheckBoxChanged
+    alertsSwitch.Label = "Alerts"
+    alertsSwitch.OnChange = OnSwitchChanged
     If Not form.Add(grid) Then Error 5
     If Not grid.Add(list) Then Error 5
     syncList.Data = rows
@@ -134,6 +144,8 @@ Sub Main()
     If Not form.Add(eventListBox) Then Error 5
     If Not form.Add(eventRadio) Then Error 5
     If Not form.Add(eventChoices) Then Error 5
+    If Not form.Add(enabledCheck) Then Error 5
+    If Not form.Add(alertsSwitch) Then Error 5
     Dim country As New UIComboBox("countryForRefresh")
     Dim city As New UIComboBox("cityForRefresh")
     country.SetRefreshOnChange("cityRegion", "RefreshCities")
@@ -214,6 +226,16 @@ Sub OnChoiceChanged(evt As UIEventObject)
     ChoiceChangeEventType = evt.EventType
     ChoiceChangeEventId = evt.EventId
     ChoiceChangeEventValue = CStr(evt.EventValue)
+End Sub
+
+Sub OnCheckBoxChanged(evt As UIEventObject)
+    CheckBoxEventType = evt.EventType
+    CheckBoxEventValue = evt.EventValue
+End Sub
+
+Sub OnSwitchChanged(evt As UIEventObject)
+    SwitchEventType = evt.EventType
+    SwitchEventValue = evt.EventValue
 End Sub
 
 Sub OnChoiceGroupChanged(evt As UIEventObject)

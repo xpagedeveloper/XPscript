@@ -182,7 +182,7 @@ För varje komponent:
   descendant enabled/visible state from each component's own state and its
   ancestor grids, including when a callback changes only a field or button.
   Covered by the focused Runtime FullTest grid and component probes.
-- [ ] Cross-platform runtime-regression; Android sample/regression finns.
+- [x] Cross-platform runtime regression now covers shared server-web checkbox/switch rendering, `onchange` boolean values, and unchecked `false`; Android behavior remains covered by the Android probes.
 
 ### Select / ListBox / MultiListBox / RadioGroup
 
