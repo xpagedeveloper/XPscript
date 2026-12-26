@@ -565,7 +565,12 @@ async Task RunHeadlessUIFormCustomResultProbe()
         builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
 
     const string request = """{"title":"Custom result","instanceId":"custom-result","fields":[{"name":"name","label":"Name","type":"TextField","value":"Ada"}],"buttons":[{"name":"save","label":"Save","result":"save","visible":true,"enabled":true}],"showValidationErrors":false}""";
-    var dialogTask = Task.Run(() => DesktopFormHost.ShowDialog(request, (_, _) => string.Empty));
+    var handlerValues = string.Empty;
+    var dialogTask = Task.Run(() => DesktopFormHost.ShowDialog(request, (token, values) =>
+    {
+        if (token == "button:save") handlerValues = values;
+        return "{}";
+    }));
     Window? window = null;
     for (var attempt = 0; attempt < 100 && window is null; attempt++)
     {
@@ -575,13 +580,16 @@ async Task RunHeadlessUIFormCustomResultProbe()
     if (window is null) throw new InvalidOperationException("Headless UIForm window was not created.");
     Dispatcher.UIThread.Invoke(() =>
     {
+        var editor = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Text == "Ada");
+        editor.Text = "Grace";
         var save = window.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "Save");
         save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     });
     var result = JsonDocument.Parse(await dialogTask.WaitAsync(TimeSpan.FromSeconds(5)));
     if (result.RootElement.GetProperty("result").GetString() != "save" ||
-        result.RootElement.GetProperty("values").GetProperty("name").GetString() != "Ada")
-        throw new InvalidOperationException("Custom UIForm action did not return its result and field values.");
+        result.RootElement.GetProperty("values").GetProperty("name").GetString() != "Grace" ||
+        JsonDocument.Parse(handlerValues).RootElement.GetProperty("name").GetString() != "Grace")
+        throw new InvalidOperationException("Custom UIForm action did not run its handler with submitted field values before returning its result.");
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("HEADLESS_UIFORM_CUSTOM_RESULT_OK");
 }

@@ -24,8 +24,9 @@ För varje komponent:
   på desktop, Android, server-renderad web och Browser-WASM. Android och desktop
   tillämpar inmatade fältvärden innan resultatet återgår. Browser-WASM publicerar
   resultatet i `xpscript:form-result` efter att knappens event-handler körts.
-- [ ] Lägg till host-interaktionstest för Android och desktop som verifierar
-  resultat, handler och submitted values tillsammans.
+- [>] Desktop headless UIForm host interaction verifies that an edited field
+  value reaches the button callback and the final `ShowDialog` result. Android
+  interaction coverage still needs to verify the same handler/result/value flow.
 - [x] Browser-WASM generated-module runtime regression verifies a completion button
   with its own `UIButton.Result` publishes `xpscript:form-result` and submitted
   field values, while event-handler buttons do not complete the form. The probe
