@@ -2611,7 +2611,12 @@ public static class AndroidFormHost
     private static string ResolveAndroidImagePath(string source)
     {
         var value = (source ?? string.Empty).Trim();
-        if (Path.IsPathRooted(value)) return Path.GetFullPath(value);
+        if (Path.IsPathRooted(value))
+        {
+            var rootedPath = Path.GetFullPath(value);
+            EnsureAndroidImagePathHasNoReparsePoints(rootedPath);
+            return rootedPath;
+        }
         if (value.Contains("..", StringComparison.Ordinal))
             throw new InvalidOperationException("UIForm image relative path may not contain '..'.");
 
@@ -2643,7 +2648,23 @@ public static class AndroidFormHost
             Path.GetFullPath(Path.Combine(baseDirectory, normalized)),
             Path.GetFullPath(Path.Combine(System.Environment.CurrentDirectory, normalized))
         };
-        return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
+        var candidate = candidates.FirstOrDefault(File.Exists) ?? candidates[0];
+        EnsureAndroidImagePathHasNoReparsePoints(candidate);
+        return candidate;
+    }
+
+    private static void EnsureAndroidImagePathHasNoReparsePoints(string candidate)
+    {
+        var fullPath = Path.GetFullPath(candidate);
+        var root = Path.GetPathRoot(fullPath) ?? throw new InvalidOperationException("UIForm image path has no filesystem root.");
+        var current = root;
+        foreach (var segment in Path.GetRelativePath(root, fullPath).Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            if (!Directory.Exists(current) && !File.Exists(current)) continue;
+            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidOperationException("UIForm image paths may not resolve through symbolic links or reparse points.");
+        }
     }
 
     private static void EnsureAndroidPackagedAssetPath(string candidate, string root)

@@ -7,6 +7,26 @@ using XPScript.Compiler.Binding;
 using XPScript.Compiler.Emission;
 using XPScript.Compiler.Syntax;
 
+if (args.Contains("--android-image-path-source-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var root = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for Android image path source contract check.");
+    var androidHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
+    foreach (var contract in new[]
+    {
+        "if (Path.IsPathRooted(value))",
+        "EnsureAndroidImagePathHasNoReparsePoints(rootedPath);",
+        "EnsureAndroidImagePathHasNoReparsePoints(candidate);",
+        "private static void EnsureAndroidImagePathHasNoReparsePoints(string candidate)",
+        "UIForm image paths may not resolve through symbolic links or reparse points."
+    })
+        if (!androidHost.Contains(contract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android UIForm image path safety is missing: " + contract);
+    Console.WriteLine("AST_ANDROID_UIFORM_IMAGE_PATH_SAFETY_OK");
+    return;
+}
+
 if (args.Contains("--desktop-grid-only"))
 {
     await DesktopGridProbe.RunAsync();
@@ -753,7 +773,11 @@ if (args.Contains("--android-component-events-source-only"))
         "private static void EnsureAndroidPackagedAssetPath(string candidate, string root)",
         "var candidates = new[]\n        {\n            Path.GetFullPath(Path.Combine(baseDirectory, normalized)),",
         "UIForm packaged image path must remain inside an application assets directory.",
-        "UIForm packaged image assets may not resolve through symbolic links or reparse points."
+        "UIForm packaged image assets may not resolve through symbolic links or reparse points.",
+        "EnsureAndroidImagePathHasNoReparsePoints(rootedPath);",
+        "EnsureAndroidImagePathHasNoReparsePoints(candidate);",
+        "private static void EnsureAndroidImagePathHasNoReparsePoints(string candidate)",
+        "UIForm image paths may not resolve through symbolic links or reparse points."
     })
         if (!androidHost.Contains(androidPackagedImagePathContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android packaged image path safety is missing: " + androidPackagedImagePathContract);

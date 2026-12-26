@@ -395,6 +395,9 @@ För varje komponent:
   and reject symbolic links/reparse points in every existing path segment.
   The Runtime FullTest source probe checks this guard. Local Android host build
   remains blocked because Android API 36 is not installed (`XA5207`).
+- [x] Generated Android UIForm image paths now also reject reparse points for
+  rooted and ordinary local sources, with a dedicated source-only Runtime
+  FullTest check.
 - [ ] Broader decode errors och read-only packaged assets.
 - [>] Desktop modeless Audio/Video now use the shared media controls and handle
   local, data and HTTP(S) source forms with path traversal/symlink checks;
