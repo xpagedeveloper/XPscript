@@ -977,7 +977,7 @@ public static class DesktopFormHost
     private static Control CreateColorPicker(DesktopFormField field)
     {
         var editor = new TextBox { Text = field.Value ?? string.Empty, PlaceholderText = "#RRGGBB", MinWidth = 120 };
-        var preview = new Button { Width = 36, Height = 32, Padding = new Thickness(0), Content = string.Empty };
+        var preview = new Button { Width = 36, Height = 32, Padding = new Thickness(0), Content = string.Empty, Focusable = true };
         void UpdatePreview()
         {
             preview.Background = Avalonia.Media.Color.TryParse(editor.Text, out var color)
@@ -1009,6 +1009,12 @@ public static class DesktopFormHost
         }
         picker.Child = new Border { Background = Brushes.White, BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), Child = swatches };
         preview.Click += (_, _) => picker.IsOpen = !picker.IsOpen;
+        preview.KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Down || !args.KeyModifiers.HasFlag(KeyModifiers.Alt)) return;
+            picker.IsOpen = !picker.IsOpen;
+            args.Handled = true;
+        };
         UpdatePreview();
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         row.Children.Add(editor);

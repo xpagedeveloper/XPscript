@@ -351,6 +351,13 @@ async Task RunHeadlessHostProbe()
 async Task RunHeadlessControlsProbe()
 {
     DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    var validator = typeof(DesktopFormHost).GetMethod("ValidateEditorValue", BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("Desktop UIForm field validator was not found.");
+    var validationField = new DesktopFormField("color", "Color", "ColorField", false, null, null, null, null, null, Array.Empty<DesktopFormOption>());
+    var invalidColorError = validator.Invoke(null, [validationField, new TextBox { Text = "not-a-color" }])?.ToString();
+    var validColorError = validator.Invoke(null, [validationField, new TextBox { Text = "#A1B2C3" }])?.ToString();
+    if (string.IsNullOrEmpty(invalidColorError) || validColorError is not null)
+        throw new InvalidOperationException("Desktop ColorField must reject malformed values and accept #RRGGBB values.");
     const string instanceId = "headless-controls-probe";
     var request = "{\"instanceId\":\"" + instanceId + "\",\"title\":\"Controls\",\"fields\":[" +
         "{\"name\":\"name\",\"type\":\"TextField\"}," +
@@ -511,7 +518,7 @@ async Task RunHeadlessUIFormCustomResultProbe()
 async Task RunHeadlessUIFormColorFieldProbe()
 {
     DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
-    const string request = """{"title":"Color field","width":420,"height":280,"fields":[{"name":"color","label":"Color","type":"ColorField","value":"#112233","options":[]}],"buttons":[{"name":"save","label":"Save","result":"saved","visible":true,"enabled":true}],"showValidationErrors":false}""";
+    const string request = """{"title":"Color field","width":420,"height":280,"fields":[{"name":"color","label":"Color","type":"ColorField","value":"#112233","options":[]}],"buttons":[{"name":"save","label":"Save","result":"saved","visible":true,"enabled":true}]}""";
     var dialogTask = Task.Run(() => DesktopFormHost.ShowDialog(request));
     Window? window = null;
     for (var attempt = 0; attempt < 100 && window is null; attempt++)
@@ -524,11 +531,20 @@ async Task RunHeadlessUIFormColorFieldProbe()
     {
         var editor = window.GetVisualDescendants().OfType<TextBox>().Single();
         var preview = window.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Choose color #112233");
-        preview.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        preview.Focus();
+        preview.RaiseEvent(new Avalonia.Input.KeyEventArgs
+        {
+            RoutedEvent = InputElement.KeyDownEvent,
+            Key = Key.Down,
+            KeyModifiers = KeyModifiers.Alt
+        });
+        if (window.GetVisualDescendants().OfType<Button>().All(button => AutomationProperties.GetName(button) != "Select #FF0000"))
+            throw new InvalidOperationException("Desktop ColorField picker did not open from the keyboard.");
+        var save = window.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "Save");
         var swatch = window.GetVisualDescendants().OfType<Button>().First(button => AutomationProperties.GetName(button) == "Select #FF0000");
         swatch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (editor.Text != "#FF0000") throw new InvalidOperationException("Desktop ColorField swatch did not update its value editor.");
-        window.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "Save").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     });
     using var result = JsonDocument.Parse(await dialogTask.WaitAsync(TimeSpan.FromSeconds(5)));
     if (result.RootElement.GetProperty("result").GetString() != "saved" || result.RootElement.GetProperty("values").GetProperty("color").GetString() != "#ff0000")
