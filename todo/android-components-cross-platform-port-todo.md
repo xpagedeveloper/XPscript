@@ -31,9 +31,10 @@ För varje komponent:
   with its own `UIButton.Result` publishes `xpscript:form-result` and submitted
   field values, while event-handler buttons do not complete the form. The probe
   passes locally through `--browser-wasm-button-result-only`.
-- [ ] Add Browser-WASM rendered Playwright regression for `UIButton.Result`.
-  Generated-module behavior is covered, but published-app browser rendering
-  is not yet verified.
+- [x] Browser-WASM rendered Playwright regression clicks `UIButton.Result` and
+  checks the published result plus submitted values in
+  `browser-wasm-autocomplete-search.cjs`. The Platform FullTest now invokes this
+  existing focused Playwright case directly and checks its actual markers.
 - [x] Skärp server-web Kestrel-regressionen så den verifierar att POST-svaret
   innehåller exakt `save`-resultat tillsammans med fältvärdena.
 - [ ] `ShowDialog(message, ...)`, `MsgBox` och filväljare använder fortfarande
