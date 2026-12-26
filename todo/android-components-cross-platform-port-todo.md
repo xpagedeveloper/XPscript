@@ -371,6 +371,9 @@ För varje komponent:
   including chunked responses without Content-Length. A focused local probe
   sends an oversized chunked response and verifies early rejection; Platform
   FullTest now runs this regression.
+- [x] Desktop data:image sources enforce the same 32 MiB cap before returning
+  a source or allocating decoded image bytes. The focused data URL size probe
+  is part of Platform FullTest.
 - [x] Gemensam kompilatorregel för alla plattformar: literal lokala
   Image/Audio/Video-källor stageas vid kompilering till programmets `assets/`;
   samma källa återanvänder asset-filen, medan en större eller nyare källfil

@@ -104,6 +104,11 @@ if (args.Contains("--desktop-image-bounded-download", StringComparer.Ordinal))
     await RunDesktopImageBoundedDownloadProbe();
     return;
 }
+if (args.Contains("--desktop-image-data-size-limit", StringComparer.Ordinal))
+{
+    RunDesktopImageDataSizeLimitProbe();
+    return;
+}
 if (args.Contains("--headless-uiform-lifecycle-progress", StringComparer.Ordinal))
 {
     await RunHeadlessUIFormLifecycleProgressProbe();
@@ -1123,6 +1128,28 @@ async Task RunDesktopImageBoundedDownloadProbe()
 
     await server.WaitAsync(TimeSpan.FromSeconds(10));
     Console.WriteLine("DESKTOP_IMAGE_BOUNDED_DOWNLOAD_OK");
+}
+
+void RunDesktopImageDataSizeLimitProbe()
+{
+    var oversizedImage = "data:image/png;base64," + new string('A', ((32 * 1024 * 1024 + 2) / 3) * 4 + 4);
+    foreach (var read in new Action[]
+    {
+        () => DesktopImageHost.ToWebSource(oversizedImage),
+        () => DesktopImageHost.Create(oversizedImage, "Oversized image")
+    })
+    {
+        try
+        {
+            read();
+            throw new InvalidOperationException("Desktop image host accepted an oversized data:image source.");
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("32 MiB", StringComparison.Ordinal))
+        {
+        }
+    }
+
+    Console.WriteLine("DESKTOP_IMAGE_DATA_SIZE_LIMIT_OK");
 }
 
 async Task RunHeadlessUIFormLifecycleMediaProbe()

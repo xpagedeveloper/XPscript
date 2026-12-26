@@ -60,7 +60,11 @@ internal static class DesktopImageHost
     public static string ToWebSource(string source, string certificateValidation = "Strict")
     {
         var value = (source ?? string.Empty).Trim();
-        if (value.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)) return value;
+        if (value.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = ReadImageBytes(value);
+            return value;
+        }
         if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
         {
             using var http = CreateHttpClient(certificateValidation);
@@ -101,7 +105,10 @@ internal static class DesktopImageHost
             var comma = value.IndexOf(',');
             if (comma <= 0 || !value[..comma].Contains(";base64", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("UIForm desktop Image supports base64 data:image URLs.");
-            var bytes = Convert.FromBase64String(value[(comma + 1)..]);
+            var encoded = value[(comma + 1)..];
+            if (encoded.Length > ((MaximumImageBytes + 2L) / 3L) * 4L)
+                throw new InvalidOperationException("UIForm image must contain between 1 byte and 32 MiB.");
+            var bytes = Convert.FromBase64String(encoded);
             ValidateSize(bytes.LongLength);
             return bytes;
         }
