@@ -393,6 +393,8 @@ internal static class AstUiFormSupport
             new AstNativeObjectSurface.Member("UIImage", "ImageCertificateValidation", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIImage", "SetSource", "void", ["object?"], ["source"], false, false, false),
             new AstNativeObjectSurface.Member("UIGrid", "Columns", "int", [], [], false, true, false),
+            new AstNativeObjectSurface.Member("UIGrid", "Font", "string", [], [], false, true, true),
+            new AstNativeObjectSurface.Member("UIGrid", "FontSize", "double", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIGrid", "TabName", "string", [], [], false, true, true)
         })
         .Concat(ComponentKinds.Keys.Where(componentType => GenericEventComponentKinds.Contains(ComponentKinds[componentType]) || componentType.Equals("UICarousel", StringComparison.OrdinalIgnoreCase)).SelectMany(componentType => EventNames.Take(8).Where(name => name != "OnChange" || SupportsOnChange(componentType)).Select(name => new AstNativeObjectSurface.Member(componentType, name, "string", [], [], false, true, true))))

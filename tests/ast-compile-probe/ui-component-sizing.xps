@@ -12,6 +12,8 @@ Sub Main()
     button.Height = 42
     grid.Width = 520
     grid.Height = 360
+    grid.Font = "Arial"
+    grid.FontSize = 14
     Call form.Add(text)
     Call form.Add(image)
     Call form.Add(button)

@@ -2682,11 +2682,11 @@ public static class AndroidFormHost
             foreach (var rootPath in roots)
             {
                 var root = Path.GetFullPath(rootPath);
-                var candidate = Path.GetFullPath(Path.Combine(root, assetRelative));
-                if (!candidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                var assetCandidate = Path.GetFullPath(Path.Combine(root, assetRelative));
+                if (!assetCandidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("UIForm packaged image path must remain inside an application assets directory.");
-                EnsureAndroidPackagedAssetPath(candidate, root);
-                if (File.Exists(candidate)) return candidate;
+                EnsureAndroidPackagedAssetPath(assetCandidate, root);
+                if (File.Exists(assetCandidate)) return assetCandidate;
             }
             return Path.GetFullPath(Path.Combine(roots[0], assetRelative));
         }
@@ -2922,7 +2922,7 @@ public static class AndroidFormHost
             for (var y = 0; y < 8; y++)
             for (var x = 0; x < 18; x++)
             {
-                var color = XPImage.ColorMapColorAt(18, 8, x, y);
+                var color = ColorMapColorAt(18, 8, x, y);
                 var button = new Avalonia.Controls.Button { Width = 24, Height = 24, Padding = new Thickness(0), Background = new SolidColorBrush(Color.Parse(color)) };
                 button.Click += (_, _) => ValueEditor.Text = color;
                 grid.Children.Add(button);
@@ -2931,13 +2931,28 @@ public static class AndroidFormHost
             flyout.ShowAt(Preview);
         }
 
+        private static string ColorMapColorAt(int width, int height, int x, int y)
+        {
+            var hue = width <= 1 ? 0d : (double)x / (width - 1) * 360d;
+            var saturation = height <= 1 ? 1d : (double)y / (height - 1);
+            var chroma = saturation;
+            var segment = hue / 60d;
+            var intermediate = chroma * (1d - Math.Abs(segment % 2d - 1d));
+            var (red, green, blue) = segment switch
+            {
+                < 1d => (chroma, intermediate, 0d), < 2d => (intermediate, chroma, 0d),
+                < 3d => (0d, chroma, intermediate), < 4d => (0d, intermediate, chroma),
+                < 5d => (intermediate, 0d, chroma), _ => (chroma, 0d, intermediate)
+            };
+            return $"#{(int)Math.Round(red * 255d):X2}{(int)Math.Round(green * 255d):X2}{(int)Math.Round(blue * 255d):X2}";
+        }
     }
 
     private static bool SetTemporalEditorValue(Control editor, string text)
     {
         if (editor is Avalonia.Controls.CalendarDatePicker datePicker)
         {
-            if (DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var date))
+            if (DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var date))
                 datePicker.SelectedDate = date;
             else
                 datePicker.SelectedDate = null;
@@ -2950,7 +2965,7 @@ public static class AndroidFormHost
         }
         if (editor is AndroidDateTimeFieldEditor dateTimeEditor)
         {
-            if (DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var dateTime))
+            if (DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var dateTime))
             {
                 dateTimeEditor.DateEditor.SelectedDate = dateTime;
                 dateTimeEditor.TimeEditor.SelectedTime = dateTime.TimeOfDay;
@@ -3016,7 +3031,7 @@ public static class AndroidFormHost
         }
         if (editor is AndroidDateTimeFieldEditor dateTimeEditor)
         {
-            if (dateTimeEditor.DateEditor.SelectedDate is not DateTimeOffset date) return string.Empty;
+            if (dateTimeEditor.DateEditor.SelectedDate is not DateTime date) return string.Empty;
             var time = dateTimeEditor.TimeEditor.SelectedTime ?? TimeSpan.Zero;
             return date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "T" +
                    (dateTimeEditor.TimeEditor.UseSeconds

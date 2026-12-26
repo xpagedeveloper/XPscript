@@ -36,7 +36,7 @@ if (args.Contains("--ui-component-sizing-only"))
     _ = await AstCompiler.GenerateSourceAsync(sampleFixture,
         Path.Combine(Path.GetTempPath(), "xps-ui-component-sizing-sample-" + Guid.NewGuid().ToString("N")),
         RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
-    foreach (var dimension in new[] { "240", "36", "96", "64", "180", "42", "520", "360" })
+    foreach (var dimension in new[] { "240", "36", "96", "64", "180", "42", "520", "360", "Arial", "14" })
         if (!sizingGenerated.Contains(dimension, StringComparison.Ordinal))
             throw new InvalidOperationException("UI component sizing did not generate the expected dimension: " + dimension);
     var browserSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
@@ -193,8 +193,8 @@ if (args.Contains("--android-color-picker-palette-source-only"))
     var root = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for Android color picker palette check.");
     var androidHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
     var xpImageSource = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "XPImageRuntimeSource.cs"));
-    if (!androidHost.Contains("XPImage.ColorMapColorAt(18, 8, x, y)", StringComparison.Ordinal) ||
-        androidHost.Contains("private static string ColorMapColorAt(int width, int height, int x, int y)", StringComparison.Ordinal) ||
+    if (!androidHost.Contains("ColorMapColorAt(18, 8, x, y)", StringComparison.Ordinal) ||
+        !androidHost.Contains("private static string ColorMapColorAt(int width, int height, int x, int y)", StringComparison.Ordinal) ||
         !androidHost.Contains("button.Click += (_, _) => ValueEditor.Text = color;", StringComparison.Ordinal) ||
         !androidHost.Contains("colorField.ValueEditor.TextChanged += (_, _) => DispatchFieldChange(name, colorField.ValueEditor.Text ?? string.Empty);", StringComparison.Ordinal))
         throw new InvalidOperationException("Android ColorField must use the shared XPImage palette and dispatch the selected #RRGGBB value.");

@@ -338,6 +338,8 @@ internal sealed class XPScriptUIGrid : XPScriptUIComponent
     public int Column { get; private set; }
     public int ColumnSpan { get; private set; } = 1;
     public int RowSpan { get; private set; } = 1;
+    public string Font { get; set; } = string.Empty;
+    public double? FontSize { get; set; }
     internal void SetPosition(int row, int column, int columnSpan, int rowSpan)
     {
         Row = row;
