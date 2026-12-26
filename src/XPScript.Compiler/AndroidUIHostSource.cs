@@ -1003,7 +1003,19 @@ public static class AndroidFormHost
                     var gridTabName = gridDefinition.TryGetProperty("tabName", out var gridTabValue) ? gridTabValue.GetString() ?? string.Empty : string.Empty;
                     var gridParentId = gridDefinition.TryGetProperty("parentId", out var gridParentValue) ? gridParentValue.GetString() ?? string.Empty : string.Empty;
                     if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))
+                    {
+                        var parentColumns = gridColumnCounts.GetValueOrDefault(gridParentId, 1);
+                        var row = gridDefinition.TryGetProperty("layoutRow", out var nestedRowValue) && nestedRowValue.TryGetInt32(out var configuredNestedRow) ? Math.Max(0, configuredNestedRow - 1) : parentComponentGrid.RowDefinitions.Count;
+                        var column = gridDefinition.TryGetProperty("layoutColumn", out var nestedColumnValue) && nestedColumnValue.TryGetInt32(out var configuredNestedColumn) ? Math.Clamp(configuredNestedColumn - 1, 0, parentColumns - 1) : 0;
+                        var columnSpan = gridDefinition.TryGetProperty("columnSpan", out var nestedColumnSpanValue) && nestedColumnSpanValue.TryGetInt32(out var configuredNestedColumnSpan) ? Math.Clamp(configuredNestedColumnSpan, 1, parentColumns - column) : parentColumns;
+                        var rowSpan = gridDefinition.TryGetProperty("rowSpan", out var nestedRowSpanValue) && nestedRowSpanValue.TryGetInt32(out var configuredNestedRowSpan) ? Math.Max(1, configuredNestedRowSpan) : 1;
+                        while (parentComponentGrid.RowDefinitions.Count < row + rowSpan) parentComponentGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                        Grid.SetRow(grid, row);
+                        Grid.SetColumn(grid, column);
+                        Grid.SetColumnSpan(grid, columnSpan);
+                        Grid.SetRowSpan(grid, rowSpan);
                         parentComponentGrid.Children.Add(grid);
+                    }
                     else if (gridTabName.Length > 0 && tabPanels.TryGetValue(gridTabName, out var gridTabPanel)) gridTabPanel.Children.Add(grid);
                     else panel.Children.Add(grid);
                 }

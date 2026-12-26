@@ -248,10 +248,18 @@ if (args.Contains("--android-component-events-source-only"))
     var gridFieldStart = gridAttachmentStart < 0 ? -1 : androidHost.IndexOf("foreach (var field in fields)", gridAttachmentStart, StringComparison.Ordinal);
     var gridColumnCountDeclaration = gridRegistrationStart < 0 ? -1 : androidHost.IndexOf("var gridColumns = Math.Max(1, columns);", gridRegistrationStart, StringComparison.Ordinal);
     var gridColumnCountUse = gridRegistrationStart < 0 ? -1 : androidHost.IndexOf("gridColumnCounts[gridId] = gridColumns;", gridRegistrationStart, StringComparison.Ordinal);
+    var nestedGridPositionStart = gridAttachmentStart < 0 ? -1 : androidHost.IndexOf("var parentColumns = gridColumnCounts.GetValueOrDefault(gridParentId, 1);", gridAttachmentStart, StringComparison.Ordinal);
+    var nestedGridAttach = gridAttachmentStart < 0 ? -1 : androidHost.IndexOf("parentComponentGrid.Children.Add(grid);", gridAttachmentStart, StringComparison.Ordinal);
     if (gridRegistrationStart < 0 || gridAttachmentStart <= gridRegistrationStart || gridFieldStart <= gridAttachmentStart ||
         gridColumnCountDeclaration < gridRegistrationStart || gridColumnCountUse <= gridColumnCountDeclaration ||
+        nestedGridPositionStart <= gridAttachmentStart || nestedGridAttach <= nestedGridPositionStart ||
         !androidHost.Contains("var grid = gridId.Length > 0 && componentGrids.TryGetValue(gridId, out var registeredGrid) ? registeredGrid : null;", StringComparison.Ordinal) ||
         !androidHost.Contains("if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))", StringComparison.Ordinal) ||
+        !androidHost.Contains("while (parentComponentGrid.RowDefinitions.Count < row + rowSpan) parentComponentGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));", StringComparison.Ordinal) ||
+        !androidHost.Contains("Grid.SetRow(grid, row);", StringComparison.Ordinal) ||
+        !androidHost.Contains("Grid.SetColumn(grid, column);", StringComparison.Ordinal) ||
+        !androidHost.Contains("Grid.SetColumnSpan(grid, columnSpan);", StringComparison.Ordinal) ||
+        !androidHost.Contains("Grid.SetRowSpan(grid, rowSpan);", StringComparison.Ordinal) ||
         !androidHost.Contains("Grid.SetRow(grid, gridRows);", StringComparison.Ordinal) ||
         !androidHost.Contains("Grid.SetColumn(grid, gridColumn);", StringComparison.Ordinal) ||
         !androidHost.Contains("Grid.SetColumnSpan(grid, gridColumnSpan);", StringComparison.Ordinal) ||
