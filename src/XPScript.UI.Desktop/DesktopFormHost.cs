@@ -565,36 +565,50 @@ public static class DesktopFormHost
                         fileButton.Click += (_, _) =>
                         {
                             var isImage = sourceField.Type == "CameraPreview";
-                            var path = DesktopDialogHost.ShowOpenFileDialog(JsonSerializer.Serialize(new
+                            var requestJson = JsonSerializer.Serialize(new
                             {
                                 title = sourceField.Label.Length == 0 ? (isImage ? "Choose image" : "Choose file") : sourceField.Label,
-                                filter = isImage ? "Images|*.png;*.jpg;*.jpeg;*.webp" : string.IsNullOrWhiteSpace(sourceField.Accept) ? "All files|*.*" : "Accepted files|" + string.Join(';', sourceField.Accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(value => value.StartsWith('.')).Select(value => "*" + value))
-                            }));
-                            if (path.Length == 0) return;
+                                filter = isImage ? "Images|*.png;*.jpg;*.jpeg;*.webp" : string.IsNullOrWhiteSpace(sourceField.Accept) ? "All files|*.*" : "Accepted files|" + string.Join(';', sourceField.Accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(value => value.StartsWith('.')).Select(value => "*" + value).DefaultIfEmpty("*.*")),
+                                multiple = !isImage && sourceField.Multiple
+                            });
+                            var pathsJson = !isImage && sourceField.Multiple ? DesktopDialogHost.ShowOpenFilesDialog(requestJson) : string.Empty;
+                            var path = pathsJson.Length > 0 ? string.Empty : DesktopDialogHost.ShowOpenFileDialog(requestJson);
+                            var selectedPaths = pathsJson.Length > 0 ? JsonSerializer.Deserialize<string[]>(pathsJson) ?? Array.Empty<string>() : path.Length > 0 ? [path] : Array.Empty<string>();
+                            if (selectedPaths.Length == 0) return;
                             if (sourceField.Type == "FileField")
                             {
-                                var info = new FileInfo(path);
-                                if (info.Length > sourceField.MaxFileBytes)
+                                var files = new List<object>();
+                                foreach (var selectedPath in selectedPaths)
                                 {
-                                    fileButton.Content = $"File exceeds {sourceField.MaxFileBytes} bytes";
+                                    var info = new FileInfo(selectedPath);
+                                    if (info.Length > sourceField.MaxFileBytes)
+                                    {
+                                        fileButton.Content = $"{info.Name} exceeds {sourceField.MaxFileBytes} bytes";
+                                        return;
+                                    }
+                                    var bytes = File.ReadAllBytes(selectedPath);
+                                    var contentType = Path.GetExtension(selectedPath).ToLowerInvariant() switch
+                                    {
+                                        ".txt" => "text/plain", ".pdf" => "application/pdf", ".json" => "application/json",
+                                        ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif",
+                                        ".webp" => "image/webp", ".csv" => "text/csv", ".xml" => "application/xml",
+                                        _ => "application/octet-stream"
+                                    };
+                                    files.Add(new { fileName = Path.GetFileName(selectedPath), contentType, length = bytes.LongLength, base64 = Convert.ToBase64String(bytes) });
+                                }
+                                var fileValue = sourceField.Multiple ? JsonSerializer.SerializeToElement(files) : JsonSerializer.SerializeToElement(files[0]);
+                                if (!AcceptsDesktopFileSelection(sourceField, selectedPaths))
+                                {
+                                    fileButton.Content = "Selected file does not match Accept types";
                                     return;
                                 }
-                                var bytes = File.ReadAllBytes(path);
-                                var contentType = Path.GetExtension(path).ToLowerInvariant() switch
-                                {
-                                    ".txt" => "text/plain", ".pdf" => "application/pdf", ".json" => "application/json",
-                                    ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif",
-                                    ".webp" => "image/webp", ".csv" => "text/csv", ".xml" => "application/xml",
-                                    _ => "application/octet-stream"
-                                };
-                                var fileValue = JsonSerializer.SerializeToElement(new { fileName = Path.GetFileName(path), contentType, length = bytes.LongLength, base64 = Convert.ToBase64String(bytes) });
                                 fileButton.Tag = fileValue;
-                                fileButton.Content = Path.GetFileName(path);
+                                fileButton.Content = string.Join(", ", selectedPaths.Select(Path.GetFileName));
                             }
                             else
                             {
-                                fileButton.Tag = path;
-                                fileButton.Content = path;
+                                fileButton.Tag = selectedPaths[0];
+                                fileButton.Content = selectedPaths[0];
                             }
                             TriggerEvent(eventKind + sourceField.Name, sourceField, fileButton);
                         };
@@ -1220,6 +1234,7 @@ public static class DesktopFormHost
 
     private static string ReadEditorEventValue(DesktopFormField field, Control editor)
     {
+        if (field.Type == "FileField" && editor is Button { Tag: JsonElement fileEventValue }) return fileEventValue.GetRawText();
         if (field.Type == "MultiListBox" && editor is ListBox multiList)
         {
             var selectedItems = multiList.SelectedItems;
@@ -1304,6 +1319,28 @@ public static class DesktopFormHost
         if (editor is StackPanel checkBoxPanel)
             return JsonSerializer.SerializeToElement(checkBoxPanel.Children.OfType<CheckBox>().Where(x => x.IsChecked == true).Select(x => x.Tag?.ToString() ?? string.Empty).ToArray());
         return null;
+    }
+
+    private static bool AcceptsDesktopFileSelection(DesktopFormField field, IEnumerable<string> paths)
+    {
+        if (string.IsNullOrWhiteSpace(field.Accept)) return true;
+        foreach (var path in paths)
+        {
+            var extension = Path.GetExtension(path);
+            var contentType = extension.ToLowerInvariant() switch
+            {
+                ".txt" => "text/plain", ".pdf" => "application/pdf", ".json" => "application/json",
+                ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif",
+                ".webp" => "image/webp", ".csv" => "text/csv", ".xml" => "application/xml",
+                _ => "application/octet-stream"
+            };
+            var accepted = field.Accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(value => value.Length > 0 && value[0] == '.' && extension.Equals(value, StringComparison.OrdinalIgnoreCase) ||
+                              value.EndsWith("/*", StringComparison.Ordinal) && contentType.StartsWith(value[..^1], StringComparison.OrdinalIgnoreCase) ||
+                              value.Equals(contentType, StringComparison.OrdinalIgnoreCase));
+            if (!accepted) return false;
+        }
+        return true;
     }
 
     public static string? WebViewCommand(string instanceId, string fieldName, string command, string? argument) => DesktopWebViewHost.TryCommand(instanceId, fieldName, command, argument);

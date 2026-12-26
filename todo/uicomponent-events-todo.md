@@ -175,6 +175,11 @@ methods after migrating their callers.
 - [x] Move upload accept types, byte limit and multi-file choice to `UIFile`
   component properties and `SetFileOptions`; migrate the additional-fields
   executable sample while keeping the legacy form helper during migration.
+- [x] Desktop `UIFile` picker now honors `Multiple`, filters extension-based
+  `Accept` values, validates MIME/extension `Accept` and byte limits after
+  selection, and stores the shared Base64 JSON value shape. The focused desktop
+  project build and Runtime FullTest source probe cover this route; native
+  picker interaction still requires a manual desktop run.
 - [x] Align text length validation with telephone/rich-text fields and numeric
   range validation with decimal/currency controls; document the supported types.
 - [x] Packaged Browser-WASM on Windows Chrome verified nested-grid disable,

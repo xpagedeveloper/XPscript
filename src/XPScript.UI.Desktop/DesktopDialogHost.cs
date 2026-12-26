@@ -44,6 +44,16 @@ public static class DesktopDialogHost
         return result;
     }
 
+    public static string ShowOpenFilesDialog(string requestJson)
+    {
+        var request = JsonSerializer.Deserialize<FileDialogRequest>(requestJson, JsonOptions())
+            ?? new FileDialogRequest();
+        DesktopApplicationHost.EnsureStarted();
+        string result = "[]";
+        Dispatcher.UIThread.Invoke(() => result = RunFilePicker(request, save: false, multiple: request.Multiple));
+        return result;
+    }
+
     public static string ShowSaveFileDialog(string requestJson)
     {
         var request = JsonSerializer.Deserialize<FileDialogRequest>(requestJson, JsonOptions())
@@ -318,7 +328,7 @@ public static class DesktopDialogHost
             _ => "top-right"
         };
 
-    private static string RunFilePicker(FileDialogRequest request, bool save)
+    private static string RunFilePicker(FileDialogRequest request, bool save, bool multiple = false)
     {
         var owner = new Window
         {
@@ -365,11 +375,13 @@ public static class DesktopDialogHost
                     {
                         Title = string.IsNullOrWhiteSpace(request.Title) ? "Open file" : request.Title,
                         SuggestedStartLocation = startLocation,
-                        AllowMultiple = false,
+                        AllowMultiple = multiple,
                         FileTypeFilter = filters.Count == 0 ? null : filters
                     };
                     var files = await storage.OpenFilePickerAsync(options);
-                    result = files.Count > 0 ? files[0].Path.LocalPath : string.Empty;
+                    result = multiple
+                        ? JsonSerializer.Serialize(files.Select(file => file.Path.LocalPath).ToArray())
+                        : files.Count > 0 ? files[0].Path.LocalPath : string.Empty;
                 }
             }
             catch (Exception ex)
@@ -435,6 +447,7 @@ public static class DesktopDialogHost
         public string Title { get; set; } = string.Empty;
         public string InitialPath { get; set; } = string.Empty;
         public string Filter { get; set; } = string.Empty;
+        public bool Multiple { get; set; }
     }
 
     private sealed class ToastRequest

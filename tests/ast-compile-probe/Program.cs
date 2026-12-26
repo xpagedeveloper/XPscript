@@ -2310,6 +2310,7 @@ if (args.Contains("--ui-grid-enabled-source-only"))
     var uiCatalog = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
     var desktopBridge = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
     var desktopHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
+    var desktopDialogHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.UI.Desktop", "DesktopDialogHost.cs"));
     var androidHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.UI.Android", "AndroidFormHost.cs"));
     var androidCompilerHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
     var gridEnabledFixture = File.ReadAllText(Path.Combine(root, "tests", "ast-compile-probe", "ui-grid-enabled-state.xps"));
@@ -2324,6 +2325,13 @@ if (args.Contains("--ui-grid-enabled-source-only"))
         !desktopBridge.Contains("enabled = button.Enabled && IsEnabledByAncestors(button)", StringComparison.Ordinal) ||
         !desktopHost.Contains("IsEnabled = definition.Enabled", StringComparison.Ordinal))
         throw new InvalidOperationException("Desktop UIForm no longer serializes and applies inherited grid enabled state.");
+    if (!desktopDialogHost.Contains("ShowOpenFilesDialog", StringComparison.Ordinal) ||
+        !desktopDialogHost.Contains("AllowMultiple = multiple", StringComparison.Ordinal) ||
+        !desktopHost.Contains("sourceField.Multiple", StringComparison.Ordinal) ||
+        !desktopHost.Contains("base64 = Convert.ToBase64String(bytes)", StringComparison.Ordinal) ||
+        !desktopHost.Contains("AcceptsDesktopFileSelection(sourceField, selectedPaths)", StringComparison.Ordinal) ||
+        !desktopHost.Contains("Tag: JsonElement fileEventValue", StringComparison.Ordinal))
+        throw new InvalidOperationException("Desktop UIFile picker must honor Multiple and Accept, enforce size, and retain Base64 JSON field values.");
     if (!androidHost.Contains("&& ancestorState.Enabled", StringComparison.Ordinal) ||
         !androidHost.Contains("&& ancestorState.Visible", StringComparison.Ordinal) ||
         !androidHost.Contains("visible &= !grid.TryGetProperty(\"visible\", out var visibleValue) || visibleValue.ValueKind != JsonValueKind.False", StringComparison.Ordinal) ||
