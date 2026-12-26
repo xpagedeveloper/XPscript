@@ -1075,7 +1075,9 @@ public static class AndroidFormHost
                     "RichTextField" => new TextBox { AcceptsReturn = true, MinHeight = 120, CornerRadius = new CornerRadius(fieldCornerRadius) },
                     "PasswordField" => new TextBox { PlaceholderText = placeholder, PasswordChar = '•', CornerRadius = new CornerRadius(fieldCornerRadius) },
                     "NumberField" or "DecimalField" or "CurrencyField" => CreateNumberField(field),
-                    "EmailField" or "UrlField" or "TelField" => new TextBox { PlaceholderText = placeholder, CornerRadius = new CornerRadius(fieldCornerRadius) },
+                    "EmailField" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Email),
+                    "UrlField" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Url),
+                    "TelField" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Digits),
                     "ListBox" => CreateChoiceEditor(field, multiple: false, radio: false),
                     "ListView" => CreateListViewControl(listViewRows, listViewColumns,
                         field.TryGetProperty("multiSelect", out var multiSelect) && multiSelect.ValueKind == JsonValueKind.True,
@@ -2129,6 +2131,13 @@ public static class AndroidFormHost
         AutomationProperties.SetName(text, message);
         AutomationProperties.SetHelpText(text, "Unsupported UIForm component");
         return text;
+    }
+
+    private static TextBox CreateSpecialTextField(string placeholder, double cornerRadius, TextInput.TextInputContentType contentType)
+    {
+        var editor = new TextBox { PlaceholderText = placeholder, CornerRadius = new CornerRadius(cornerRadius) };
+        TextInput.TextInputOptions.SetContentType(editor, contentType);
+        return editor;
     }
 
     private static Control CreateCarousel(JsonElement field)

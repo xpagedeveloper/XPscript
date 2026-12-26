@@ -115,7 +115,10 @@ För varje komponent:
 
 ### TextField
 
-- [ ] `AddTextField(name, label)` och dess text/password/email/phone/URL/search-varianter behöver verifieras i Android-hostens type mapping.
+- [x] Text/password/email/phone/URL Android type mapping exists; email, URL and
+  telephone fields request their matching Avalonia virtual keyboard content
+  types. Covered by the focused Android source probe. Runtime keyboard behavior
+  still needs a device check.
 - [x] Textvärde, change-event och read-only state finns i Android hosten och täcks av source probe.
 - [x] Placeholder, tooltip och deras reaktiva uppdatering hanteras i Android-hosten och täcks av source probe.
 - [x] Android control accessible name follows the field label and reactive label changes; covered by source probe.
@@ -186,8 +189,8 @@ För varje komponent:
 
 ### Specialfält
 
-- [ ] `AddEmailField` med email-validering och rätt input mode; Android renderer saknar explicit input mode.
-- [ ] `AddUrlField` med URL-validering och rätt input mode; Android renderer saknar explicit input mode.
+- [>] `AddEmailField` and `AddUrlField` request the matching Android keyboard
+  content type; format validation and runtime keyboard behavior remain open.
 - [x] `AddPasswordField` masking finns i Android generated host; reveal-policy och accessibility återstår.
 - [x] `AddHiddenField` saknar editor och värdet bevaras vid submit i Android hosten.
 - [x] Android AST-host renderar WeekField som ISO-år/vecka-editor och bevarar HiddenField vid submit.

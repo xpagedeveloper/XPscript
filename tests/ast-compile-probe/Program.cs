@@ -232,7 +232,10 @@ if (args.Contains("--android-component-events-source-only"))
     foreach (var androidSpecialFieldContract in new[]
     {
         "\"PasswordField\" => new TextBox { PlaceholderText = placeholder, PasswordChar = '•', CornerRadius = new CornerRadius(fieldCornerRadius) },",
-        "\"EmailField\" or \"UrlField\" or \"TelField\" => new TextBox { PlaceholderText = placeholder, CornerRadius = new CornerRadius(fieldCornerRadius) },",
+        "\"EmailField\" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Email),",
+        "\"UrlField\" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Url),",
+        "\"TelField\" => CreateSpecialTextField(placeholder, fieldCornerRadius, TextInput.TextInputContentType.Digits),",
+        "TextInput.TextInputOptions.SetContentType(editor, contentType);",
         ".Where(x => !x.GetProperty(\"type\").GetString()!.Equals(\"HiddenField\", StringComparison.OrdinalIgnoreCase))",
         ".Where(x => x.GetProperty(\"type\").GetString()!.Equals(\"HiddenField\", StringComparison.OrdinalIgnoreCase))",
         "foreach (var hidden in hiddenValues) submitted[hidden.Key] = hidden.Value;"
