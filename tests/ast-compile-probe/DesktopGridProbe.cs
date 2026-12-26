@@ -70,15 +70,22 @@ internal static class DesktopGridProbe
     {
         const string request = """
         {"title":"Grid callback state","width":400,"height":240,
-         "grids":[{"name":"outer","columns":1,"enabled":false}],
+         "grids":[{"name":"outer","columns":1,"enabled":false},{"name":"lockedOuter","columns":1,"enabled":false}],
          "fields":[{"name":"enabledChild","label":"Enabled child","type":"TextField","parentId":"outer","options":[]},
-                   {"name":"disabledChild","label":"Disabled child","type":"TextField","parentId":"outer","enabled":false,"options":[]}],
-         "buttons":[{"name":"toggle","label":"Toggle","style":"Default","parentId":"outer","enabled":true,"visible":true,"onClick":"Toggle"}]}
+                   {"name":"disabledChild","label":"Disabled child","type":"TextField","parentId":"outer","enabled":false,"options":[]},
+                   {"name":"fieldPatchChild","label":"Field patch child","type":"TextField","parentId":"lockedOuter","options":[]}],
+         "buttons":[{"name":"toggle","label":"Toggle","style":"Default","parentId":"outer","enabled":true,"visible":true,"onClick":"Toggle"},
+                    {"name":"fieldPatch","label":"Field patch","style":"Default","parentId":"lockedOuter","enabled":true,"visible":true,"onClick":"FieldPatch"}]}
         """;
         var host = typeof(DesktopFormHost);
         var windowGetter = host.GetMethod("GetWindowForTests", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
         var run = Task.Run(() => DesktopFormHost.ShowDialog(request, (token, _) =>
-            token == "click:toggle" ? """{"grids":[{"id":"outer","enabled":true}]}""" : "{}"));
+            token switch
+            {
+                "click:toggle" => """{"grids":[{"id":"outer","enabled":true}]}""",
+                "click:fieldPatch" => """{"fields":[{"name":"fieldPatchChild","enabled":true}]}""",
+                _ => "{}"
+            }));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         while (!run.IsCompleted)
         {
@@ -90,15 +97,26 @@ internal static class DesktopGridProbe
                 try
                 {
                     var fields = window.GetVisualDescendants().OfType<StackPanel>()
-                        .Where(panel => panel.Children.OfType<TextBlock>().Any(label => label.Text is "Enabled child" or "Disabled child"))
-                        .ToDictionary(panel => panel.Children.OfType<TextBlock>().First(label => label.Text is "Enabled child" or "Disabled child").Text == "Enabled child" ? "enabledChild" : "disabledChild",
+                        .Where(panel => panel.Children.OfType<TextBlock>().Any(label => label.Text is "Enabled child" or "Disabled child" or "Field patch child"))
+                        .ToDictionary(panel => panel.Children.OfType<TextBlock>().First(label => label.Text is "Enabled child" or "Disabled child" or "Field patch child").Text switch
+                        {
+                            "Enabled child" => "enabledChild",
+                            "Disabled child" => "disabledChild",
+                            _ => "fieldPatchChild"
+                        },
                             panel => panel.Children.OfType<TextBox>().Single(), StringComparer.Ordinal);
-                    var toggle = window.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "Toggle");
-                    if (fields.Count != 2 || fields.Values.Any(field => field.IsEffectivelyEnabled) || toggle.IsEffectivelyEnabled)
+                    var buttons = window.GetVisualDescendants().OfType<Button>()
+                        .Where(button => button.Content?.ToString() is "Toggle" or "Field patch")
+                        .ToDictionary(button => button.Content!.ToString()!, StringComparer.Ordinal);
+                    var toggle = buttons["Toggle"];
+                    if (fields.Count != 3 || fields.Values.Any(field => field.IsEffectivelyEnabled) || toggle.IsEffectivelyEnabled)
                         throw new Exception("Desktop callback grid regression did not start disabled.");
                     toggle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                     if (!fields["enabledChild"].IsEffectivelyEnabled || fields["disabledChild"].IsEffectivelyEnabled || !toggle.IsEffectivelyEnabled)
                         throw new Exception("Desktop grid callback did not restore child-owned enabled state.");
+                    buttons["Field patch"].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    if (fields["fieldPatchChild"].IsEffectivelyEnabled)
+                        throw new Exception("A field-only callback enabled a component under its disabled parent grid.");
                     return true;
                 }
                 finally { window.Close(); }
@@ -106,6 +124,7 @@ internal static class DesktopGridProbe
             if (!checkedWindow) continue;
             await run.WaitAsync(timeout.Token);
             Console.WriteLine("DESKTOP_GRID_CALLBACK_STATE_OK");
+            Console.WriteLine("DESKTOP_GRID_FIELD_PATCH_INHERITANCE_OK");
             return;
         }
         await run;

@@ -204,6 +204,10 @@ methods after migrating their callers.
   enabled child and button restore while the child configured disabled remains
   disabled. Local `--desktop-grid-only --debug` passes
   `DESKTOP_GRID_CALLBACK_STATE_OK`; Runtime FullTest requires that marker.
+  Field-only and button-only callback patches also rerun the inheritance
+  calculation, so a child's `Enabled` patch cannot bypass a disabled ancestor
+  grid. A second rendered fixture verifies this and Runtime FullTest requires
+  `DESKTOP_GRID_FIELD_PATCH_INHERITANCE_OK`.
   Android source checks pass, but rendered Android interaction remains open
   until a supported emulator/device is available.
   The Android compiler probe now guards callback option replacement before

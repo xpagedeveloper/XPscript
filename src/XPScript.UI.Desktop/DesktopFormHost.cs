@@ -354,6 +354,7 @@ public static class DesktopFormHost
                         : definition.Values;
                     ApplyReactiveUpdate(definition, editor, value, options, selectedValues);
                 }
+                ApplyInheritedEnabledState();
             }
 
             if (root.TryGetProperty("buttons", out var buttons) && buttons.ValueKind == JsonValueKind.Array)
@@ -367,6 +368,7 @@ public static class DesktopFormHost
                     if (state.TryGetProperty("enabled", out var enabled)) button.IsEnabled = enabled.ValueKind != JsonValueKind.False;
                     if (state.TryGetProperty("enabled", out var changedEnabled)) buttonEnabled[name] = changedEnabled.ValueKind != JsonValueKind.False;
                 }
+                ApplyInheritedEnabledState();
             }
 
             if (root.TryGetProperty("grids", out var grids) && grids.ValueKind == JsonValueKind.Array)
