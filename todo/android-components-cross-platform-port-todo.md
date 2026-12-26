@@ -117,7 +117,8 @@ För varje komponent:
 
 - [ ] `AddTextField(name, label)` och dess text/password/email/phone/URL/search-varianter behöver verifieras i Android-hostens type mapping.
 - [x] Textvärde, change-event och read-only state finns i Android hosten och täcks av source probe.
-- [ ] Placeholder, focus, keyboard/input mode och accessibility; kontrollera särskilt att Placeholder når Android TextBox.
+- [x] Placeholder, tooltip och deras reaktiva uppdatering hanteras i Android-hosten och täcks av source probe.
+- [ ] Focus, keyboard/input mode och accessibility.
 
 ### TextArea
 

@@ -1027,8 +1027,13 @@ public static class AndroidFormHost
                     fieldLabels[name] = labelBlock;
                     fieldContainer.Children.Add(labelBlock);
                 }
+                if (field.TryGetProperty("tooltip", out var tooltipValue) && tooltipValue.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(tooltipValue.GetString()))
+                    ToolTip.SetTip(fieldContainer, tooltipValue.GetString());
 
                 var fieldCornerRadius = field.TryGetProperty("cornerRadius", out var fieldCornerRadiusValue) && fieldCornerRadiusValue.TryGetDouble(out var fieldRadius) ? fieldRadius : 0;
+                var placeholder = field.TryGetProperty("placeholder", out var placeholderValue) && placeholderValue.ValueKind == JsonValueKind.String
+                    ? placeholderValue.GetString() ?? string.Empty
+                    : string.Empty;
                 var listViewRows = field.TryGetProperty("listViewRows", out var listViewRowsValue) && listViewRowsValue.ValueKind == JsonValueKind.Array
                     ? listViewRowsValue.EnumerateArray().Select(row => row.Clone()).ToArray()
                     : Array.Empty<JsonElement>();
@@ -1053,11 +1058,12 @@ public static class AndroidFormHost
                     "MonthField" => new AndroidMonthFieldEditor(),
                     "WeekField" => new AndroidWeekFieldEditor(),
                     "ColorField" => new AndroidColorFieldEditor(),
-                    "TextArea" => new TextBox { AcceptsReturn = true, MinHeight = 120, CornerRadius = new CornerRadius(fieldCornerRadius) },
+                    "TextField" => new TextBox { PlaceholderText = placeholder, CornerRadius = new CornerRadius(fieldCornerRadius) },
+                    "TextArea" => new TextBox { PlaceholderText = placeholder, AcceptsReturn = true, MinHeight = 120, CornerRadius = new CornerRadius(fieldCornerRadius) },
                     "RichTextField" => new TextBox { AcceptsReturn = true, MinHeight = 120, CornerRadius = new CornerRadius(fieldCornerRadius) },
-                    "PasswordField" => new TextBox { PasswordChar = '•', CornerRadius = new CornerRadius(fieldCornerRadius) },
+                    "PasswordField" => new TextBox { PlaceholderText = placeholder, PasswordChar = '•', CornerRadius = new CornerRadius(fieldCornerRadius) },
                     "NumberField" or "DecimalField" or "CurrencyField" => CreateNumberField(field),
-                    "EmailField" or "UrlField" or "TelField" => new TextBox { CornerRadius = new CornerRadius(fieldCornerRadius) },
+                    "EmailField" or "UrlField" or "TelField" => new TextBox { PlaceholderText = placeholder, CornerRadius = new CornerRadius(fieldCornerRadius) },
                     "ListBox" => CreateChoiceEditor(field, multiple: false, radio: false),
                     "ListView" => CreateListViewControl(listViewRows, listViewColumns,
                         field.TryGetProperty("multiSelect", out var multiSelect) && multiSelect.ValueKind == JsonValueKind.True,
@@ -1552,6 +1558,10 @@ public static class AndroidFormHost
                     : string.Empty;
                 if (fieldLabels.TryGetValue(name, out var labelBlock) && field.TryGetProperty("label", out var labelValue))
                     labelBlock.Text = labelValue.GetString() ?? string.Empty;
+                if (field.TryGetProperty("placeholder", out var placeholderValue) && placeholderValue.ValueKind == JsonValueKind.String && editor is TextBox textEditor)
+                    textEditor.PlaceholderText = placeholderValue.GetString() ?? string.Empty;
+                if (fieldContainers.TryGetValue(name, out var hintContainer) && field.TryGetProperty("tooltip", out var tooltipValue) && tooltipValue.ValueKind == JsonValueKind.String)
+                    ToolTip.SetTip(hintContainer, string.IsNullOrWhiteSpace(tooltipValue.GetString()) ? null : tooltipValue.GetString());
                 if (fieldContainers.TryGetValue(name, out var fieldContainer))
                     fieldContainer.IsVisible = fieldOwnVisible.GetValueOrDefault(name, true) && IsVisibleThroughAncestors(fieldParentIds.GetValueOrDefault(name, string.Empty));
                 var enabledState = !field.TryGetProperty("enabled", out var enabled) || enabled.ValueKind != JsonValueKind.False;

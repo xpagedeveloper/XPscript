@@ -170,6 +170,18 @@ if (args.Contains("--android-component-events-source-only"))
     var sharedRuntime = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
     var desktopBridge = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
     var androidRuntimeHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.UI.Android", "AndroidFormHost.cs"));
+    foreach (var androidFieldHintContract in new[]
+    {
+        "var placeholder = field.TryGetProperty(\"placeholder\", out var placeholderValue) && placeholderValue.ValueKind == JsonValueKind.String",
+        "\"TextField\" => new TextBox { PlaceholderText = placeholder, CornerRadius = new CornerRadius(fieldCornerRadius) },",
+        "\"TextArea\" => new TextBox { PlaceholderText = placeholder, AcceptsReturn = true, MinHeight = 120, CornerRadius = new CornerRadius(fieldCornerRadius) },",
+        "ToolTip.SetTip(fieldContainer, tooltipValue.GetString());",
+        "textEditor.PlaceholderText = placeholderValue.GetString() ?? string.Empty;",
+        "ToolTip.SetTip(hintContainer, string.IsNullOrWhiteSpace(tooltipValue.GetString()) ? null : tooltipValue.GetString());"
+    })
+        if (!androidHost.Contains(androidFieldHintContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android UIForm placeholder/tooltip contract is missing: " + androidFieldHintContract);
+    Console.WriteLine("AST_ANDROID_FIELD_HINTS_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",
