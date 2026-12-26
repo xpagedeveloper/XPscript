@@ -975,11 +975,11 @@ public static class AndroidFormHost
                     grid.IsEnabled = gridEnabledState;
                     grid.IsVisible = gridVisibleState;
                     for (var column = 0; column < columns; column++) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+                    var gridColumns = Math.Max(1, columns);
                     var gridId = gridDefinition.TryGetProperty("id", out var gridIdValue) ? gridIdValue.GetString() ?? gridName : gridName;
                     if (gridName.Length > 0) namedGrids[gridName] = grid;
                     if (gridId.Length > 0) componentGrids[gridId] = grid;
                     if (gridId.Length > 0) gridColumnCounts[gridId] = gridColumns;
-                    var gridColumns = Math.Max(1, columns);
                     var gridRows = gridDefinition.TryGetProperty("layoutRow", out var layoutRowValue) && layoutRowValue.TryGetInt32(out var layoutRow) ? Math.Max(0, layoutRow - 1) : 0;
                     var gridColumn = gridDefinition.TryGetProperty("layoutColumn", out var layoutColumnValue) && layoutColumnValue.TryGetInt32(out var layoutColumn) ? Math.Clamp(layoutColumn - 1, 0, gridColumns - 1) : 0;
                     var gridColumnSpan = gridDefinition.TryGetProperty("columnSpan", out var gridColumnSpanValue) && gridColumnSpanValue.TryGetInt32(out var configuredColumnSpan) ? Math.Clamp(configuredColumnSpan, 1, gridColumns - gridColumn) : gridColumns;

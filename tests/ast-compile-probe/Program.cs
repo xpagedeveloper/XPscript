@@ -246,7 +246,10 @@ if (args.Contains("--android-component-events-source-only"))
     var gridRegistrationStart = androidHost.IndexOf("foreach (var gridDefinition in grids.EnumerateArray())", StringComparison.Ordinal);
     var gridAttachmentStart = gridRegistrationStart < 0 ? -1 : androidHost.IndexOf("foreach (var gridDefinition in grids.EnumerateArray())", gridRegistrationStart + 1, StringComparison.Ordinal);
     var gridFieldStart = gridAttachmentStart < 0 ? -1 : androidHost.IndexOf("foreach (var field in fields)", gridAttachmentStart, StringComparison.Ordinal);
+    var gridColumnCountDeclaration = gridRegistrationStart < 0 ? -1 : androidHost.IndexOf("var gridColumns = Math.Max(1, columns);", gridRegistrationStart, StringComparison.Ordinal);
+    var gridColumnCountUse = gridRegistrationStart < 0 ? -1 : androidHost.IndexOf("gridColumnCounts[gridId] = gridColumns;", gridRegistrationStart, StringComparison.Ordinal);
     if (gridRegistrationStart < 0 || gridAttachmentStart <= gridRegistrationStart || gridFieldStart <= gridAttachmentStart ||
+        gridColumnCountDeclaration < gridRegistrationStart || gridColumnCountUse <= gridColumnCountDeclaration ||
         !androidHost.Contains("var grid = gridId.Length > 0 && componentGrids.TryGetValue(gridId, out var registeredGrid) ? registeredGrid : null;", StringComparison.Ordinal) ||
         !androidHost.Contains("if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))", StringComparison.Ordinal) ||
         !androidHost.Contains("Grid.SetRow(grid, gridRows);", StringComparison.Ordinal) ||
