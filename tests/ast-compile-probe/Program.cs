@@ -677,6 +677,19 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(generatedGridRefreshContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android callback must refresh descendant state for field-only and grid patches: " + generatedGridRefreshContract);
     Console.WriteLine("AST_ANDROID_GRID_ANCESTOR_STATE_REFRESH_OK");
+    foreach (var generatedGridButtonContract in new[]
+    {
+        "if (buttonParentIds[buttonName].Length > 0 && componentGrids.TryGetValue(buttonParentIds[buttonName], out var buttonParentGrid))",
+        "Grid.SetRow(actionButton, row);",
+        "Grid.SetColumn(actionButton, column);",
+        "Grid.SetColumnSpan(actionButton, columnSpan);",
+        "Grid.SetRowSpan(actionButton, rowSpan);",
+        "buttonParentGrid.Children.Add(actionButton);",
+        "actions.Children.Add(actionButton);"
+    })
+        if (!androidHost.Contains(generatedGridButtonContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android buttons must honor parent grid position while preserving footer fallback: " + generatedGridButtonContract);
+    Console.WriteLine("AST_ANDROID_GRID_BUTTON_POSITION_OK");
     Console.WriteLine("AST_ANDROID_GRID_ANCESTOR_STATE_OK");
     return;
 }

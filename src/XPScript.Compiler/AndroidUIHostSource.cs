@@ -755,6 +755,7 @@ public static class AndroidFormHost
             var namedGrids = new Dictionary<string, Grid>(StringComparer.OrdinalIgnoreCase);
             var componentGrids = new Dictionary<string, Grid>(StringComparer.OrdinalIgnoreCase);
             var gridParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var gridColumnCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var fieldParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var fieldOwnEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             var fieldOwnVisible = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -977,6 +978,7 @@ public static class AndroidFormHost
                     var gridId = gridDefinition.TryGetProperty("id", out var gridIdValue) ? gridIdValue.GetString() ?? gridName : gridName;
                     if (gridName.Length > 0) namedGrids[gridName] = grid;
                     if (gridId.Length > 0) componentGrids[gridId] = grid;
+                    if (gridId.Length > 0) gridColumnCounts[gridId] = gridColumns;
                     var gridColumns = Math.Max(1, columns);
                     var gridRows = gridDefinition.TryGetProperty("layoutRow", out var layoutRowValue) && layoutRowValue.TryGetInt32(out var layoutRow) ? Math.Max(0, layoutRow - 1) : 0;
                     var gridColumn = gridDefinition.TryGetProperty("layoutColumn", out var layoutColumnValue) && layoutColumnValue.TryGetInt32(out var layoutColumn) ? Math.Clamp(layoutColumn - 1, 0, gridColumns - 1) : 0;
@@ -1442,6 +1444,20 @@ public static class AndroidFormHost
                         }
                     };
                     actions.Children.Add(actionButton);
+                    if (buttonParentIds[buttonName].Length > 0 && componentGrids.TryGetValue(buttonParentIds[buttonName], out var buttonParentGrid))
+                    {
+                        var parentColumns = gridColumnCounts.GetValueOrDefault(buttonParentIds[buttonName], 1);
+                        var row = buttonValue.TryGetProperty("layoutRow", out var buttonRowValue) && buttonRowValue.TryGetInt32(out var configuredButtonRow) ? Math.Max(0, configuredButtonRow - 1) : buttonParentGrid.RowDefinitions.Count;
+                        var column = buttonValue.TryGetProperty("layoutColumn", out var buttonColumnValue) && buttonColumnValue.TryGetInt32(out var configuredButtonColumn) ? Math.Clamp(configuredButtonColumn - 1, 0, parentColumns - 1) : 0;
+                        var columnSpan = buttonValue.TryGetProperty("columnSpan", out var buttonColumnSpanValue) && buttonColumnSpanValue.TryGetInt32(out var configuredButtonColumnSpan) ? Math.Clamp(configuredButtonColumnSpan, 1, parentColumns - column) : parentColumns;
+                        var rowSpan = buttonValue.TryGetProperty("rowSpan", out var buttonRowSpanValue) && buttonRowSpanValue.TryGetInt32(out var configuredButtonRowSpan) ? Math.Max(1, configuredButtonRowSpan) : 1;
+                        while (buttonParentGrid.RowDefinitions.Count < row + rowSpan) buttonParentGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                        Grid.SetRow(actionButton, row);
+                        Grid.SetColumn(actionButton, column);
+                        Grid.SetColumnSpan(actionButton, columnSpan);
+                        Grid.SetRowSpan(actionButton, rowSpan);
+                        buttonParentGrid.Children.Add(actionButton);
+                    }
                 }
             }
 

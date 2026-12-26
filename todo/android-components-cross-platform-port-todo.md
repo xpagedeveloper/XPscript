@@ -253,6 +253,9 @@ För varje komponent:
   `ColumnSpan` and `RowSpan` within the parent grid; spans and columns are
   clamped to valid parent-grid bounds and covered by the Runtime FullTest
   Android component source probe.
+- [x] Generated Android buttons with a grid parent are placed in that grid
+  using their `Position` row, column and spans; buttons without a grid parent
+  remain in the action footer. Covered by the Runtime FullTest component probe.
 - [ ] Port grid sizing and responsive behavior; verify tab interaction and
   grid layout on an Android device.
 - [x] Android generated buttons render icon text and async-loaded image content.
