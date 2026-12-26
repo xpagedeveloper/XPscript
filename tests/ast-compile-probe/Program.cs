@@ -40,6 +40,7 @@ if (args.Contains("--ui-component-sizing-only"))
         if (!sizingGenerated.Contains(dimension, StringComparison.Ordinal))
             throw new InvalidOperationException("UI component sizing did not generate the expected dimension: " + dimension);
     var browserSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
+    var uiBridgeSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
     foreach (var sizingContract in new[]
     {
         "if(Number(grid.width)>0)node.style.width=String(grid.width)+'px'",
@@ -57,6 +58,8 @@ if (args.Contains("--ui-component-sizing-only"))
     })
         if (!browserSource.Contains(sizingContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Browser-WASM UI component sizing renderer is missing: " + sizingContract);
+    if (!uiBridgeSource.Contains("width = grid.Width, height = grid.Height, font = grid.Font, fontSize = grid.FontSize", StringComparison.Ordinal))
+        throw new InvalidOperationException("UIGrid sizing and typography are missing from the shared form host payload.");
     Console.WriteLine("AST_UI_COMPONENT_SIZING_COMPILE_OK");
     return;
 }

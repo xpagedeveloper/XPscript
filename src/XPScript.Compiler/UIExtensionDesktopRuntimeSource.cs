@@ -235,6 +235,7 @@ internal static class XPScriptUIDesktopAdapter
                 id = grid.Id, parentId = grid.Parent?.Id ?? string.Empty,
                 enabled = grid.Enabled,
                 visible = grid.Visible && IsVisibleByAncestors(grid),
+                width = grid.Width, height = grid.Height, font = grid.Font, fontSize = grid.FontSize,
                 siblingIndex = grid.SiblingIndex,
                 layoutRow = grid.Position.Row, layoutColumn = grid.Position.Column,
                 columnSpan = grid.Position.ColumnSpan, rowSpan = grid.Position.RowSpan

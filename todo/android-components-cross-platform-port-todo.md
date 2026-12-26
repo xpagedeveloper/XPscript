@@ -270,7 +270,8 @@ För varje komponent:
   component through the strict AST catalog. A focused strict-generation fixture
   checks text, image, button and grid sizing. Browser-WASM now applies those
   dimensions to field wrappers, containers and grid nodes; the focused source
-  contract guards these renderer paths. The executable sizing sample is linked
+  contract guards these renderer paths. Shared form-host serialization now
+  carries grid width, height, font and font size as well. The executable sizing sample is linked
   from API and IntelliSense docs and included in the focused strict-generation
   probe. Local runtime compile is blocked by the unrelated generated
   `XPScript.UI.Android` reference. Desktop/Android focus semantics and
