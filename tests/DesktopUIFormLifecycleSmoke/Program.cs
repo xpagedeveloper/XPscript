@@ -1032,6 +1032,14 @@ async Task RunHeadlessUIFormLifecycleImageProbe()
         fields = new[] { new { name = "logo", label = "Logo", type = "Image", value = onePixelPng, imageSource = onePixelPng, imageAltText = "Company logo", accessibleName = "Company logo" } }
     });
     DesktopApplicationHost.EnsureStarted();
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var failedImage = DesktopImageHost.Create("data:image/png;base64,not-valid-base64", "Missing logo");
+        if (failedImage is not Border failedBorder || AutomationProperties.GetName(failedBorder) != "Missing logo (image unavailable)" ||
+            !failedBorder.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == "Missing logo (image unavailable)"))
+            throw new InvalidOperationException("Desktop modeless image failure did not produce an accessible placeholder.");
+    });
+    Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_IMAGE_ERROR_PLACEHOLDER_OK");
     DesktopFormLifecycleHost.Show(request);
     Window? window = null;
     for (var attempt = 0; attempt < 50 && window is null; attempt++)

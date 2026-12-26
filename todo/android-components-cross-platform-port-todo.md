@@ -374,6 +374,9 @@ För varje komponent:
 - [x] Desktop data:image sources enforce the same 32 MiB cap before returning
   a source or allocating decoded image bytes. The focused data URL size probe
   is part of Platform FullTest.
+- [x] Desktop malformed or unreadable image sources render an accessible
+  placeholder containing the field alt text instead of aborting form creation;
+  the modeless headless Image probe checks the visible text and accessible name.
 - [x] Gemensam kompilatorregel för alla plattformar: literal lokala
   Image/Audio/Video-källor stageas vid kompilering till programmets `assets/`;
   samma källa återanvänder asset-filen, medan en större eller nyare källfil

@@ -1,4 +1,5 @@
 using System.Net.Http;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -42,19 +43,42 @@ internal static class DesktopImageHost
 
     public static Control Create(string source, string altText)
     {
-        var bytes = ReadImageBytes(source);
-        using var stream = new MemoryStream(bytes, writable: false);
-        var bitmap = new Bitmap(stream);
-        var image = new Image
+        try
         {
-            Source = bitmap,
-            Stretch = Stretch.Uniform,
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-            MaxHeight = 720
-        };
-        image.DetachedFromVisualTree += (_, _) => bitmap.Dispose();
-        if (!string.IsNullOrWhiteSpace(altText)) AutomationProperties.SetName(image, altText);
-        return image;
+            var bytes = ReadImageBytes(source);
+            using var stream = new MemoryStream(bytes, writable: false);
+            var bitmap = new Bitmap(stream);
+            var image = new Image
+            {
+                Source = bitmap,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                MaxHeight = 720
+            };
+            image.DetachedFromVisualTree += (_, _) => bitmap.Dispose();
+            if (!string.IsNullOrWhiteSpace(altText)) AutomationProperties.SetName(image, altText);
+            return image;
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or InvalidOperationException or FormatException or ArgumentException or NotSupportedException)
+        {
+            var accessibleName = string.IsNullOrWhiteSpace(altText) ? "Image unavailable." : altText + " (image unavailable)";
+            var placeholder = new Border
+            {
+                MinHeight = 96,
+                Padding = new Thickness(12),
+                BorderBrush = Brushes.Gray,
+                BorderThickness = new Thickness(1),
+                Child = new TextBlock
+                {
+                    Text = accessibleName,
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+                }
+            };
+            AutomationProperties.SetName(placeholder, accessibleName);
+            return placeholder;
+        }
     }
 
     public static string ToWebSource(string source, string certificateValidation = "Strict")
