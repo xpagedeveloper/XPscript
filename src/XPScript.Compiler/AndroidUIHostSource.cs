@@ -2211,14 +2211,18 @@ public static class AndroidFormHost
     private static Control CreateCard(JsonElement field)
     {
         var label = field.TryGetProperty("label", out var labelValue) ? labelValue.GetString() ?? string.Empty : string.Empty;
+        var padding = ReadNumber(field, "padding", 12);
+        var background = field.TryGetProperty("background", out var backgroundValue) ? backgroundValue.GetString() ?? string.Empty : string.Empty;
+        var cornerRadius = ReadNumber(field, "cornerRadius", 8);
         var content = new StackPanel { Spacing = 6 };
         if (label.Length > 0) content.Children.Add(new TextBlock { Text = label, FontWeight = FontWeight.SemiBold });
         return new Border
         {
-            Padding = new Thickness(12),
+            Padding = new Thickness(padding),
             Margin = new Thickness(2),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(cornerRadius),
+            Background = string.IsNullOrWhiteSpace(background) ? null : Avalonia.Media.Brush.Parse(background),
             Child = content
         };
     }
@@ -2226,13 +2230,24 @@ public static class AndroidFormHost
     private static Control CreateScrollView(JsonElement field)
     {
         var label = field.TryGetProperty("label", out var labelValue) ? labelValue.GetString() ?? string.Empty : string.Empty;
+        var padding = ReadNumber(field, "padding", 0);
         var content = new StackPanel { Spacing = 6 };
+        if (padding > 0) content.Margin = new Thickness(padding);
         if (label.Length > 0) content.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap });
         return new ScrollViewer
         {
             MaxHeight = 240,
+            Background = TryParseBrush(field.TryGetProperty("background", out var backgroundValue) ? backgroundValue.GetString() : null),
             Content = content
         };
+    }
+
+    private static IBrush? TryParseBrush(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        try { return Avalonia.Media.Brush.Parse(value); }
+        catch (FormatException) { return null; }
+        catch (ArgumentException) { return null; }
     }
 
     private static Avalonia.Controls.NativeWebView CreateWebView(JsonElement field, string instanceId, string fieldName)

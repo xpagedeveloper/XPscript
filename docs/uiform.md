@@ -48,6 +48,11 @@ as `"#E8F0FF"` to change the form surface. A `ShowToast` call uses the active
 form's background color on every host, including the separate desktop toast
 window.
 
+Every component exposes `Padding` (a uniform number of pixels) and `Background`
+(a color string). Set them on Card, Panel, or ScrollView to style its content
+surface. Desktop, Android, server-rendered web, and Browser-WASM apply both
+properties.
+
 ## Clearing fields and forcing a refresh
 
 Every UI component with a value has `Clear()`, which removes its current value. Choice controls expose `SetOptions(values)`, `AddOption(text)`, `AddOption(text, value)`, `GetOptionsList()`, `GetOptionsJson()`, and `ClearOptions()`. A string option uses the same text and value. Object options use `tag` for displayed text and `value` for the value stored in the form data. `SetOptions` accepts an XPJson array or an ordinary XPscript array/list containing strings and/or objects with `tag` and `value` properties. `GetOptionsList()` returns the option values; `GetOptionsJson()` returns objects with `text` and `value` properties. `AddOption` ignores an option whose stored value is already present; the existing option and its display text remain unchanged. `SetOptions` rejects duplicate values in the replacement list. `Options` is the available-choice list. `SelectedValue`, `SelectedValues`, and `Values` are read/write properties for the current selection; `Values` is an alias of `SelectedValues`. `SetSelectedValues(values)` assigns the same selection. Assign one value to `SelectedValues` or `Values` on a single-select control, or an array/XPJson array for multi-select controls. Display text is normalized to its corresponding option value. `ClearOptions()` clears all configured options, including cached lookup/autocomplete results, and clears the field's current selection. These methods change the shared AST form model; call `RefreshForm()` when an already displayed form must be rendered again immediately with the new option list.

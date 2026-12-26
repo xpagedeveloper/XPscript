@@ -69,6 +69,8 @@ Sub Main()
     toggle.Label = "Switch": Call form.Add(toggle)
     icon.Label = "Icon": icon.IconName = "star": Call form.Add(icon)
     card.Label = "Card": Call form.Add(card)
+    card.Padding = 16
+    card.Background = "#E8F0FF"
     panel.Label = "Panel": Call form.Add(panel)
     scroll.Label = "Scroll": Call form.Add(scroll)
     scrollChild.Label = "Inside scroll": Call scroll.Add(scrollChild)

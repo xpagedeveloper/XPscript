@@ -159,13 +159,26 @@ public static class DesktopFormLifecycleHost
             var name = Read(field, "name", string.Empty);
             var label = Read(field, "label", name);
             var content = new StackPanel { Spacing = 4 };
+            var padding = ReadDouble(field, "padding", 0);
+            var background = TryParseBrush(Read(field, "background", string.Empty));
             Control container = type == "ScrollView"
-                ? new ScrollViewer { Content = content, MaxHeight = 320 }
-                : new Border { BorderBrush = Brushes.Gray, BorderThickness = new Avalonia.Thickness(1), Padding = new Avalonia.Thickness(8), Child = content, CornerRadius = new CornerRadius(ReadDouble(field, "cornerRadius", 0)) };
+                ? new Border
+                {
+                    Padding = new Avalonia.Thickness(padding),
+                    Background = background,
+                    Child = new ScrollViewer { Content = content, MaxHeight = 320 }
+                }
+                : new Border { BorderBrush = Brushes.Gray, BorderThickness = new Avalonia.Thickness(1), Padding = new Avalonia.Thickness(padding > 0 ? padding : 8), Background = background, Child = content, CornerRadius = new CornerRadius(ReadDouble(field, "cornerRadius", 0)) };
             if (label.Length > 0 && type is "Card" or "Panel") content.Children.Add(new TextBlock { Text = label });
             ApplyLifecycleFieldProperties(field, container);
             containers[name] = container;
             containerContents[name] = content;
+            var componentId = Read(field, "id", string.Empty);
+            if (componentId.Length > 0)
+            {
+                containers[componentId] = container;
+                containerContents[componentId] = content;
+            }
             editors[name] = container;
         }
 
@@ -176,16 +189,21 @@ public static class DesktopFormLifecycleHost
             var grid = new Grid { IsEnabled = ReadBool(gridDefinition, "enabled", true), IsVisible = ReadBool(gridDefinition, "visible", true) };
             for (var index = 0; index < columns; index++) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
             gridControls[name] = grid;
+            var gridId = Read(gridDefinition, "id", string.Empty);
+            var gridName = Read(gridDefinition, "name", string.Empty);
+            if (gridName.Length > 0) gridControls[gridName] = grid;
+            if (gridId.Length > 0) gridControls[gridId] = grid;
             editors[name] = grid;
         }
 
-        foreach (var field in fields.Where(field => containers.ContainsKey(Read(field, "name", string.Empty))))
+        foreach (var field in fields.Where(field => Read(field, "type", string.Empty) is "Card" or "Panel" or "ScrollView"))
         {
             var name = Read(field, "name", string.Empty);
+            if (!containers.TryGetValue(name, out var container) || !containerContents.TryGetValue(name, out var content)) continue;
             var parentId = Read(field, "parentId", string.Empty);
-            if (parentId.Length > 0 && containerContents.TryGetValue(parentId, out var parent)) parent.Children.Add(containers[name]);
-            else if (parentId.Length > 0 && gridControls.TryGetValue(parentId, out var parentGrid)) AddGridChild(parentGrid, containers[name], field);
-            else panel.Children.Add(containers[name]);
+            if (parentId.Length > 0 && containerContents.TryGetValue(parentId, out var parent)) parent.Children.Add(container);
+            else if (parentId.Length > 0 && gridControls.TryGetValue(parentId, out var parentGrid)) AddGridChild(parentGrid, container, field);
+            else panel.Children.Add(container);
         }
         foreach (var gridDefinition in grids)
         {
@@ -201,7 +219,7 @@ public static class DesktopFormLifecycleHost
         {
             var type = Read(field, "type", "TextField");
             var name = Read(field, "name", string.Empty);
-            if (type.Equals("HiddenField", StringComparison.OrdinalIgnoreCase) || containers.ContainsKey(name)) continue;
+            if (type.Equals("HiddenField", StringComparison.OrdinalIgnoreCase) || type is "Card" or "Panel" or "ScrollView") continue;
             var label = Read(field, "label", name);
             var wrap = new StackPanel { Spacing = 4 };
             if (label.Length > 0 && !type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase) && !type.Equals("Icon", StringComparison.OrdinalIgnoreCase)) wrap.Children.Add(new TextBlock { Text = label });
@@ -717,6 +735,14 @@ public static class DesktopFormLifecycleHost
         => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) && double.IsFinite(number) && number >= 0
             ? number
             : fallback;
+
+    private static IBrush? TryParseBrush(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        try { return Brush.Parse(value); }
+        catch (FormatException) { return null; }
+        catch (ArgumentException) { return null; }
+    }
 
     private static long ReadLong(JsonElement root, string name, long fallback)
         => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) && number > 0 ? number : fallback;

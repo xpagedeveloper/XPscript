@@ -1027,9 +1027,18 @@ public static class DesktopFormHost
             BorderBrush = Brushes.Gray,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(field.CornerRadius),
-            Padding = new Thickness(8),
+            Padding = new Thickness(field.Padding > 0 ? field.Padding : 8),
+            Background = TryParseBrush(field.Background),
             Child = new StackPanel { Spacing = 4 }
         };
+
+    private static IBrush? TryParseBrush(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        try { return Brush.Parse(value); }
+        catch (FormatException) { return null; }
+        catch (ArgumentException) { return null; }
+    }
 
     private static ScrollViewer CreateScrollContainer()
         => new() { Content = new StackPanel { Spacing = 4 }, MaxHeight = 320 };

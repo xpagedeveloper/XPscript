@@ -276,7 +276,12 @@ För varje komponent:
 - [>] Desktop modeless Card/Panel applies component enabled/visible state and
   corner radius, and propagates disabled state through nested ScrollView/grid
   descendants. The bounded lifecycle regression verifies these behaviors.
-- [ ] Shared padding, border, background, theme and responsive layout parity.
+- [>] Shared UIComponent `Padding` and `Background` are exposed in strict AST
+  and rendered on Card/Panel/ScrollView by desktop, Android, server web and
+  Browser-WASM. Desktop lifecycle and Browser-WASM generated-module probes
+  check actual padding/background/radius; Runtime FullTest checks AST surface
+  and host wiring.
+- [ ] Border style, theme and responsive layout parity.
 
 ### ScrollView
 

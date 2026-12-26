@@ -86,6 +86,13 @@ async function main() {
     if (carouselCalls.length !== 1 || carouselCalls[0][0] !== 'change:slides' || carouselCalls[0][1] !== '1')
         throw new Error('UICarousel.OnChange dispatch mismatch: ' + JSON.stringify(carouselCalls));
     console.log('BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK');
+    root.children = [];
+    renderForm(JSON.stringify({ fields: [{ name: 'styledCard', id: 'styledCard', type: 'Card', label: 'Styled', padding: 18, cornerRadius: 10, background: '#E8F0FF' }] }));
+    const styledForm = root.children.find(child => child.className === 'xpscript-uiform');
+    const styledCard = styledForm?.children?.flatMap(child => child.children ?? []).find(child => child.className === 'xpscript-uiform-container xpscript-uiform-card');
+    if (!styledCard || styledCard.style.padding !== '18px' || styledCard.style.borderRadius !== '10px' || styledCard.style.backgroundColor !== '#E8F0FF')
+        throw new Error('Browser-WASM Card appearance mismatch: ' + JSON.stringify(styledCard?.style));
+    console.log('BROWSER_WASM_UI_CONTAINER_APPEARANCE_OK');
     if (process.argv.includes('--button-result-only')) {
     const resultRoot = { children: [], dataset: {}, replaceChildren(...children) { this.children = children; }, appendChild(child) { this.children.push(child); child.parentElement = this; }, dispatchEvent(event) { this.lastEvent = event; } };
     globalThis.document.getElementById = id => id === 'xpscript-app' ? resultRoot : null;

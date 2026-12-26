@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using XPScript.Compiler;
@@ -926,7 +927,7 @@ async Task RunHeadlessUIFormLifecycleScrollViewProbe()
 {
     DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
     const string instanceId = "headless-uiform-lifecycle-scrollview";
-    const string request = """{"instanceId":"headless-uiform-lifecycle-scrollview","title":"Nested scrolling","fields":[{"name":"outer","label":"Outer panel","type":"Panel","enabled":false,"cornerRadius":9},{"name":"hidden","label":"Hidden panel","type":"Panel","visible":false},{"name":"scroll","label":"Scrollable","type":"ScrollView","parentId":"outer"},{"name":"notes","label":"Notes","type":"TextArea","parentId":"layout-id","value":"inside","height":180,"layoutRow":2,"layoutColumn":2,"columnSpan":2}],"grids":[{"name":"layout","id":"layout-id","parentId":"scroll","columns":3,"layoutRow":1,"layoutColumn":1}]}""";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-scrollview","title":"Nested scrolling","fields":[{"name":"outer","label":"Outer panel","type":"Panel","enabled":false,"cornerRadius":9,"padding":16,"background":"#E8F0FF"},{"name":"hidden","label":"Hidden panel","type":"Panel","visible":false},{"name":"scroll","label":"Scrollable","type":"ScrollView","parentId":"outer","padding":6,"background":"#F0F0F0"},{"name":"notes","label":"Notes","type":"TextArea","parentId":"layout-id","value":"inside","height":180,"layoutRow":2,"layoutColumn":2,"columnSpan":2}],"grids":[{"name":"layout","id":"layout-id","parentId":"scroll","columns":3,"layoutRow":1,"layoutColumn":1}]}""";
     DesktopApplicationHost.EnsureStarted();
     DesktopFormLifecycleHost.Show(request);
     Window? window = null;
@@ -940,9 +941,14 @@ async Task RunHeadlessUIFormLifecycleScrollViewProbe()
     {
         var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(viewer => viewer.MaxHeight == 320)
             ?? throw new InvalidOperationException("Modeless ScrollView did not render as a bounded ScrollViewer.");
+        var scrollBorder = scroll.GetVisualAncestors().OfType<Border>().FirstOrDefault(border => string.Equals(border.Background?.ToString(), "#fff0f0f0", StringComparison.OrdinalIgnoreCase));
+        if (scrollBorder is null || scrollBorder.Padding != new Thickness(6))
+            throw new InvalidOperationException("Modeless ScrollView background or padding was not applied.");
         var borders = window.GetVisualDescendants().OfType<Border>().ToArray();
         var card = borders.SingleOrDefault(border => border.CornerRadius.TopLeft == 9)
             ?? throw new InvalidOperationException("Modeless Card/Panel corner radius was not applied.");
+        if (card.Padding != new Thickness(16) || !string.Equals(card.Background?.ToString(), "#ffe8f0ff", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Modeless Card/Panel padding or background was not applied.");
         if (borders.All(border => border.IsVisible)) throw new InvalidOperationException("Modeless hidden Panel visibility was not applied.");
         var editor = scroll.GetVisualDescendants().OfType<TextBox>().SingleOrDefault(text => text.Text == "inside")
             ?? throw new InvalidOperationException("Modeless ScrollView child was not attached inside the ScrollViewer.");

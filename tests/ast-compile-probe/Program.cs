@@ -176,10 +176,11 @@ if (args.Contains("--browser-wasm-carousel-event-only") || args.Contains("--brow
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException) { try { process.Kill(true); } catch { } throw new InvalidOperationException("Browser-WASM generated-module Node probe timed out: " + await stderr); }
         var output = await stdout + await stderr;
-        if (process.ExitCode != 0 || !output.Contains("BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK", StringComparison.Ordinal) || (args.Contains("--browser-wasm-button-result-only") && (!output.Contains("BROWSER_WASM_CUSTOM_BUTTON_RESULT_AND_VALUES_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_EVENT_BUTTON_DOES_NOT_COMPLETE_OK", StringComparison.Ordinal))))
+        if (process.ExitCode != 0 || !output.Contains("BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_UI_CONTAINER_APPEARANCE_OK", StringComparison.Ordinal) || (args.Contains("--browser-wasm-button-result-only") && (!output.Contains("BROWSER_WASM_CUSTOM_BUTTON_RESULT_AND_VALUES_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_EVENT_BUTTON_DOES_NOT_COMPLETE_OK", StringComparison.Ordinal))))
             throw new InvalidOperationException("Browser-WASM generated-module probe failed: " + output);
         Console.Write(output);
         Console.WriteLine("AST_BROWSER_WASM_CAROUSEL_CHANGE_RUNTIME_OK");
+        Console.WriteLine("AST_BROWSER_WASM_UI_CONTAINER_APPEARANCE_OK");
         if (args.Contains("--browser-wasm-button-result-only")) Console.WriteLine("AST_BROWSER_WASM_BUTTON_RESULT_RUNTIME_OK");
     }
     finally { try { Directory.Delete(temporaryRoot, true); } catch { } }
@@ -2670,6 +2671,20 @@ if (args.Contains("--uiform-component-construction-only"))
         !browserUiSource.Contains("componentContainers.get(String(field.parentId||''))", StringComparison.Ordinal))
         throw new InvalidOperationException("UIScrollView child parent identity is not serialized and attached by desktop and Browser-WASM hosts.");
     Console.WriteLine("AST_UI_SCROLLVIEW_CHILD_HOST_WIRING_OK");
+    var androidContainerHost = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
+    var browserCompilerHost = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
+    if (!uiCatalog.Contains("new AstNativeObjectSurface.Member(\"UIComponent\", \"Padding\", \"double\"", StringComparison.Ordinal) ||
+        !uiCatalog.Contains("new AstNativeObjectSurface.Member(\"UIComponent\", \"Background\", \"string\"", StringComparison.Ordinal) ||
+        !desktopUiBridgeSource.Contains("padding = field.Padding, background = field.Background", StringComparison.Ordinal) ||
+        !desktopFormHostSource.Contains("Padding = new Thickness(field.Padding > 0 ? field.Padding : 8)", StringComparison.Ordinal) ||
+        !desktopFormHostSource.Contains("Background = TryParseBrush(field.Background)", StringComparison.Ordinal) ||
+        !androidContainerHost.Contains("var padding = ReadNumber(field, \"padding\", 12)", StringComparison.Ordinal) ||
+        !androidContainerHost.Contains("Background = TryParseBrush(field.TryGetProperty(\"background\"", StringComparison.Ordinal) ||
+        !sharedUiRuntimeSource.Contains("BuildWebContainerStyle(field)", StringComparison.Ordinal) ||
+        !browserCompilerHost.Contains("e.style.padding=field.padding!=null?String(field.padding)+'px'", StringComparison.Ordinal) ||
+        !browserCompilerHost.Contains("if(field.background)e.style.backgroundColor=String(field.background)", StringComparison.Ordinal))
+        throw new InvalidOperationException("UIComponent Padding/Background must be exposed and rendered by desktop, Android, server-web and Browser-WASM UIForm containers.");
+    Console.WriteLine("AST_UI_COMPONENT_CONTAINER_APPEARANCE_HOSTS_OK");
     if (!uiCatalog.Contains("\"XPScriptUIComponent[]\" => \"UIComponent()\"", StringComparison.Ordinal))
         throw new InvalidOperationException("UIComponent.Children is not mapped to an indexable public XPscript component array.");
     Console.WriteLine("AST_UI_COMPONENT_CHILDREN_ARRAY_TYPE_OK");

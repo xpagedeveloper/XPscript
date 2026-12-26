@@ -2879,8 +2879,8 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
                 case "ColorField": html.Append("<input type=\"color\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(">"); break;
                 case "CameraPreview": html.Append("<input type=\"file\" accept=\"image/*\" capture=\"environment\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(disabled).Append(required).Append(">"); break;
                 case "Card":
-                case "Panel": html.Append("<div class=\"xpscript-uiform-container xpscript-uiform-").Append(field.Type.ToLowerInvariant()).Append("\"><div class=\"xpscript-uiform-container-children\"></div></div>"); break;
-                case "ScrollView": html.Append("<div class=\"xpscript-uiform-container xpscript-uiform-scrollview\" style=\"max-height:320px;overflow:auto\"><div class=\"xpscript-uiform-container-children\"></div></div>"); break;
+                case "Panel": html.Append("<div class=\"xpscript-uiform-container xpscript-uiform-").Append(field.Type.ToLowerInvariant()).Append("\" ").Append(BuildWebContainerStyle(field)).Append("><div class=\"xpscript-uiform-container-children\"></div></div>"); break;
+                case "ScrollView": html.Append("<div class=\"xpscript-uiform-container xpscript-uiform-scrollview\" ").Append(BuildWebContainerStyle(field, "max-height:320px;overflow:auto;")).Append("><div class=\"xpscript-uiform-container-children\"></div></div>"); break;
                 case "Carousel":
                     var carouselId = "xps_carousel_" + name;
                     var carouselLoop = field.CarouselLoop ? "true" : "false";
@@ -3122,6 +3122,15 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         if (field.FontSize is > 0) css.Append("font-size:").Append(field.FontSize.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("px;");
         if (field.Font.Length > 0) css.Append("font-family:").Append(field.Font.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)).Append(";");
         return css.Length == 0 ? string.Empty : " style=\"" + css + "\"";
+    }
+
+    private static string BuildWebContainerStyle(XPScriptUIField field, string prefix = "")
+    {
+        var css = new System.Text.StringBuilder(prefix);
+        if (field.Padding > 0) css.Append("padding:").Append(field.Padding.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("px;");
+        if (field.CornerRadius > 0) css.Append("border-radius:").Append(field.CornerRadius.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("px;");
+        if (!string.IsNullOrWhiteSpace(field.Background)) css.Append("background-color:").Append(System.Net.WebUtility.HtmlEncode(field.Background)).Append(';');
+        return css.Length == 0 ? string.Empty : "style=\"" + css + "\"";
     }
 
     private static string NormalizeFieldName(object? value)

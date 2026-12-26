@@ -47,6 +47,8 @@ public sealed record DesktopFormField(
     public bool Enabled { get; init; } = true;
     public bool ReadOnly { get; init; }
     public double CornerRadius { get; init; }
+    public double Padding { get; init; }
+    public string Background { get; init; } = string.Empty;
     public double? Width { get; init; }
     public double? Height { get; init; }
     public string Font { get; init; } = string.Empty;

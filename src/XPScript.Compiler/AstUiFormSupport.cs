@@ -115,6 +115,8 @@ internal static class AstUiFormSupport
         .Append(new AstNativeObjectSurface.Member("UIComponent", "Position", "XPScriptUIPosition", [], [], false, true, false))
         .Append(new AstNativeObjectSurface.Member("UIComponent", "Enabled", "bool", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIComponent", "Visible", "bool", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "Padding", "double", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "Background", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIComponent", "AccessibleName", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIComponent", "AccessibleDescription", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIComponent", "AccessibleHelpText", "string", [], [], false, true, true))
@@ -206,6 +208,11 @@ internal static class AstUiFormSupport
             new AstNativeObjectSurface.Member(componentType, "TabName", "string", [], [], false, true, true)
         }))
         .Concat(ComponentKinds.Keys.Select(componentType => new AstNativeObjectSurface.Member(componentType, "CornerRadius", "double", [], [], false, true, true)))
+        .Concat(ComponentKinds.Keys.SelectMany(componentType => new[]
+        {
+            new AstNativeObjectSurface.Member(componentType, "Padding", "double", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "Background", "string", [], [], false, true, true)
+        }))
         .Concat(ComponentKinds.Keys.Where(componentType => ComponentKinds[componentType] is not ("Image" or "Separator" or "Spacer" or "ProgressBar" or "ActivityIndicator" or "Audio" or "Video" or "Map" or "DocumentViewer" or "WebView" or "CameraPreview" or "Icon" or "Carousel")).SelectMany(componentType => new[]
         {
             new AstNativeObjectSurface.Member(componentType, "Label", "string", [], [], false, true, true),
