@@ -2,6 +2,8 @@ Public FileFixtureSingleOk As Boolean
 Public FileFixtureMultipleOk As Boolean
 Public FileFixtureRejectsType As Boolean
 Public FileFixtureRejectsSize As Boolean
+Public FileFixtureRejectsBase64 As Boolean
+Public FileFixtureClearsValue As Boolean
 
 Sub Main()
     Dim form As New UIForm("File values")
@@ -47,7 +49,16 @@ rejectedSize:
     FileFixtureRejectsSize = Err = 5
     Resume afterSize
 afterSize:
-    If Not FileFixtureRejectsType Or Not FileFixtureRejectsSize Then Error 5, "UIFile validation rejection fixture failed"
+    On Error GoTo rejectedBase64
+    singleFile.SetFiles(Array(NewFile("bad.txt", "text/plain", "not base64!")))
+    Error 5, "UIFile accepted invalid Base64"
+rejectedBase64:
+    FileFixtureRejectsBase64 = Err = 5
+    Resume afterBase64
+afterBase64:
+    singleFile.SetFiles("")
+    FileFixtureClearsValue = singleFile.SelectedValue = ""
+    If Not FileFixtureRejectsType Or Not FileFixtureRejectsSize Or Not FileFixtureRejectsBase64 Or Not FileFixtureClearsValue Then Error 5, "UIFile validation or clear fixture failed"
     Print "AST_UIFILE_SET_FILES_OK"
 End Sub
 
