@@ -1326,6 +1326,7 @@ public static class AndroidFormHost
                     IsVisible = false,
                     Foreground = Brushes.Red
                 };
+                AutomationProperties.SetLiveSetting(validationBlock, AutomationLiveSetting.Polite);
                 validationErrors[name] = validationBlock;
                 fieldContainer.Children.Add(validationBlock);
                 AddFieldContainer(field, fieldContainer, targetPanel, targetGrid);
@@ -1626,6 +1627,10 @@ public static class AndroidFormHost
                 {
                     validationBlock.Text = validationError;
                     validationBlock.IsVisible = validationError.Length > 0;
+                    AutomationProperties.SetName(validationBlock, validationError.Length == 0 ? string.Empty : "Validation error: " + validationError);
+                    AutomationProperties.SetHelpText(validationBlock, validationError);
+                    if (editors.TryGetValue(name, out var validationEditor))
+                        AutomationProperties.SetHelpText(validationEditor, validationError);
                 }
                 if (validationError.Length > 0)
                     hasValidationErrors = true;

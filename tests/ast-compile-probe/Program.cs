@@ -285,6 +285,15 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidProgressAccessibilityContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android progress accessibility label contract is missing: " + androidProgressAccessibilityContract);
     Console.WriteLine("AST_ANDROID_PROGRESS_ACCESSIBLE_LABELS_OK");
+    foreach (var androidValidationAccessibilityContract in new[]
+    {
+        "AutomationProperties.SetLiveSetting(validationBlock, AutomationLiveSetting.Polite);",
+        "AutomationProperties.SetName(validationBlock, validationError.Length == 0 ? string.Empty : \"Validation error: \" + validationError);",
+        "AutomationProperties.SetHelpText(validationEditor, validationError);"
+    })
+        if (!androidHost.Contains(androidValidationAccessibilityContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android validation accessibility contract is missing: " + androidValidationAccessibilityContract);
+    Console.WriteLine("AST_ANDROID_VALIDATION_ACCESSIBILITY_OK");
     foreach (var androidUnsupportedComponentContract in new[]
     {
         "\"Map\" => CreateUnsupportedComponent(\"Map is not available in the Android UIForm host.\")",

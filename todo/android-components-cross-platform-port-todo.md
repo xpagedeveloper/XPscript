@@ -122,7 +122,9 @@ För varje komponent:
 - [x] Textvärde, change-event och read-only state finns i Android hosten och täcks av source probe.
 - [x] Placeholder, tooltip och deras reaktiva uppdatering hanteras i Android-hosten och täcks av source probe.
 - [x] Android control accessible name follows the field label and reactive label changes; covered by source probe.
-- [ ] Focus, keyboard/input mode, keyboard order, and component-specific accessibility semantics.
+- [>] Email/URL/tel virtual keyboard content types and accessible field labels
+  are set by the generated host. Focus traversal, keyboard order, validation
+  announcements and device-level semantics remain open.
 
 ### TextArea
 
@@ -160,7 +162,8 @@ För varje komponent:
 - [x] `AddSelect`, `AddListBox`, `AddMultiListBox`, `AddRadioGroup` finns i Android hostens typmappning.
 - [x] `AddOption(text, value)`-options visas med text och returnerar värdet; strängoptions använder samma text och värde.
 - [x] Single-/multi-selection, valt värde, change event och återställning av callback-värden täcks av Android Compiler Probe.
-- [ ] Empty state, keyboard/touch, focus, virtualization och accessibility behöver verifieras i körning.
+- [>] Empty state and accessible empty message are covered by source probes;
+  keyboard/touch, focus and virtualization still need runtime verification.
 
 ### Date-, time- och färgfält
 
