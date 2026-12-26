@@ -279,7 +279,10 @@ För varje komponent:
   child parent identity; Desktop and web host container wiring is required by
   the Runtime FullTest source guard.
 - [ ] Rules against unbounded/nested scrolling and runtime layout verification.
-- [ ] Desktop/web scrolling, keyboard, touch, focus och accessibility.
+- [>] Desktop modal UIForms use a bounded form ScrollViewer; modeless desktop
+  UIForms now attach nested ScrollView children inside a bounded ScrollViewer,
+  covered by `DESKTOP_UIFORM_LIFECYCLE_SCROLLVIEW_OK`. Web explicit ScrollView
+  and keyboard/touch/focus/accessibility behavior remain open.
 
 ### Tab, Grid, Button och bildinnehåll
 

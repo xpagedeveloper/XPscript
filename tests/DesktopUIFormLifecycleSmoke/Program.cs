@@ -88,6 +88,11 @@ if (args.Contains("--headless-uiform-lifecycle-hidden", StringComparer.Ordinal))
     await RunHeadlessUIFormLifecycleHiddenProbe();
     return;
 }
+if (args.Contains("--headless-uiform-lifecycle-scrollview", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormLifecycleScrollViewProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -895,6 +900,34 @@ async Task RunHeadlessUIFormLifecycleHiddenProbe()
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_HIDDEN_VALUE_OK");
+}
+
+async Task RunHeadlessUIFormLifecycleScrollViewProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string instanceId = "headless-uiform-lifecycle-scrollview";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-scrollview","title":"Nested scrolling","fields":[{"name":"outer","label":"Outer panel","type":"Panel"},{"name":"scroll","label":"Scrollable","type":"ScrollView","parentId":"outer"},{"name":"notes","label":"Notes","type":"TextArea","parentId":"scroll","value":"inside","height":180}]}""";
+    DesktopApplicationHost.EnsureStarted();
+    DesktopFormLifecycleHost.Show(request);
+    Window? window = null;
+    for (var attempt = 0; attempt < 50 && window is null; attempt++)
+    {
+        await Task.Delay(20);
+        window = DesktopFormLifecycleHost.GetWindowForTests(instanceId);
+    }
+    if (window is null) throw new InvalidOperationException("Desktop modeless nested ScrollView window was not created.");
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(viewer => viewer.MaxHeight == 320)
+            ?? throw new InvalidOperationException("Modeless ScrollView did not render as a bounded ScrollViewer.");
+        var editor = scroll.GetVisualDescendants().OfType<TextBox>().SingleOrDefault(text => text.Text == "inside")
+            ?? throw new InvalidOperationException("Modeless ScrollView child was not attached inside the ScrollViewer.");
+        if (editor.Height != 180 || !scroll.IsEffectivelyVisible)
+            throw new InvalidOperationException("Modeless ScrollView child sizing or visibility was not preserved.");
+        window.Close();
+    });
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_SCROLLVIEW_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()

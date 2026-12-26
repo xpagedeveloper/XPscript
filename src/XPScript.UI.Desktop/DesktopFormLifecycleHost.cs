@@ -117,24 +117,47 @@ public static class DesktopFormLifecycleHost
             : Array.Empty<JsonElement>();
         var hiddenValues = fields.Where(field => Read(field, "type", string.Empty).Equals("HiddenField", StringComparison.OrdinalIgnoreCase))
             .ToDictionary(field => Read(field, "name", string.Empty), field => Read(field, "value", string.Empty), StringComparer.OrdinalIgnoreCase);
+        var containers = new Dictionary<string, Control>(StringComparer.OrdinalIgnoreCase);
+        var containerContents = new Dictionary<string, StackPanel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var field in fields.Where(field => Read(field, "type", string.Empty) is "Card" or "Panel" or "ScrollView"))
+        {
+            var type = Read(field, "type", "TextField");
+            var name = Read(field, "name", string.Empty);
+            var label = Read(field, "label", name);
+            var content = new StackPanel { Spacing = 4 };
+            Control container = type == "ScrollView"
+                ? new ScrollViewer { Content = content, MaxHeight = 320 }
+                : new Border { BorderBrush = Brushes.Gray, BorderThickness = new Avalonia.Thickness(1), Padding = new Avalonia.Thickness(8), Child = content };
+            if (label.Length > 0 && type is "Card" or "Panel") content.Children.Add(new TextBlock { Text = label });
+            ApplyLifecycleFieldProperties(field, container);
+            containers[name] = container;
+            containerContents[name] = content;
+            editors[name] = container;
+        }
 
         foreach (var field in fields)
         {
             var type = Read(field, "type", "TextField");
-            if (type.Equals("HiddenField", StringComparison.OrdinalIgnoreCase)) continue;
             var name = Read(field, "name", string.Empty);
+            if (type.Equals("HiddenField", StringComparison.OrdinalIgnoreCase) || containers.ContainsKey(name)) continue;
             var label = Read(field, "label", name);
             var wrap = new StackPanel { Spacing = 4 };
             if (label.Length > 0 && !type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase) && !type.Equals("Icon", StringComparison.OrdinalIgnoreCase)) wrap.Children.Add(new TextBlock { Text = label });
             var editor = CreateEditor(instanceId, field, type, name, label);
-            DesktopAccessibilityHost.ApplyField(field, editor, label);
-            if (field.TryGetProperty("width", out var width) && width.TryGetDouble(out var widthValue) && widthValue > 0) editor.Width = widthValue;
-            if (field.TryGetProperty("height", out var height) && height.TryGetDouble(out var heightValue) && heightValue > 0) editor.Height = heightValue;
-            if (field.TryGetProperty("fontSize", out var fontSize) && fontSize.TryGetDouble(out var fontSizeValue) && fontSizeValue > 0 && editor is TemplatedControl templatedEditor)
-                templatedEditor.FontSize = fontSizeValue;
+            ApplyLifecycleFieldProperties(field, editor);
             editors[name] = editor;
             wrap.Children.Add(editor);
-            panel.Children.Add(wrap);
+            var parentId = Read(field, "parentId", string.Empty);
+            if (parentId.Length > 0 && containerContents.TryGetValue(parentId, out var parent)) parent.Children.Add(wrap);
+            else panel.Children.Add(wrap);
+        }
+
+        foreach (var field in fields.Where(field => containers.ContainsKey(Read(field, "name", string.Empty))))
+        {
+            var name = Read(field, "name", string.Empty);
+            var parentId = Read(field, "parentId", string.Empty);
+            if (parentId.Length > 0 && containerContents.TryGetValue(parentId, out var parent)) parent.Children.Add(containers[name]);
+            else panel.Children.Add(containers[name]);
         }
 
         void ApplyCallbackState(string stateJson)
@@ -490,6 +513,17 @@ public static class DesktopFormLifecycleHost
             TextWrapping = isTextArea ? TextWrapping.Wrap : TextWrapping.NoWrap,
             MinHeight = isTextArea ? 96 : double.NaN
         };
+    }
+
+    private static void ApplyLifecycleFieldProperties(JsonElement field, Control control)
+    {
+        control.IsEnabled = ReadBool(field, "enabled", true);
+        control.IsVisible = ReadBool(field, "visible", true);
+        if (field.TryGetProperty("width", out var width) && width.TryGetDouble(out var widthValue) && widthValue > 0) control.Width = widthValue;
+        if (field.TryGetProperty("height", out var height) && height.TryGetDouble(out var heightValue) && heightValue > 0) control.Height = heightValue;
+        if (field.TryGetProperty("fontSize", out var fontSize) && fontSize.TryGetDouble(out var fontSizeValue) && fontSizeValue > 0 && control is TemplatedControl templatedControl)
+            templatedControl.FontSize = fontSizeValue;
+        DesktopAccessibilityHost.ApplyField(field, control, Read(field, "label", Read(field, "name", string.Empty)));
     }
 
     public static string? WebViewCommand(string instanceId, string fieldName, string command, string? argument) => DesktopWebViewHost.TryCommand(instanceId, fieldName, command, argument);
