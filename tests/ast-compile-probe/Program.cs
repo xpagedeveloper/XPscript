@@ -172,6 +172,17 @@ if (args.Contains("--android-temporal-picker-bounds-source-only"))
     })
         if (!androidHost.Contains(contract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android temporal picker bound behavior is missing: " + contract);
+    var uiformDocumentation = File.ReadAllText(Path.Combine(root, "docs", "uiform.md"));
+    foreach (var contract in new[]
+    {
+        "`UIDate` is `yyyy-MM-dd`",
+        "`UITime` is `HH:mm`",
+        "`UIDateTime` is `yyyy-MM-dd'T'HH:mm`",
+        "`UIMonth` is `yyyy-MM`",
+        "UIForm does not shift values to UTC or the device timezone."
+    })
+        if (!uiformDocumentation.Contains(contract, StringComparison.Ordinal))
+            throw new InvalidOperationException("UIForm temporal value format documentation is missing: " + contract);
     Console.WriteLine("AST_ANDROID_TEMPORAL_PICKER_BOUNDS_OK");
     return;
 }

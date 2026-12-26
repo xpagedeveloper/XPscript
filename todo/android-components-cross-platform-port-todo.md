@@ -227,7 +227,10 @@ För varje komponent:
   invariant values, change callbacks, DateField/DateTimeField/MonthField bounds,
   and callback value restoration. TimeField has submit-time range validation;
   Avalonia TimePicker has no min/max control API. Other platforms remain open.
-- [ ] Definiera locale, timezone, format, keyboard och accessibility.
+- [x] Define a host-neutral local value format and timezone policy for
+  Date/Time/DateTime/Month fields; document invariant formats and typed
+  `Date` values in `docs/uiform.md`. Native keyboard locale and device-level
+  accessibility/locale presentation remain unverified.
 
 ### ColorField picker-strategi
 
