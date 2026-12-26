@@ -115,14 +115,14 @@ För varje komponent:
 
 ### TextField
 
-- [ ] `AddTextField(name, label)`
-- [ ] Textvärde, ändring, validering och binding.
-- [ ] Placeholder, focus, keyboard/input mode och accessibility.
+- [ ] `AddTextField(name, label)` och dess text/password/email/phone/URL/search-varianter behöver verifieras i Android-hostens type mapping.
+- [x] Textvärde, change-event och read-only state finns i Android hosten och täcks av source probe.
+- [ ] Placeholder, focus, keyboard/input mode och accessibility; kontrollera särskilt att Placeholder når Android TextBox.
 
 ### TextArea
 
-- [ ] `AddTextArea(name, label)`
-- [ ] Multiline, wrapping, scrolling, ändring och binding.
+- [x] `AddTextArea(name, label)` skapar multiline-editor i Android hosten.
+- [x] Multiline, startvärde, change-event och read-only state finns i Android hosten och täcks av source probe.
 - [ ] Keyboard, focus, sizing och accessibility.
 
 ### NumberField
