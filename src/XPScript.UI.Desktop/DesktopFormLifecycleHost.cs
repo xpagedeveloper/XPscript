@@ -121,7 +121,7 @@ public static class DesktopFormLifecycleHost
             var name = Read(field, "name", string.Empty);
             var label = Read(field, "label", name);
             var wrap = new StackPanel { Spacing = 4 };
-            if (label.Length > 0 && !type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase)) wrap.Children.Add(new TextBlock { Text = label });
+            if (label.Length > 0 && !type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase) && !type.Equals("Icon", StringComparison.OrdinalIgnoreCase)) wrap.Children.Add(new TextBlock { Text = label });
             var editor = CreateEditor(instanceId, field, type, name, label);
             DesktopAccessibilityHost.ApplyField(field, editor, label);
             editors[name] = editor;
@@ -323,6 +323,22 @@ public static class DesktopFormLifecycleHost
     {
         var value = Read(field, "value", string.Empty);
         var enabled = ReadBool(field, "enabled", true);
+        if (type.Equals("Icon", StringComparison.OrdinalIgnoreCase))
+        {
+            var icon = new TextBlock
+            {
+                Text = Read(field, "icon", string.Empty),
+                FontSize = ReadInt(field, "fontSize", 20),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false,
+                Focusable = false,
+                IsTabStop = false
+            };
+            AutomationProperties.SetName(icon, Read(field, "accessibleName", string.Empty) is { Length: > 0 } accessibleName ? accessibleName : label);
+            if (ReadBool(field, "accessibilityHidden", false)) AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
+            return icon;
+        }
         if (type.Equals("WebView", StringComparison.OrdinalIgnoreCase)) return DesktopWebViewHost.Create(instanceId, name, Read(field, "webViewSource", "about:blank"), Read(field, "webViewHtml", string.Empty), Read(field, "webViewUserAgent", string.Empty), Read(field, "webViewBackground", string.Empty));
         if (type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase))
             return new CheckBox { Content = label, IsChecked = value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1", IsEnabled = enabled };

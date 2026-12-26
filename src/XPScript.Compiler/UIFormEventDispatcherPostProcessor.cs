@@ -479,6 +479,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 accessibleDescription = field.AccessibleDescription,
                 accessibleHelpText = field.AccessibleHelpText,
                 accessibleLive = field.AccessibleLive,
+                isDisplayOnly = field.Type == "Icon",
                 readOnly = field.ReadOnly,
                 required = field.Required,
                 placeholder = field.Placeholder,

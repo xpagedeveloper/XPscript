@@ -76,6 +76,7 @@ public sealed record DesktopFormField(
     public string ImageCertificateValidation { get; init; } = "Strict";
     public string Source { get; init; } = string.Empty;
     public string Icon { get; init; } = string.Empty;
+    public bool IsDisplayOnly { get; init; }
     public string WebViewSource { get; init; } = "about:blank";
     public string WebViewHtml { get; init; } = string.Empty;
     public string WebViewUserAgent { get; init; } = string.Empty;

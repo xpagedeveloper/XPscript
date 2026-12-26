@@ -1,0 +1,12 @@
+Public CurrentForm As Variant
+Public CurrentIcon As Variant
+
+Sub Main()
+    Dim form As New UIForm("Icon semantics")
+    Dim icon As New UIIcon("statusIcon")
+    icon.IconName = "star"
+    icon.Label = "Favorite"
+    If Not form.Add(icon) Then Error 5, "Unable to add UIIcon"
+    Set CurrentForm = form
+    Set CurrentIcon = icon
+End Sub

@@ -31,6 +31,46 @@ if (args.Contains("--ui-accessibility-renderer-source-only"))
     Console.WriteLine("AST_UI_ACCESSIBILITY_FIRST_ERROR_RENDER_ORDER_OK");
     return;
 }
+if (args.Contains("--ui-icon-server-render-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var fixturePath = Path.GetFullPath(Path.Combine(probeRoot!.FullName, "ui-icon-accessibility.xps"));
+    var outputPath = Path.Combine(Path.GetTempPath(), "xpscript-ui-icon-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(outputPath);
+    try
+    {
+        var iconFixtureSource = await AstCompiler.GenerateSourceAsync(fixturePath, outputPath, RuntimeInformation.RuntimeIdentifier);
+        await RunRoslynCompiler.CompileAsync(iconFixtureSource, outputPath, true);
+        var iconLoadContext = new System.Runtime.Loader.AssemblyLoadContext("ui-icon-probe", isCollectible: true);
+        var assembly = iconLoadContext.LoadFromAssemblyPath(Path.Combine(outputPath, "Generated.dll"));
+        var iconProgram = assembly.GetType("Program") ?? throw new InvalidOperationException("UIIcon fixture Program type missing.");
+        iconProgram.GetMethod("Main")!.Invoke(null, null);
+        var icon = iconProgram.GetField("CurrentIcon", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException("UIIcon component was not populated.");
+        var form = iconProgram.GetField("CurrentForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException("UIIcon form was not populated.");
+        var html = form.GetType().GetMethod("RenderWebForm", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null)!.Invoke(form, null)?.ToString() ?? string.Empty;
+        if (icon.GetType().GetProperty("Focusable")?.GetValue(icon) is not true || icon.GetType().GetProperty("IsTabStop")?.GetValue(icon) is not true ||
+            !html.Contains("id=\"xps_field_statusIcon\"", StringComparison.Ordinal) || !html.Contains("role=\"img\" aria-label=\"Favorite\"", StringComparison.Ordinal) || !html.Contains("data-xps-icon=\"star\"", StringComparison.Ordinal))
+            throw new InvalidOperationException("UIIcon accessible image semantics or glyph transport changed.");
+        Console.WriteLine("AST_UI_ICON_ACCESSIBILITY_SEMANTICS_OK");
+        iconLoadContext.Unload();
+    }
+    finally
+    {
+        foreach (var file in Directory.EnumerateFiles(outputPath, "*", SearchOption.AllDirectories))
+        {
+            try { File.SetAttributes(file, FileAttributes.Normal); File.Delete(file); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        try { Directory.Delete(outputPath, true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+    return;
+}
 if (args.Contains("--browser-wasm-carousel-event-only") || args.Contains("--browser-wasm-button-result-only"))
 {
     var moduleBuilder = typeof(XPScript.Web.Compiler.XpsBrowserWasmCompiler).GetMethod("BrowserModuleSource", BindingFlags.NonPublic | BindingFlags.Static)

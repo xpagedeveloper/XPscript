@@ -233,7 +233,11 @@ För varje komponent:
 
 - [x] `AddIcon(name, icon[, label])` och Android built-in glyph fallback.
 - [x] Portabelt glyph/fallback på desktop, server-web och Browser-WASM.
-- [ ] Theme, high contrast, sizing, semantics och accessibility.
+- [x] Server-web icon semantics use `role="img"` with the explicit accessible
+  name or component label and hide glyph text from assistive technology.
+- [ ] Common component sizing properties are not yet exposed to every typed UI
+  component; desktop/Android focus semantics and high-contrast rendering need
+  platform verification.
 
 ### Card / Panel
 

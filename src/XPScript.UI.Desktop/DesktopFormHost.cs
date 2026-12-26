@@ -941,7 +941,7 @@ public static class DesktopFormHost
             "ProgressBar" => CreateProgressBar(field),
             "ActivityIndicator" => CreateActivityIndicator(field),
             "RangeField" or "Slider" => CreateSlider(field),
-            "Icon" => new TextBlock { Text = string.IsNullOrWhiteSpace(field.Icon) ? field.Label : field.Icon, FontSize = field.FontSize ?? 20 },
+            "Icon" => CreateIcon(field),
             "Separator" => new Separator { HorizontalAlignment = HorizontalAlignment.Stretch },
             "Spacer" => new Border { Height = 16 },
             "Card" or "Panel" => CreatePanelContainer(field),
@@ -954,6 +954,23 @@ public static class DesktopFormHost
             "Audio" or "Video" => DesktopMediaHost.Create(instanceId, field),
             _ => field.Password ? new TextBox { Text = string.Empty, PasswordChar = '•' } : new TextBox { Text = value }
         };
+    }
+
+    private static Control CreateIcon(DesktopFormField field)
+    {
+        var icon = new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(field.Icon) ? field.Label : field.Icon,
+            FontSize = field.FontSize ?? 20,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            Focusable = false,
+            IsTabStop = false
+        };
+        if (field.AccessibilityHidden)
+            AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
+        return icon;
     }
 
     private static Control CreateCapabilityMessage(string message)

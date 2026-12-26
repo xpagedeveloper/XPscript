@@ -113,6 +113,7 @@ public static class DesktopAccessibilityHost
 
     internal static void ApplyField(JsonElement field, Control editor, string fallbackLabel)
     {
+        var displayOnly = ReadBool(field, "isDisplayOnly", false);
         ApplyCommon(
             editor,
             Read(field, "id").Length > 0 ? Read(field, "id") : Read(field, "name"),
@@ -122,8 +123,8 @@ public static class DesktopAccessibilityHost
             Read(field, "accessibleHelpText"),
             Read(field, "accessibleLive", "Off"),
             ReadBool(field, "accessibilityHidden", false),
-            ReadBool(field, "focusable", true),
-            ReadBool(field, "isTabStop", true),
+            displayOnly ? false : ReadBool(field, "focusable", true),
+            displayOnly ? false : ReadBool(field, "isTabStop", true),
             ReadInt(field, "tabIndex", 0),
             Read(field, "accessKey"),
             Read(field, "hotKey"),

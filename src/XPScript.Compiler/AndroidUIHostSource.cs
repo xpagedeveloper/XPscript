@@ -1226,8 +1226,12 @@ public static class AndroidFormHost
                 AutomationProperties.SetAutomationId(editor, "xps-field-" + (componentId.Length > 0 ? componentId : name));
                 if (!string.IsNullOrWhiteSpace(label)) AutomationProperties.SetName(editor, label);
                 var accessibilityHidden = field.TryGetProperty("accessibilityHidden", out var accessibilityHiddenValue) && accessibilityHiddenValue.ValueKind == JsonValueKind.True;
+                var displayOnly = field.TryGetProperty("isDisplayOnly", out var displayOnlyValue) && displayOnlyValue.ValueKind == JsonValueKind.True;
                 editor.Focusable = !accessibilityHidden && (!field.TryGetProperty("focusable", out var focusableValue) || focusableValue.ValueKind != JsonValueKind.False);
                 editor.IsTabStop = !accessibilityHidden && (!field.TryGetProperty("isTabStop", out var tabStopValue) || tabStopValue.ValueKind != JsonValueKind.False);
+                if (displayOnly) { editor.Focusable = false; editor.IsTabStop = false; }
+                if (displayOnly && !accessibilityHidden && !field.TryGetProperty("accessibleName", out _))
+                    AutomationProperties.SetName(editor, string.Empty);
                 if (field.TryGetProperty("tabIndex", out var tabIndexValue) && tabIndexValue.TryGetInt32(out var tabIndex)) editor.TabIndex = tabIndex;
                 if (field.TryGetProperty("accessibleName", out var accessibleNameValue) && accessibleNameValue.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(accessibleNameValue.GetString()))
                     AutomationProperties.SetName(editor, accessibleNameValue.GetString()!);
@@ -1776,12 +1780,15 @@ public static class AndroidFormHost
                     continue;
                 }
                 if (!editors.TryGetValue(name, out var editor)) continue;
+                var displayOnly = field.TryGetProperty("isDisplayOnly", out var displayOnlyValue) && displayOnlyValue.ValueKind == JsonValueKind.True;
                 if (field.TryGetProperty("accessibilityHidden", out var accessibilityHiddenValue))
                 {
                     var hidden = accessibilityHiddenValue.ValueKind == JsonValueKind.True;
                     editor.Focusable = !hidden && (!field.TryGetProperty("focusable", out var focusableValue) || focusableValue.ValueKind != JsonValueKind.False);
                     editor.IsTabStop = !hidden && (!field.TryGetProperty("isTabStop", out var tabStopValue) || tabStopValue.ValueKind != JsonValueKind.False);
+                    if (displayOnly) { editor.Focusable = false; editor.IsTabStop = false; }
                     AutomationProperties.SetAccessibilityView(editor, hidden ? AccessibilityView.Raw : AccessibilityView.Default);
+                    if (displayOnly && !hidden && !field.TryGetProperty("accessibleName", out _)) AutomationProperties.SetName(editor, string.Empty);
                 }
                 if (field.TryGetProperty("tabIndex", out var updatedTabIndex) && updatedTabIndex.TryGetInt32(out var tabIndex)) editor.TabIndex = tabIndex;
                 if (field.TryGetProperty("accessibleName", out var updatedAccessibleName) && updatedAccessibleName.ValueKind == JsonValueKind.String)
@@ -2198,7 +2205,7 @@ public static class AndroidFormHost
             "star" => "★",
             _ => icon.Length == 1 ? icon : "•"
         };
-        return new TextBlock { Text = glyph, FontSize = 24, HorizontalAlignment = HorizontalAlignment.Center };
+        return new TextBlock { Text = glyph, FontSize = 24, HorizontalAlignment = HorizontalAlignment.Center, IsHitTestVisible = false, Focusable = false, IsTabStop = false };
     }
 
     private static Control CreateCard(JsonElement field)

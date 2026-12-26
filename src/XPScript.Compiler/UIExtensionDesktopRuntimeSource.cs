@@ -203,6 +203,7 @@ internal static class XPScriptUIDesktopAdapter
                 changeCallback = field.OnChangeHandler.Length > 0 && field.Type is ("MultiListBox" or "MultiSelect" or "CheckBoxGroup"),
                 values = field.Type is "MultiListBox" or "MultiSelect" or "CheckBoxGroup" ? ReadValues(data, field.Name) : Array.Empty<string>(),
                 onClick = field.OnClick, onDoubleClick = field.OnDoubleClick, onRightClick = field.OnRightClick,
+                isDisplayOnly = field.Type == "Icon",
                 onFocus = field.OnFocusHandler, onBlur = field.OnBlurHandler, onKeyDown = field.OnKeyDownHandler, onKeyUp = field.OnKeyUpHandler,
                 onPlay = field.OnPlay, onPause = field.OnPause, onEnded = field.OnEnded, onError = field.OnError,
                 regexPattern = field.RegexPattern,

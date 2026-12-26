@@ -43,6 +43,11 @@ if (args.Contains("--headless-uiform-color-field", StringComparer.Ordinal))
     await RunHeadlessUIFormColorFieldProbe();
     return;
 }
+if (args.Contains("--headless-uiform-icon", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormIconProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -551,6 +556,33 @@ async Task RunHeadlessUIFormColorFieldProbe()
         throw new InvalidOperationException("Desktop ColorField did not submit the selected #RRGGBB value.");
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_COLORFIELD_PICKER_SUBMIT_OK");
+}
+
+async Task RunHeadlessUIFormIconProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string instanceId = "headless-icon-probe";
+    var request = "{\"instanceId\":\"" + instanceId + "\",\"title\":\"Icon\",\"fields\":[" +
+        "{\"name\":\"favorite\",\"label\":\"Favorite\",\"type\":\"Icon\",\"icon\":\"star\",\"fontSize\":34,\"accessibleName\":\"Favorite marker\",\"isDisplayOnly\":true," +
+        "\"focusable\":true,\"isTabStop\":true}],\"showValidationErrors\":false}";
+    DesktopFormLifecycleHost.Show(request, (_, _) => string.Empty);
+    Window? window = null;
+    for (var attempt = 0; attempt < 50 && window is null; attempt++)
+    {
+        await Task.Delay(20);
+        window = DesktopFormLifecycleHost.GetWindowForTests(instanceId);
+    }
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var icon = window?.GetVisualDescendants().OfType<TextBlock>().SingleOrDefault(text => text.Text == "star")
+            ?? throw new InvalidOperationException("Desktop UIIcon glyph was not rendered.");
+        if (icon.FontSize != 34 || icon.Focusable || icon.IsTabStop || icon.IsHitTestVisible ||
+            AutomationProperties.GetName(icon) != "Favorite marker")
+            throw new InvalidOperationException("Desktop UIIcon sizing, display-only focus or accessible name failed.");
+        window.Close();
+    });
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_UIFORM_ICON_DISPLAY_ONLY_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()

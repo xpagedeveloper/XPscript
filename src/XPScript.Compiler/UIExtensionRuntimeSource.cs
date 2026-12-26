@@ -2840,6 +2840,15 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
                 .Append(" data-xps-own-visible=\"").Append(field.Visible ? "true" : "false").Append("\"")
                 .Append(" data-xps-read-only=\"").Append(field.ReadOnly ? "true" : "false").Append("\"");
             if (!field.Visible || !ancestorVisible) html.Append(" hidden");
+            if (field.Type == "Icon")
+            {
+                var iconLabel = field.AccessibilityHidden ? string.Empty : field.AccessibleName.Length > 0 ? field.AccessibleName : field.Label;
+                html.Append(controlStyle).Append(" data-xps-icon=\"").Append(System.Net.WebUtility.HtmlEncode(field.IconName)).Append("\" role=\"").Append(iconLabel.Length > 0 ? "img" : "presentation").Append("\"");
+                if (iconLabel.Length > 0) html.Append(" aria-label=\"").Append(System.Net.WebUtility.HtmlEncode(iconLabel)).Append("\"");
+                if (field.AccessibilityHidden) html.Append(" aria-hidden=\"true\"");
+                html.Append("><span aria-hidden=\"true\">").Append(System.Net.WebUtility.HtmlEncode(field.IconName)).Append("</span></div>");
+                continue;
+            }
             html.Append(controlStyle).Append(">").Append("<label for=\"xps_").Append(name).Append("\">").Append(label).Append("</label>");
             switch (field.Type)
             {

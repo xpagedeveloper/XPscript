@@ -590,6 +590,8 @@ This matrix describes the renderers currently present in the repository. “Brow
 
 `UIColor` uses a native HTML color input in server-rendered web and Browser-WASM. Desktop and Android provide an editable `#RRGGBB` text value and an 18-by-8 HSV swatch popup; selecting a swatch updates the editable value. Validation and submitted values use the same `#RRGGBB` format on all hosts. The desktop picker and submitted value are covered by the headless ColorField probe; Android popup interaction still requires an API 36 emulator or device.
 
+`UIIcon` is a display component. A nonempty `AccessibleName` takes precedence over `Label`; server-rendered web exposes that text as the image's accessible name and hides the glyph text from assistive technology. Unlabeled icons are decorative. Desktop and Android render the glyph using the host text style. UIIcon sizing properties and high-contrast behavior are not yet consistent across typed UI hosts.
+
 The Android host constructs dedicated controls for `CheckBox`, `TextArea`, `Video`, `CameraPreview`, `Audio`, `ColorField`, `Image` and embedded `UIListView`; unrecognized field types fall back to `TextBox`. The ListView displays configured row columns, supports single/multiple selection, and dispatches selection, click and double-tap events. The desktop host has explicit editor mappings for the types shown as supported or partial above. Browser rendering is broader and should be checked against the HTML renderer when adding new component types.
 
 The matrix is a source review snapshot, not an exhaustive interaction test report. Android device interaction still requires separate emulator/manual checks.
