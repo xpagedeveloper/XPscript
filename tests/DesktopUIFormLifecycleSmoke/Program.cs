@@ -747,6 +747,12 @@ async Task RunHeadlessUIFormLifecycleDateTimeProbe()
             ?? throw new InvalidOperationException("Modeless DateTimeField did not render date and time controls together.");
         var monthEditor = window.GetVisualDescendants().OfType<StackPanel>().FirstOrDefault(panel => panel.Children.Count == 2 && panel.Children[0] is NumericUpDown && panel.Children[1] is ComboBox)
             ?? throw new InvalidOperationException("Modeless MonthField did not render year and month controls together.");
+        var dateTimeDatePicker = (CalendarDatePicker)dateTimeEditor.Children[0]!;
+        var monthYearEditor = (NumericUpDown)monthEditor.Children[0]!;
+        var monthValueEditor = (ComboBox)monthEditor.Children[1]!;
+        if (dateTimeDatePicker.DisplayDateStart != new DateTime(2026, 1, 1) || dateTimeDatePicker.DisplayDateEnd != new DateTime(2026, 12, 31) ||
+            monthYearEditor.Minimum != 2026 || monthYearEditor.Maximum != 2026 || monthValueEditor.Items.Count != 12)
+            throw new InvalidOperationException("Modeless DateTimeField/MonthField temporal bounds were not applied.");
         var readEditor = typeof(DesktopFormLifecycleHost).GetMethod("ReadEditor", BindingFlags.NonPublic | BindingFlags.Static)
             ?? throw new InvalidOperationException("Modeless editor value reader missing.");
         if ((string?)readEditor.Invoke(null, [dateTimeEditor]) != "2026-06-15T14:05:06" ||

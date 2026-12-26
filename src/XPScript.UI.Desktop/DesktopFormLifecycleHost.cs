@@ -397,6 +397,8 @@ public static class DesktopFormLifecycleHost
             var editor = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, IsEnabled = enabled };
             var datePicker = new CalendarDatePicker();
             var timePicker = new TimePicker { UseSeconds = value.Count(character => character == ':') > 1 };
+            if (DateTime.TryParseExact(Read(field, "dateTimeMinimum", string.Empty), "yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var minimum)) datePicker.DisplayDateStart = minimum.Date;
+            if (DateTime.TryParseExact(Read(field, "dateTimeMaximum", string.Empty), "yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var maximum)) datePicker.DisplayDateEnd = maximum.Date;
             if (DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dateTime))
             {
                 datePicker.SelectedDate = dateTime.Date;
@@ -409,9 +411,16 @@ public static class DesktopFormLifecycleHost
         if (type.Equals("MonthField", StringComparison.OrdinalIgnoreCase))
         {
             var editor = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, IsEnabled = enabled };
-            var year = new NumericUpDown { Minimum = 1, Maximum = 9999, Width = 120 };
+            var minimumMonth = DateTime.TryParseExact(Read(field, "monthMinimum", string.Empty), "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedMinimum) ? parsedMinimum : new DateTime(1, 1, 1);
+            var maximumMonth = DateTime.TryParseExact(Read(field, "monthMaximum", string.Empty), "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedMaximum) ? parsedMaximum : new DateTime(9999, 12, 1);
+            var year = new NumericUpDown { Minimum = minimumMonth.Year, Maximum = maximumMonth.Year, Width = 120 };
             var month = new ComboBox { ItemsSource = Enumerable.Range(1, 12).Select(number => number.ToString("00", System.Globalization.CultureInfo.InvariantCulture)).ToArray(), Width = 100 };
             if (DateTime.TryParseExact(value, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date)) { year.Value = date.Year; month.SelectedIndex = date.Month - 1; }
+            if (minimumMonth.Year == maximumMonth.Year)
+            {
+                month.ItemsSource = Enumerable.Range(minimumMonth.Month, maximumMonth.Month - minimumMonth.Month + 1).Select(number => number.ToString("00", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                if (DateTime.TryParseExact(value, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out date)) month.SelectedIndex = date.Month - minimumMonth.Month;
+            }
             editor.Children.Add(year);
             editor.Children.Add(month);
             return editor;
