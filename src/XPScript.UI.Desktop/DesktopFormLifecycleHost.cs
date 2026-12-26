@@ -123,6 +123,36 @@ public static class DesktopFormLifecycleHost
             ? gridArray.EnumerateArray().Select(grid => grid.Clone()).ToArray()
             : Array.Empty<JsonElement>();
         var gridControls = new Dictionary<string, Grid>(StringComparer.OrdinalIgnoreCase);
+        bool IsEnabledByAncestors(JsonElement field)
+        {
+            var parentId = Read(field, "parentId", string.Empty);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (parentId.Length > 0 && seen.Add(parentId))
+            {
+                if (containers.TryGetValue(parentId, out var parent) && !parent.IsEnabled) return false;
+                if (gridControls.TryGetValue(parentId, out var gridParent) && !gridParent.IsEnabled) return false;
+                var parentField = fields.FirstOrDefault(candidate => Read(candidate, "id", Read(candidate, "name", string.Empty)).Equals(parentId, StringComparison.OrdinalIgnoreCase));
+                if (parentField.ValueKind == JsonValueKind.Object) parentId = Read(parentField, "parentId", string.Empty);
+                else if (gridControls.TryGetValue(parentId, out var ancestorGrid)) parentId = Read(grids.FirstOrDefault(grid => Read(grid, "id", Read(grid, "name", string.Empty)).Equals(parentId, StringComparison.OrdinalIgnoreCase)), "parentId", string.Empty);
+                else break;
+            }
+            return true;
+        }
+        bool IsVisibleByAncestors(JsonElement field)
+        {
+            var parentId = Read(field, "parentId", string.Empty);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (parentId.Length > 0 && seen.Add(parentId))
+            {
+                if (containers.TryGetValue(parentId, out var parent) && !parent.IsVisible) return false;
+                if (gridControls.TryGetValue(parentId, out var gridParent) && !gridParent.IsVisible) return false;
+                var parentField = fields.FirstOrDefault(candidate => Read(candidate, "id", Read(candidate, "name", string.Empty)).Equals(parentId, StringComparison.OrdinalIgnoreCase));
+                if (parentField.ValueKind == JsonValueKind.Object) parentId = Read(parentField, "parentId", string.Empty);
+                else if (gridControls.TryGetValue(parentId, out var ancestorGrid)) parentId = Read(grids.FirstOrDefault(grid => Read(grid, "id", Read(grid, "name", string.Empty)).Equals(parentId, StringComparison.OrdinalIgnoreCase)), "parentId", string.Empty);
+                else break;
+            }
+            return true;
+        }
         foreach (var field in fields.Where(field => Read(field, "type", string.Empty) is "Card" or "Panel" or "ScrollView"))
         {
             var type = Read(field, "type", "TextField");
@@ -131,7 +161,7 @@ public static class DesktopFormLifecycleHost
             var content = new StackPanel { Spacing = 4 };
             Control container = type == "ScrollView"
                 ? new ScrollViewer { Content = content, MaxHeight = 320 }
-                : new Border { BorderBrush = Brushes.Gray, BorderThickness = new Avalonia.Thickness(1), Padding = new Avalonia.Thickness(8), Child = content };
+                : new Border { BorderBrush = Brushes.Gray, BorderThickness = new Avalonia.Thickness(1), Padding = new Avalonia.Thickness(8), Child = content, CornerRadius = new CornerRadius(ReadDouble(field, "cornerRadius", 0)) };
             if (label.Length > 0 && type is "Card" or "Panel") content.Children.Add(new TextBlock { Text = label });
             ApplyLifecycleFieldProperties(field, container);
             containers[name] = container;
@@ -177,6 +207,8 @@ public static class DesktopFormLifecycleHost
             if (label.Length > 0 && !type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase) && !type.Equals("Icon", StringComparison.OrdinalIgnoreCase)) wrap.Children.Add(new TextBlock { Text = label });
             var editor = CreateEditor(instanceId, field, type, name, label);
             ApplyLifecycleFieldProperties(field, editor);
+            editor.IsEnabled = editor.IsEnabled && IsEnabledByAncestors(field);
+            editor.IsVisible = editor.IsVisible && IsVisibleByAncestors(field);
             if (type.Equals("ActivityIndicator", StringComparison.OrdinalIgnoreCase))
                 editor.IsVisible = ReadBool(field, "activityRunning", true);
             editors[name] = editor;
@@ -678,6 +710,11 @@ public static class DesktopFormLifecycleHost
             && value.ValueKind == JsonValueKind.Number
             && value.TryGetInt32(out var number)
             && number > 0
+            ? number
+            : fallback;
+
+    private static double ReadDouble(JsonElement root, string name, double fallback)
+        => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) && double.IsFinite(number) && number >= 0
             ? number
             : fallback;
 

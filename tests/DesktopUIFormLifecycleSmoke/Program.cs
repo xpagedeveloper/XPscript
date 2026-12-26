@@ -926,7 +926,7 @@ async Task RunHeadlessUIFormLifecycleScrollViewProbe()
 {
     DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
     const string instanceId = "headless-uiform-lifecycle-scrollview";
-    const string request = """{"instanceId":"headless-uiform-lifecycle-scrollview","title":"Nested scrolling","fields":[{"name":"outer","label":"Outer panel","type":"Panel"},{"name":"scroll","label":"Scrollable","type":"ScrollView","parentId":"outer"},{"name":"notes","label":"Notes","type":"TextArea","parentId":"layout-id","value":"inside","height":180,"layoutRow":2,"layoutColumn":2,"columnSpan":2}],"grids":[{"name":"layout","id":"layout-id","parentId":"scroll","columns":3,"layoutRow":1,"layoutColumn":1}]}""";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-scrollview","title":"Nested scrolling","fields":[{"name":"outer","label":"Outer panel","type":"Panel","enabled":false,"cornerRadius":9},{"name":"hidden","label":"Hidden panel","type":"Panel","visible":false},{"name":"scroll","label":"Scrollable","type":"ScrollView","parentId":"outer"},{"name":"notes","label":"Notes","type":"TextArea","parentId":"layout-id","value":"inside","height":180,"layoutRow":2,"layoutColumn":2,"columnSpan":2}],"grids":[{"name":"layout","id":"layout-id","parentId":"scroll","columns":3,"layoutRow":1,"layoutColumn":1}]}""";
     DesktopApplicationHost.EnsureStarted();
     DesktopFormLifecycleHost.Show(request);
     Window? window = null;
@@ -940,14 +940,18 @@ async Task RunHeadlessUIFormLifecycleScrollViewProbe()
     {
         var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(viewer => viewer.MaxHeight == 320)
             ?? throw new InvalidOperationException("Modeless ScrollView did not render as a bounded ScrollViewer.");
+        var borders = window.GetVisualDescendants().OfType<Border>().ToArray();
+        var card = borders.SingleOrDefault(border => border.CornerRadius.TopLeft == 9)
+            ?? throw new InvalidOperationException("Modeless Card/Panel corner radius was not applied.");
+        if (borders.All(border => border.IsVisible)) throw new InvalidOperationException("Modeless hidden Panel visibility was not applied.");
         var editor = scroll.GetVisualDescendants().OfType<TextBox>().SingleOrDefault(text => text.Text == "inside")
             ?? throw new InvalidOperationException("Modeless ScrollView child was not attached inside the ScrollViewer.");
         var editorContainer = editor.Parent as Control ?? throw new InvalidOperationException("Modeless grid child editor has no parent container.");
         var grid = scroll.GetVisualDescendants().OfType<Grid>().FirstOrDefault(candidate => candidate.Children.Contains(editorContainer))
             ?? scroll.GetVisualDescendants().OfType<Grid>().FirstOrDefault(candidate => candidate.Children.Any(child => child.GetVisualDescendants().Contains(editor)))
             ?? throw new InvalidOperationException("Modeless named grid was not attached inside the ScrollView.");
-        if (editor.Height != 180 || !scroll.IsEffectivelyVisible || Grid.GetRow(editorContainer) != 1 || Grid.GetColumn(editorContainer) != 1 || Grid.GetColumnSpan(editorContainer) != 2 || grid.ColumnDefinitions.Count != 3)
-            throw new InvalidOperationException("Modeless ScrollView/grid child sizing, position, span or visibility was not preserved.");
+        if (editor.Height != 180 || !scroll.IsEffectivelyVisible || editor.IsEnabled || card.IsEnabled || Grid.GetRow(editorContainer) != 1 || Grid.GetColumn(editorContainer) != 1 || Grid.GetColumnSpan(editorContainer) != 2 || grid.ColumnDefinitions.Count != 3)
+            throw new InvalidOperationException("Modeless ScrollView/grid child sizing, parent enabled inheritance, position or span was not preserved.");
         window.Close();
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);

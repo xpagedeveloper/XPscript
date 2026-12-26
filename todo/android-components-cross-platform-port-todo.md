@@ -273,7 +273,10 @@ För varje komponent:
   and unparented buttons remain in the footer. Covered by the Runtime FullTest
   Android component source probe.
 - [ ] Runtime composition and nested-grid layout still need device verification; cross-platform parity remains open.
-- [ ] Padding, border, background, theme, visibility/enabled och responsive layout.
+- [>] Desktop modeless Card/Panel applies component enabled/visible state and
+  corner radius, and propagates disabled state through nested ScrollView/grid
+  descendants. The bounded lifecycle regression verifies these behaviors.
+- [ ] Shared padding, border, background, theme and responsive layout parity.
 
 ### ScrollView
 
@@ -286,7 +289,8 @@ För varje komponent:
 - [ ] Rules against unbounded/nested scrolling and runtime layout verification.
 - [>] Desktop modal UIForms use a bounded form ScrollViewer; modeless desktop
   UIForms now attach nested ScrollView and positioned grid children inside a
-  bounded ScrollViewer, covered by `DESKTOP_UIFORM_LIFECYCLE_SCROLLVIEW_OK`.
+  bounded ScrollViewer. Its lifecycle regression also covers inherited
+  enabled state and parent visibility.
   Web explicit ScrollView and keyboard/touch/focus/accessibility behavior remain
   open.
 
