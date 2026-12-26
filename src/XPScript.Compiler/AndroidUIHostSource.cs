@@ -1131,6 +1131,8 @@ public static class AndroidFormHost
                 }
 
                 if (editor is Avalonia.Controls.ProgressBar progressControl) progressControls[name] = progressControl;
+                if (editor is Avalonia.Controls.ProgressBar && !string.IsNullOrWhiteSpace(label))
+                    AutomationProperties.SetName(editor, label);
                 if (type == "Carousel" && editor is GeneratedAndroidCarouselControl carouselControl &&
                     field.TryGetProperty("onChange", out var carouselChangeHandler) && carouselChangeHandler.ValueKind == JsonValueKind.String &&
                     !string.IsNullOrWhiteSpace(carouselChangeHandler.GetString()))
@@ -1584,6 +1586,7 @@ public static class AndroidFormHost
                 {
                     labelBlock.Text = labelValue.GetString() ?? string.Empty;
                     if (editors.TryGetValue(name, out var labeledEditor)) AutomationProperties.SetName(labeledEditor, labelBlock.Text);
+                    else if (progressControls.TryGetValue(name, out var labeledProgress)) AutomationProperties.SetName(labeledProgress, labelBlock.Text);
                 }
                 if (field.TryGetProperty("placeholder", out var placeholderValue) && placeholderValue.ValueKind == JsonValueKind.String && editor is TextBox textEditor)
                     textEditor.PlaceholderText = placeholderValue.GetString() ?? string.Empty;

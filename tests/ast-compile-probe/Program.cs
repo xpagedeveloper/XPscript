@@ -273,6 +273,15 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidListViewEmptyContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android UIListView empty-state contract is missing: " + androidListViewEmptyContract);
     Console.WriteLine("AST_ANDROID_LISTVIEW_EMPTY_STATE_OK");
+    foreach (var androidProgressAccessibilityContract in new[]
+    {
+        "if (editor is Avalonia.Controls.ProgressBar && !string.IsNullOrWhiteSpace(label))",
+        "AutomationProperties.SetName(editor, label);",
+        "else if (progressControls.TryGetValue(name, out var labeledProgress)) AutomationProperties.SetName(labeledProgress, labelBlock.Text);"
+    })
+        if (!androidHost.Contains(androidProgressAccessibilityContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android progress accessibility label contract is missing: " + androidProgressAccessibilityContract);
+    Console.WriteLine("AST_ANDROID_PROGRESS_ACCESSIBLE_LABELS_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",

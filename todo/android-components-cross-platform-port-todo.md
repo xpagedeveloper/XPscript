@@ -321,7 +321,8 @@ För varje komponent:
 - [x] `AddProgressBar` med `Value` och `IsIndeterminate`.
 - [x] `AddActivityIndicator` med `IsRunning`.
 - [ ] Native rendering på övriga plattformar.
-- [ ] Accessibility, animation policy, reduced motion och runtime regression.
+- [x] Android progress/activity accessible name follows the field label and reactive updates.
+- [ ] Animation policy, reduced motion and cross-platform runtime regression.
 
 ## Device- och framtida rich-content-kontroller
 
