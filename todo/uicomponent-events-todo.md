@@ -8,14 +8,13 @@ methods after migrating their callers.
 
 ## Current implementation
 
-- [ ] Fix accessibility runtime generation for component-first UIForms before
-  treating UI component runtime checks as green. Local `--ui-component-events-only`
-  failed while compiling generated C#: `XPScriptUIForm` lacked accessibility
-  members such as `InitialFocus`/`ValidationSummary`, and `XPScriptUIField`
-  lacked `AccessibleName`/`AccessKey`. The accessibility postprocessor still
-  targets removed `Options` and old field-creation anchors. Compiler build
-  passes; this focused generated-runtime probe does not. Rework the runtime
-  contract and keep the focused probe early in the next runtime-objects run.
+- [x] Restore component-first accessibility runtime compilation. Accessibility
+  state and validation APIs live in the shared component runtime; the
+  postprocessor adds renderer metadata. A dedicated XPscript runtime fixture
+  checks field accessibility properties, validation error arrays, initial
+  focus intent and announcements. Runtime FullTest requires its
+  `UI_ACCESSIBILITY_RUNTIME_OK` marker. Native focus behavior remains covered
+  by the platform host accessibility probes.
 
 - [x] Fields/buttons expose direct handler assignment for click, double-click,
   right-click, focus, blur, change, key-down and key-up.

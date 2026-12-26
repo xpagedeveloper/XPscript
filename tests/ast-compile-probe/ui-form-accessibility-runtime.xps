@@ -1,0 +1,28 @@
+' UIForm accessibility runtime regression
+
+Sub Main()
+    Dim form As New UIForm("Accessibility")
+    Dim first As New UIText("first")
+    Dim second As New UIText("second")
+    first.Label = "First name"
+    second.Label = "Second name"
+    first.AccessibleName = "Given name"
+    first.AccessibleDescription = "Enter your given name"
+    first.AccessibleHelpText = "Required for the greeting"
+    second.TabIndex = 2
+    Call form.Add(first)
+    Call form.Add(second)
+
+    Call first.SetValidationError("Please enter a name")
+    If Not form.HasValidationErrors Then Error 5, "Expected a validation error"
+    If form.GetValidationErrors("first").Count <> 1 Then Error 5, "Expected one field validation error"
+    If form.ValidationErrors.Count <> 1 Then Error 5, "Expected one form validation error"
+
+    form.InitialFocus = "first"
+    first.AccessibilityHidden = True
+
+    form.ValidationSummary = True
+    form.AnnounceValidationErrors = True
+    form.Announce("Please correct the form", "Assertive")
+    Print "UI_ACCESSIBILITY_RUNTIME_OK"
+End Sub

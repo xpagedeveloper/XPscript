@@ -4,7 +4,7 @@ namespace XPScript.Compiler;
 
 internal sealed class UIFormAccessibilityPostProcessor
 {
-    private const string Sentinel = "public string AccessibleName { get; set; }";
+    private const string Sentinel = "public string AccessibleName { get; set; } = string.Empty;";
     private const string BaseUiRuntimeSentinel = "internal static class XPScriptUI";
 
     private static readonly string[] FeatureTokens =
@@ -21,223 +21,27 @@ internal sealed class UIFormAccessibilityPostProcessor
     public string Transform(string generated, string? applicationSource = null)
     {
         ArgumentNullException.ThrowIfNull(generated);
-        if (generated.Contains(Sentinel, StringComparison.Ordinal)) return generated;
         if (!NeedsAccessibilityRuntime(applicationSource ?? generated)) return generated;
+        const string fieldPropertiesMarker = "    public bool IsTabStop { get; set; }";
+        if (!generated.Contains(Sentinel, StringComparison.Ordinal) || !generated.Contains(fieldPropertiesMarker, StringComparison.Ordinal))
+            throw new CompilerException("UIForm accessibility state is missing from the shared component runtime.");
 
+        const string requiredMarker = "            var required = field.Required ? \" required\" : string.Empty;";
         generated = ReplaceOnceRequired(
             generated,
-            "        Type = type;\n    }",
+            requiredMarker,
             Block(
-                "        Type = type;",
-                "        var interactive = type is not (\"HiddenField\" or \"Separator\" or \"Spacer\" or \"Heading\");",
-                "        Focusable = interactive;",
-                "        IsTabStop = interactive;",
-                "    }"));
-
-        var fieldProperties = Block(
-                "    public List<string> Options { get; } = [];",
-                "    public string AccessibleName { get; set; } = string.Empty;",
-                "    public string AccessibleDescription { get; set; } = string.Empty;",
-                "    public string AccessibleHelpText { get; set; } = string.Empty;",
-                "    public string AccessibleLive { get; set; } = \"Off\";",
-                "    public bool AccessibilityHidden { get; set; }",
-                "    public bool Focusable { get; set; }",
-                "    public bool IsTabStop { get; set; }",
-                "    public int TabIndex { get; set; }",
-                "    public string AccessKey { get; set; } = string.Empty;",
-                "    public string HotKey { get; set; } = string.Empty;",
-                "    internal Action<string>? AccessibilityFocusHandler { get; set; }",
-                "    internal Func<string, bool>? AccessibilityFocusQuery { get; set; }",
-                "    public bool HasFocus => AccessibilityFocusQuery?.Invoke(Name) == true;",
-                "    public void Focus() => AccessibilityFocusHandler?.Invoke(Name);",
-                string.Empty);
-        if (generated.Contains("public bool Focusable { get; set; }", StringComparison.Ordinal))
-            fieldProperties = fieldProperties.Replace("    public bool Focusable { get; set; }\n", string.Empty, StringComparison.Ordinal);
-        if (generated.Contains("public bool IsTabStop { get; set; }", StringComparison.Ordinal))
-            fieldProperties = fieldProperties.Replace("    public bool IsTabStop { get; set; }\n", string.Empty, StringComparison.Ordinal);
-
-        generated = ReplaceOnceRequired(
-            generated,
-            "    public List<string> Options { get; } = [];\n",
-            fieldProperties);
-
-        generated = ReplaceOnceRequired(
-            generated,
-            "    private readonly List<XPScriptUIField> _fields = [];\n",
-            Block(
-                "    private readonly List<XPScriptUIField> _fields = [];",
-                "    private string _initialFocus = string.Empty;",
-                "    private string _announcement = string.Empty;",
-                "    private string _announcementPriority = \"Polite\";",
-                string.Empty));
-
-        generated = ReplaceOnceRequired(
-            generated,
-            "    public int FieldCount => _fields.Count;",
-            Block(
-                "    public int FieldCount => _fields.Count;",
-                "    public string InitialFocus { get => _initialFocus; set => _initialFocus = NormalizeOptionalFieldName(value); }",
-                "    public string FocusedField => XPScriptUIDesktopAdapter.TryGetFocusedField(InstanceId, _initialFocus);",
-                "    public bool ValidationSummary { get; set; } = true;",
-                "    public bool FocusFirstError { get; set; } = true;",
-                "    public bool AnnounceValidationErrors { get; set; } = true;",
-                "    public bool HasValidationErrors => _fields.Any(candidate => candidate.ValidationError.Length > 0);",
-                "    internal string AccessibilityAnnouncement => _announcement;",
-                "    internal string AccessibilityAnnouncementPriority => _announcementPriority;",
-                "    public object ValidationErrors",
-                "    {",
-                "        get",
-                "        {",
-                "            var result = XPScriptNativeJson.CreateArray();",
-                "            foreach (var validationField in _fields.Where(candidate => candidate.ValidationError.Length > 0))",
-                "            {",
-                "                var error = XPScriptNativeJson.CreateObject();",
-                "                error.Set(\"fieldName\", validationField.Name);",
-                "                error.Set(\"message\", validationField.ValidationError);",
-                "                error.Set(\"code\", \"validation\");",
-                "                error.Set(\"severity\", \"Error\");",
-                "                result.Add(error);",
-                "            }",
-                "            return result;",
-                "        }",
-                "    }",
-                string.Empty,
-                "    public void Focus(object? name)",
-                "    {",
-                "        var field = FindField(name);",
-                "        if (!field.Focusable) throw new XPScriptRuntimeException(5, $\"UIForm field '{field.Name}' is not focusable.\");",
-                "        _initialFocus = field.Name;",
-                "        XPScriptUIDesktopAdapter.FocusField(InstanceId, field.Name);",
-                "    }",
-                string.Empty,
-                "    public void FocusFirst()",
-                "    {",
-                "        var field = OrderedFocusableFields().FirstOrDefault();",
-                "        if (field is not null) Focus(field.Name);",
-                "    }",
-                string.Empty,
-                "    public void FocusFirstInvalid()",
-                "    {",
-                "        var field = OrderedFocusableFields().FirstOrDefault(candidate => candidate.ValidationError.Length > 0);",
-                "        if (field is not null) Focus(field.Name);",
-                "    }",
-                string.Empty,
-                "    public void FocusNext() => MoveFocus(1);",
-                "    public void FocusPrevious() => MoveFocus(-1);",
-                string.Empty,
-                "    public object GetValidationErrors(object? name)",
-                "    {",
-                "        var field = FindField(name);",
-                "        var result = XPScriptNativeJson.CreateArray();",
-                "        if (field.ValidationError.Length > 0) result.Add(field.ValidationError);",
-                "        return result;",
-                "    }",
-                string.Empty,
-                "    public void Announce(object? message) => Announce(message, \"Polite\");",
-                "    public void Announce(object? message, object? priority)",
-                "    {",
-                "        _announcement = XPScriptRuntime.CStr(message);",
-                "        _announcementPriority = NormalizeAnnouncementPriority(priority);",
-                "        XPScriptUIDesktopAdapter.Announce(InstanceId, _announcement, _announcementPriority);",
-                "    }",
-                string.Empty,
-                "    private IReadOnlyList<XPScriptUIField> OrderedFocusableFields()",
-                "        => _fields.Where(field => field.Focusable && field.IsTabStop && !field.AccessibilityHidden)",
-                "            .OrderBy(field => field.TabIndex)",
-                "            .ThenBy(field => _fields.IndexOf(field))",
-                "            .ToArray();",
-                string.Empty,
-                "    private void MoveFocus(int direction)",
-                "    {",
-                "        var fields = OrderedFocusableFields();",
-                "        if (fields.Count == 0) return;",
-                "        var current = FocusedField;",
-                "        var index = -1;",
-                "        for (var i = 0; i < fields.Count; i++) if (fields[i].Name.Equals(current, StringComparison.OrdinalIgnoreCase)) { index = i; break; }",
-                "        index = direction > 0 ? (index + 1 + fields.Count) % fields.Count : (index - 1 + fields.Count) % fields.Count;",
-                "        Focus(fields[index].Name);",
-                "    }",
-                string.Empty,
-                "    private static string NormalizeOptionalFieldName(object? value)",
-                "    {",
-                "        var text = XPScriptRuntime.CStr(value).Trim();",
-                "        if (text.Length == 0) return string.Empty;",
-                "        return NormalizeFieldName(text);",
-                "    }",
-                string.Empty,
-                "    private static string NormalizeAnnouncementPriority(object? value)",
-                "    {",
-                "        var text = XPScriptRuntime.CStr(value).Trim();",
-                "        if (text.Length == 0 || text.Equals(\"Polite\", StringComparison.OrdinalIgnoreCase)) return \"Polite\";",
-                "        if (text.Equals(\"Assertive\", StringComparison.OrdinalIgnoreCase)) return \"Assertive\";",
-                "        throw new XPScriptRuntimeException(5, \"UIForm announcement priority must be Polite or Assertive.\");",
-                "    }",
-                string.Empty));
-
-        generated = ReplaceOnceRequired(
-            generated,
-            "        var field = new XPScriptUIField(this, fieldName, XPScriptRuntime.CStr(label), type);\n        _fields.Add(field);",
-            Block(
-                "        var field = new XPScriptUIField(this, fieldName, XPScriptRuntime.CStr(label), type);",
-                "        field.AccessibilityFocusHandler = fieldToFocus => Focus(fieldToFocus);",
-                "        field.AccessibilityFocusQuery = fieldToQuery => FocusedField.Equals(fieldToQuery, StringComparison.OrdinalIgnoreCase);",
-                "        _fields.Add(field);"));
-
-        generated = ReplaceOnceRequired(
-            generated,
-            "            resizable = form.Resizable,\n",
-            Block(
-                "            resizable = form.Resizable,",
-                "            initialFocus = form.InitialFocus,",
-                "            validationSummary = form.ValidationSummary,",
-                "            focusFirstError = form.FocusFirstError,",
-                "            announceValidationErrors = form.AnnounceValidationErrors,",
-                "            announcement = form.AccessibilityAnnouncement,",
-                "            announcementPriority = form.AccessibilityAnnouncementPriority,",
-                string.Empty));
-
-        generated = ReplaceOnceRequired(
-            generated,
-            "    public static bool TryIsVisible(string instanceId, bool fallback)\n    {",
-            Block(
-                "    public static void FocusField(string instanceId, string fieldName)",
-                "    {",
-                "        var type = Type.GetType(\"XPScript.UI.Desktop.DesktopAccessibilityHost, XPScript.UI.Desktop\", throwOnError: false, ignoreCase: false);",
-                "        var method = type?.GetMethod(\"FocusField\", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, [typeof(string), typeof(string)], null);",
-                "        try { method?.Invoke(null, [instanceId, fieldName]); } catch { }",
-                "    }",
-                string.Empty,
-                "    public static string TryGetFocusedField(string instanceId, string fallback)",
-                "    {",
-                "        var type = Type.GetType(\"XPScript.UI.Desktop.DesktopAccessibilityHost, XPScript.UI.Desktop\", throwOnError: false, ignoreCase: false);",
-                "        var method = type?.GetMethod(\"GetFocusedField\", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, [typeof(string)], null);",
-                "        try { return method?.Invoke(null, [instanceId]) as string ?? fallback; } catch { return fallback; }",
-                "    }",
-                string.Empty,
-                "    public static void Announce(string instanceId, string message, string priority)",
-                "    {",
-                "        var type = Type.GetType(\"XPScript.UI.Desktop.DesktopAccessibilityHost, XPScript.UI.Desktop\", throwOnError: false, ignoreCase: false);",
-                "        var method = type?.GetMethod(\"Announce\", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, [typeof(string), typeof(string), typeof(string)], null);",
-                "        try { method?.Invoke(null, [instanceId, message, priority]); } catch { }",
-                "    }",
-                string.Empty,
-                "    public static bool TryIsVisible(string instanceId, bool fallback)",
-                "    {"));
-
-        generated = ReplaceOnceRequired(
-            generated,
-            "            var required = field.Required ? \" required\" : string.Empty;",
-            Block(
-                "            var required = field.Required ? \" required aria-required=\\\"true\\\"\" : string.Empty;",
+                requiredMarker,
                 "            var validationError = field.ValidationError.Length > 0 ? field.ValidationError : GetValidationError(field.Name);",
                 "            var accessibility = BuildAccessibilityAttributes(field, name, validationError);"));
 
         generated = AddAccessibilityAttributesToRenderer(generated);
         generated = AddFieldMessagesAndAnnouncement(generated);
 
+        const string getFieldValueStringMarker = "    public string GetFieldValueString(object? name)";
         generated = ReplaceOnceRequired(
             generated,
-            "    private static string NormalizeFieldName(object? value)\n    {",
+            getFieldValueStringMarker,
             Block(
                 "    private string BuildAccessibilityAttributes(XPScriptUIField field, string encodedName, string validationError)",
                 "    {",
@@ -258,8 +62,7 @@ internal sealed class UIFormAccessibilityPostProcessor
                 "        return html.ToString();",
                 "    }",
                 string.Empty,
-                "    private static string NormalizeFieldName(object? value)",
-                "    {"));
+                getFieldValueStringMarker));
 
         return generated;
     }
@@ -311,6 +114,13 @@ internal sealed class UIFormAccessibilityPostProcessor
         var submitLineStart = generated.LastIndexOf('\n', Math.Max(start, submitIndex - 1));
         submitLineStart = submitLineStart < 0 ? submitIndex : submitLineStart + 1;
         var announcement = Block(
+            "        if (ValidationSummary && HasValidationErrors)",
+            "            html.Append(\"<div class=\\\"xpscript-uiform-validation-summary\\\" role=\\\"alert\\\">\");",
+            "            foreach (var item in _fields.Where(candidate => candidate.ValidationError.Length > 0))",
+            "                html.Append(\"<div><a href=\\\"#xps_\").Append(System.Net.WebUtility.HtmlEncode(item.Name)).Append(\"\\\">\").Append(System.Net.WebUtility.HtmlEncode(item.Label.Length > 0 ? item.Label : item.Name)).Append(\": \").Append(System.Net.WebUtility.HtmlEncode(item.ValidationError)).Append(\"</a></div>\");",
+            "            html.Append(\"</div>\");",
+            "        if (AnnounceValidationErrors && HasValidationErrors)",
+            "            html.Append(\"<div class=\\\"xpscript-uiform-live\\\" aria-live=\\\"assertive\\\">Validation errors need attention.</div>\");",
             "        if (_announcement.Length > 0)",
             "            html.Append(\"<div class=\\\"xpscript-uiform-live\\\" aria-live=\\\"\").Append(_announcementPriority.Equals(\"Assertive\", StringComparison.OrdinalIgnoreCase) ? \"assertive\" : \"polite\").Append(\"\\\">\").Append(System.Net.WebUtility.HtmlEncode(_announcement)).Append(\"</div>\");",
             string.Empty);

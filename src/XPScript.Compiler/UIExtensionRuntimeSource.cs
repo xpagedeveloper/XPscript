@@ -75,6 +75,8 @@ internal abstract class XPScriptUIComponent
     private bool _enabled = true;
     private bool _visible = true;
     private string _tabName = string.Empty;
+    private bool _hasFocus;
+    private Action<XPScriptUIComponent>? _focusHandler;
     public string OnSearchHandler { get; set; } = string.Empty;
     private readonly XPScriptUIPosition _position;
 
@@ -139,6 +141,20 @@ internal abstract class XPScriptUIComponent
     public string Background { get; set; } = string.Empty;
     public string Border { get; set; } = string.Empty;
     public string TabPlacement { get; set; } = "Top";
+    public string AccessibleName { get; set; } = string.Empty;
+    public string AccessibleDescription { get; set; } = string.Empty;
+    public string AccessibleHelpText { get; set; } = string.Empty;
+    public string AccessibleLive { get; set; } = "Off";
+    public bool AccessibilityHidden { get; set; }
+    public bool Focusable { get; set; } = true;
+    public bool IsTabStop { get; set; } = true;
+    public int TabIndex { get; set; }
+    public string AccessKey { get; set; } = string.Empty;
+    public string HotKey { get; set; } = string.Empty;
+    public bool HasFocus => _hasFocus;
+    public void Focus() => _focusHandler?.Invoke(this);
+    internal void SetFocused(bool focused) => _hasFocus = focused;
+    internal void SetFocusHandler(Action<XPScriptUIComponent>? handler) => _focusHandler = handler;
 
     internal void AddChild(object? component)
     {
@@ -1652,6 +1668,9 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     private string _theme = "System";
     private readonly List<XPScriptUITab> _tabs = [];
     private string _activeTab = string.Empty;
+    private string _initialFocus = string.Empty;
+    private string _announcement = string.Empty;
+    private string _announcementPriority = "Polite";
     private readonly HashSet<string> _requestedRefreshRegions = new(StringComparer.Ordinal);
     private bool _refreshAllRequested;
     private string _navigationTarget = string.Empty;
@@ -1674,6 +1693,79 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     }
 
     public string Title { get => _title; set => _title = value ?? string.Empty; }
+    public string InitialFocus { get => _initialFocus; set => _initialFocus = XPScriptRuntime.CStr(value).Trim(); }
+    public string FocusedField => _fields.FirstOrDefault(candidate => candidate.HasFocus)?.Name ?? _initialFocus;
+    public bool ValidationSummary { get; set; } = true;
+    public bool FocusFirstError { get; set; } = true;
+    public bool AnnounceValidationErrors { get; set; } = true;
+    public bool HasValidationErrors => _fields.Any(candidate => candidate.ValidationError.Length > 0);
+    internal string AccessibilityAnnouncement => _announcement;
+    internal string AccessibilityAnnouncementPriority => _announcementPriority;
+    public XPScriptJsonArray ValidationErrors
+    {
+        get
+        {
+            var result = XPScriptNativeJson.CreateArray();
+            foreach (var candidate in _fields.Where(item => item.ValidationError.Length > 0))
+            {
+                var error = XPScriptNativeJson.CreateObject();
+                error.Set("fieldName", candidate.Name);
+                error.Set("message", candidate.ValidationError);
+                error.Set("code", "validation");
+                error.Set("severity", "Error");
+                result.Add(error);
+            }
+            return result;
+        }
+    }
+    public XPScriptJsonArray GetValidationErrors(object? name)
+    {
+        var result = XPScriptNativeJson.CreateArray();
+        var message = FindField(name).ValidationError;
+        if (message.Length > 0) result.Add(message);
+        return result;
+    }
+    public void Focus(object? name)
+    {
+        var target = FindField(name);
+        if (!target.Focusable || target.AccessibilityHidden) throw new XPScriptRuntimeException(5, $"UIForm field '{target.Name}' is not focusable.");
+        foreach (var candidate in _fields) candidate.SetFocused(ReferenceEquals(candidate, target));
+        _initialFocus = target.Name;
+    }
+    public void FocusFirst()
+    {
+        var field = OrderedFocusableFields().FirstOrDefault();
+        if (field is not null) Focus(field.Name);
+    }
+    public void FocusFirstInvalid()
+    {
+        var field = OrderedFocusableFields().FirstOrDefault(candidate => candidate.ValidationError.Length > 0);
+        if (field is not null) Focus(field.Name);
+    }
+    public void FocusNext() => MoveFocus(1);
+    public void FocusPrevious() => MoveFocus(-1);
+    public void Announce(object? message) => Announce(message, "Polite");
+    public void Announce(object? message, object? priority)
+    {
+        _announcement = XPScriptRuntime.CStr(message);
+        var value = XPScriptRuntime.CStr(priority).Trim();
+        if (value.Length == 0 || value.Equals("Polite", StringComparison.OrdinalIgnoreCase)) _announcementPriority = "Polite";
+        else if (value.Equals("Assertive", StringComparison.OrdinalIgnoreCase)) _announcementPriority = "Assertive";
+        else throw new XPScriptRuntimeException(5, "UIForm announcement priority must be Polite or Assertive.");
+    }
+    private IReadOnlyList<XPScriptUIField> OrderedFocusableFields() => _fields
+        .Where(candidate => candidate.Focusable && candidate.IsTabStop && !candidate.AccessibilityHidden)
+        .OrderBy(candidate => candidate.TabIndex).ThenBy(candidate => _fields.IndexOf(candidate)).ToArray();
+    private void MoveFocus(int direction)
+    {
+        var fields = OrderedFocusableFields();
+        if (fields.Count == 0) return;
+        var index = -1;
+        for (var i = 0; i < fields.Count; i++)
+            if (fields[i].Name.Equals(_initialFocus, StringComparison.OrdinalIgnoreCase)) { index = i; break; }
+        index = direction > 0 ? (index + 1 + fields.Count) % fields.Count : (index - 1 + fields.Count) % fields.Count;
+        Focus(fields[index].Name);
+    }
     public string FormBackground { get; set; } = string.Empty;
     public new string Background { get => FormBackground; set => FormBackground = value ?? string.Empty; }
     public string TabPlacement { get; set; } = "Top";
@@ -1883,10 +1975,18 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         parent.InsertChildAt(component, insertionIndex);
         if (!_components.Contains(component)) RegisterComponentTree(component, parent);
         else component.Parent = parent;
+        component.SetFocusHandler(FocusComponent);
         component.Parent = parent;
         component.MarkAdded();
         RebuildRenderOrder();
         return true;
+    }
+
+    private void FocusComponent(XPScriptUIComponent component)
+    {
+        if (component is not XPScriptUIField field || !field.Focusable || field.AccessibilityHidden || !IsVisibleThroughAncestors(field)) return;
+        foreach (var candidate in _fields) candidate.SetFocused(ReferenceEquals(candidate, field));
+        _initialFocus = field.Name;
     }
 
     private bool CanRegisterComponentTree(XPScriptUIComponent root)

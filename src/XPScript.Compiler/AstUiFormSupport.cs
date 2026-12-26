@@ -115,6 +115,33 @@ internal static class AstUiFormSupport
         .Append(new AstNativeObjectSurface.Member("UIComponent", "Position", "XPScriptUIPosition", [], [], false, true, false))
         .Append(new AstNativeObjectSurface.Member("UIComponent", "Enabled", "bool", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIComponent", "Visible", "bool", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "AccessibleName", "string", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "AccessibleDescription", "string", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "AccessibleHelpText", "string", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "AccessibleLive", "string", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "AccessibilityHidden", "bool", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "Focusable", "bool", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "IsTabStop", "bool", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "TabIndex", "int", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "AccessKey", "string", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "HotKey", "string", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "HasFocus", "bool", [], [], false, true, false))
+        .Append(new AstNativeObjectSurface.Member("UIComponent", "Focus", "void", [], [], false, false, false))
+        .Concat(ConstructorNames.SelectMany(componentType => new[]
+        {
+            new AstNativeObjectSurface.Member(componentType, "AccessibleName", "string", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "AccessibleDescription", "string", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "AccessibleHelpText", "string", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "AccessibleLive", "string", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "AccessibilityHidden", "bool", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "Focusable", "bool", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "IsTabStop", "bool", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "TabIndex", "int", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "AccessKey", "string", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "HotKey", "string", [], [], false, true, true),
+            new AstNativeObjectSurface.Member(componentType, "HasFocus", "bool", [], [], false, true, false),
+            new AstNativeObjectSurface.Member(componentType, "Focus", "void", [], [], false, false, false)
+        }))
         .Append(new AstNativeObjectSurface.Member("UIComponent", "CornerRadius", "double", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIFile", "Accept", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIFile", "MaxFileBytes", "long", [], [], false, true, true))
@@ -426,12 +453,20 @@ internal static class AstUiFormSupport
             new AstNativeObjectSurface.Member("UIForm", "AddGridColumns", "XPScriptUIGrid", ["object?"], ["columns"], false, false, false),
             new AstNativeObjectSurface.Member("UIForm", "AddGrid", "XPScriptUIGrid", ["object?", "object?"], ["name", "columns"], false, false, false),
             new AstNativeObjectSurface.Member("UIForm", "InitialFocus", "string", [], [], false, true, true),
+            new AstNativeObjectSurface.Member("UIForm", "FocusedField", "string", [], [], false, true, false),
+            new AstNativeObjectSurface.Member("UIForm", "Focus", "void", ["object?"], ["name"], false, false, false),
+            new AstNativeObjectSurface.Member("UIForm", "FocusFirst", "void", [], [], false, false, false),
+            new AstNativeObjectSurface.Member("UIForm", "FocusFirstInvalid", "void", [], [], false, false, false),
+            new AstNativeObjectSurface.Member("UIForm", "FocusNext", "void", [], [], false, false, false),
+            new AstNativeObjectSurface.Member("UIForm", "FocusPrevious", "void", [], [], false, false, false),
             new AstNativeObjectSurface.Member("UIForm", "ValidationSummary", "bool", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIForm", "FocusFirstError", "bool", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIForm", "AnnounceValidationErrors", "bool", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIForm", "Announce", "void", ["object?"], ["message"], false, false, false),
             new AstNativeObjectSurface.Member("UIForm", "Announce", "void", ["object?", "object?"], ["message", "priority"], false, false, false),
-            new AstNativeObjectSurface.Member("UIForm", "GetValidationErrors", "object", ["object?"], ["name"], false, false, false),
+            new AstNativeObjectSurface.Member("UIForm", "GetValidationErrors", "XPJsonArray", ["object?"], ["name"], false, false, false),
+            new AstNativeObjectSurface.Member("UIForm", "HasValidationErrors", "bool", [], [], false, true, false),
+            new AstNativeObjectSurface.Member("UIForm", "ValidationErrors", "XPJsonArray", [], [], false, true, false),
             new AstNativeObjectSurface.Member("UIForm", "GetValidationError", "string", ["object?"], ["name"], false, false, false),
             new AstNativeObjectSurface.Member("XPScriptUIGrid", "AddNewRow", "void", [], [], false, false, false),
         })
