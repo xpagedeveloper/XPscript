@@ -181,6 +181,7 @@ internal static class AstUiFormSupport
         .Append(new AstNativeObjectSurface.Member("UIForm", "Insert", "bool", ["object?", "object?"], ["existingId", "component"], false, false, false))
         .Append(new AstNativeObjectSurface.Member("UIForm", "GetField", "XPScriptUIComponent?", ["object?"], ["name"], false, false, false))
         .Append(new AstNativeObjectSurface.Member("UIButton", "Label", "string", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIButton", "Result", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIButton", "Handler", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIButton", "CornerRadius", "double", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIButton", "Width", "double?", [], [], false, true, true))

@@ -2445,6 +2445,9 @@ if (args.Contains("--uiform-component-construction-only"))
     var optionAssembly = Assembly.LoadFile(Path.Combine(optionOutput, "Generated.dll"));
     var optionProgram = optionAssembly.GetType("Program") ?? throw new InvalidOperationException("UI component options Program type missing.");
     optionProgram.GetMethod("Main")!.Invoke(null, null);
+    if (optionProgram.GetField("OptionFixtureButtonResult", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "appointment-saved")
+        throw new InvalidOperationException("UIButton.Result did not retain its custom completion value.");
+    Console.WriteLine("AST_UI_BUTTON_CUSTOM_RESULT_OK");
     if (optionProgram.GetField("OptionFixturePreboundValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "NO")
         throw new InvalidOperationException("UI component added after BindData did not hydrate its selected value.");
     Console.WriteLine("AST_UI_COMPONENT_PREBOUND_VALUE_OK");
@@ -2514,6 +2517,15 @@ if (args.Contains("--uiform-component-construction-only"))
     var desktopUiBridgeSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
     var desktopFormHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
     var browserUiSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
+    var uiCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
+    var browserActionStart = browserUiSource.IndexOf("actionResult=String(definition.result||definition.name||'Action')", StringComparison.Ordinal);
+    var browserActionDispatch = browserUiSource.IndexOf("await dispatchUiEvent(`button:${definition.name||''}`,JSON.stringify(collectValues()))", browserActionStart, StringComparison.Ordinal);
+    var browserResultPublish = browserUiSource.IndexOf("publishResult(actionResult)", browserActionDispatch, StringComparison.Ordinal);
+    if (!uiCatalog.Contains("new AstNativeObjectSurface.Member(\"UIButton\", \"Result\", \"string\"", StringComparison.Ordinal) ||
+        browserActionStart < 0 || browserActionDispatch <= browserActionStart || browserResultPublish <= browserActionDispatch ||
+        !browserUiSource.Contains("const payload={result,values:collectValues()}", StringComparison.Ordinal))
+        throw new InvalidOperationException("Browser-WASM UIButton.Result must be exposed and published after its event handler with current form values.");
+    Console.WriteLine("AST_UI_BUTTON_RESULT_PUBLISH_ORDER_OK");
     if (!validSource.Contains("progress.Value = 0.65", StringComparison.Ordinal) ||
         !validSource.Contains("indeterminate.IsIndeterminate = True", StringComparison.Ordinal) ||
         !validSource.Contains("activity.IsRunning = False", StringComparison.Ordinal) ||
@@ -2534,7 +2546,6 @@ if (args.Contains("--uiform-component-construction-only"))
         !browserUiSource.Contains("componentContainers.get(String(field.parentId||''))", StringComparison.Ordinal))
         throw new InvalidOperationException("UIScrollView child parent identity is not serialized and attached by desktop and Browser-WASM hosts.");
     Console.WriteLine("AST_UI_SCROLLVIEW_CHILD_HOST_WIRING_OK");
-    var uiCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
     if (!uiCatalog.Contains("\"XPScriptUIComponent[]\" => \"UIComponent()\"", StringComparison.Ordinal))
         throw new InvalidOperationException("UIComponent.Children is not mapped to an indexable public XPscript component array.");
     Console.WriteLine("AST_UI_COMPONENT_CHILDREN_ARRAY_TYPE_OK");

@@ -26,8 +26,12 @@ För varje komponent:
   resultatet i `xpscript:form-result` efter att knappens event-handler körts.
 - [ ] Lägg till host-interaktionstest för Android och desktop som verifierar
   resultat, handler och submitted values tillsammans.
-- [ ] Lägg till Browser-WASM regression som klickar en knapp med ett eget
-  `result` och verifierar form-result-eventet efter handlern.
+- [ ] Lägg till Browser-WASM rendered regression som klickar en knapp med ett
+  eget `UIButton.Result` och verifierar form-result-eventet efter handlern.
+  The property is now part of the strict AST surface and documented in
+  `docs/uiform.md`; focused AST and renderer-order guards pass. The current
+  Playwright harness route did not render the Browser-WASM app, so rendered
+  result delivery remains unverified.
 - [x] Skärp server-web Kestrel-regressionen så den verifierar att POST-svaret
   innehåller exakt `save`-resultat tillsammans med fältvärdena.
 - [ ] `ShowDialog(message, ...)`, `MsgBox` och filväljare använder fortfarande

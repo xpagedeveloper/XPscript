@@ -20,8 +20,13 @@ Public OptionFixtureOptionsBindReconciliation As Boolean
 Public OptionFixtureMultiOptionsAttachReconciliation As Boolean
 Public OptionFixtureMultiOptionsBindReconciliation As Boolean
 Public OptionFixtureAddedOptionReconciliation As Boolean
+Public OptionFixtureButtonResult As String
 
 Sub Main()
+    Dim resultButton As New UIButton("resultButton")
+    resultButton.Result = "appointment-saved"
+    OptionFixtureButtonResult = resultButton.Result
+    If OptionFixtureButtonResult <> "appointment-saved" Then Error 5, "UIButton.Result did not retain its custom result"
     Dim form As New UIForm("Component options")
     Dim initialData As New XPJsonObject
     Call initialData.Set("preboundCountry", "NO")
