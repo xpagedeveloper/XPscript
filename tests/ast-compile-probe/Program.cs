@@ -2709,6 +2709,12 @@ if (args.Contains("--uiform-component-construction-only"))
         throw new InvalidOperationException("UIComponent.Children is not mapped to an indexable public XPscript component array.");
     Console.WriteLine("AST_UI_COMPONENT_CHILDREN_ARRAY_TYPE_OK");
     var sharedUiRuntime = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    if (!sharedUiRuntime.Contains("parent.classList.contains('xpscript-uiform-grid')||parent.classList.contains('xpscript-uiform-container')", StringComparison.Ordinal) ||
+        !sharedUiRuntime.Contains("parent.dataset.xpsOwnEnabled==='false'", StringComparison.Ordinal) ||
+        !sharedUiRuntime.Contains("parent.dataset.xpsOwnVisible==='false'", StringComparison.Ordinal) ||
+        !sharedUiRuntime.Contains("querySelectorAll('.xpscript-uiform-grid,.xpscript-uiform-container')", StringComparison.Ordinal))
+        throw new InvalidOperationException("Server-web UIForm state propagation must include nested Card, Panel and ScrollView ancestors and observe their state changes.");
+    Console.WriteLine("AST_UI_SERVER_CONTAINER_STATE_INHERITANCE_OK");
     var desktopUiBridge = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
     var browserUiHost = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Browser", "BrowserRichMediaHost.cs"));
     var astCompilerSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstCompiler.cs"));
@@ -3544,6 +3550,12 @@ try
         var webForm = Current("CurrentForm");
         var render = webForm.GetType().GetMethod("RenderWebForm", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null)!;
         var html = (string)render.Invoke(webForm, null)!;
+    if (!html.Contains("parent.classList.contains('xpscript-uiform-grid')||parent.classList.contains('xpscript-uiform-container')", StringComparison.Ordinal) ||
+        !html.Contains("parent.dataset.xpsOwnEnabled==='false'", StringComparison.Ordinal) ||
+        !html.Contains("parent.dataset.xpsOwnVisible==='false'", StringComparison.Ordinal) ||
+        !html.Contains("querySelectorAll('.xpscript-uiform-grid,.xpscript-uiform-container')", StringComparison.Ordinal))
+        throw new InvalidOperationException("Emitted server-web UIForm state propagation must include nested Card, Panel and ScrollView ancestors and observe their state changes.");
+    Console.WriteLine("AST_UI_SERVER_CONTAINER_STATE_INHERITANCE_OK");
         if (!html.Contains("<progress id=\"xps_progress\"", StringComparison.Ordinal) ||
             !html.Contains("aria-label=\"Progress\"", StringComparison.Ordinal) ||
             !html.Contains("value=\"0.65\"", StringComparison.Ordinal) ||
