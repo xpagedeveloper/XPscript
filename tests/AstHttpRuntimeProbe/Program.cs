@@ -24,6 +24,35 @@ var arguments = new[] { $"http://127.0.0.1:{Port(plain)}", $"https://localhost:{
     $"https://127.0.0.1:{Port(tls)}/get", $"https://localhost:{Port(oldTls)}/get" };
 try
 {
+    if (args.Contains("--uifile-web-only"))
+    {
+        var boundary = "xps-ui-file-probe";
+        var body = Encoding.UTF8.GetBytes(
+            $"--{boundary}\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"note.txt\"\r\nContent-Type: text/plain\r\n\r\nabc\r\n" +
+            $"--{boundary}\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"second.txt\"\r\nContent-Type: text/plain\r\n\r\ndef\r\n--{boundary}--\r\n");
+        var request = new XPScript.Web.Runtime.XpsWebRequest(
+            "POST", "/", "", "", new Dictionary<string, IReadOnlyList<string>>(),
+            $"multipart/form-data; boundary={boundary}", body.Length, body, "localhost", "http", null, "HTTP/1.1", new Dictionary<string, string>());
+        var context = new XPScript.Web.Runtime.XpsWebContext(
+            request, new XPScript.Web.Runtime.XpsWebResponse(),
+            new XPScript.Web.Runtime.XpsServerInfo("probe", ".", XPScript.Web.Runtime.XpsWebHostingMode.Kestrel, DateTimeOffset.UtcNow, "probe"),
+            new XPScript.Web.Runtime.XpsWebPrincipal(false), new XPScript.Web.Runtime.XpsApplicationState());
+        using (XPScript.Web.Runtime.XpsWebContextAccessor.Push(context))
+        {
+            var bridge = typeof(XPScript.Web.Runtime.XpsUIWebRuntimeBridge);
+            var fileJson = bridge.GetMethod("FileJson")!;
+            var single = false;
+            try { _ = fileJson.Invoke(null, ["upload", 10L, false, "text/plain"]); }
+            catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { single = true; }
+            if (!single) throw new Exception("UIFile web bridge allowed multiple uploads for a single-file field.");
+            var filtered = false;
+            try { _ = fileJson.Invoke(null, ["upload", 10L, true, ".png"]); }
+            catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { filtered = true; }
+            if (!filtered) throw new Exception("UIFile web bridge ignored the configured Accept filter.");
+        }
+        Console.WriteLine("AST_UIFILE_WEB_UPLOAD_VALIDATION_OK");
+        return;
+    }
     var compiler = Environment.GetEnvironmentVariable("XPSCRIPT_COMPILER_PATH")
         ?? Path.Combine(repo, "src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll");
     if (args.Contains("--stream-only"))

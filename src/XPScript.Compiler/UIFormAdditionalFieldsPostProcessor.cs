@@ -140,8 +140,7 @@ internal sealed class UIFormAdditionalFieldsPostProcessor
             return;
         }
         var document = XPScriptNativeJson.Parse(json);
-        var obj = document.Root.AsObject() ?? throw new XPScriptRuntimeException(13, "UIForm uploaded file metadata is invalid.");
-        _data.Set(field.Name, obj);
+        _data.Set(field.Name, field.BuildValidatedFileValue(document.Root.Value));
     }
 
 """;

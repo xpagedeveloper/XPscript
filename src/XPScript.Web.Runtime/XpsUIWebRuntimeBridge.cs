@@ -49,23 +49,48 @@ public static class XpsUIWebRuntimeBridge
         return XpsWebContextAccessor.Current.Request.FormAll(name).ToArray();
     }
 
-    public static string FileJson(string name, long maxFileBytes, bool multiple)
+    public static string FileJson(string name, long maxFileBytes, bool multiple, string accept = "")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (maxFileBytes < 1 || maxFileBytes > 64L * 1024 * 1024)
             throw new ArgumentOutOfRangeException(nameof(maxFileBytes));
-        var files = XpsWebContextAccessor.Current.Request.Files(name, maxFileBytes: checked((int)maxFileBytes));
+        var files = XpsWebContextAccessor.Current.Request.Files(
+            name,
+            maxFiles: 64,
+            maxFileBytes: checked((int)maxFileBytes));
         if (files.Count == 0) return string.Empty;
+        if (files.Count > (multiple ? 64 : 1))
+            throw new InvalidOperationException("UIFile accepts at most 64 files when Multiple is enabled and one file otherwise.");
+        foreach (var file in files)
+        {
+            var fileName = Path.GetFileName(file.FileName);
+            if (fileName.Length == 0 || fileName.Length > 255 || fileName.Any(char.IsControl))
+                throw new InvalidOperationException("Uploaded file name must be a plain file name up to 255 characters.");
+            if (!AcceptsFile(fileName, file.ContentType ?? string.Empty, accept))
+                throw new InvalidOperationException($"Uploaded file '{fileName}' does not match the configured Accept types.");
+        }
         object Shape(XpsUploadedFile file) => new
         {
-            fileName = file.FileName,
-            contentType = file.ContentType,
+            fileName = Path.GetFileName(file.FileName),
+            contentType = file.ContentType ?? string.Empty,
             length = file.Length,
             base64 = Convert.ToBase64String(file.Bytes())
         };
         return multiple
             ? System.Text.Json.JsonSerializer.Serialize(files.Select(Shape).ToArray())
             : System.Text.Json.JsonSerializer.Serialize(Shape(files[0]));
+    }
+
+    private static bool AcceptsFile(string fileName, string contentType, string accept)
+    {
+        if (string.IsNullOrWhiteSpace(accept)) return true;
+        foreach (var raw in accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (raw.StartsWith(".", StringComparison.Ordinal) && fileName.EndsWith(raw, StringComparison.OrdinalIgnoreCase)) return true;
+            if (raw.EndsWith("/*", StringComparison.Ordinal) && contentType.StartsWith(raw[..^1], StringComparison.OrdinalIgnoreCase)) return true;
+            if (contentType.Equals(raw, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
     }
 
     public static void WriteHtml(string html)

@@ -14,7 +14,7 @@ internal sealed class UIFormAdditionalFieldFixupPostProcessor
 
         generated = generated.Replace(
             "XPScriptUIWebAdapter.FileJson(field.Name, field.MaxFileBytes)",
-            "XPScriptUIFieldBridgeRuntime.FileJson(field.Name, field.MaxFileBytes, field.Multiple)",
+            "XPScriptUIFieldBridgeRuntime.FileJson(field.Name, field.MaxFileBytes, field.Multiple, field.Accept)",
             StringComparison.Ordinal);
         generated = generated.Replace(
             "var obj = document.Root.AsObject() ?? throw new XPScriptRuntimeException(13, \"UIForm uploaded file metadata is invalid.\");\n        _data.Set(field.Name, obj);",
@@ -118,7 +118,7 @@ internal static class XPScriptUIFieldBridgeRuntime
         return (string.Empty, string.Empty);
     }
 
-    public static string FileJson(string name, long maxFileBytes, bool multiple)
+    public static string FileJson(string name, long maxFileBytes, bool multiple, string accept)
     {
         var type = Type.GetType(BridgeTypeName, throwOnError: false, ignoreCase: false);
         if (type is null)
@@ -134,7 +134,7 @@ internal static class XPScriptUIFieldBridgeRuntime
             ?? throw new XPScriptRuntimeException(5, "XPScript web UI file bridge is incomplete.");
         try
         {
-            return Convert.ToString(method.Invoke(null, [name, maxFileBytes, multiple]), System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+            return Convert.ToString(method.Invoke(null, [name, maxFileBytes, multiple, accept]), System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
         }
         catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null)
         {

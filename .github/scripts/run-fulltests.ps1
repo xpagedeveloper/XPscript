@@ -1094,6 +1094,8 @@ if (Should-RunRuntimeSection 'core') {
 if (Should-RunRuntimeSection 'http') {
   Write-Host 'FULLTEST_CHECKPOINT=runtime-http-start'
   Write-Host 'FULLTEST_CHECKPOINT=http-runtime-probe-start'
+  $uiFileWeb = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstHttpRuntimeProbe','-c','Release','--','.', '--uifile-web-only') 60000 'UIFile multipart Accept and Multiple validation'
+  if ($uiFileWeb.ExitCode -ne 0 -or $uiFileWeb.TimedOut -or $uiFileWeb.Output -notmatch 'AST_UIFILE_WEB_UPLOAD_VALIDATION_OK') { throw "UIFile web upload validation regression failed (XpsUIWebRuntimeBridge.FileJson).`n$($uiFileWeb.Output)" }
   $httpAst = Invoke-Bounded 'dotnet' @('run','--project','./tests/AstHttpRuntimeProbe','-c','Release') 180000 'native HTTP accessor reference/multipart/disposal/security coverage and HTTP/TLS AST/normal parity'
   if ($httpAst.ExitCode -ne 0) { throw "Native HTTP/XPAI/Notes HTTP runtime probe failed; inspect the named source fixture and captured compiler/runtime diagnostics.`n$($httpAst.Output)" }
   foreach ($marker in @('AST_XPAI_STREAM_OK','AST_XPAI_CANCEL_OK','AST_XPAI_PROVIDER_TOOL_OK','AST_NOTES_HTTP_REQUEST_OK','AST_HTTP_ACCESSORS_OK','AST_HTTP_TLS_RUNTIME_OK')) {

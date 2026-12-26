@@ -5,4 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/XPScript.Web.Runtime/XPScript.Web.Runtime.csproj" />
+  </ItemGroup>
 </Project>
