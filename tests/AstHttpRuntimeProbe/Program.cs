@@ -50,6 +50,8 @@ try
                     file.GetProperty("length").GetInt64() != 3 || file.GetProperty("base64").GetString() != "YWJj")
                     throw new Exception("UIFile web bridge did not return the canonical Base64 metadata object.");
             }
+            var wildcardJson = (string)fileJson.Invoke(null, ["validUpload", 3L, false, "text/*"])!;
+            if (string.IsNullOrWhiteSpace(wildcardJson)) throw new Exception("UIFile web bridge rejected a matching MIME wildcard.");
             var oversized = false;
             try { _ = fileJson.Invoke(null, ["validUpload", 2L, false, "text/plain"]); }
             catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { oversized = true; }
