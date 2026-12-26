@@ -1096,6 +1096,7 @@ public static class AndroidFormHost
                 };
 
                 AutomationProperties.SetAutomationId(editor, "xps-field-" + (componentId.Length > 0 ? componentId : name));
+                if (!string.IsNullOrWhiteSpace(label)) AutomationProperties.SetName(editor, label);
                 if (field.TryGetProperty("width", out var widthValue) && widthValue.ValueKind == JsonValueKind.Number && widthValue.TryGetDouble(out var width)) editor.Width = width;
                 if (field.TryGetProperty("height", out var heightValue) && heightValue.ValueKind == JsonValueKind.Number && heightValue.TryGetDouble(out var height)) editor.Height = height;
                 if (editor is TemplatedControl styledEditor)
@@ -1567,7 +1568,10 @@ public static class AndroidFormHost
                     ? validationValue.GetString() ?? string.Empty
                     : string.Empty;
                 if (fieldLabels.TryGetValue(name, out var labelBlock) && field.TryGetProperty("label", out var labelValue))
+                {
                     labelBlock.Text = labelValue.GetString() ?? string.Empty;
+                    if (editors.TryGetValue(name, out var labeledEditor)) AutomationProperties.SetName(labeledEditor, labelBlock.Text);
+                }
                 if (field.TryGetProperty("placeholder", out var placeholderValue) && placeholderValue.ValueKind == JsonValueKind.String && editor is TextBox textEditor)
                     textEditor.PlaceholderText = placeholderValue.GetString() ?? string.Empty;
                 if (fieldContainers.TryGetValue(name, out var hintContainer) && field.TryGetProperty("tooltip", out var tooltipValue) && tooltipValue.ValueKind == JsonValueKind.String)

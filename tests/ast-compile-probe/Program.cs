@@ -254,6 +254,14 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidWebViewPolicyContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android WebView source policy is missing: " + androidWebViewPolicyContract);
     Console.WriteLine("AST_ANDROID_WEBVIEW_SOURCE_POLICY_OK");
+    foreach (var androidFieldAccessibilityContract in new[]
+    {
+        "if (!string.IsNullOrWhiteSpace(label)) AutomationProperties.SetName(editor, label);",
+        "if (editors.TryGetValue(name, out var labeledEditor)) AutomationProperties.SetName(labeledEditor, labelBlock.Text);"
+    })
+        if (!androidHost.Contains(androidFieldAccessibilityContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android field accessibility label contract is missing: " + androidFieldAccessibilityContract);
+    Console.WriteLine("AST_ANDROID_FIELD_ACCESSIBLE_LABELS_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",
