@@ -1121,6 +1121,8 @@ if (Should-RunRuntimeSection 'objects') {
   if ($carouselImages.Output -notmatch 'ANDROID-CAROUSEL-API=ready') { throw "Carousel XPImage regression failed (samples/android-carousel-api.xps). $($carouselImages.Output)" }
   $uiImageSource = Run-Xps ./samples/ui-image-xpimage-source.xps ui-image-xpimage-source
   if ($uiImageSource.Output -notmatch 'UI_IMAGE_XPIMAGE_SOURCE_OK') { throw "UIImage XPImage source regression failed (samples/ui-image-xpimage-source.xps). $($uiImageSource.Output)" }
+  $uiImageDataUriLimit = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--uiform-image-data-uri-limit-only') $compileTimeoutMilliseconds 'UIForm bounded image data URI size policy'
+  if ($uiImageDataUriLimit.ExitCode -ne 0 -or $uiImageDataUriLimit.TimedOut -or $uiImageDataUriLimit.Output -notmatch 'AST_UI_IMAGE_DATA_URI_SIZE_LIMIT_OK') { throw "UIForm image data URI source size policy regression failed (src/XPScript.Compiler/UIFormMediaButtonsPostProcessor.cs).`n$($uiImageDataUriLimit.Output)" }
   $uiImageRuntime = Get-Content -LiteralPath './src/XPScript.Compiler/UIExtensionRuntimeSource.cs' -Raw
   $uiImageCompiler = Get-Content -LiteralPath './src/XPScript.Compiler/AstCompiler.cs' -Raw
   $uiImageBridge = Get-Content -LiteralPath './src/XPScript.Compiler/UIExtensionDesktopRuntimeSource.cs' -Raw

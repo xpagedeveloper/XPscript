@@ -72,8 +72,18 @@ internal sealed class UIFormMediaButtonsPostProcessor
             return "data:image/png;base64," + Convert.ToBase64String(bytes);
         }
         var text = XPScriptRuntime.CStr(value).Trim();
-        if (text.Length is < 1 or > 4096) throw new XPScriptRuntimeException(5, $"UIForm {kind} source must contain between 1 and 4096 characters.");
+        if (text.Length < 1) throw new XPScriptRuntimeException(5, $"UIForm {kind} source cannot be empty.");
         if (text.Any(char.IsControl)) throw new XPScriptRuntimeException(5, $"UIForm {kind} source contains a control character.");
+        var isImageDataUri = kind.Equals("image", StringComparison.OrdinalIgnoreCase) &&
+            text.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase);
+        if (isImageDataUri)
+        {
+            const long maximumDataUriCharacters = 128L * 1024 * 1024;
+            if (text.Length > maximumDataUriCharacters)
+                throw new XPScriptRuntimeException(5, "UIForm image data URI exceeds the supported size limit.");
+        }
+        else if (text.Length > 4096)
+            throw new XPScriptRuntimeException(5, $"UIForm {kind} source must contain at most 4096 characters.");
         var allowLocalPaths = {{allowLocalFileUris.ToString().ToLowerInvariant()}};
         var isRootedPath = System.IO.Path.IsPathRooted(text) ||
             (text.Length >= 3 && char.IsLetter(text[0]) && text[1] == ':' && (text[2] == '\\' || text[2] == '/'));

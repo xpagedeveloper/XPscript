@@ -7,6 +7,20 @@ using XPScript.Compiler.Binding;
 using XPScript.Compiler.Emission;
 using XPScript.Compiler.Syntax;
 
+if (args.Contains("--uiform-image-data-uri-limit-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var root = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for UI image data URI size contract check.");
+    var postProcessor = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIFormMediaButtonsPostProcessor.cs"));
+    if (!postProcessor.Contains("var isImageDataUri = kind.Equals(\"image\", StringComparison.OrdinalIgnoreCase)", StringComparison.Ordinal) ||
+        !postProcessor.Contains("const long maximumDataUriCharacters = 128L * 1024 * 1024", StringComparison.Ordinal) ||
+        !postProcessor.Contains("else if (text.Length > 4096)", StringComparison.Ordinal))
+        throw new InvalidOperationException("UIForm image data URIs must accept bounded image payloads while retaining the short limit for ordinary media sources.");
+    Console.WriteLine("AST_UI_IMAGE_DATA_URI_SIZE_LIMIT_OK");
+    return;
+}
+
 if (args.Contains("--android-image-path-source-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
