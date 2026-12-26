@@ -110,6 +110,43 @@ if (args.Contains("--ui-accessibility-renderer-source-only"))
     Console.WriteLine("AST_UI_ACCESSIBILITY_FIRST_ERROR_RENDER_ORDER_OK");
     return;
 }
+if (args.Contains("--uiform-temporal-picker-source-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var root = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for UI temporal picker bounds contract check.");
+    var sharedRenderer = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    foreach (var contract in new[]
+    {
+        "case \"DateField\": html.Append(\"<input type=\\\"date\\\"",
+        "case \"TimeField\": html.Append(\"<input type=\\\"time\\\"",
+        "case \"DateTimeField\": html.Append(\"<input type=\\\"datetime-local\\\"",
+        "case \"MonthField\": html.Append(\"<input type=\\\"month\\\"",
+        "dateMinimum.ToString(\"yyyy-MM-dd\"",
+        "timeMinimum.ToString(\"HH:mm:ss\"",
+        "dateTimeMinimum.ToString(\"yyyy-MM-dd'T'HH:mm:ss\"",
+        "monthMinimum.ToString(\"yyyy-MM\""
+    })
+        if (!sharedRenderer.Contains(contract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Server-web temporal picker min/max renderer is missing: " + contract);
+
+    var browserRenderer = File.ReadAllText(Path.Combine(root, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
+    foreach (var contract in new[]
+    {
+        "if(field.dateMinimum&&fieldType(field)==='datefield')editor.min=String(field.dateMinimum)",
+        "if(field.dateMaximum&&fieldType(field)==='datefield')editor.max=String(field.dateMaximum)",
+        "if(field.timeMinimum&&fieldType(field)==='timefield')editor.min=String(field.timeMinimum)",
+        "if(field.timeMaximum&&fieldType(field)==='timefield')editor.max=String(field.timeMaximum)",
+        "if(field.dateTimeMinimum&&fieldType(field)==='datetimefield')editor.min=String(field.dateTimeMinimum)",
+        "if(field.dateTimeMaximum&&fieldType(field)==='datetimefield')editor.max=String(field.dateTimeMaximum)",
+        "if(field.monthMinimum&&fieldType(field)==='monthfield')editor.min=String(field.monthMinimum)",
+        "if(field.monthMaximum&&fieldType(field)==='monthfield')editor.max=String(field.monthMaximum)"
+    })
+        if (!browserRenderer.Contains(contract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Browser-WASM temporal picker min/max renderer is missing: " + contract);
+    Console.WriteLine("AST_UIFORM_TEMPORAL_PICKER_BOUNDS_OK");
+    return;
+}
 if (args.Contains("--ui-textarea-contract-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);

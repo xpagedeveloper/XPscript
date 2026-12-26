@@ -168,7 +168,10 @@ För varje komponent:
   submit; Android keeps the form open and applies per-field validation errors.
   The focused source probe covers the request, submit response, and host error
   announcement paths.
-- [ ] Picker-level min/max behavior where the platform control supports it.
+- [x] Server-web and Browser-WASM temporal pickers apply configured minimum
+  and maximum values as native HTML `min`/`max` bounds for date, time,
+  datetime and month inputs; permanent Runtime FullTest source probe covers
+  both renderers. Android native picker bounds remain open.
 
 ### RangeField / Slider
 
