@@ -138,7 +138,7 @@ För varje komponent:
 
 - [x] `AddTextArea(name, label)` skapar multiline-editor i Android hosten.
 - [x] Multiline, startvärde, change-event och read-only state finns i Android hosten och täcks av source probe.
-- [ ] Keyboard, focus, sizing och accessibility.
+- [x] Desktop applies TextArea configured dimensions, font, multiline state, accessible name/help, focus and tab-stop settings; headless test covers the behavior. Shared web markup and generated Android multiline/accessibility/focus/sizing contracts are covered by the focused cross-host probe. Device-level keyboard behavior remains unverified.
 
 ### NumberField
 

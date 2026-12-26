@@ -31,6 +31,32 @@ if (args.Contains("--ui-accessibility-renderer-source-only"))
     Console.WriteLine("AST_UI_ACCESSIBILITY_FIRST_ERROR_RENDER_ORDER_OK");
     return;
 }
+if (args.Contains("--ui-textarea-contract-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var root = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for UI TextArea cross-host contract check.");
+    var sharedRuntime = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    var desktopBridge = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
+    var androidHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
+    foreach (var contract in new[]
+    {
+        "case \"TextArea\": html.Append(\"<textarea id=\\\"xps_\")",
+        "editor.Focusable = !accessibilityHidden && (!field.TryGetProperty(\"focusable\"",
+        "editor.IsTabStop = !accessibilityHidden && (!field.TryGetProperty(\"isTabStop\"",
+        "if (field.TryGetProperty(\"accessibleName\", out var accessibleNameValue)",
+        "accessibleDescription = field.AccessibleDescription,",
+        "width = field.Width, height = field.Height, font = field.Font, fontSize = field.FontSize"
+    })
+        if (!(sharedRuntime + desktopBridge + androidHost).Contains(contract, StringComparison.Ordinal))
+            throw new InvalidOperationException("UI TextArea cross-host focus/accessibility/sizing contract is missing: " + contract);
+    if (!sharedRuntime.Contains("AddTextArea(object? name, object? label) => AddField(name, label, \"TextArea\")", StringComparison.Ordinal) ||
+        !androidHost.Contains("\"TextArea\" => new TextBox { PlaceholderText = placeholder, AcceptsReturn = true, MinHeight = 120", StringComparison.Ordinal) ||
+        !androidHost.Contains("if (editor is TextBox textEditor)", StringComparison.Ordinal))
+        throw new InvalidOperationException("UI TextArea multiline or platform editor contract is missing.");
+    Console.WriteLine("AST_UI_TEXTAREA_CROSS_HOST_CONTRACT_OK");
+    return;
+}
 if (args.Contains("--ui-icon-server-render-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);

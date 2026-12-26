@@ -48,6 +48,16 @@ if (args.Contains("--headless-uiform-icon", StringComparer.Ordinal))
     await RunHeadlessUIFormIconProbe();
     return;
 }
+if (args.Contains("--headless-uiform-textarea", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormTextAreaProbe();
+    return;
+}
+if (args.Contains("--headless-uiform-textarea-modal", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormTextAreaModalProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -583,6 +593,65 @@ async Task RunHeadlessUIFormIconProbe()
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_ICON_DISPLAY_ONLY_OK");
+}
+
+async Task RunHeadlessUIFormTextAreaProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string instanceId = "headless-uiform-textarea";
+    const string request = "{\"instanceId\":\"headless-uiform-textarea\",\"title\":\"TextArea\",\"fields\":[" +
+        "{\"name\":\"notes\",\"label\":\"Notes\",\"type\":\"TextArea\",\"value\":\"start\",\"width\":360,\"height\":144," +
+        "\"fontSize\":18,\"accessibleName\":\"Meeting notes\",\"accessibleDescription\":\"Write the discussion summary\",\"focusable\":true,\"isTabStop\":true}]}";
+    DesktopApplicationHost.EnsureStarted();
+    DesktopFormLifecycleHost.Show(request, (_, _) => "{}");
+    Window? window = null;
+    for (var attempt = 0; attempt < 50 && window is null; attempt++)
+    {
+        await Task.Delay(20);
+        window = DesktopFormLifecycleHost.GetWindowForTests(instanceId);
+    }
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var editor = window?.GetVisualDescendants().OfType<TextBox>().SingleOrDefault()
+            ?? throw new InvalidOperationException("Desktop TextArea editor was not rendered.");
+        if (!editor.AcceptsReturn || editor.Text != "start" || editor.Width != 360 || editor.Height != 144 || editor.FontSize != 18 ||
+            !editor.Focusable || !editor.IsTabStop || AutomationProperties.GetName(editor) != "Meeting notes" ||
+            AutomationProperties.GetHelpText(editor) != "Write the discussion summary")
+            throw new InvalidOperationException($"Desktop TextArea lost multiline, value, sizing, focus or accessibility settings: {editor.Width}x{editor.Height}, font={editor.FontSize}, focus={editor.Focusable}/{editor.IsTabStop}, name={AutomationProperties.GetName(editor)}, help={AutomationProperties.GetHelpText(editor)}.");
+        window.Close();
+    });
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_UIFORM_TEXTAREA_ACCESSIBILITY_SIZING_OK");
+}
+
+async Task RunHeadlessUIFormTextAreaModalProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string request = """{"instanceId":"textarea-modal","title":"TextArea","fields":[{"name":"notes","label":"Notes","type":"TextArea","value":"start","width":360,"height":144,"fontSize":18,"accessibleName":"Meeting notes","accessibleDescription":"Write the discussion summary","focusable":true,"isTabStop":true}],"buttons":[{"name":"save","label":"Save","result":"save","visible":true,"enabled":true}]}""";
+    var dialogTask = Task.Run(() => DesktopFormHost.ShowDialog(request, (_, _) => "{}"));
+    Window? window = null;
+    for (var attempt = 0; attempt < 100 && window is null; attempt++)
+    {
+        await Task.Delay(20);
+        window = DesktopFormHost.GetWindowForTests();
+    }
+    if (window is null) throw new InvalidOperationException("Desktop modal TextArea window was not created.");
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var editor = window.GetVisualDescendants().OfType<TextBox>().SingleOrDefault()
+            ?? throw new InvalidOperationException("Desktop modal TextArea editor was not rendered.");
+        if (!editor.AcceptsReturn || editor.Text != "start" || editor.Width != 360 || editor.Height != 144 || editor.FontSize != 18 ||
+            !editor.Focusable || !editor.IsTabStop || AutomationProperties.GetName(editor) != "Meeting notes" ||
+            AutomationProperties.GetHelpText(editor) != "Write the discussion summary")
+            throw new InvalidOperationException("Desktop modal TextArea lost multiline, value, sizing, focus or accessibility settings.");
+        window.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "Save")
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    });
+    var result = JsonDocument.Parse(await dialogTask.WaitAsync(TimeSpan.FromSeconds(5)));
+    if (result.RootElement.GetProperty("values").GetProperty("notes").GetString() != "start")
+        throw new InvalidOperationException("Desktop modal TextArea value was not submitted.");
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_UIFORM_TEXTAREA_MODAL_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()

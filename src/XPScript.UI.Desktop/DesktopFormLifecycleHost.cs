@@ -5,6 +5,8 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Controls.Primitives;
+using Avalonia.Media;
 using Avalonia.Threading;
 
 namespace XPScript.UI.Desktop;
@@ -124,6 +126,10 @@ public static class DesktopFormLifecycleHost
             if (label.Length > 0 && !type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase) && !type.Equals("Icon", StringComparison.OrdinalIgnoreCase)) wrap.Children.Add(new TextBlock { Text = label });
             var editor = CreateEditor(instanceId, field, type, name, label);
             DesktopAccessibilityHost.ApplyField(field, editor, label);
+            if (field.TryGetProperty("width", out var width) && width.TryGetDouble(out var widthValue) && widthValue > 0) editor.Width = widthValue;
+            if (field.TryGetProperty("height", out var height) && height.TryGetDouble(out var heightValue) && heightValue > 0) editor.Height = heightValue;
+            if (field.TryGetProperty("fontSize", out var fontSize) && fontSize.TryGetDouble(out var fontSizeValue) && fontSizeValue > 0 && editor is TemplatedControl templatedEditor)
+                templatedEditor.FontSize = fontSizeValue;
             editors[name] = editor;
             wrap.Children.Add(editor);
             panel.Children.Add(wrap);
@@ -367,7 +373,16 @@ public static class DesktopFormLifecycleHost
             }
             return panel;
         }
-        return new TextBox { Text = value, IsEnabled = enabled, IsReadOnly = ReadBool(field, "readOnly", false), AcceptsReturn = type.Equals("TextArea", StringComparison.OrdinalIgnoreCase) };
+        var isTextArea = type.Equals("TextArea", StringComparison.OrdinalIgnoreCase);
+        return new TextBox
+        {
+            Text = value,
+            IsEnabled = enabled,
+            IsReadOnly = ReadBool(field, "readOnly", false),
+            AcceptsReturn = isTextArea,
+            TextWrapping = isTextArea ? TextWrapping.Wrap : TextWrapping.NoWrap,
+            MinHeight = isTextArea ? 96 : double.NaN
+        };
     }
 
     public static string? WebViewCommand(string instanceId, string fieldName, string command, string? argument) => DesktopWebViewHost.TryCommand(instanceId, fieldName, command, argument);

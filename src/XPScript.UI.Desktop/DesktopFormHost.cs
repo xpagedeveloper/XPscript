@@ -141,6 +141,11 @@ public static class DesktopFormHost
             ApplyFieldHints(field, editor);
             ApplyControlStyle(field, editor);
             DesktopAccessibilityHost.ApplyField(field, editor);
+            if (field.IsDisplayOnly)
+            {
+                editor.Focusable = false;
+                editor.IsTabStop = false;
+            }
             editors[field.Name] = editor;
             fieldEnabled[field.Name] = field.Enabled;
             fieldPanel.Children.Add(editor);
@@ -822,6 +827,9 @@ public static class DesktopFormHost
     private static void ApplyEditorState(DesktopFormField field, Control editor)
     {
         editor.IsEnabled = field.Enabled;
+        editor.Focusable = field.Focusable && !field.AccessibilityHidden;
+        editor.IsTabStop = field.IsTabStop && !field.AccessibilityHidden;
+        if (field.TabIndex.HasValue) editor.TabIndex = field.TabIndex.Value;
         if (editor is TextBox textBox) textBox.IsReadOnly = field.ReadOnly;
         else if (field.ReadOnly) editor.IsEnabled = false;
     }
