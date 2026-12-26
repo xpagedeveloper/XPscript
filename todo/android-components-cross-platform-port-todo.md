@@ -248,6 +248,10 @@ För varje komponent:
 
 - [x] `AddScrollView(name[, label])` med bounded Android-rendering.
 - [x] Android parent-ID child composition.
+- [x] `UIScrollView.Add` and `Insert` are exposed on strict AST and covered by
+  the component construction fixture, including missing-anchor failure and
+  child parent identity; Desktop and web host container wiring is required by
+  the Runtime FullTest source guard.
 - [ ] Rules against unbounded/nested scrolling and runtime layout verification.
 - [ ] Desktop/web scrolling, keyboard, touch, focus och accessibility.
 

@@ -18,6 +18,7 @@ Sub Main()
     Dim panel As New UIPanel("panel")
     Dim scroll As New UIScrollView("scroll")
     Dim scrollChild As New UIText("scrollChild")
+    Dim scrollSecondChild As New UIText("scrollSecondChild")
     Dim dateField As New UIDate("date")
     Dim time As New UITime("time")
     Dim dateTime As New UIDateTime("datetime")
@@ -71,6 +72,10 @@ Sub Main()
     panel.Label = "Panel": Call form.Add(panel)
     scroll.Label = "Scroll": Call form.Add(scroll)
     scrollChild.Label = "Inside scroll": Call scroll.Add(scrollChild)
+    scrollSecondChild.Label = "After anchor"
+    If Not scroll.Insert("scrollChild", scrollSecondChild) Then Error 5, "ScrollView.Insert should insert after an existing child"
+    If scroll.Insert("missing-scroll-child", directButton) Then Error 5, "ScrollView.Insert should fail when the anchor is missing"
+    If scrollSecondChild.Parent <> scroll Then Error 5, "ScrollView.Insert should set the child parent"
     dateField.Label = "Date": Call form.Add(dateField)
     time.Label = "Time": Call form.Add(time)
     dateTime.Label = "DateTime": Call form.Add(dateTime)
