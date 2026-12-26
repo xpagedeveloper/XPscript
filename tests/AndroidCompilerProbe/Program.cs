@@ -266,6 +266,9 @@ foreach (var choiceChangeContract in new[]
 {
     "string SerializeEditorChangeValue(Control editor)",
     "value is Array ? JsonSerializer.Serialize(value)",
+    "new TextBlock { Text = item?.Text ?? string.Empty, Margin = new Thickness(6) }",
+    "new ChoiceItem(option.TryGetProperty(\"text\", out var text) ? text.GetString() ?? string.Empty : option.TryGetProperty(\"tag\", out var tag) ? tag.GetString() ?? string.Empty : string.Empty,",
+    "option.TryGetProperty(\"value\", out var value) ? value.ToString() : string.Empty)",
     "listBox.SelectionChanged += (_, _) => DispatchFieldChange(name, SerializeEditorChangeValue(listBox))",
     "optionCheckBox.IsCheckedChanged += (_, _) => DispatchFieldChange(name, SerializeEditorChangeValue(radioPanel))",
     "if (type is \"CheckBoxGroup\" or \"MultiSelect\") editors[name] = radioPanel;",

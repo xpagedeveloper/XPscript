@@ -151,10 +151,10 @@ För varje komponent:
 
 ### Select / ListBox / MultiListBox / RadioGroup
 
-- [ ] `AddSelect`, `AddListBox`, `AddMultiListBox`, `AddRadioGroup`.
-- [ ] `AddOption(name, value)` och options från data/binding.
-- [ ] Single-/multi-selection, selected value, change event och empty state.
-- [ ] Keyboard navigation, touch, focus, virtualization och accessibility.
+- [x] `AddSelect`, `AddListBox`, `AddMultiListBox`, `AddRadioGroup` finns i Android hostens typmappning.
+- [x] `AddOption(text, value)`-options visas med text och returnerar värdet; strängoptions använder samma text och värde.
+- [x] Single-/multi-selection, valt värde, change event och återställning av callback-värden täcks av Android Compiler Probe.
+- [ ] Empty state, keyboard/touch, focus, virtualization och accessibility behöver verifieras i körning.
 
 ### Date-, time- och färgfält
 
