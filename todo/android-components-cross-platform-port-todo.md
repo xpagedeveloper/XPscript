@@ -421,6 +421,9 @@ För varje komponent:
   `WebView`.
 - [x] Android, desktop and server-web UIForms display explicit capability
   messages instead of silently rendering a WebView or text input.
+- [x] Browser-WASM displays an accessible status capability message instead
+  of treating `DocumentViewer` as a text field; the generated-module Windows
+  regression requires `BROWSER_WASM_DOCUMENT_VIEWER_CAPABILITY_OK`.
 
 ## Android-specifika leveranskontroller
 

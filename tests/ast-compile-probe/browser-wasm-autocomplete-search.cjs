@@ -25,20 +25,21 @@ const carouselDocument = {
             hidden: false,
             disabled: false,
             style: { cssText: '' },
-            setAttribute() {},
+            querySelectorAll() { return []; },
+            setAttribute(name, value) { this.attributes ??= {}; this.attributes[name] = value; },
             addEventListener(name, handler) { this.handlers ??= {}; this.handlers[name] = handler; },
             appendChild(child) { (this.children ??= []).push(child); child.parentElement = this; }
         };
     }
 };
-const root = { querySelector() { return input; }, dispatchEvent() { formErrorEvents++; }, dataset: {} };
+const root = { children: [], querySelector() { return input; }, querySelectorAll() { return []; }, appendChild(child) { this.children.push(child); child.parentElement = this; }, replaceChildren(...children) { this.children = children; }, dispatchEvent() { formErrorEvents++; }, dataset: {} };
 globalThis.CSS = { escape: value => value };
-globalThis.document = { body: { appendChild() {} }, querySelector: () => input, getElementById: () => null, createElement: tag => tag === 'div' ? { ...carouselDocument.createElement(tag), closest() { return null; } } : carouselDocument.createElement(tag) };
+globalThis.document = { body: { appendChild() {} }, querySelector: () => input, getElementById: id => id === 'xpscript-app' ? root : null, createElement: tag => tag === 'div' ? { ...carouselDocument.createElement(tag), closest() { return null; } } : carouselDocument.createElement(tag) };
 
 let moduleSource = fs.readFileSync(modulePath, 'utf8')
     .replaceAll('export function ', 'function ')
     .replaceAll('applyLookupOptions(request,root);', 'globalThis.__xpsLastSearchRequest=request;applyLookupOptions(request,root);');
-moduleSource += '\nglobalThis.setEventDispatcher = setEventDispatcher; globalThis.enableRemoteLookups = enableRemoteLookups; globalThis.createCarousel = createCarousel;';
+moduleSource += '\nglobalThis.setEventDispatcher = setEventDispatcher; globalThis.enableRemoteLookups = enableRemoteLookups; globalThis.createCarousel = createCarousel; globalThis.renderForm = renderForm;';
 eval(moduleSource);
 
 setEventDispatcher(async (token, value) => {
@@ -83,6 +84,14 @@ async function main() {
     if (carouselCalls.length !== 1 || carouselCalls[0][0] !== 'change:slides' || carouselCalls[0][1] !== '1')
         throw new Error('UICarousel.OnChange dispatch mismatch: ' + JSON.stringify(carouselCalls));
     console.log('BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK');
+
+    root.children = [];
+    renderForm(JSON.stringify({ fields: [{ name: 'document', type: 'DocumentViewer', source: 'manual.pdf' }] }));
+    const viewer = root.children.find(child => child.className === 'xpscript-uiform');
+    const capability = viewer?.children?.[0]?.children?.[0];
+    if (capability?.className !== 'xpscript-uiform-capability-error' || capability.attributes?.role !== 'status' || capability.textContent !== 'Document viewing is not available in the Browser-WASM UIForm host.')
+        throw new Error('Browser-WASM DocumentViewer must expose a clear status capability message.');
+    console.log('BROWSER_WASM_DOCUMENT_VIEWER_CAPABILITY_OK');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
