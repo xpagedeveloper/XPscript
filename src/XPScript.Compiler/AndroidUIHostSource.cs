@@ -1105,7 +1105,19 @@ public static class AndroidFormHost
                 var accessibilityHidden = field.TryGetProperty("accessibilityHidden", out var accessibilityHiddenValue) && accessibilityHiddenValue.ValueKind == JsonValueKind.True;
                 editor.Focusable = !accessibilityHidden && (!field.TryGetProperty("focusable", out var focusableValue) || focusableValue.ValueKind != JsonValueKind.False);
                 editor.IsTabStop = !accessibilityHidden && (!field.TryGetProperty("isTabStop", out var tabStopValue) || tabStopValue.ValueKind != JsonValueKind.False);
-                AutomationProperties.SetAccessibilityView(editor, accessibilityHidden ? AccessibilityView.Raw : AccessibilityView.Control);
+                if (field.TryGetProperty("tabIndex", out var tabIndexValue) && tabIndexValue.TryGetInt32(out var tabIndex)) editor.TabIndex = tabIndex;
+                if (field.TryGetProperty("accessibleName", out var accessibleNameValue) && accessibleNameValue.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(accessibleNameValue.GetString()))
+                    AutomationProperties.SetName(editor, accessibleNameValue.GetString()!);
+                var accessibleHelp = string.Join(" ", new[]
+                {
+                    field.TryGetProperty("accessibleDescription", out var accessibleDescriptionValue) ? accessibleDescriptionValue.GetString() : string.Empty,
+                    field.TryGetProperty("accessibleHelpText", out var accessibleHelpTextValue) ? accessibleHelpTextValue.GetString() : string.Empty
+                }.Where(value => !string.IsNullOrWhiteSpace(value)));
+                if (accessibleHelp.Length > 0) AutomationProperties.SetHelpText(editor, accessibleHelp);
+                AutomationProperties.SetIsRequiredForForm(editor, field.TryGetProperty("required", out var requiredValue) && requiredValue.ValueKind == JsonValueKind.True);
+                if (accessibilityHidden) AutomationProperties.SetAccessibilityView(editor, AccessibilityView.Raw);
+                if (field.TryGetProperty("accessibleLive", out var accessibleLiveValue) && accessibleLiveValue.ValueKind == JsonValueKind.String)
+                    AutomationProperties.SetLiveSetting(editor, ParseLiveSetting(accessibleLiveValue.GetString()));
                 if (field.TryGetProperty("accessKey", out var accessKeyValue) && accessKeyValue.ValueKind == JsonValueKind.String)
                     AutomationProperties.SetAccessKey(editor, accessKeyValue.GetString() ?? string.Empty);
                 if (field.TryGetProperty("hotKey", out var hotKeyValue) && hotKeyValue.ValueKind == JsonValueKind.String)
@@ -1610,8 +1622,21 @@ public static class AndroidFormHost
                     var hidden = accessibilityHiddenValue.ValueKind == JsonValueKind.True;
                     editor.Focusable = !hidden && (!field.TryGetProperty("focusable", out var focusableValue) || focusableValue.ValueKind != JsonValueKind.False);
                     editor.IsTabStop = !hidden && (!field.TryGetProperty("isTabStop", out var tabStopValue) || tabStopValue.ValueKind != JsonValueKind.False);
-                    AutomationProperties.SetAccessibilityView(editor, hidden ? AccessibilityView.Raw : AccessibilityView.Control);
+                    AutomationProperties.SetAccessibilityView(editor, hidden ? AccessibilityView.Raw : AccessibilityView.Default);
                 }
+                if (field.TryGetProperty("tabIndex", out var updatedTabIndex) && updatedTabIndex.TryGetInt32(out var tabIndex)) editor.TabIndex = tabIndex;
+                if (field.TryGetProperty("accessibleName", out var updatedAccessibleName) && updatedAccessibleName.ValueKind == JsonValueKind.String)
+                    AutomationProperties.SetName(editor, updatedAccessibleName.GetString() ?? string.Empty);
+                if (field.TryGetProperty("accessibleDescription", out var updatedAccessibleDescription) || field.TryGetProperty("accessibleHelpText", out _))
+                {
+                    var description = updatedAccessibleDescription.ValueKind == JsonValueKind.String ? updatedAccessibleDescription.GetString() : string.Empty;
+                    var helpText = field.TryGetProperty("accessibleHelpText", out var updatedAccessibleHelpText) && updatedAccessibleHelpText.ValueKind == JsonValueKind.String ? updatedAccessibleHelpText.GetString() : string.Empty;
+                    AutomationProperties.SetHelpText(editor, string.Join(" ", new[] { description, helpText }.Where(value => !string.IsNullOrWhiteSpace(value))));
+                }
+                if (field.TryGetProperty("required", out var updatedRequired))
+                    AutomationProperties.SetIsRequiredForForm(editor, updatedRequired.ValueKind == JsonValueKind.True);
+                if (field.TryGetProperty("accessibleLive", out var updatedAccessibleLive) && updatedAccessibleLive.ValueKind == JsonValueKind.String)
+                    AutomationProperties.SetLiveSetting(editor, ParseLiveSetting(updatedAccessibleLive.GetString()));
                 if (field.TryGetProperty("accessKey", out var updatedAccessKey) && updatedAccessKey.ValueKind == JsonValueKind.String)
                     AutomationProperties.SetAccessKey(editor, updatedAccessKey.GetString() ?? string.Empty);
                 if (field.TryGetProperty("hotKey", out var updatedHotKey) && updatedHotKey.ValueKind == JsonValueKind.String)
@@ -1705,6 +1730,14 @@ public static class AndroidFormHost
         if (readOnly)
             editor.IsEnabled = false;
     }
+
+    private static AutomationLiveSetting ParseLiveSetting(string? value)
+        => value?.Trim().ToLowerInvariant() switch
+        {
+            "polite" => AutomationLiveSetting.Polite,
+            "assertive" => AutomationLiveSetting.Assertive,
+            _ => AutomationLiveSetting.Off
+        };
 
     private static void ApplyEditorOptions(Control editor, IReadOnlyList<ChoiceItem> options)
     {

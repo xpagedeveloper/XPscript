@@ -269,9 +269,18 @@ if (args.Contains("--android-component-events-source-only"))
     {
         "editor.Focusable = !accessibilityHidden && (!field.TryGetProperty(\"focusable\", out var focusableValue) || focusableValue.ValueKind != JsonValueKind.False);",
         "editor.IsTabStop = !accessibilityHidden && (!field.TryGetProperty(\"isTabStop\", out var tabStopValue) || tabStopValue.ValueKind != JsonValueKind.False);",
-        "AutomationProperties.SetAccessibilityView(editor, accessibilityHidden ? AccessibilityView.Raw : AccessibilityView.Control);",
+        "if (accessibilityHidden) AutomationProperties.SetAccessibilityView(editor, AccessibilityView.Raw);",
         "AutomationProperties.SetAccessKey(editor, accessKeyValue.GetString() ?? string.Empty);",
         "AutomationProperties.SetAcceleratorKey(editor, hotKeyValue.GetString() ?? string.Empty);",
+        "if (field.TryGetProperty(\"tabIndex\", out var tabIndexValue) && tabIndexValue.TryGetInt32(out var tabIndex)) editor.TabIndex = tabIndex;",
+        "AutomationProperties.SetName(editor, accessibleNameValue.GetString()!);",
+        "field.TryGetProperty(\"accessibleDescription\", out var accessibleDescriptionValue) ? accessibleDescriptionValue.GetString() : string.Empty,",
+        "field.TryGetProperty(\"accessibleHelpText\", out var accessibleHelpTextValue) ? accessibleHelpTextValue.GetString() : string.Empty",
+        "AutomationProperties.SetHelpText(editor, accessibleHelp);",
+        "AutomationProperties.SetIsRequiredForForm(editor, field.TryGetProperty(\"required\", out var requiredValue) && requiredValue.ValueKind == JsonValueKind.True);",
+        "AutomationProperties.SetLiveSetting(editor, ParseLiveSetting(accessibleLiveValue.GetString()));",
+        "private static AutomationLiveSetting ParseLiveSetting(string? value)",
+        "\"assertive\" => AutomationLiveSetting.Assertive,",
         "if (field.TryGetProperty(\"accessibilityHidden\", out var accessibilityHiddenValue))"
     })
         if (!androidHost.Contains(androidFieldFocusAccessibilityContract, StringComparison.Ordinal))
@@ -327,7 +336,12 @@ if (args.Contains("--android-component-events-source-only"))
         "isTabStop = field.IsTabStop,",
         "tabIndex = field.TabIndex,",
         "accessKey = field.AccessKey,",
-        "hotKey = field.HotKey,"
+        "hotKey = field.HotKey,",
+        "accessibleName = field.AccessibleName,",
+        "accessibleDescription = field.AccessibleDescription,",
+        "accessibleHelpText = field.AccessibleHelpText,",
+        "accessibleLive = field.AccessibleLive,",
+        "required = field.Required,"
     })
         if (!UIExtensionDesktopRuntimeSource.Code.Contains(desktopAccessibilityRequestContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Desktop UIForm request accessibility contract is missing: " + desktopAccessibilityRequestContract);
@@ -338,11 +352,28 @@ if (args.Contains("--android-component-events-source-only"))
         "isTabStop = field.IsTabStop,",
         "accessibilityHidden = field.AccessibilityHidden,",
         "accessKey = field.AccessKey,",
-        "hotKey = field.HotKey,"
+        "hotKey = field.HotKey,",
+        "accessibleName = field.AccessibleName,",
+        "accessibleDescription = field.AccessibleDescription,",
+        "accessibleHelpText = field.AccessibleHelpText,",
+        "accessibleLive = field.AccessibleLive,",
+        "required = field.Required,"
     })
         if (!File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs")).Contains(actionAccessibilityContract, StringComparison.Ordinal))
             throw new InvalidOperationException("UIForm action accessibility state is missing: " + actionAccessibilityContract);
     Console.WriteLine("AST_UIFORM_ACTION_ACCESSIBILITY_STATE_OK");
+    foreach (var androidReactiveAccessibilityContract in new[]
+    {
+        "if (field.TryGetProperty(\"accessibilityHidden\", out var accessibilityHiddenValue))",
+        "if (field.TryGetProperty(\"tabIndex\", out var updatedTabIndex) && updatedTabIndex.TryGetInt32(out var tabIndex)) editor.TabIndex = tabIndex;",
+        "AutomationProperties.SetName(editor, updatedAccessibleName.GetString() ?? string.Empty);",
+        "field.TryGetProperty(\"accessibleDescription\", out var updatedAccessibleDescription) || field.TryGetProperty(\"accessibleHelpText\", out _)",
+        "AutomationProperties.SetIsRequiredForForm(editor, updatedRequired.ValueKind == JsonValueKind.True);",
+        "AutomationProperties.SetLiveSetting(editor, ParseLiveSetting(updatedAccessibleLive.GetString()));"
+    })
+        if (!androidHost.Contains(androidReactiveAccessibilityContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android reactive accessibility contract is missing: " + androidReactiveAccessibilityContract);
+    Console.WriteLine("AST_ANDROID_REACTIVE_ACCESSIBILITY_OK");
     foreach (var androidUnsupportedComponentContract in new[]
     {
         "\"Map\" => CreateUnsupportedComponent(\"Map is not available in the Android UIForm host.\")",

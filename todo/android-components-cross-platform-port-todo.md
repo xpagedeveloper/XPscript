@@ -125,9 +125,9 @@ För varje komponent:
 - [>] Email/URL/tel virtual keyboard content types and accessible field labels
   are set by the generated host. First-invalid-field focus after rejected
   submit follows `FocusFirstError`; field focusability, tab-stop, hidden
-  accessibility view, access key and hot key settings are applied initially
-  and after actions. Focus traversal order, validation announcements and
-  device-level semantics remain open.
+  accessibility view, access key, hot key, tab index, accessible name,
+  description/help text, live setting and required state are applied initially
+  and after actions. Tab order and device-level semantics remain open.
 
 ### TextArea
 
