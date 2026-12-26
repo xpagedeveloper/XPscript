@@ -726,7 +726,11 @@ Node coverage; it still lacks a rendered browser interaction check.
   this environment because API 36 `android.jar` is not installed.
   Right-click gesture behavior still differs by platform: Android uses a
   completed long hold, desktop uses secondary-button release, and web cancels
-  the browser context menu. Server-rendered Playwright now asserts that the
+  the browser context menu. Desktop standalone UIListView now dispatches
+  `OnRightClick` on secondary-button release and hit-tests the pointer row,
+  matching desktop UIForm and avoiding the previous use of the selected row.
+  The desktop host source is guarded by the focused `--desktop-grid-only`
+  probe. Server-rendered Playwright now asserts that the
   cancelable contextmenu is already prevented during the same synchronous
   bubbling event, before the async handler result updates the form; the focused
   `--server-only` smoke passes this assertion and all event markers. Matching

@@ -4,8 +4,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace XPScript.UI.Desktop;
 
@@ -280,17 +282,15 @@ public static class DesktopListViewHost
             selectedIndexState = selectedIndex;
             ApplyLiveState(stateJson);
         };
-        list.PointerPressed += (_, args) =>
+        list.AddHandler(InputElement.PointerReleasedEvent, (_, args) =>
         {
-            var isRightButton = args.GetCurrentPoint(list).Properties.IsRightButtonPressed;
-            if (!isRightButton) return;
-            if (args.Source is Avalonia.Controls.Control source && FindListItem(source, list) is { } pointedItem)
-                list.SelectedItem = pointedItem;
-            var selectedIndex = SelectedIndex(list);
-            if (!DispatchPointerEvent(request.HasOnRightClick, isRightButton, selectedIndex, eventCallback, out var stateJson)) return;
-            selectedIndexState = selectedIndex;
+            if (args.InitialPressMouseButton != MouseButton.Right) return;
+            var clickedIndex = DesktopFormHost.ListViewRowIndexAt(list, args.GetPosition(list));
+            if (!DispatchPointerEvent(request.HasOnRightClick, isRightButton: true, clickedIndex, eventCallback, out var stateJson)) return;
+            if (clickedIndex >= 0 && list.SelectionMode == SelectionMode.Single) list.SelectedIndex = clickedIndex;
+            selectedIndexState = clickedIndex;
             ApplyLiveState(stateJson);
-        };
+        });
 
         window = new Window
         {

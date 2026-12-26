@@ -501,6 +501,8 @@ internal static class DesktopGridProbe
                 !source.Contains("\"keydown\" => sourceField.OnKeyDown.Length > 0", StringComparison.Ordinal) ||
                 !source.Contains("\"keyup\" => sourceField.OnKeyUp.Length > 0", StringComparison.Ordinal) ||
                 !source.Contains("internal static int ListViewRowIndexAt(ListBox list, Point position)", StringComparison.Ordinal) ||
+                !File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "XPScript.UI.Desktop", "DesktopListViewHost.cs")).Contains("if (args.InitialPressMouseButton != MouseButton.Right) return;", StringComparison.Ordinal) ||
+                !File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "XPScript.UI.Desktop", "DesktopListViewHost.cs")).Contains("DesktopFormHost.ListViewRowIndexAt(list, args.GetPosition(list))", StringComparison.Ordinal) ||
                 !source.Contains("clickedIndex = TappedRowIndex(args)", StringComparison.Ordinal) ||
                 !source.Contains("clickedIndex = PointerRowIndex(args)", StringComparison.Ordinal))
                 throw new Exception("Desktop UIListView pointer event routing or selected-index payload changed.");
