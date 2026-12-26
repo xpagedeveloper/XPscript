@@ -28,8 +28,9 @@ try
     {
         var boundary = "xps-ui-file-probe";
         var body = Encoding.UTF8.GetBytes(
-            $"--{boundary}\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"note.txt\"\r\nContent-Type: text/plain\r\n\r\nabc\r\n" +
-            $"--{boundary}\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"second.txt\"\r\nContent-Type: text/plain\r\n\r\ndef\r\n--{boundary}--\r\n");
+            $"--{boundary}\r\nContent-Disposition: form-data; name=\"validUpload\"; filename=\"note.txt\"\r\nContent-Type: text/plain\r\n\r\nabc\r\n" +
+            $"--{boundary}\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"second.txt\"\r\nContent-Type: text/plain\r\n\r\ndef\r\n" +
+            $"--{boundary}\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"third.txt\"\r\nContent-Type: text/plain\r\n\r\nghi\r\n--{boundary}--\r\n");
         var request = new XPScript.Web.Runtime.XpsWebRequest(
             "POST", "/", "", "", new Dictionary<string, IReadOnlyList<string>>(),
             $"multipart/form-data; boundary={boundary}", body.Length, body, "localhost", "http", null, "HTTP/1.1", new Dictionary<string, string>());
@@ -41,6 +42,18 @@ try
         {
             var bridge = typeof(XPScript.Web.Runtime.XpsUIWebRuntimeBridge);
             var fileJson = bridge.GetMethod("FileJson")!;
+            var validJson = (string)fileJson.Invoke(null, ["validUpload", 3L, false, "text/plain"])!;
+            using (var document = System.Text.Json.JsonDocument.Parse(validJson))
+            {
+                var file = document.RootElement;
+                if (file.GetProperty("fileName").GetString() != "note.txt" || file.GetProperty("contentType").GetString() != "text/plain" ||
+                    file.GetProperty("length").GetInt64() != 3 || file.GetProperty("base64").GetString() != "YWJj")
+                    throw new Exception("UIFile web bridge did not return the canonical Base64 metadata object.");
+            }
+            var oversized = false;
+            try { _ = fileJson.Invoke(null, ["validUpload", 2L, false, "text/plain"]); }
+            catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { oversized = true; }
+            if (!oversized) throw new Exception("UIFile web bridge ignored the configured byte limit.");
             var single = false;
             try { _ = fileJson.Invoke(null, ["upload", 10L, false, "text/plain"]); }
             catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { single = true; }

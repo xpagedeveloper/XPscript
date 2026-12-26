@@ -410,6 +410,10 @@ Node coverage; it still lacks a rendered browser interaction check.
   `UIFile.OnChange` is now rejected because the picker does not have a
   cross-platform value-change event contract; file selection still uses the
   component's explicit picker flow.
+  Server-rendered UIFile uploads now have a focused multipart bridge regression
+  for canonical Base64 metadata and byte length, max-byte rejection, single vs.
+  multiple count, and Accept filtering. Runtime FullTest requires
+  `AST_UIFILE_WEB_UPLOAD_VALIDATION_OK`; the local Windows probe passes.
   The current list still needs a backend-by-backend audit for controls whose
   declared events have no rendered source (notably hidden input, some choice
   controls, and focus/keyboard events on passive components). Add negative AST
