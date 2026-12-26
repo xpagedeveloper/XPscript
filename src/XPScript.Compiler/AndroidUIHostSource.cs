@@ -2331,8 +2331,9 @@ public static class AndroidFormHost
     {
         CancellationTokenSource? activeLoad = null;
         var started = 0;
-        async Task LoadAsync(CancellationToken cancellationToken)
+        async Task LoadAsync(CancellationTokenSource cancellation)
         {
+            var cancellationToken = cancellation.Token;
             try
             {
                 var bytes = await ReadAndroidImageBytesAsync(source, certificateValidation, cancellationToken).ConfigureAwait(false);
@@ -2378,22 +2379,28 @@ public static class AndroidFormHost
                 {
                 }
             }
+            finally
+            {
+                Interlocked.CompareExchange(ref activeLoad, null, cancellation);
+                cancellation.Dispose();
+            }
         }
 
         void StartLoad()
         {
             if (Interlocked.Exchange(ref started, 1) != 0) return;
             var cancellation = new CancellationTokenSource();
-            Interlocked.Exchange(ref activeLoad, cancellation)?.Cancel();
-            _ = LoadAsync(cancellation.Token).ContinueWith(_ => cancellation.Dispose(), CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            var previous = Interlocked.Exchange(ref activeLoad, cancellation);
+            previous?.Cancel();
+            _ = LoadAsync(cancellation);
         }
 
         container.AttachedToVisualTree += (_, _) => StartLoad();
         container.DetachedFromVisualTree += (_, _) =>
         {
             Interlocked.Exchange(ref started, 0);
-            Interlocked.Exchange(ref activeLoad, null)?.Cancel();
+            var cancellation = Interlocked.Exchange(ref activeLoad, null);
+            cancellation?.Cancel();
         };
         if (container.IsAttachedToVisualTree()) StartLoad();
     }
