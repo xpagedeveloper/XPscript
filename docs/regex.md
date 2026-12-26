@@ -57,11 +57,13 @@ Patterns are limited to 4096 characters and cannot contain control characters. I
 
 ## UIForm validation
 
-UIForm uses the same regular-expression model through `SetRegexValidation(fieldName, pattern)` for text-entry fields.
+UIForm text-entry components use the same regular-expression model through the writable `field.RegexPattern` property.
 
 ```xpscript
-Call form.AddTextField("code", "Code")
-Call form.SetRegexValidation("code", "^[A-Z]{3}-[0-9]{3}$")
+Dim code As New UIText("code")
+code.Label = "Code"
+Call form.Add(code)
+code.RegexPattern = "^[A-Z]{3}-[0-9]{3}$"
 ```
 
 UIForm patterns are limited to 1024 characters. Desktop, server-rendered web and browser-wasm use the configured rule as field validation metadata. Server-side web handling always validates submitted values again before accepting them.

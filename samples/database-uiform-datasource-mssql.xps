@@ -34,12 +34,16 @@ Sub Main()
 
     Set customer = db.GetRow("dbo.xpdb_datasource_customers", "id", 42)
     Call generalForm.BindData(customer)
-    Call generalForm.AddTextField("name", "Name")
+    Dim customerName As New UIText("name")
+    customerName.Label = "Name"
+    Call generalForm.Add(customerName)
     Call addressForm.BindData(customer)
-    Call addressForm.AddTextField("city", "City")
+    Dim customerCity As New UIText("city")
+    customerCity.Label = "City"
+    Call addressForm.Add(customerCity)
 
-    Call generalForm.SetFieldValue("name", "Anna Andersson")
-    Call addressForm.SetFieldValue("city", "Goteborg")
+    generalForm.GetField("name").SelectedValue = "Anna Andersson"
+    addressForm.GetField("city").SelectedValue = "Goteborg"
 
     Print "MSSQL-HIDDEN-BEFORE=" & CStr(customer.Get("internal_code"))
     Print "MSSQL-COMPUTED-BEFORE=" & CStr(customer.Get("computed_label"))

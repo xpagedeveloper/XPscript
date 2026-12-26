@@ -4,17 +4,25 @@
 Sub Main()
     Dim form As New UIForm("Contact")
     Dim data As New XPJsonObject
+    Dim email As New UIEmail("email")
+    Dim website As New UIUrl("website")
+    Dim time As New UITime("time")
 
     Call data.Set("email", "test@example.com")
     Call data.Set("website", "https://example.com")
     Call data.Set("time", "18:30")
     Call form.BindData(data)
 
-    Call form.AddEmailField("email", "Email")
-    Call form.AddUrlField("website", "Website")
-    Call form.AddTimeField("time", "Time")
-    Call form.SetLength("email", 3, 320)
-    Call form.SetLength("website", 8, 2048)
+    email.Label = "Email"
+    website.Label = "Website"
+    time.Label = "Time"
+    email.MinLength = 3
+    email.MaxLength = 320
+    website.MinLength = 8
+    website.MaxLength = 2048
+    Call form.Add(email)
+    Call form.Add(website)
+    Call form.Add(time)
 
     Print "EMAIL=" & form.GetFieldValueString("email")
     Print "WEBSITE=" & form.GetFieldValueString("website")

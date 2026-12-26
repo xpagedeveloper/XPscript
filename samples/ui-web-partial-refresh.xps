@@ -25,29 +25,38 @@ Sub Index()
     Call data.Set("city", city)
     Call form.BindData(data)
 
-    Call form.SetGridColumns(12)
-    Call form.AddSelect("country", "Country")
-    Call form.AddSelect("city", "City")
+    Dim defaultGrid As UIFormGrid
+    Set defaultGrid = form.AddGridColumns(12)
+    Dim countryField As New UIComboBox("country")
+    countryField.Label = "Country"
+    Dim cityField As New UIComboBox("city")
+    cityField.Label = "City"
+    If Not form.Add(countryField) Then Error 5, "Could not add country field"
+    If Not form.Add(cityField) Then Error 5, "Could not add city field"
 
-    Call form.AddOption("country", "SE")
-    Call form.AddOption("country", "NO")
-    Call form.AddOption("country", "DK")
+    Call countryField.AddOption( "SE")
+    Call countryField.AddOption( "NO")
+    Call countryField.AddOption( "DK")
 
     If country = "NO" Then
-        Call form.AddOption("city", "Oslo")
-        Call form.AddOption("city", "Bergen")
+        Call cityField.AddOption( "Oslo")
+        Call cityField.AddOption( "Bergen")
     ElseIf country = "DK" Then
-        Call form.AddOption("city", "Copenhagen")
-        Call form.AddOption("city", "Aarhus")
+        Call cityField.AddOption( "Copenhagen")
+        Call cityField.AddOption( "Aarhus")
     Else
-        Call form.AddOption("city", "Stockholm")
-        Call form.AddOption("city", "Göteborg")
+        Call cityField.AddOption( "Stockholm")
+        Call cityField.AddOption( "Göteborg")
     End If
 
-    Call form.SetFieldPosition("country", 1, 1, 6, 1)
-    Call form.SetFieldPosition("city", 1, 7, 6, 1)
-    Call form.SetFieldRegion("city", "cityRegion")
-    Call form.SetRefreshOnChange("country", "cityRegion")
+    countryField.Position.Row = 1
+    countryField.Position.Column = 1
+    countryField.Position.ColumnSpan = 6
+    cityField.Position.Row = 1
+    cityField.Position.Column = 7
+    cityField.Position.ColumnSpan = 6
+    cityField.RegionId = "cityRegion"
+    countryField.SetRefreshOnChange("cityRegion")
 
     result = form.ShowDialog()
     If result = "OK" Then

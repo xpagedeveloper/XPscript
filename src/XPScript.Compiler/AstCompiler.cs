@@ -35,6 +35,11 @@ public static class AstCompiler
     {
         ArgumentNullException.ThrowIfNull(generated);
         return generated
+            .Replace("internal sealed partial class XPScriptUIForm\r\n{", "internal sealed partial class XPScriptUIForm : XPScriptUIComponent\r\n{", StringComparison.Ordinal)
+            .Replace("internal sealed class XPScriptUIForm\r\n{", "internal sealed class XPScriptUIForm : XPScriptUIComponent\r\n{", StringComparison.Ordinal)
+            .Replace("internal sealed class XPScriptUIGrid\r\n{", "internal sealed class XPScriptUIGrid : XPScriptUIComponent\r\n{", StringComparison.Ordinal)
+            .Replace("internal sealed class XPScriptUITab\r\n{", "internal sealed class XPScriptUITab : XPScriptUIComponent\r\n{", StringComparison.Ordinal)
+            .Replace("internal sealed class XPScriptUIButton\r\n{", "internal sealed class XPScriptUIButton : XPScriptUIComponent\r\n{", StringComparison.Ordinal)
             .Replace("internal sealed partial class XPScriptUIForm\n{", "internal sealed partial class XPScriptUIForm : XPScriptUIComponent\n{", StringComparison.Ordinal)
             .Replace("internal sealed class XPScriptUIForm\n{", "internal sealed class XPScriptUIForm : XPScriptUIComponent\n{", StringComparison.Ordinal)
             .Replace("internal sealed class XPScriptUIGrid\n{", "internal sealed class XPScriptUIGrid : XPScriptUIComponent\n{", StringComparison.Ordinal)
@@ -330,7 +335,7 @@ public static class AstCompiler
                 AstRuntimeFeatureSupport.FindIdentifierIncludingTopLevel(fileSyntax, "XPImage") is { } xpImageIdentifier)
             {
                 RejectPlatformUnsupported(file.Path, file.Source, xpImageIdentifier.Span,
-                    "XPImage is not supported on Android. Use a file or URL source with UIForm.AddImage instead.");
+                    "XPImage is not supported on Android. Use a UIImage component with a file or URL source.");
             }
         }
         // Any Notes object can require the generated Notes runtime. In
@@ -2165,20 +2170,34 @@ internal static class Program
 """;
         generated = EnsureAttachmentRuntime(generated);
         if (AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(runtimeSyntax, "XPImage"))
+        {
             generated += Environment.NewLine + XPImageArrayRuntimeSource.Code;
+            if (runtimeFeatures.Ui)
+                generated += Environment.NewLine + """
+internal sealed partial class XPScriptUIField
+{
+    static partial void EncodeImageSource(object? value, ref string? source)
+    {
+        if (value is XPImage image)
+            source = "data:image/png;base64," + Convert.ToBase64String(image.ToBytes("png"));
+    }
+
+    static partial void EncodeCarouselImage(object? item, ref string? encoded)
+    {
+        if (item is XPImage image) encoded = image;
+    }
+}
+""";
+        }
         if (usesNetworkTools)
             generated = NetworkToolsPhase2RuntimePostProcessor.Transform(generated);
         generated += Environment.NewLine + AstHttpSupport.ExceptionCode;
         if (runtimeFeatures.Ui && AstRuntimeFeatureSupport.HasIdentifierIncludingTopLevel(runtimeSyntax, "UIForm"))
         {
             // The legacy UIForm postprocessors intentionally keep their historical
-            // class declarations. AST adds the component inheritance after they
-            // have finished before finalizing this generated source.
-            generated = generated.Replace("internal sealed partial class XPScriptUIForm : XPScriptUIComponent\n{", "internal sealed partial class XPScriptUIForm\n{", StringComparison.Ordinal)
-                .Replace("internal sealed class XPScriptUIForm : XPScriptUIComponent\n{", "internal sealed class XPScriptUIForm\n{", StringComparison.Ordinal);
             var isAndroidTarget = runtimeIdentifier?.StartsWith("android-", StringComparison.OrdinalIgnoreCase) == true;
-            var singleVisibleFormMode = isAndroidTarget ||
-                string.Equals(runtimeIdentifier, "browser-wasm", StringComparison.OrdinalIgnoreCase) ||
+            var isBrowserTarget = string.Equals(runtimeIdentifier, "browser-wasm", StringComparison.OrdinalIgnoreCase);
+            var singleVisibleFormMode = isAndroidTarget || isBrowserTarget ||
                 string.Equals(runtimeIdentifier, "webiis", StringComparison.OrdinalIgnoreCase);
             // Android has its own Avalonia form host. The desktop postprocessor
             // installs desktop window/layout rendering and assumes the legacy
@@ -2187,27 +2206,19 @@ internal static class Program
             // below without applying the desktop rendering pipeline.
             if (isAndroidTarget)
                 generated = UIFormModalBridgeInstaller.InstallModalBridge(generated) + Environment.NewLine + UIExtensionDesktopRuntimeSource.Code;
-            else if (!singleVisibleFormMode && generatedSourceTransform is null)
+            else if (isBrowserTarget || (!singleVisibleFormMode && generatedSourceTransform is null))
                 generated = UIFormModalBridgeInstaller.InstallModalBridge(generated);
             generated = new UIFormActionModelPostProcessor().Transform(generated);
-            generated = new UIFormLayoutReactivePostProcessor().TransformModelOnly(generated);
             generated = new UIFormCallbackModelPostProcessor().Transform(generated);
-            if (!isAndroidTarget)
+            if (isBrowserTarget || !singleVisibleFormMode)
             {
                 generated += Environment.NewLine + UIExtensionDesktopRuntimeSource.Code;
                 generated = new UIFormWindowLifecyclePostProcessor().Transform(generated);
-            }
-            if (!isAndroidTarget)
-            {
-                generated = new UIFormDateRangeValidationPostProcessor().Transform(generated);
-                generated = new UIFormTemporalRangeValidationPostProcessor().Transform(generated);
             }
             generated = new UIFormAdditionalFieldPreparePostProcessor().Transform(generated);
             generated = new UIFormAdditionalFieldsPostProcessor().Transform(generated);
             generated = new UIFormAdditionalFieldFixupPostProcessor().Transform(generated);
             generated = new UIFormMediaButtonsPostProcessor(runtimeIdentifier).Transform(generated);
-            generated = UIFormBasicStructuralPostProcessor.Transform(generated);
-            generated = new UIFormRegexValidationPostProcessor().Transform(generated);
             if (!isAndroidTarget)
                 generated = new UIFormAccessibilityPostProcessor().Transform(generated, fullSource);
             if (isAndroidTarget && !generated.Contains("public void Show(object? modalValue)", StringComparison.Ordinal))
@@ -2217,7 +2228,8 @@ internal static class Program
                     .Replace("internal sealed class XPScriptUIForm\n{\n", "internal sealed class XPScriptUIForm\n{\n" + mobileFormApi, StringComparison.Ordinal);
             }
             generated = generated.Replace("internal static bool SingleVisibleFormMode { get; set; }", $"internal static bool SingleVisibleFormMode {{ get; set; }} = {singleVisibleFormMode.ToString().ToLowerInvariant()};", StringComparison.Ordinal);
-            generated = generated.Replace("internal sealed class XPScriptUIForm\n{", "internal sealed class XPScriptUIForm : XPScriptUIComponent\n{", StringComparison.Ordinal)
+            generated = EnsureUiComponentHierarchy(generated)
+                .Replace("internal sealed class XPScriptUIForm\n{", "internal sealed class XPScriptUIForm : XPScriptUIComponent\n{", StringComparison.Ordinal)
                 .Replace("internal sealed partial class XPScriptUIForm\n{", "internal sealed partial class XPScriptUIForm : XPScriptUIComponent\n{", StringComparison.Ordinal)
                 .Replace("internal sealed class XPScriptUITab\n{", "internal sealed class XPScriptUITab : XPScriptUIComponent\n{\n    public XPScriptUITab(XPScriptUIForm? form = null) : base(form, \"Tab\") { }", StringComparison.Ordinal)
                 .Replace("internal sealed class XPScriptUIButton\n{", "internal sealed class XPScriptUIButton : XPScriptUIComponent\n{\n    public XPScriptUIButton(XPScriptUIForm? form = null) : base(form, \"Button\") { }", StringComparison.Ordinal)
@@ -2225,7 +2237,6 @@ internal static class Program
                 .Replace("internal XPScriptUIGrid(XPScriptUIForm form, int columns, string name = \"\")\n    {", "internal XPScriptUIGrid(XPScriptUIForm form, int columns, string name = \"\") : base(form, \"Grid\")\n    {", StringComparison.Ordinal)
                 .Replace("_grids.Add(gridName, grid);", "_grids.Add(gridName, grid); RegisterComponent(grid);", StringComparison.Ordinal)
                 .Replace("_tabs.Add(tab);", "_tabs.Add(tab); RegisterComponent(tab);", StringComparison.Ordinal)
-                .Replace("_buttons.Add(button);", "_buttons.Add(button); RegisterComponent(button);", StringComparison.Ordinal)
                 .Replace("field.GridName = name;", "field.GridName = name; field.Parent = _grids[name];", StringComparison.Ordinal)
                 .Replace("_modal = false;\n        _visible = true;", "_modal = false;\n        XPScriptUI.Activate(this);", StringComparison.Ordinal)
                 .Replace("public void Hide() => Close();", "public void Hide() { XPScriptUI.Deactivate(this); }", StringComparison.Ordinal);
@@ -2288,6 +2299,14 @@ internal static class Program
         // post-processors have run and before Roslyn sees the generated source.
         if (generated.Contains("internal static class Program", StringComparison.Ordinal))
             generated = generated.Replace("typeof(Script)", "typeof(Program)", StringComparison.Ordinal);
+        if ((generated.Contains("XPScriptUIAdditionalFieldRuntime.", StringComparison.Ordinal) ||
+             generated.Contains("XPScriptUIRemoteOption", StringComparison.Ordinal)) &&
+            !generated.Contains("internal static class XPScriptUIAdditionalFieldRuntime", StringComparison.Ordinal))
+            generated += Environment.NewLine + UIFormAdditionalFieldsPostProcessor.RuntimeSupportCode;
+        if (generated.Contains("XPScriptUIDesktopAdapter", StringComparison.Ordinal) &&
+            !generated.Contains("class XPScriptHttpClient", StringComparison.Ordinal))
+            generated += Environment.NewLine + HttpCoreRuntimeSource.Code + NativeHttpRuntimeSource.Code +
+                HttpJsonRuntimeSource.Code + AstTlsRuntimeCode();
         if (runtimeFeatures.Ui && !generated.Contains("internal static class XPScriptUIDesktopAdapter", StringComparison.Ordinal))
             generated += Environment.NewLine + UIExtensionAstCompatibilitySource.Code;
         if (!generated.Contains("internal static class XPScriptDebugRuntime", StringComparison.Ordinal))

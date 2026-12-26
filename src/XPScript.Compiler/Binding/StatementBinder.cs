@@ -302,6 +302,13 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
         }
 
         var declaredLocalType = syntax.TypeNameToken?.Text;
+        if (declaredLocalType?.Equals("UIFormField", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.UnknownSymbol,
+                "'UIFormField' is retired. Declare a UIComponent or a concrete UI component type instead.",
+                syntax.TypeNameToken!.Span));
+            return null;
+        }
         var (type, semanticType) = ResolveDimType(
             declaredLocalType ?? _symbols.ResolveDefaultType(syntax.IdentifierToken.Text),
             syntax.IsArray, syntax.ArrayLength, syntax.IsList, syntax.ArrayRank);
@@ -1099,7 +1106,34 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             return null;
         }
 
-        var value = BindExpression(valueSyntax);
+        var isUiHandler = target is BoundMemberAccessExpression uiEventTarget &&
+            AstUiFormSupport.IsEventProperty(uiEventTarget.Receiver.SemanticType.Name, uiEventTarget.Name);
+        var isUiSearchHandler = target is BoundMemberAccessExpression uiSearchTarget &&
+            uiSearchTarget.Name.Equals("OnSearch", StringComparison.OrdinalIgnoreCase) &&
+            (uiSearchTarget.Receiver.SemanticType.Name.Equals("UIAutoComplete", StringComparison.OrdinalIgnoreCase) ||
+             uiSearchTarget.Receiver.SemanticType.Name.Equals("UILookup", StringComparison.OrdinalIgnoreCase));
+        BoundExpression? value;
+        if (isUiHandler && valueSyntax is NameExpressionSyntax handlerName)
+        {
+            var matches = _symbols.LookupAll(handlerName.IdentifierToken.Text).OfType<FunctionSymbol>()
+                .Where(function => function.IsUserDefined &&
+                    (isUiSearchHandler
+                        ? function.ParameterTypes.Count == 1 && function.ParameterTypeNames is { Count: 1 } searchParameterTypes && searchParameterTypes[0].Equals("String", StringComparison.OrdinalIgnoreCase)
+                        : function.ParameterTypes.Count == 0 || function.ParameterTypeNames is { Count: 1 } parameterTypes && parameterTypes[0].Equals("UIEventObject", StringComparison.OrdinalIgnoreCase))).ToArray();
+            if (matches.Length != 1)
+            {
+                _diagnostics.Add(new SyntaxDiagnostic(CompilerDiagnosticCodes.UnknownSymbol,
+                    isUiSearchHandler
+                        ? $"UI search handler '{handlerName.IdentifierToken.Text}' must name one Sub or Function with one String parameter."
+                        : $"UI event handler '{handlerName.IdentifierToken.Text}' must name one Sub or Function with no parameters or one UIEventObject parameter.", handlerName.Span));
+                return null;
+            }
+            value = new BoundLiteralExpression(matches[0].Name, typeof(string));
+        }
+        else
+        {
+            value = BindExpression(valueSyntax);
+        }
         if (value is null)
             return null;
 

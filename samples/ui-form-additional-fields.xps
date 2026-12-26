@@ -3,18 +3,40 @@ Option Declare
 
 Sub Main()
     Dim form As New UIForm("Extended fields")
-    Call form.AddFileField("attachment", "Attachment")
-    Call form.SetFileOptions("attachment", ".pdf,image/*", 8388608, True)
-    Call form.AddMultiSelect("roles", "Roles")
-    Call form.AddOption("roles", "admin")
-    Call form.AddCheckBoxGroup("features", "Features")
-    Call form.AddOption("features", "api")
-    Call form.AddTelField("phone", "Phone")
-    Call form.AddWeekField("week", "Week")
-    Call form.AddDecimalField("amount", "Amount")
-    Call form.AddCurrencyField("price", "Price", "SEK")
-    Call form.AddRichTextField("description", "Description")
-    Call form.SetLength("description", 0, 100000)
-    Call form.SetNumberRange("price", 0, 1000000)
+    Dim attachment As New UIFile("attachment")
+    attachment.Label = "Attachment"
+    Call form.Add(attachment)
+    attachment.SetFileOptions(".pdf,image/*", 8388608, True)
+    If attachment.Accept <> ".pdf,image/*" Or attachment.MaxFileBytes <> 8388608 Or Not attachment.Multiple Then Error 5, "UIFile options should remain on the component"
+    Dim roles As New UIMultiSelect("roles")
+    roles.Label = "Roles"
+    Call form.Add(roles)
+    Call roles.AddOption("admin")
+    Dim features As New UICheckBoxGroup("features")
+    features.Label = "Features"
+    Call form.Add(features)
+    Call features.AddOption("api")
+    Dim phone As New UITel("phone")
+    phone.Label = "Phone"
+    Call form.Add(phone)
+    Dim week As New UIWeek("week")
+    week.Label = "Week"
+    Call form.Add(week)
+    Dim amount As New UIDecimal("amount")
+    amount.Label = "Amount"
+    Call form.Add(amount)
+    Dim price As New UICurrency("price")
+    price.Label = "Price"
+    price.CurrencyCode = "SEK"
+    Call form.Add(price)
+    Dim description As New UIRichText("description")
+    description.Label = "Description"
+    Call form.Add(description)
+    description.MinLength = 0
+    description.MaxLength = 100000
+    Call price.SetNumberRange(0, 1000000)
+    phone.MinLength = 0
+    phone.MaxLength = 64
+    Call amount.SetNumberRange(-1000000, 1000000)
     Print "UIFORM_ADDITIONAL_FIELDS=OK"
 End Sub

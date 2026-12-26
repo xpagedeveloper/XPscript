@@ -266,7 +266,8 @@ internal static class CompilerBuildEnvironment
         var source = File.ReadAllText(generatedSource);
         var code = AstObjectSupportRegistry.RemoveStringsAndComments(source);
         var usesUiForm = code.Contains("XPScriptUI.CreateForm(", StringComparison.Ordinal);
-        var usesUiListView = code.Contains("XPScriptUIList.CreateListView(", StringComparison.Ordinal);
+        var usesUiListView = code.Contains("XPScriptUIList.CreateListView(", StringComparison.Ordinal) ||
+                             code.Contains("XPScriptUIComponentFactory.CreateListView(", StringComparison.Ordinal);
         var usesDesktopDialog = code.Contains("XPScriptUIDialogRuntime.", StringComparison.Ordinal);
         var runtimeIdentifier = ReadRuntimeIdentifier(startInfo);
         var usesAndroidUi = runtimeIdentifier.StartsWith("android-", StringComparison.OrdinalIgnoreCase) && usesUiForm;

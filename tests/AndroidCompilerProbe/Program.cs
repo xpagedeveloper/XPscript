@@ -81,8 +81,52 @@ foreach (var expected in new[]
     "Control editor = type switch",
     "actions.Children.Add(ok);",
     "request.TryGetProperty(\"buttons\"",
-    "var actionState = eventCallback(\"button:\" + buttonName, submittedValues);",
-    "ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, tabControl);",
+    "var hasClickHandler = buttonValue.TryGetProperty(\"onClick\", out var onClickValue)",
+    "var submitted = editors.ToDictionary(pair => pair.Key, pair => GetEditorValue(pair.Value), StringComparer.OrdinalIgnoreCase)",
+    "foreach (var hidden in hiddenValues) submitted[hidden.Key] = hidden.Value;",
+    "var submittedValues = JsonSerializer.Serialize(submitted);",
+    "eventCallback((hasClickHandler ? \"click:\" : \"button:\") + buttonName, submittedValues)",
+    "WireButtonEvent(\"onDoubleClick\"",
+    "DispatchComponentEvent(buttonName, \"doubleclick\", actionButton)",
+    "WireButtonEvent(\"onRightClick\"",
+    "DispatchComponentEvent(buttonName, \"rightclick\", actionButton)",
+    "WireButtonEvent(\"onFocus\"",
+    "DispatchComponentEvent(buttonName, \"focus\", actionButton)",
+    "WireButtonEvent(\"onBlur\"",
+    "DispatchComponentEvent(buttonName, \"blur\", actionButton)",
+    "WireButtonEvent(\"onKeyDown\"",
+    "DispatchComponentEvent(buttonName, \"keydown\", actionButton, args)",
+    "WireButtonEvent(\"onKeyUp\"",
+    "DispatchComponentEvent(buttonName, \"keyup\", actionButton, args)",
+    "if (type != \"ListView\")",
+    "WireEditorEvent(\"onClick\"",
+    "DispatchComponentEvent(name, \"click\", editor)",
+    "WireEditorEvent(\"onDoubleClick\"",
+    "DispatchComponentEvent(name, \"doubleclick\", editor)",
+    "WireEditorEvent(\"onRightClick\"",
+    "DispatchComponentEvent(name, \"rightclick\", editor)",
+    "WireEditorEvent(\"onFocus\"",
+    "DispatchComponentEvent(name, \"focus\", editor)",
+    "WireEditorEvent(\"onBlur\"",
+    "DispatchComponentEvent(name, \"blur\", editor)",
+    "WireEditorEvent(\"onKeyDown\"",
+    "DispatchComponentEvent(name, \"keydown\", editor, args)",
+    "WireEditorEvent(\"onKeyUp\"",
+    "DispatchComponentEvent(name, \"keyup\", editor, args)",
+    "ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);",
+    "grid.IsEnabled = !gridDefinition.TryGetProperty(\"enabled\", out var enabledValue) || enabledValue.ValueKind != JsonValueKind.False;",
+    "grid.IsVisible = !gridDefinition.TryGetProperty(\"visible\", out var visibleValue) || visibleValue.ValueKind != JsonValueKind.False;",
+    "new ChoiceItem(option.TryGetProperty(\"text\", out var text)",
+    "private static ChoiceItem[] ReadChoiceItems(JsonElement field)",
+    "CreateChoiceEditor(field, multiple: false, radio: true)",
+    "CreateChoiceEditor(field, multiple: true, radio: false, checkBoxes: true)",
+    "Tag = choice.Value",
+    "internal sealed record ChoiceItem(string Text, string Value)",
+    "private static void ApplyEditorOptions(Control editor, IReadOnlyList<ChoiceItem> options)",
+    "ComboBox comboBox => comboBox.IsEditable && comboBox.SelectedItem is not ChoiceItem",
+    "comboBox.SelectedItem is ChoiceItem selectedChoice ? selectedChoice.Value",
+    "item is ChoiceItem choice ? choice.Value",
+    "listBox.SelectedItem is ChoiceItem selectedChoice ? selectedChoice.Value",
     "private static bool ApplyActionState",
     "var validationErrors = new Dictionary<string, TextBlock>",
     "validationErrors[name] = validationBlock;",
@@ -99,9 +143,10 @@ foreach (var expected in new[]
     "Camera permission is required. Grant permission and reopen the form.",
     "CornerRadius = new CornerRadius(cornerRadius)",
     "CornerRadius = new CornerRadius(fieldCornerRadius)",
-    "\"Select\" => new ComboBox",
-    "\"MultiListBox\" or \"MultiSelect\" or \"CheckBoxGroup\" => new ListBox",
-    "\"RadioGroup\" => CreateRadioGroup(options)",
+    "\"Select\" => CreateChoiceComboBox(field, editable: false)",
+    "\"MultiListBox\" or \"MultiSelect\" => CreateChoiceEditor(field, multiple: true, radio: false)",
+    "\"CheckBoxGroup\" => CreateChoiceEditor(field, multiple: true, radio: false, checkBoxes: true)",
+    "\"RadioGroup\" => CreateChoiceEditor(field, multiple: false, radio: true)",
     "\"RangeField\" => CreateRangeField(field)",
     "\"Separator\" => new Separator()",
     "\"Image\" => CreateImage(field)",
@@ -204,7 +249,7 @@ foreach (var expected in new[]
     "position = video.Position",
     "void DisposeMediaControls()",
     "DisposeMediaControls();",
-    "ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, tabControl);",
+    "ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);",
     "MainView.Current",
     "Program.Main(Array.Empty<string>())",
     "Console.AndroidLog",
@@ -215,6 +260,30 @@ foreach (var expected in new[]
     if (!uiHostCode.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android generated UIForm host is missing: " + expected);
 }
+if (!uiHostCode.Contains("comboBox.SelectionChanged += (_, _) => DispatchFieldChange(name, Convert.ToString(GetEditorValue(comboBox)", StringComparison.Ordinal))
+    throw new Exception("Android ComboBox OnChange must dispatch the option value returned by GetEditorValue.");
+foreach (var choiceChangeContract in new[]
+{
+    "string SerializeEditorChangeValue(Control editor)",
+    "value is Array ? JsonSerializer.Serialize(value)",
+    "listBox.SelectionChanged += (_, _) => DispatchFieldChange(name, SerializeEditorChangeValue(listBox))",
+    "optionCheckBox.IsCheckedChanged += (_, _) => DispatchFieldChange(name, SerializeEditorChangeValue(radioPanel))",
+    "if (type is \"CheckBoxGroup\" or \"MultiSelect\") editors[name] = radioPanel;",
+    "field.TryGetProperty(\"onChange\", out var changeHandler)"
+})
+    if (!uiHostCode.Contains(choiceChangeContract, StringComparison.Ordinal))
+        throw new Exception("Android multi-choice OnChange must serialize selected option values as an array and retain change-handler state: " + choiceChangeContract);
+
+var choicePatchOptions = uiHostCode.IndexOf("ApplyEditorOptions(editor, optionValues.EnumerateArray()", StringComparison.Ordinal);
+var choicePatchEnd = uiHostCode.IndexOf("if (validationErrors.TryGetValue(name, out var validationBlock))", choicePatchOptions, StringComparison.Ordinal);
+var choicePatchBlock = choicePatchOptions >= 0 && choicePatchEnd > choicePatchOptions ? uiHostCode[choicePatchOptions..choicePatchEnd] : string.Empty;
+var choicePatchSelections = choicePatchBlock.IndexOf("SetEditorValues(editor, values)", StringComparison.Ordinal);
+var choicePatchRadioValue = choicePatchBlock.IndexOf("SetEditorValue(editor, value)", StringComparison.Ordinal);
+if (choicePatchOptions < 0 || choicePatchEnd <= choicePatchOptions) throw new Exception("Android choice callback patch options block was not found.");
+if (choicePatchSelections < 0 || choicePatchRadioValue < 0) throw new Exception("Android choice callback patch does not restore returned values after options.");
+if (!uiHostCode.Contains("else if (editor is StackPanel radioPanel && radioPanel.Tag?.ToString() != \"checkboxes\")", StringComparison.Ordinal) ||
+    !uiHostCode.Contains("radio.IsChecked = string.Equals(Convert.ToString(radio.Tag, System.Globalization.CultureInfo.InvariantCulture), text, StringComparison.Ordinal)", StringComparison.Ordinal))
+    throw new Exception("Android choice callback patch does not apply scalar radio values.");
 
 foreach (var expected in new[]
 {
@@ -232,7 +301,7 @@ foreach (var expected in new[]
 }
 
 var sharedUiExtensionSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
-foreach (var expected in new[] { "AddProgressBar", "AddActivityIndicator", "AddSlider", "AddSwitch", "AddIcon", "AddCard", "AddPanel", "AddScrollView", "AddListView", "AddCameraPreview", "SetSliderStep", "UIForm Slider Step must be greater than zero.", "public bool IsIndeterminate", "public bool IsRunning", "input type=\\\"color\\\"" })
+foreach (var expected in new[] { "public double Step", "UIForm Slider Step must be greater than zero.", "public bool IsIndeterminate", "public bool IsRunning", "input type=\\\"color\\\"" })
     if (!sharedUiExtensionSource.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Shared UIForm progress/indicator API is missing: " + expected);
 
@@ -242,8 +311,75 @@ if (!uiHostCode.Contains("var cancel = new Avalonia.Controls.Button { Content = 
     throw new Exception("Android default OK/Cancel buttons must retain Avalonia theme radius unless an explicit defaultButtonCornerRadius is supplied.");
 
 var androidFormHostSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.UI.Android", "AndroidFormHost.cs"));
+if (!androidFormHostSource.Contains("if (!hasClickHandler)\r\n                        {\r\n                            MainView.Current?.RestoreHome();\r\n                            completion.TrySetResult(result);", StringComparison.Ordinal) &&
+    !androidFormHostSource.Contains("if (!hasClickHandler)\n                        {\n                            MainView.Current?.RestoreHome();\n                            completion.TrySetResult(result);", StringComparison.Ordinal))
+    throw new Exception("Android component click handlers must leave the modal active instead of completing it as a result button.");
 if (!androidFormHostSource.Contains("defaultButtonCornerRadiusValue.TryGetDouble(out var defaultButtonRadius)", StringComparison.Ordinal))
     throw new Exception("Direct Android UIForm host must preserve theme default button radius and only override it when explicitly configured.");
+foreach (var listLongPressContract in new[]
+{
+    "InputElement.SetIsHoldingEnabled(listView, true)",
+    "listView.AddHandler(InputElement.HoldingEvent",
+    "e.HoldingState == HoldingState.Completed"
+})
+    if (!androidFormHostSource.Contains(listLongPressContract, StringComparison.Ordinal))
+        throw new Exception("Android UIListView touch right-click dispatch is missing: " + listLongPressContract);
+foreach (var listPointerContract in new[]
+{
+    "int TappedRowIndex(TappedEventArgs args)",
+    "listView.AddHandler(InputElement.TappedEvent, (_, args) => SendListEvent(\"click\", TappedRowIndex(args)))",
+    "listView.AddHandler(InputElement.DoubleTappedEvent, (_, args) => SendListEvent(\"doubleclick\", TappedRowIndex(args)))",
+    "JsonSerializer.Serialize(new { clickedIndex, selectedIndexes = indexes })",
+    "SendListEvent(\"rightclick\", clickedIndex)"
+})
+    if (!androidFormHostSource.Contains(listPointerContract, StringComparison.Ordinal))
+        throw new Exception("Android UIListView pointer event row payload is missing: " + listPointerContract);
+if (androidFormHostSource.Contains("if (clickedIndex < 0 && indexes.Length > 0) clickedIndex = indexes[^1];", StringComparison.Ordinal) ||
+    !androidFormHostSource.Contains("void SendListEvent(string eventType, int clickedIndex = -1)", StringComparison.Ordinal))
+    throw new Exception("Android UIListView must preserve no-row clicks as clickedIndex -1 instead of reporting the last selected row.");
+if (androidFormHostSource.Contains("listView.SelectionChanged += (_, _) => SendListEvent(\"click\")", StringComparison.Ordinal))
+    throw new Exception("Android UIListView selection changes must not be reported as pointer clicks.");
+foreach (var changeContract in new[]
+{
+    "if (editor is ToggleSwitch toggle) toggle.IsCheckedChanged += (_, _) => Trigger(\"change\", name, toggle)",
+    "combo.SelectionChanged += (_, _) => Trigger(\"change\", name, combo)",
+    "if (editor is ListBox choiceList && type != \"ListView\") choiceList.SelectionChanged += (_, _) => Trigger(\"change\", name, choiceList)",
+    "if (choice is Avalonia.Controls.RadioButton radio) radio.Click += (_, _) => Trigger(\"change\", name, choicePanel)",
+    "else if (choice is Avalonia.Controls.CheckBox choiceCheck) choiceCheck.IsCheckedChanged += (_, _) => Trigger(\"change\", name, choicePanel)"
+})
+    if (!androidFormHostSource.Contains(changeContract, StringComparison.Ordinal))
+        throw new Exception("Standalone Android UIForm OnChange wiring is missing: " + changeContract);
+foreach (var choicePointerContract in new[]
+{
+    "choiceListBox.AddHandler(InputElement.TappedEvent, (_, _) => Trigger(\"click\", name, choiceListBox))",
+    "choiceListBox.AddHandler(InputElement.DoubleTappedEvent, (_, _) => Trigger(\"doubleclick\", name, choiceListBox))",
+    "item.AddHandler(InputElement.TappedEvent, (_, _) => Trigger(\"click\", name, interactiveChoicePanel))",
+    "item.AddHandler(InputElement.DoubleTappedEvent, (_, _) => Trigger(\"doubleclick\", name, interactiveChoicePanel))"
+})
+    if (!androidFormHostSource.Contains(choicePointerContract, StringComparison.Ordinal))
+        throw new Exception("Standalone Android choice component pointer route is missing: " + choicePointerContract);
+foreach (var generatedListRowContract in new[]
+{
+    "listBox.SelectionChanged += (_, _) => DispatchListViewEvent(\"selection\")",
+    "int PointerRowIndex(PointerEventArgs args)",
+    "int TappedRowIndex(TappedEventArgs args)",
+    "listBox.GetVisualDescendants().OfType<ListBoxItem>()",
+    "listBox.IndexFromContainer(item)",
+    "DispatchListViewEvent(\"doubleclick\", TappedRowIndex(args))",
+    "if (args.HoldingState != HoldingState.Completed) return;",
+    "if (item.Bounds.Contains(position)) { clickedIndex = listBox.IndexFromContainer(item); break; }",
+    "DispatchListViewEvent(\"rightclick\", clickedIndex)",
+    "JsonSerializer.Serialize(new { clickedIndex, selectedIndexes = indexes })",
+    "var componentPanels = new Dictionary<string, StackPanel>(StringComparer.OrdinalIgnoreCase)",
+    "if (editor is Border { Child: StackPanel cardPanel }) componentPanels[componentId] = cardPanel;",
+    "else if (editor is ScrollViewer { Content: StackPanel scrollPanel }) componentPanels[componentId] = scrollPanel;",
+    "if (parentId.Length > 0 && componentPanels.TryGetValue(parentId, out var parentPanel))",
+    "targetPanel = parentPanel;",
+    "\"Card\" or \"Panel\" => CreateCard(field)",
+    "\"ScrollView\" => CreateScrollView(field)"
+})
+    if (!uiHostCode.Contains(generatedListRowContract, StringComparison.Ordinal))
+        throw new Exception("Generated Android UIListView or container composition contract is missing: " + generatedListRowContract);
 var androidMainViewSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.UI.Android", "MainView.cs"));
 foreach (var screenStackContract in new[] { "Stack<Control?> _screenStack", "_screenStack.Push(_contentHost.Content as Control)", "_contentHost.Content = _screenStack.Pop()" })
     if (!androidMainViewSource.Contains(screenStackContract, StringComparison.Ordinal))
@@ -293,12 +429,31 @@ foreach (var expected in new[]
     "actionButtons.TryGetValue(buttonName, out var actionButton)",
     "button.TryGetProperty(\"label\"",
     "button.TryGetProperty(\"visible\"",
-    "button.TryGetProperty(\"enabled\""
+    "button.TryGetProperty(\"enabled\"",
+    "actionButton.IsVisible = buttonOwnVisible.GetValueOrDefault(buttonName, true) && IsVisibleThroughAncestors(buttonParentIds.GetValueOrDefault(buttonName, string.Empty));",
+    "actionButton.IsEnabled = buttonOwnEnabled.GetValueOrDefault(buttonName, true) && IsEnabledThroughAncestors(buttonParentIds.GetValueOrDefault(buttonName, string.Empty));",
+    "CreateListViewControl(listViewRows, listViewColumns",
+    "listBox.AddHandler(InputElement.DoubleTappedEvent",
+    "var listViewRows = field.TryGetProperty(\"listViewRows\"",
+    "selectedIndexes = indexes"
 })
 {
     if (!uiHostCode.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android dynamic UIForm action-state parity is missing: " + expected);
 }
+
+var androidUiHostSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
+foreach (var expected in new[]
+{
+    "componentValue is Array ? JsonSerializer.Serialize(componentValue) : Convert.ToString(componentValue, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty",
+    "PlaybackStateChanged += (_, state) => { if (state == 4) DispatchMediaEvent(fieldName, \"ended\", JsonSerializer.Serialize(new { position = video.Position, duration = video.Duration, isPlaying = false }))",
+    "PlaybackError += (_, error) => DispatchMediaEvent(fieldName, \"error\", JsonSerializer.Serialize(new { message = error, position = audio.Position, duration = audio.Duration, isPlaying = false }))"
+})
+    if (!androidUiHostSource.Contains(expected, StringComparison.Ordinal))
+        throw new Exception("Generated Android media callback payload contract is missing: " + expected);
+if (!androidUiHostSource.Contains("actionButton.IsVisible = buttonOwnVisible.GetValueOrDefault(buttonName, true) && IsVisibleThroughAncestors(buttonParentIds.GetValueOrDefault(buttonName, string.Empty));", StringComparison.Ordinal) ||
+    androidUiHostSource.Contains("actionButton.IsVisible = buttonVisibleValue.ValueKind != JsonValueKind.False", StringComparison.Ordinal))
+    throw new Exception("Android button state patches must preserve inherited grid visibility after applying the button's own visibility.");
 
 foreach (var forbidden in new[] { "PointerPressed", "PointerReleased", "MouseButton", "MouseDevice" })
 {
@@ -409,7 +564,7 @@ var noticesSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, ".."
 if (!noticesSource.Contains("AndroidX ViewPager2", StringComparison.Ordinal) || !noticesSource.Contains("Xamarin.AndroidX.ViewPager2", StringComparison.Ordinal))
     throw new Exception("Android ViewPager2 third-party notice is missing.");
 var carouselExtensionSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
-foreach (var expected in new[] { "AddCarousel", "CarouselSources", "SetCarouselIndex", "SetCarouselLoop", "SetCarouselAutoAdvance" })
+foreach (var expected in new[] { "CarouselSources", "public int CarouselIndex", "public bool CarouselLoop", "public int CarouselAutoAdvance" })
     if (!carouselExtensionSource.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Shared Carousel API probe is missing: " + expected);
 if (!carouselExtensionSource.Contains("NormalizeMediaSource(source, \"carousel\")", StringComparison.Ordinal))
@@ -551,20 +706,18 @@ foreach (var expected in new[] { "IXPScriptMobileService", "IXPScriptCameraServi
 foreach (var expected in new[] { "\"assets/\" + normalized", "UIForm WebView relative Source must stay within the application asset root.", "UIForm BootImage relative source must stay within the application asset root." })
     if (!uiExtensionSource.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Shared UIForm asset-reference normalization is missing: " + expected);
-var actionModelSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "UIFormActionModelPostProcessor.cs"));
-foreach (var expected in new[] { "SetButtonIcon", "SetButtonImage", "public string Icon", "public string Image" })
-    if (!actionModelSource.Contains(expected, StringComparison.Ordinal))
-        throw new Exception("Shared UIForm button content API regression is missing: " + expected);
+foreach (var expected in new[] { "public string Style", "public string Icon", "public string Image" })
+    if (!uiExtensionSource.Contains(expected, StringComparison.Ordinal))
+        throw new Exception("Shared UIButton component content API regression is missing: " + expected);
 foreach (var expected in new[] { "Type is \"Video\" or \"Audio\"", "AddAudio(object? name)", "AddAudio(object? name, object? label)", "UIForm media Source uses an unsupported URI scheme" })
     if (!uiExtensionSource.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Shared UIForm Audio API regression is missing: " + expected);
 foreach (var expected in new[] { "Position", "Duration", "Volume", "AutoPlay", "PlaybackRate", "IsPlaying", "void Play()", "void Pause()", "public bool Stop()" })
     if (!uiExtensionSource.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Shared UIForm media playback API regression is missing: " + expected);
-var callbackModelSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "UIFormCallbackModelPostProcessor.cs"));
-foreach (var expected in new[] { "SetOnPlay", "SetOnPause", "SetOnEnded", "SetOnError", "SetMediaHandler" })
-    if (!callbackModelSource.Contains(expected, StringComparison.Ordinal))
-        throw new Exception("Shared UIForm media event API regression is missing: " + expected);
+foreach (var expected in new[] { "public string OnPlay", "public string OnPause", "public string OnEnded", "public string OnError" })
+    if (!uiExtensionSource.Contains(expected, StringComparison.Ordinal))
+        throw new Exception("Shared media component event properties are missing: " + expected);
 var dispatcherSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs"));
 foreach (var expected in new[] { "PlayMedia", "PauseMedia", "StopMedia", "mediaCommands" })
     if (!uiExtensionSource.Contains(expected, StringComparison.Ordinal) && !dispatcherSource.Contains(expected, StringComparison.Ordinal))
@@ -591,7 +744,7 @@ var mediaDesktopRuntimeSource = File.ReadAllText(Path.Combine(AppContext.BaseDir
 if (!mediaDesktopRuntimeSource.Contains("source = field.Type is \"Video\" or \"Audio\" ? field.Source : null", StringComparison.Ordinal))
     throw new Exception("Android UIForm media sources must be transported in the shared form request.");
 var mediaManualSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-uiform-media-manual-test.xps"));
-foreach (var expected in new[] { "evt.Form.PlayMedia(\"video\")", "evt.Form.PauseMedia(\"video\")", "evt.Form.StopMedia(\"video\")", "evt.Form.PlayMedia(\"audio\")", "evt.Form.PauseMedia(\"audio\")", "evt.Form.StopMedia(\"audio\")" })
+foreach (var expected in new[] { "Public gVideo As UIVideo", "Public gAudio As UIAudio", "Call gVideo.Play()", "Call gVideo.Pause()", "Call gAudio.Play()", "Call gAudio.Pause()", "videoPlayButton.OnClick = VideoPlay", "audioPlayButton.OnClick = AudioPlay" })
     if (!mediaManualSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android media manual sample is missing command coverage: " + expected);
 
@@ -644,9 +797,11 @@ if (!uiExtensionSource.Contains("private readonly List<XPScriptUIButton> _button
 foreach (var expected in new[] { "data-component-id", "data-parent-id", "xpscript-uiform-container-children" })
     if (!uiExtensionSource.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Server-rendered nested UIForm container support is missing: " + expected);
-var uiFormLayoutReactiveSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "UIFormLayoutReactivePostProcessor.cs"));
-if (!uiFormLayoutReactiveSource.Contains("\"ListView\" or \"MultiListBox\" or \"MultiSelect\" or \"CheckBoxGroup\" or \"LookupField\" or \"AutoCompleteField\"", StringComparison.Ordinal) ||
-    !uiFormLayoutReactiveSource.Contains("UIForm.ClearOptions is only supported for UIForm controls with options.", StringComparison.Ordinal))
+var uiFormWebPartialSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "UIFormWebPartialRefreshPostProcessor.cs"));
+if (!uiExtensionSource.Contains("\"ListView\" or \"MultiListBox\" or \"MultiSelect\" or \"CheckBoxGroup\" or \"LookupField\" or \"AutoCompleteField\"", StringComparison.Ordinal) ||
+    !uiExtensionSource.Contains("public void ClearOptions()", StringComparison.Ordinal) ||
+    !uiExtensionSource.Contains("public void SetOptions(object? values)", StringComparison.Ordinal) ||
+    !uiFormWebPartialSource.Contains("partialFields", StringComparison.Ordinal))
     throw new Exception("UIForm.ClearOptions compatibility surface is incomplete.");
 
 
@@ -678,9 +833,14 @@ var generatedVideoHost = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
 foreach (var expected in new[] { "AndroidX.Media3.ExoPlayer", "AndroidX.Media3.UI", "GeneratedAndroidMedia3Player", "GeneratedAndroidVideoControl", "global::Android.Net.Uri" })
     if (!generatedVideoHost.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Generated Android Video host regression is missing: " + expected);
+if (!generatedVideoHost.Contains("if (type is \"LookupField\" or \"AutoCompleteField\")", StringComparison.Ordinal) ||
+    !generatedVideoHost.Contains("if (args.Property == ComboBox.TextProperty) DispatchFieldChange(name, comboBox.Text ?? string.Empty, autocompleteText: true)", StringComparison.Ordinal) ||
+    !generatedVideoHost.Contains("eventCallback((hasSearchHandler ? \"search:\" : \"change:\") + fieldName, value)", StringComparison.Ordinal) ||
+    !generatedVideoHost.Contains("eventCallback(\"change:\" + fieldName, value)", StringComparison.Ordinal))
+    throw new Exception("Android UIAutoComplete and UILookup must dispatch typed text changes to OnSearch.");
 
 var mediaSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-uiform-media-manual-test.xps"));
-foreach (var expected in new[] { "video.AutoPlay = True", "audio.AutoPlay = True", "form.SetOnPlay(\"video\", \"VideoPlaybackStarted\")", "form.SetOnPlay(\"audio\", \"AudioPlaybackStarted\")", "form.SetOnError(\"video\", \"VideoPlaybackError\")", "form.SetOnError(\"audio\", \"AudioPlaybackError\")", "MEDIA TEST VIDEO PLAYBACK: PASS", "MEDIA TEST AUDIO PLAYBACK: PASS" })
+foreach (var expected in new[] { "video.Source = \"https://", "audio.Source = \"https://", "videoPlayButton.OnClick = VideoPlay", "audioPlayButton.OnClick = AudioPlay", "Call gVideo.Play()", "Call gAudio.Play()", "MEDIA TEST VIDEO PLAY REQUEST: PASS", "MEDIA TEST AUDIO PLAY REQUEST: PASS" })
     if (!mediaSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android media playback sample regression is missing: " + expected);
 
@@ -727,67 +887,67 @@ foreach (var expected in new[]
 }
 
 var uiFormRegressionSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-uiform-regression.xps"));
-foreach (var expected in new[] { "UIForm(\"Android UIForm Regression\")", "AddTextField", "AddTextArea", "AddCheckBox", "AddTab(\"details\"", "AddGrid(\"detailsGrid\", 2)", "detailsGrid.SetTab(\"details\")", "detailsGrid.SetFieldPosition(\"email\", 2)", "Application.Debug.Info" })
+foreach (var expected in new[] { "UIForm(\"Android UIForm Regression\")", "New UIText(\"name\")", "New UITextArea(\"notes\")", "New UICheckBox(\"enabled\")", "AddTab(\"details\", \"Details\")", "AddGrid(\"detailsGrid\", 2)", "detailsGrid.TabName = \"details\"", "email.Position.ColumnSpan = 2", "Application.Debug.Info" })
 {
     if (!uiFormRegressionSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android UIForm regression sample is incomplete: " + expected);
 }
 var carouselSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-carousel-api.xps"));
-foreach (var expected in new[] { "AddCarousel(\"slides\"", "assets/slide-1.png", "data:image/png;base64", "SetCarouselIndex", "SetCarouselLoop", "SetCarouselAutoAdvance" })
+foreach (var expected in new[] { "New UICarousel(\"slides\")", "carousel.Source = Array(first, second, third)", "carousel.CarouselIndex = 1", "carousel.CarouselLoop = True", "carousel.CarouselAutoAdvance = 3000", "imageComponent.Source = first" })
     if (!carouselSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android Carousel regression sample is incomplete: " + expected);
 var scrollViewSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-scrollview-api.xps"));
-foreach (var expected in new[] { "AddScrollView(\"content\"", "ANDROID-SCROLLVIEW-STATE=ready" })
+foreach (var expected in new[] { "New UIScrollView(\"content\")", "form.Add(scroll)", "ANDROID-SCROLLVIEW-STATE=ready" })
     if (!scrollViewSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android ScrollView regression sample is incomplete: " + expected);
 var listViewSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-listview-api.xps"));
-foreach (var expected in new[] { "AddListView(\"items\"", "AddOption(\"items\", \"First\")", "ANDROID-LISTVIEW-STATE=ready" })
+foreach (var expected in new[] { "New UIListView(\"items\")", "list.AddColumn(\"name\", \"Name\")", "list.Data = rows", "ANDROID-LISTVIEW-STATE=ready" })
     if (!listViewSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android ListView regression sample is incomplete: " + expected);
 var cameraSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-uiform-camera-preview.xps"));
-foreach (var expected in new[] { "AddCameraPreview(\"camera\"", "ANDROID-CAMERA-STATE=ready" })
+foreach (var expected in new[] { "New UICameraPreview(\"camera\")", "form.Add(preview)", "ANDROID-CAMERA-STATE=ready" })
     if (!cameraSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android CameraPreview regression sample is incomplete: " + expected);
 var sliderSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-slider-api.xps"));
-foreach (var expected in new[] { "AddSlider(\"volume\"", "slider.Value = 0.75", "SetSliderStep(\"volume\", 0.25)", "ANDROID-SLIDER-STATE=ready" })
+foreach (var expected in new[] { "New UIRange(\"volume\")", "slider.Value = 0.75", "slider.Step = 0.25", "ANDROID-SLIDER-STATE=ready" })
     if (!sliderSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android Slider regression sample is incomplete: " + expected);
 var progressActivitySample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-progress-activity-api.xps"));
-foreach (var expected in new[] { "AddProgressBar(\"progress\"", "progress.Value = 0.5", "progress.IsIndeterminate = False", "AddActivityIndicator(\"loading\"", "activity.IsRunning = True" })
+foreach (var expected in new[] { "New UIProgressBar(\"progress\")", "progress.Value = 0.5", "progress.IsIndeterminate = False", "New UIActivityIndicator(\"loading\")", "activity.IsRunning = True" })
     if (!progressActivitySample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android ProgressBar/ActivityIndicator regression sample is incomplete: " + expected);
 var switchSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-switch-api.xps"));
-foreach (var expected in new[] { "AddSwitch(\"enabled\"", "enabled.Value = True" })
+foreach (var expected in new[] { "New UISwitch(\"enabled\")", "enabled.SelectedValue = True" })
     if (!switchSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android Switch regression sample is incomplete: " + expected);
 var iconSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-icon-api.xps"));
-foreach (var expected in new[] { "AddIcon(\"status\", \"check\"", "icon.IconName" })
+foreach (var expected in new[] { "New UIIcon(\"status\")", "icon.IconName = \"check\"" })
     if (!iconSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android Icon regression sample is incomplete: " + expected);
 var cardPanelSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-card-panel-api.xps"));
-foreach (var expected in new[] { "AddCard(\"summary\"", "AddPanel(\"details\"", "card.Name", "panel.Name" })
+foreach (var expected in new[] { "New UICard(\"summary\")", "New UIPanel(\"details\")", "form.Add(card)", "form.Add(panel)" })
     if (!cardPanelSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Android Card/Panel regression sample is incomplete: " + expected);
 var completeControlsSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-uiform-controls-api.xps"));
 if (!completeControlsSample.Contains("GetComponentById", StringComparison.Ordinal)) throw new Exception("Android controls sample must exercise UIForm.GetComponentById.");
 if (!completeControlsSample.Contains("GetComponentsByType", StringComparison.Ordinal)) throw new Exception("Android controls sample must exercise UIForm.GetComponentsByType.");
 if (!completeControlsSample.Contains("Parent.Type", StringComparison.Ordinal)) throw new Exception("Android controls sample must exercise component Parent traversal.");
-foreach (var expected in new[] { "AddProgressBar", "AddActivityIndicator", "AddSlider", "SetSliderStep", "AddSwitch", "AddIcon", "AddCard", "AddPanel", "details-panel", "AddChild(panelTitle)", "AddScrollView", "AddListView", "AddOption", "ClearOptions", "Clear()", "RefreshForm", "AddWeekField", "week.SelectedValue", "AddDateField", "AddTimeField", "AddDateTimeField", "AddMonthField", "AddColorField", "AddTextArea", "AddPasswordField", "AddNumberField", "AddDecimalField", "AddCurrencyField", "AddCameraPreview", "AddCarousel", "SetCarouselIndex", "SetCarouselLoop", "SetCarouselAutoAdvance", "AddAutoCompleteField", "form.AddOption(\"localProduct\", \"Keyboard\")", "form.ClearOptions(\"localProduct\")", "SetAutoCompleteProvider", "FindLocalProducts", "AddMap", "AddDocumentViewer", "AddYouTube", "RunOnLoad", "https://www.openstreetmap.org/", "dummy.pdf", "dQw4w9WgXcQ", "AddAudio", "PlayMedia", "PauseMedia", "StopMedia", "AddVideo", "audio.Source", "audio.Position", "audio.Duration", "audio.Volume", "audio.AutoPlay", "audio.Loop", "audio.Muted", "audio.PlaybackRate", "audio.Play()", "audio.Pause()", "video.Source" })
+foreach (var expected in new[] { "New UIProgressBar(\"progress\")", "New UIActivityIndicator(\"activity\")", "New UIRange(\"volume\")", "slider.Step = 0.05", "New UISwitch(\"enabled\")", "New UIPanel(\"details\")", "panel.Add(panelTitle)", "New UIScrollView(\"content\")", "New UIListView(\"items\")", "modeField.AddOption(\"Standard\")", "modeField.ClearOptions()", "New UIDate(\"dateValue\")", "New UITime(\"timeValue\")", "New UIDateTime(\"dateTimeValue\")", "New UIMonth(\"monthValue\")", "New UIColor(\"colorValue\")", "New UITextArea(\"notes\")", "New UIPassword(\"secret\")", "New UINumber(\"quantity\")", "New UICameraPreview(\"camera\")", "New UICarousel(\"slides\")", "carousel.CarouselIndex = 0", "carousel.CarouselLoop = True", "carousel.CarouselAutoAdvance = 3000", "localProduct.AddOption(\"Keyboard\")", "localProduct.ClearOptions()", "New UIMap(\"map\")", "New UIDocumentViewer(\"document\")", "New UIVideo(\"youtube\")", "youtube.RunOnLoad = True", "https://www.openstreetmap.org/", "dQw4w9WgXcQ", "New UIAudio(\"audio\")", "audio.PlaybackPosition = 0", "audio.Duration = 120", "audio.Volume = 0.8", "audio.AutoPlay = False", "audio.Loop = False", "audio.Muted = False", "audio.PlaybackRate = 1", "audio.Play()", "audio.Pause()", "video.Source" })
     if (!completeControlsSample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("Complete Android UIForm controls sample is missing: " + expected);
 var hierarchySample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "uiform-component-hierarchy.xps"));
-foreach (var expected in new[] { "AddPanel(\"details\"", "AddChild(title)", "title.Parent.Id", "GetComponentById(\"title\")" })
+foreach (var expected in new[] { "New UIPanel(\"details\")", "form.Add(panel)", "panel.Add(title)", "title.Parent.Id", "GetComponentById(\"title\")" })
     if (!hierarchySample.Contains(expected, StringComparison.Ordinal))
         throw new Exception("UIForm component hierarchy AST sample is incomplete: " + expected);
 
-var layoutRuntimeSource = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "UIFormLayoutReactivePostProcessor.cs"));
+var layoutRuntimeSource = uiExtensionSource;
 foreach (var expected in new[]
 {
     "UIForm grid name is invalid.",
     "already exists.",
     "UIForm grid column count must be between 1 and 64.",
     "UIForm tab '{tab}' does not exist.",
-    "UIForm grid '{name}' does not exist."
+    "UIForm grid '{gridName}' already exists."
 })
 {
     if (!layoutRuntimeSource.Contains(expected, StringComparison.Ordinal))
@@ -806,21 +966,31 @@ foreach (var expected in new[]
     "TEST FOCUS/KEYBOARD: PASS",
     "TEST VALIDATION: PASS",
     "form.BootText = \"Loading Android UIForm manual test\"",
-    "Set runtimeImage = New XPImage(32, 32, \"#336699\")",
-    "form.BootImage = runtimeImage",
-    "AddTab(\"basic\", \"Basic\")",
-    "AddTab(\"more\", \"More\")",
     "AddGrid(\"detailsGrid\", 2)",
-    "detailsGrid.SetFieldPosition(\"numberValue\", 2)",
-    "AddDateField(\"dateValue\", \"13. Date - keep 2026-10-03\")",
-    "AddTimeField(\"timeValue\", \"14. Time - keep 19:30\")",
-    "AddDateTimeField(\"dateTimeValue\", \"15. DateTime - keep 2026-10-03 19:30\")",
-    "AddMonthField(\"monthValue\", \"16. Month - keep 2026-10\")",
-    "AddColorField(\"colorValue\", \"17. Color - keep #336699\")",
-    "AddWebView(\"webPreview\", \"18. WebView - example.com\")",
+    "numberField.Position.ColumnSpan = 2",
+    "Dim dateField As New UIDate(\"dateValue\")",
+    "Dim timeField As New UITime(\"timeValue\")",
+    "Dim dateTimeField As New UIDateTime(\"dateTimeValue\")",
+    "Dim monthField As New UIMonth(\"monthValue\")",
+    "Dim colorField As New UIColor(\"colorValue\")",
+    "Dim browser As New UIWebView(\"webPreview\")",
     "browser.Source = \"https://example.com\"",
-    "AddImage(\"testImage\", \"Android/test-image.png\"",
-    "AddImage(\"xpImage\", runtimeImage",
+    "Dim testImage As New UIImage(\"testImage\")",
+    "testImage.Source = \"Android/test-image.png\"",
+    "choiceField.OnChange = ChoiceChanged",
+    "Dim lookupField As New UIAutoComplete(\"productLookup\")",
+    "lookupField.OnSearch = FindProducts",
+    "lookupField.OnChange = LookupChanged",
+    "Function FindProducts(query As String) As XPJsonArray",
+    "TEST AUTOCOMPLETE SEARCH QUERY: \" & query",
+    "Sub LookupChanged(evt As UIEventObject)",
+    "TEST AUTOCOMPLETE CHANGE EVENT TYPE: \" & evt.EventType",
+    "TEST AUTOCOMPLETE CHANGE CONTRACT: PASS",
+    "Sub ChoiceChanged(evt As UIEventObject)",
+    "TEST CHOICE EVENT ID: \" & evt.EventId",
+    "TEST CHOICE EVENT TYPE: \" & evt.EventType",
+    "TEST CHOICE EVENT VALUE: \" & CStr(evt.EventValue)",
+    "TEST CHOICE EVENT CONTRACT: PASS",
     "nameField.CornerRadius = 12",
     "verifyButton.CornerRadius = 12",
     "XPSCRIPT-LIFECYCLE"
@@ -832,19 +1002,16 @@ foreach (var expected in new[]
 
 foreach (var callbackHeader in new[]
 {
-    "Sub VerifyInput(evt As Variant, contextName As String)",
-    "Sub TouchPass(evt As Variant, contextName As String)",
-    "Sub LayoutPass(evt As Variant, contextName As String)",
-    "Sub KeyboardPass(evt As Variant, contextName As String)"
+    "Sub VerifyInput(evt As UIEventObject)",
+    "Sub TouchPass(evt As UIEventObject)",
+    "Sub LayoutPass(evt As UIEventObject)",
+    "Sub KeyboardPass(evt As UIEventObject)"
+    ,"Sub ChoiceChanged(evt As UIEventObject)"
 })
 {
     if (!manualUiFormSample.Contains(callbackHeader, StringComparison.Ordinal))
-        throw new Exception("Android UIForm callback regression must exercise default parameter passing without explicit ByVal: " + callbackHeader);
+        throw new Exception("Android UIForm callback regression is missing its UIEventObject handler: " + callbackHeader);
 }
-
-if (manualUiFormSample.Contains("ByVal evt As Variant", StringComparison.Ordinal) ||
-    manualUiFormSample.Contains("ByVal contextName As String", StringComparison.Ordinal))
-    throw new Exception("Android UIForm manual callback regression still uses the explicit ByVal workaround.");
 
 var outputRegressionSample = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "android-debug-output-regression.xps"));
 foreach (var expected in new[]

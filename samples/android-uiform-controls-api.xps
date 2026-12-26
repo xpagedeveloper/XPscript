@@ -2,131 +2,151 @@ Sub Main()
     Dim form As New UIForm("Android UIForm Controls API")
     Dim result As String
 
-    Dim progress As UIFormField
-    Set progress = form.AddProgressBar("progress", "Progress")
+    Dim progress As New UIProgressBar("progress")
+    If Not form.Add(progress) Then Error 5, "Could not add progress component"
     Print "ANDROID-CONTROL-PROGRESS-TYPE=" & progress.Type
     Call Application.Debug.Info("ANDROID-CONTROL-PROGRESS-TYPE=" & progress.Type)
-    Dim activity As UIFormField
-    Set activity = form.AddActivityIndicator("activity", "Loading")
+    Dim activity As New UIActivityIndicator("activity")
+    activity.Label = "Loading"
+    If Not form.Add(activity) Then Error 5, "Could not add activity component"
     activity.IsRunning = True
 
-    Dim slider As UIFormField
-    Set slider = form.AddSlider("volume", "Volume")
+    Dim slider As New UIRange("volume")
+    slider.Label = "Volume"
+    If Not form.Add(slider) Then Error 5, "Could not add volume component"
     slider.Value = 0.75
     slider.Minimum = 0
     slider.Maximum = 1
     slider.Step = 0.05
-    form.SetSliderStep("volume", 0.05)
 
-    Dim toggle As UIFormField
-    Set toggle = form.AddSwitch("enabled", "Enabled")
-    Call form.SetFieldValue("enabled", True)
-    Dim icon As UIFormField
-    Set icon = form.AddIcon("status", "check", "Status")
-    Dim card As UIFormField
-    Set card = form.AddCard("summary", "Summary")
-    Dim panel As UIFormField
-    Set panel = form.AddPanel("details", "Details")
+    Dim toggle As New UISwitch("enabled")
+    toggle.Label = "Enabled"
+    If Not form.Add(toggle) Then Error 5, "Could not add switch component"
+    form.GetField("enabled").SelectedValue = True
+    Dim panel As New UIPanel("details")
+    panel.Label = "Details"
+    If Not form.Add(panel) Then Error 5, "Could not add panel"
     panel.Id = "details-panel"
-    Dim panelTitle As UIFormField
-    Set panelTitle = form.AddTextField("detailsTitle", "Details title")
-    Call panel.AddChild(panelTitle)
-    Dim scroll As UIFormField
-    Set scroll = form.AddScrollView("content", "Content")
+    Dim panelTitle As New UIText("detailsTitle")
+    panelTitle.Label = "Details title"
+    If Not panel.Add(panelTitle) Then Error 5, "Panel should accept title component"
+    Dim scroll As New UIScrollView("content")
+    scroll.Label = "Content"
+    If Not form.Add(scroll) Then Error 5, "Could not add scroll view"
 
-    Dim list As UIFormField
-    Set list = form.AddListView("items", "Items")
-    Call list.AddOption("First")
-    Call list.AddOption("Second")
-    Dim mode As UIFormField
-    Set mode = form.AddSelect("mode", "Mode")
-    mode.Id = "mode-select"
-    Call mode.AddOption("Standard")
-    Call mode.AddOption("Advanced")
+    Dim list As New UIListView("items")
+    list.Label = "Items"
+    If Not form.Add(list) Then Error 5, "Could not add list view"
+    Call list.AddColumn("name", "Name")
+    Dim modeField As New UIComboBox("mode")
+    modeField.Label = "Mode"
+    If Not form.Add(modeField) Then Error 5, "Could not add mode field"
+    modeField.Id = "mode-select"
+    Call modeField.AddOption("Standard")
+    Call modeField.AddOption("Advanced")
     Call form.RefreshForm()
-    mode.SelectedValue = "Advanced"
-    Call mode.Clear()
-    Call mode.ClearOptions()
-    Call mode.AddOption("Standard")
-    Call mode.AddOption("Advanced")
-    Dim layout As UIFormField
-    Set layout = form.AddRadioGroup("layout", "Layout")
+    modeField.SelectedValue = "Advanced"
+    Call modeField.ClearOptions()
+    Call modeField.AddOption("Standard")
+    Call modeField.AddOption("Advanced")
+    Dim layout As New UIRadioButton("layout")
+    layout.Label = "Layout"
+    If Not form.Add(layout) Then Error 5, "Could not add layout radio group"
     Call layout.AddOption("Compact")
     Call layout.AddOption("Spacious")
     layout.SelectedValue = "Spacious"
-    Dim tags As UIFormField
-    Set tags = form.AddMultiSelect("tags", "Tags")
+    Dim tags As New UIMultiSelect("tags")
+    tags.Label = "Tags"
+    If Not form.Add(tags) Then Error 5, "Could not add tags control"
     Call tags.AddOption("One")
     Call tags.AddOption("Two")
-    Dim week As UIFormField
-    Set week = form.AddWeekField("week", "Week")
-    week.SelectedValue = "2026-W34"
-    Dim dateValue As UIFormField
-    Set dateValue = form.AddDateField("dateValue", "Date")
+    Dim dateValue As New UIDate("dateValue")
+    dateValue.Label = "Date"
+    If Not form.Add(dateValue) Then Error 5, "Could not add date field"
     dateValue.SelectedValue = "2026-10-03"
-    Dim timeValue As UIFormField
-    Set timeValue = form.AddTimeField("timeValue", "Time")
+    Dim timeValue As New UITime("timeValue")
+    timeValue.Label = "Time"
+    If Not form.Add(timeValue) Then Error 5, "Could not add time field"
     timeValue.SelectedValue = "19:30"
-    Dim dateTimeValue As UIFormField
-    Set dateTimeValue = form.AddDateTimeField("dateTimeValue", "DateTime")
+    Dim dateTimeValue As New UIDateTime("dateTimeValue")
+    dateTimeValue.Label = "DateTime"
+    If Not form.Add(dateTimeValue) Then Error 5, "Could not add datetime field"
     dateTimeValue.SelectedValue = "2026-10-03T19:30"
-    Dim monthValue As UIFormField
-    Set monthValue = form.AddMonthField("monthValue", "Month")
+    Dim monthValue As New UIMonth("monthValue")
+    monthValue.Label = "Month"
+    If Not form.Add(monthValue) Then Error 5, "Could not add month field"
     monthValue.SelectedValue = "2026-10"
-    Dim colorValue As UIFormField
-    Set colorValue = form.AddColorField("colorValue", "Color")
+    Dim colorValue As New UIColor("colorValue")
+    colorValue.Label = "Color"
+    If Not form.Add(colorValue) Then Error 5, "Could not add color field"
     colorValue.SelectedValue = "#336699"
-    Dim notes As UIFormField
-    Set notes = form.AddTextArea("notes", "Notes")
-    Dim secret As UIFormField
-    Set secret = form.AddPasswordField("secret", "Password")
-    Dim quantity As UIFormField
-    Set quantity = form.AddNumberField("quantity", "Quantity")
+    Dim notes As New UITextArea("notes")
+    notes.Label = "Notes"
+    If Not form.Add(notes) Then Error 5, "Could not add notes field"
+    Dim secret As New UIPassword("secret")
+    secret.Label = "Password"
+    If Not form.Add(secret) Then Error 5, "Could not add password field"
+    Dim quantity As New UINumber("quantity")
+    quantity.Label = "Quantity"
+    If Not form.Add(quantity) Then Error 5, "Could not add quantity field"
     quantity.SelectedValue = 3
-    Dim amount As UIFormField
-    Set amount = form.AddDecimalField("amount", "Amount")
+    Dim amount As New UINumber("amount")
+    amount.Label = "Amount"
+    If Not form.Add(amount) Then Error 5, "Could not add amount field"
     amount.SelectedValue = 12.5
-    Dim price As UIFormField
-    Set price = form.AddCurrencyField("price", "Price", "SEK")
+    Dim price As New UINumber("price")
+    price.Label = "Price"
+    If Not form.Add(price) Then Error 5, "Could not add price field"
     price.SelectedValue = 99.95
 
-    Dim localProduct As UIFormField
-    Set localProduct = form.AddAutoCompleteField("localProduct", "Local product", "https://invalid.local/autocomplete")
-    Call form.AddOption("localProduct", "Keyboard")
-    Call form.ClearOptions("localProduct")
+    Dim localProduct As New UIComboBox("localProduct")
+    localProduct.Label = "Local product"
+    If Not form.Add(localProduct) Then Error 5, "Could not add local product field"
+    Call localProduct.AddOption("Keyboard")
+    Call localProduct.ClearOptions()
     Call localProduct.AddOption("Mouse")
-    Call form.SetAutoCompleteProvider("localProduct", "FindLocalProducts")
 
-    Dim map As UIFormField
-    Set map = form.AddMap("map", "Map")
+    Dim map As New UIMap("map")
+    map.Label = "Map"
+    If Not form.Add(map) Then Error 5, "Could not add map"
     map.Source = "https://www.openstreetmap.org/"
-    Dim document As UIFormField
-    Set document = form.AddDocumentViewer("document", "PDF", "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf")
-    Dim youtube As UIFormField
-    Set youtube = form.AddYouTube("youtube", "YouTube", "dQw4w9WgXcQ")
+    Dim document As New UIDocumentViewer("document")
+    document.Label = "PDF"
+    document.Source = "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"
+    If Not form.Add(document) Then Error 5, "Could not add document viewer"
+    Dim youtube As New UIVideo("youtube")
+    youtube.Source = "https://www.youtube.com/embed/dQw4w9WgXcQ"
+    If Not form.Add(youtube) Then Error 5, "Could not add video"
     youtube.RunOnLoad = True
 
     Dim optionsGrid As UIFormGrid
     Set optionsGrid = form.AddGrid("options", 2)
-    Call form.SetFieldGrid("mode", "options")
+    If Not optionsGrid.Add(modeField) Then Error 5, "Could not add mode field to options grid"
+    modeField.Position.Row = 1
+    modeField.Position.Column = 1
+    modeField.Position.ColumnSpan = 2
     Print "ANDROID-COMPONENT-ID=" & form.GetComponentById("mode-select").Id
     Print "ANDROID-COMPONENT-TYPE=" & form.GetComponentById("mode-select").Type
-    Print "ANDROID-COMPONENT-PARENT=" & mode.Parent.Type
-    Print "ANDROID-COMPONENT-PARENT-PARENT=" & mode.Parent.Parent.Type
+    Print "ANDROID-COMPONENT-PARENT=" & modeField.Parent.Type
+    Print "ANDROID-COMPONENT-PARENT-PARENT=" & modeField.Parent.Parent.Type
     Print "ANDROID-COMPONENTS-BY-TYPE=" & UBound(form.GetComponentsByType("Select")) + 1
 
-    Dim camera As UIFormField
-    Set camera = form.AddCameraPreview("camera", "Camera")
-    Dim carousel As UIFormField
-    Set carousel = form.AddCarousel("slides", "assets/slide-1.png", "data:image/png;base64,iVBORw0KGgo=")
-    form.SetCarouselIndex("slides", 0)
-    form.SetCarouselLoop("slides", True)
-    form.SetCarouselAutoAdvance("slides", 3000)
+    Dim camera As New UICameraPreview("camera")
+    camera.Label = "Camera"
+    If Not form.Add(camera) Then Error 5, "Could not add camera preview"
+    Dim carousel As New UICarousel("slides")
+    If Not form.Add(carousel) Then Error 5, "Could not add carousel"
+    Dim slideOne As New XPImage(64, 64, "#336699")
+    Dim slideTwo As New XPImage(64, 64, "#ff9900")
+    carousel.Source = Array(slideOne, slideTwo)
+    carousel.CarouselIndex = 0
+    carousel.CarouselLoop = True
+    carousel.CarouselAutoAdvance = 3000
 
-    Dim audio As UIFormField
-    Set audio = form.AddAudio("audio", "Audio")
+    Dim audio As New UIAudio("audio")
+    If Not form.Add(audio) Then Error 5, "Could not add audio component"
     audio.Source = "assets/intro.mp3"
-    audio.Position = 0
+    audio.PlaybackPosition = 0
     audio.Duration = 120
     audio.Volume = 0.8
     audio.AutoPlay = False
@@ -135,16 +155,14 @@ Sub Main()
     audio.PlaybackRate = 1
     Call audio.Play()
     Call audio.Pause()
-    Call form.PlayMedia("audio")
-    Call form.PauseMedia("audio")
-    Call form.StopMedia("audio")
+    audio.Play()
+    audio.Pause()
 
-    Dim video As UIFormField
-    Set video = form.AddVideo("video", "Video")
+    Dim video As New UIVideo("video")
+    If Not form.Add(video) Then Error 5, "Could not add video component"
     video.Source = "assets/intro.mp4"
-    Call form.PlayMedia("video")
-    Call form.PauseMedia("video")
-    Call form.StopMedia("video")
+    video.Play()
+    video.Pause()
 
     Call Application.Debug.Info("ANDROID-UIFORM-CONTROLS-API=ready")
     result = form.ShowDialog()

@@ -1,0 +1,4 @@
+Sub Main()
+    Dim name As New UIText("name")
+    Call name.AddOption("one")
+End Sub

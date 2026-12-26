@@ -49,7 +49,7 @@ public sealed class BoundCompilationUnitEmitter
                 : BoundMethodEmitter.CSharpType(declaration.Local.Type);
             if (declaration.Local.SemanticType is { RuntimeType: not null } semantic && semantic.RuntimeType == typeof(object) &&
                 !semantic.IsVariant && !semantic.IsObject && !semantic.IsEmpty && !semantic.IsNothing && !semantic.IsNull && !semantic.IsList)
-                type = $"Xp{semantic.Name}";
+                type = BoundMethodEmitter.UserStorageType(semantic);
             type = BoundExpressionEmitter.RuntimeObjectType(declaration.Local.SemanticType?.Name ?? "") ?? type;
             type = BoundMethodEmitter.SemanticStorageType(declaration.Local, type);
             var initialValue = declaration.Local.IsDynamicArray || declaration.Local.Type.IsArray || declaration.Local.Type == typeof(Array) || declaration.Local.SemanticType?.IsArray == true

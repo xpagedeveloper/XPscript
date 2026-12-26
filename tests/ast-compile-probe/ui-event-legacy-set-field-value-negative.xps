@@ -1,0 +1,6 @@
+Sub Handle(ByVal e As UIEventObject)
+    Call e.SetFieldValue("name", "legacy")
+End Sub
+
+Sub Main()
+End Sub

@@ -1,0 +1,4 @@
+Sub Main()
+    Dim lookup As New UIAutoComplete("product")
+    lookup.OnSearch = MissingProducts
+End Sub

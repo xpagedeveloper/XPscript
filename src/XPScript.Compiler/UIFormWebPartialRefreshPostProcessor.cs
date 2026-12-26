@@ -51,7 +51,8 @@ internal sealed class UIFormWebPartialRefreshPostProcessor
         {
             var buttonName = System.Net.WebUtility.HtmlEncode(button.Name);
             var buttonLabel = System.Net.WebUtility.HtmlEncode(button.Label);
-            html.Append("<button type=\"button\" class=\"xpscript-uiform-action\" data-xps-event=\"button:").Append(buttonName).Append("\"");
+            html.Append("<button type=\"button\" class=\"xpscript-uiform-action\" data-xps-event=\"")
+                .Append(button.OnClick.Length > 0 ? "click:" : "button:").Append(buttonName).Append("\"");
             if (!button.Enabled) html.Append(" disabled");
             html.Append(" data-xps-button=\"").Append(buttonName).Append("\"");
             if (button.LayoutColumn > 0)

@@ -1,0 +1,57 @@
+Sub Main()
+    Dim text As New UIText("text")
+    text.OnClick = HandleEvent
+    text.OnDoubleClick = HandleEvent
+    text.OnRightClick = HandleEvent
+    text.OnFocus = HandleEvent
+    text.OnBlur = HandleEvent
+    text.OnChange = HandleEvent
+    text.OnKeyDown = HandleEvent
+    text.OnKeyUp = HandleEvent
+
+    Dim button As New UIButton("button")
+    button.OnClick = HandleEvent
+    button.OnDoubleClick = HandleEvent
+    button.OnRightClick = HandleEvent
+    button.OnFocus = HandleEvent
+    button.OnBlur = HandleEvent
+    button.OnKeyDown = HandleEvent
+    button.OnKeyUp = HandleEvent
+
+    Dim list As New UIListView("list")
+    list.OnClick = HandleEvent
+    list.OnDoubleClick = HandleEvent
+    list.OnRightClick = HandleEvent
+    list.OnFocus = HandleEvent
+    list.OnBlur = HandleEvent
+    list.OnKeyDown = HandleEvent
+    list.OnKeyUp = HandleEvent
+
+    Dim audio As New UIAudio("audio")
+    audio.OnPlay = HandleEvent
+    audio.OnPause = HandleEvent
+    audio.OnEnded = HandleEvent
+    audio.OnError = HandleEvent
+
+    Dim video As New UIVideo("video")
+    video.OnPlay = HandleEvent
+    video.OnPause = HandleEvent
+    video.OnEnded = HandleEvent
+    video.OnError = HandleEvent
+
+    Dim autocomplete As New UIAutoComplete("autocomplete")
+    autocomplete.OnSearch = Search
+    autocomplete.OnChange = HandleEvent
+
+    Dim lookup As New UILookup("lookup")
+    lookup.OnSearch = Search
+    lookup.OnChange = HandleEvent
+End Sub
+
+Sub HandleEvent(evt As UIEventObject)
+End Sub
+
+Function Search(query As String) As XPJsonArray
+    Dim result As New XPJsonArray
+    Set Search = result
+End Function

@@ -1,0 +1,6 @@
+Sub Main()
+    Dim form As New UIForm("Validation owner")
+    Dim code As New UIText("code")
+    Call form.Add(code)
+    Call form.SetRegexValidation("code", "^[A-Z]+$")
+End Sub

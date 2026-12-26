@@ -9,7 +9,8 @@ internal sealed class UIFormAdditionalFieldsPostProcessor
     public string Transform(string generated)
     {
         ArgumentNullException.ThrowIfNull(generated);
-        if (generated.Contains(Sentinel, StringComparison.Ordinal)) return generated;
+        if (generated.Contains(Sentinel, StringComparison.Ordinal))
+            return EnsureRuntimeSupport(generated);
         if (!generated.Contains("internal sealed class XPScriptUIForm", StringComparison.Ordinal) &&
             !generated.Contains("internal sealed partial class XPScriptUIForm", StringComparison.Ordinal)) return generated;
 
@@ -20,31 +21,22 @@ internal sealed class UIFormAdditionalFieldsPostProcessor
         generated = PatchValidation(generated);
         generated = PatchWebRendering(generated);
         generated = PatchDesktopBridge(generated);
-        generated += "\n" + AdditionalRuntime + "\n";
-        return generated;
+        return EnsureRuntimeSupport(generated);
     }
+
+    private static string EnsureRuntimeSupport(string generated) =>
+        generated.Contains("internal static class XPScriptUIAdditionalFieldRuntime", StringComparison.Ordinal)
+            ? generated
+            : generated + "\n" + RuntimeSupportCode + "\n";
 
     private static string InjectFieldMetadata(string generated)
     {
-        const string marker = "    public List<string> Options { get; } = [];";
-        const string replacement = """
-    public List<string> Options { get; } = [];
-    public List<XPScriptUIRemoteOption> RemoteOptions { get; } = [];
-    public string Accept { get; set; } = "";
-    public long MaxFileBytes { get; set; } = 8L * 1024 * 1024;
-    public bool Multiple { get; set; }
-    public string CurrencyCode { get; set; } = "";
-    public string DataSourceUrl { get; set; } = "";
-    public string ValueMember { get; set; } = "value";
-    public string LabelMember { get; set; } = "label";
-""";
-        if (!generated.Contains(marker, StringComparison.Ordinal)) throw new CompilerException("Unable to extend UIForm field metadata.");
-        return generated.Replace(marker, replacement, StringComparison.Ordinal);
+        return generated;
     }
 
     private static string InjectFormMethods(string generated)
     {
-        const string marker = "    public void AddOption(object? name, object? value)";
+        const string marker = "    public object? GetFieldValue(object? name)";
         const string methods = """
     public XPScriptUIField AddFileField(object? name) => AddField(name, name, "FileField");
     public XPScriptUIField AddFileField(object? name, object? label) => AddField(name, label, "FileField");
@@ -96,7 +88,7 @@ internal sealed class UIFormAdditionalFieldsPostProcessor
             foreach (var option in XPScriptUIAdditionalFieldRuntime.LoadOptions(field.DataSourceUrl, field.ValueMember, field.LabelMember))
             {
                 field.RemoteOptions.Add(option);
-                if (!field.Options.Contains(option.Value, StringComparer.Ordinal)) field.Options.Add(option.Value);
+                field.AddOption(option.Label, option.Value);
             }
         return field;
     }
@@ -159,23 +151,29 @@ internal sealed class UIFormAdditionalFieldsPostProcessor
 
     private static string PatchValidation(string generated)
     {
-        generated = generated.Replace(
+        const string methodMarker = "    private void ApplySubmittedValue(";
+        var methodStart = generated.IndexOf(methodMarker, StringComparison.Ordinal);
+        if (methodStart < 0) throw new CompilerException("Unable to locate UIForm submitted-value validation.");
+        var nextMethod = System.Text.RegularExpressions.Regex.Match(
+            generated[(methodStart + methodMarker.Length)..],
+            @"\r?\n    (?:private|internal|public|protected)\s+(?:static\s+)?[^\r\n]+\([^\r\n]*\)\s*(?:\r?\n|\{)");
+        var methodEnd = nextMethod.Success
+            ? methodStart + methodMarker.Length + nextMethod.Index
+            : generated.Length;
+        var method = generated[methodStart..methodEnd];
+        method = method.Replace(
             "if (field.Type is \"TextField\" or \"TextArea\" or \"PasswordField\" or \"EmailField\" or \"UrlField\")",
             "if (field.Type is \"TextField\" or \"TextArea\" or \"PasswordField\" or \"EmailField\" or \"UrlField\" or \"TelField\" or \"RichTextField\")",
             StringComparison.Ordinal);
-        generated = generated.Replace(
+        method = method.Replace(
             "case \"NumberField\":\n            case \"RangeField\":",
             "case \"NumberField\":\n            case \"RangeField\":\n            case \"DecimalField\":\n            case \"CurrencyField\":",
             StringComparison.Ordinal);
-        generated = generated.Replace(
+        method = method.Replace(
             "case \"MonthField\":",
             "case \"WeekField\":\n                if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }\n                if (!XPScriptUIAdditionalFieldRuntime.IsIsoWeek(submitted)) throw new XPScriptRuntimeException(13, $\"UIForm field '{field.Name}' must contain a valid ISO week in yyyy-Www format.\");\n                _data.Set(field.Name, submitted);\n                return;\n            case \"MonthField\":",
             StringComparison.Ordinal);
-        generated = generated.Replace(
-            "case \"Select\":\n            case \"ListBox\":\n            case \"RadioGroup\":",
-            "case \"LookupField\":\n            case \"AutoCompleteField\":\n                if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }\n                if (!field.Options.Contains(submitted, StringComparer.Ordinal)) throw new XPScriptRuntimeException(5, $\"UIForm field '{field.Name}' contains an unsupported lookup value.\");\n                _data.Set(field.Name, submitted);\n                return;\n            case \"Select\":\n            case \"ListBox\":\n            case \"RadioGroup\":",
-            StringComparison.Ordinal);
-        return generated;
+        return generated[..methodStart] + method + generated[methodEnd..];
     }
 
     private static string PatchWebRendering(string generated)
@@ -203,14 +201,6 @@ internal sealed class UIFormAdditionalFieldsPostProcessor
                 case "CurrencyField": html.Append("<div class=\"input-group\"><span class=\"input-group-text\">").Append(System.Net.WebUtility.HtmlEncode(field.CurrencyCode)).Append("</span><input type=\"number\" step=\"0.01\" class=\"form-control\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(required).Append(range).Append("></div>"); break;
                 case "RichTextField": html.Append("<textarea class=\"xpscript-richtext\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(required).Append(length).Append(">").Append(value).Append("</textarea>"); break;
                 case "MultiSelect":
-                    var multiSelected = ReadSelectedValues(field.Name);
-                    html.Append("<select multiple id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(required).Append(">");
-                    foreach (var option in field.Options) { var eo = System.Net.WebUtility.HtmlEncode(option); html.Append("<option value=\"").Append(eo).Append("\""); if (multiSelected.Contains(option, StringComparer.Ordinal)) html.Append(" selected"); html.Append(">").Append(eo).Append("</option>"); }
-                    html.Append("</select>"); break;
-                case "CheckBoxGroup":
-                    var checkedItems = ReadSelectedValues(field.Name);
-                    foreach (var option in field.Options) { var eo = System.Net.WebUtility.HtmlEncode(option); html.Append("<label class=\"form-check\"><input class=\"form-check-input\" type=\"checkbox\" name=\"").Append(name).Append("\" value=\"").Append(eo).Append("\""); if (checkedItems.Contains(option, StringComparer.Ordinal)) html.Append(" checked"); html.Append(required).Append("><span class=\"form-check-label\">").Append(eo).Append("</span></label>"); }
-                    break;
                 case "LookupField":
                     html.Append("<select id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(required).Append(">"); if (!field.Required) html.Append("<option value=\"\"></option>"); foreach (var option in field.RemoteOptions) { var ev = System.Net.WebUtility.HtmlEncode(option.Value); var el = System.Net.WebUtility.HtmlEncode(option.Label); html.Append("<option value=\"").Append(ev).Append("\""); if (option.Value == GetFieldValueString(field.Name)) html.Append(" selected"); html.Append(">").Append(el).Append("</option>"); } html.Append("</select>"); break;
                 case "AutoCompleteField":
@@ -252,7 +242,7 @@ internal sealed class UIFormAdditionalFieldsPostProcessor
         return generated;
     }
 
-    private const string AdditionalRuntime = """
+    internal const string RuntimeSupportCode = """
 internal sealed record XPScriptUIRemoteOption(string Value, string Label);
 
 internal static class XPScriptUIAdditionalFieldRuntime
@@ -317,10 +307,11 @@ internal static class XPScriptUIAdditionalFieldRuntime
         "MultiSelect" or "CheckBoxGroup" => "MultiListBox",
         "DecimalField" or "CurrencyField" => "NumberField",
         "RichTextField" => "TextArea",
-        "LookupField" or "AutoCompleteField" => "Select",
+        "LookupField" => "Select",
         "FileField" or "TelField" or "WeekField" => "TextField",
         _ => type
     };
 }
 """;
 }
+

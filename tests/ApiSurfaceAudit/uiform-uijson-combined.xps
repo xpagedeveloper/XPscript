@@ -2,56 +2,65 @@ Option Declare
 
 Sub Main()
     Dim form As New UIForm("Customer")
-    Dim list As New UIListView("Customers")
+    Dim emailField As New UIEmail("email")
+    Dim numberField As New UINumber("age")
+    Dim dateField As New UIDate("birthday")
+    Dim selectField As New UIComboBox("country")
+    Dim checkField As New UICheckBox("active")
+    Dim list As New UIListView("customers")
+    list.Id = "customers"
     Dim json As New XPJsonObject
     Dim rows As New XPJsonArray
-    Dim item As New XPJsonObject
+    Dim listItem As New XPJsonObject
     Dim secondItem As New XPJsonObject
     Dim selected As XPJsonObject
-    Dim emailField As UIFormField
-    Dim numberField As UIFormField
-    Dim dateField As UIFormField
-    Dim selectField As UIFormField
-    Dim checkField As UIFormField
-
-    Call item.Set("id", 1)
-    Call item.Set("name", "Ada")
-    Call rows.Add(item)
+    Call json.Set("name", "Ada")
+    Call form.BindData(json)
+    Dim nameField As New UIText("name")
+    nameField.Label = "Name"
+    emailField.Label = "Email address"
+    numberField.Label = "Age"
+    dateField.Label = "Birthday"
+    selectField.Label = "Country"
+    checkField.Label = "Active"
+    Call form.Add(nameField)
+    Call form.Add(emailField)
+    Call form.Add(numberField)
+    Call form.Add(dateField)
+    Call form.Add(selectField)
+    Call form.Add(checkField)
+    Call listItem.Set("id", 1)
+    Call listItem.Set("name", "Ada")
+    Call rows.Add(listItem)
     Call secondItem.Set("id", 2)
     Call secondItem.Set("name", "Grace")
     Call rows.Add(secondItem)
-    Call json.Set("name", "Ada")
-    Call form.BindData(json)
-    Call form.AddTextField("name", "Name")
-    Set emailField = form.AddEmailField("email", "Email address")
-    Set numberField = form.AddNumberField("age", "Age")
-    Set dateField = form.AddDateField("birthday", "Birthday")
-    Set selectField = form.AddSelect("country", "Country")
-    Set checkField = form.AddCheckBox("active", "Active")
-    Call form.SetRequired("email", True)
-    Call form.SetLength("email", 3, 80)
-    Call form.SetNumberRange("age", 0, 130)
+    list.Data = rows
+    Call list.AddColumn("name", "Name")
+    Call list.AddColumn("id", "ID")
+    Call list.SetColumnLabel("id", "Customer ID")
+    Call list.SetColumnWidth("id", 80)
+    list.KeyField = "id"
+    Call list.SetSortable(True)
+    Call list.SetFilterEnabled(True)
+    list.MultiSelect = True
+    If Not form.Add(list) Then Error 9921, "UIListView should attach as a component"
+    emailField.Required = True
+    emailField.MinLength = 3
+    emailField.MaxLength = 80
+    Call numberField.SetNumberRange(0, 130)
     Call selectField.AddOption("SE")
     Call selectField.AddOption("US")
     selectField.SelectedValue = "US"
-    Call form.SetFieldPlaceholder("email", "name@example.com")
-    Call form.SetFieldTooltip("email", "Work email")
-    If form.FieldCount <> 6 Then Error 9914, "UIForm field count mismatch"
+    emailField.Placeholder = "name@example.com"
+    emailField.Tooltip = "Work email"
+    If list.Parent.Type <> "UIForm" Or form.GetComponentById("customers").Type <> "ListView" Then Error 9924, "UIListView component registration mismatch"
     If emailField.Type <> "EmailField" Or emailField.Label <> "Email address" Then Error 9915, "UIForm email field shape mismatch"
     If Not emailField.Required Or emailField.MinLength <> 3 Or emailField.MaxLength <> 80 Then Error 9916, "UIForm text validation metadata mismatch"
     If emailField.Placeholder <> "name@example.com" Or emailField.Tooltip <> "Work email" Then Error 9917, "UIForm placeholder/tooltip metadata mismatch"
     If numberField.Type <> "NumberField" Or numberField.Minimum <> 0 Or numberField.Maximum <> 130 Then Error 9918, "UIForm numeric range metadata mismatch"
     If dateField.Type <> "DateField" Or checkField.Type <> "CheckBox" Then Error 9919, "UIForm field family selection mismatch"
     If selectField.Type <> "Select" Or selectField.SelectedValue <> "US" Then Error 9920, "UIForm select option/selection mismatch"
-    Call form.SetValidationSchema(XPJsonSchema.Parse("{""type"":""object""}"))
-    Call list.BindData(rows)
-    Call list.AddColumn("name", "Name")
-    Call list.AddColumn("id", "ID")
-    Call list.SetColumnLabel("id", "Customer ID")
-    Call list.SetColumnWidth("id", 80)
-    Call list.SetKeyField("id")
-    Call list.SetSortable(True)
-    Call list.SetFilterEnabled(True)
     If list.RowCount <> 2 Then Error 9901, "UIListView/XPJson row count failed"
     If list.ColumnCount <> 2 Then Error 9902, "UIListView column count failed"
     If list.GetRowValueString(1, "name") <> "Grace" Then Error 9903, "UIListView row value failed"
@@ -59,7 +68,7 @@ Sub Main()
     If list.SelectedIndex <> 1 Then Error 9904, "UIListView selected index failed"
     If list.GetSelectedValueString("name") <> "Grace" Then Error 9905, "UIListView selected value failed"
     If list.GetSelectedKey() <> "2" Then Error 9906, "UIListView selected key failed"
-    selected = list.GetSelectedRow()
+    Set selected = list.GetSelectedRow()
     If selected.Get("name") <> "Grace" Then Error 9907, "UIListView selected row failed"
     Call list.ClearSelection()
     If list.SelectedIndex <> -1 Then Error 9908, "UIListView clear selection failed"
@@ -70,6 +79,8 @@ Sub Main()
     If list.GetRowValueString(0, "name") <> "Grace" Then Error 9911, "UIListView row removal identity failed"
     If Not list.Sortable Then Error 9912, "UIListView sortable property failed"
     If Not list.FilterEnabled Then Error 9913, "UIListView filter property failed"
+    Call form.SetValidationSchema(XPJsonSchema.Parse("{""type"":""object""}"))
     If form.GetFieldValueString("name") <> "Ada" Then Error 9902, "UIForm/XPJson relation failed"
     Print "UIFORM_UILISTVIEW_XPJSON_COMBINED=OK rows=2 selection=1 removal=1 columns=2 fields=6 controls=5"
 End Sub
+

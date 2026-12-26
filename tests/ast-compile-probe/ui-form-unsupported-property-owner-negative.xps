@@ -1,0 +1,4 @@
+Sub Main()
+    Dim passwordField As New UIEmail("email")
+    passwordField.Password = True
+End Sub

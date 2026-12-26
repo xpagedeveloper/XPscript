@@ -4,6 +4,10 @@
 Sub Main()
     Dim data As New XPJsonObject
     Dim form As New UIForm("Layout and reactive example", 760, 520, True)
+    Dim cityField As UIComboBox
+    Dim countryField As New UIComboBox("country")
+    Dim nameField As New UIText("name")
+    Dim emailField As New UIEmail("email")
     Dim result As String
 
     Call data.Set("country", "SE")
@@ -12,27 +16,41 @@ Sub Main()
     Call data.Set("email", "kalle@example.com")
     Call form.BindData(data)
 
-    Call form.SetGridColumns(12)
+    Dim defaultGrid As UIFormGrid
+    Set defaultGrid = form.AddGridColumns(12)
 
-    Call form.AddTextField("name", "Name")
-    Call form.AddEmailField("email", "Email")
-    Call form.AddSelect("country", "Country")
-    Call form.AddSelect("city", "City")
+    nameField.Label = "Name"
+    emailField.Label = "Email"
+    countryField.Label = "Country"
+    Set cityField = New UIComboBox("city")
+    cityField.Label = "City"
+    If Not form.Add(nameField) Then Error 5, "Could not add name field"
+    If Not form.Add(emailField) Then Error 5, "Could not add email field"
+    If Not form.Add(countryField) Then Error 5, "Could not add country field"
+    If Not form.Add(cityField) Then Error 5, "Could not add city field"
 
-    Call form.AddOption("country", "SE")
-    Call form.AddOption("country", "NO")
-    Call form.AddOption("country", "DK")
+    Call countryField.AddOption( "SE")
+    Call countryField.AddOption( "NO")
+    Call countryField.AddOption( "DK")
 
-    Call form.AddOption("city", "Stockholm")
-    Call form.AddOption("city", "Göteborg")
+    Call cityField.AddOption( "Stockholm")
+    Call cityField.AddOption( "Göteborg")
 
-    Call form.SetFieldPosition("name", 1, 1, 6, 1)
-    Call form.SetFieldPosition("email", 1, 7, 6, 1)
-    Call form.SetFieldPosition("country", 2, 1, 6, 1)
-    Call form.SetFieldPosition("city", 2, 7, 6, 1)
+    nameField.Position.Row = 1
+    nameField.Position.Column = 1
+    nameField.Position.ColumnSpan = 6
+    emailField.Position.Row = 1
+    emailField.Position.Column = 7
+    emailField.Position.ColumnSpan = 6
+    countryField.Position.Row = 2
+    countryField.Position.Column = 1
+    countryField.Position.ColumnSpan = 6
+    cityField.Position.Row = 2
+    cityField.Position.Column = 7
+    cityField.Position.ColumnSpan = 6
 
-    Call form.SetFieldRegion("city", "cityRegion")
-    Call form.SetRefreshOnChange("country", "cityRegion", "RefreshCities")
+    cityField.RegionId = "cityRegion"
+    countryField.SetRefreshOnChange("cityRegion", "RefreshCities")
 
     result = form.ShowDialog()
     Print "RESULT=" & result

@@ -16,7 +16,7 @@ public sealed record DesktopFormField(
     int? MaxLength,
     decimal? Minimum,
     decimal? Maximum,
-    IReadOnlyList<string> Options)
+    IReadOnlyList<DesktopFormOption> Options)
 {
     public string Id { get; init; } = string.Empty;
     public string ParentId { get; init; } = string.Empty;
@@ -24,10 +24,25 @@ public sealed record DesktopFormField(
     public int LayoutColumn { get; init; }
     public int ColumnSpan { get; init; } = 1;
     public int RowSpan { get; init; } = 1;
+    public int SiblingIndex { get; init; }
     public string RegionId { get; init; } = string.Empty;
     public string RefreshTargetRegion { get; init; } = string.Empty;
     public string RefreshHandler { get; init; } = string.Empty;
     public string OnChangeHandler { get; init; } = string.Empty;
+    public bool ChangeCallback { get; init; }
+    public IReadOnlyList<string> Values { get; init; } = Array.Empty<string>();
+    public string OnSearchHandler { get; init; } = string.Empty;
+    public string OnClick { get; init; } = string.Empty;
+    public string OnDoubleClick { get; init; } = string.Empty;
+    public string OnRightClick { get; init; } = string.Empty;
+    public string OnFocus { get; init; } = string.Empty;
+    public string OnBlur { get; init; } = string.Empty;
+    public string OnKeyDown { get; init; } = string.Empty;
+    public string OnKeyUp { get; init; } = string.Empty;
+    public string OnPlay { get; init; } = string.Empty;
+    public string OnPause { get; init; } = string.Empty;
+    public string OnEnded { get; init; } = string.Empty;
+    public string OnError { get; init; } = string.Empty;
     public bool Visible { get; init; } = true;
     public bool Enabled { get; init; } = true;
     public bool ReadOnly { get; init; }
@@ -38,6 +53,10 @@ public sealed record DesktopFormField(
     public double? FontSize { get; init; }
     public string Placeholder { get; init; } = string.Empty;
     public string Tooltip { get; init; } = string.Empty;
+    public bool Password { get; init; }
+    public IReadOnlyList<string> ListViewColumns { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<JsonElement> ListViewRows { get; init; } = Array.Empty<JsonElement>();
+    public bool MultiSelect { get; init; }
     public string TabName { get; init; } = string.Empty;
     public string GridName { get; init; } = string.Empty;
     public string RegexPattern { get; init; } = string.Empty;
@@ -49,7 +68,6 @@ public sealed record DesktopFormField(
     public string DateTimeMaximum { get; init; } = string.Empty;
     public string MonthMinimum { get; init; } = string.Empty;
     public string MonthMaximum { get; init; } = string.Empty;
-    public IReadOnlyList<string> Values { get; init; } = Array.Empty<string>();
     public string ImageSource { get; init; } = string.Empty;
     public string ImageAltText { get; init; } = string.Empty;
     public string ImageCertificateValidation { get; init; } = "Strict";
@@ -84,6 +102,8 @@ public sealed record DesktopFormField(
     public bool? ActivityRunning { get; init; }
 }
 
+public sealed record DesktopFormOption(string Tag, string Value);
+
 public sealed record DesktopFormButton(
     string Name,
     string Label,
@@ -96,6 +116,16 @@ public sealed record DesktopFormButton(
     bool Enabled)
 {
     public string Result { get; init; } = string.Empty;
+    public string Id { get; init; } = string.Empty;
+    public string ParentId { get; init; } = string.Empty;
+    public int SiblingIndex { get; init; }
+    public string OnClick { get; init; } = string.Empty;
+    public string OnDoubleClick { get; init; } = string.Empty;
+    public string OnRightClick { get; init; } = string.Empty;
+    public string OnFocus { get; init; } = string.Empty;
+    public string OnBlur { get; init; } = string.Empty;
+    public string OnKeyDown { get; init; } = string.Empty;
+    public string OnKeyUp { get; init; } = string.Empty;
     public double CornerRadius { get; init; }
     public double? Width { get; init; }
     public double? Height { get; init; }
@@ -104,7 +134,18 @@ public sealed record DesktopFormButton(
 }
 
 public sealed record DesktopFormTab(string Name, string Label, string Background = "", string FontColor = "", string Font = "", double FontSize = 16, bool Bold = false, string SelectedBackground = "", string SelectedFontColor = "", string SelectedFont = "", double SelectedFontSize = 16, bool SelectedBold = false);
-public sealed record DesktopFormGrid(string Name, int Columns, string TabName);
+public sealed record DesktopFormGrid(string Name, int Columns, string TabName)
+{
+    public string Id { get; init; } = string.Empty;
+    public string ParentId { get; init; } = string.Empty;
+    public int LayoutRow { get; init; }
+    public int LayoutColumn { get; init; }
+    public int ColumnSpan { get; init; } = 1;
+    public int RowSpan { get; init; } = 1;
+    public int SiblingIndex { get; init; }
+    public bool Enabled { get; init; } = true;
+    public bool Visible { get; init; } = true;
+}
 
 public sealed record DesktopFormRequest(
     string Title,
@@ -173,7 +214,7 @@ public static class XpsUIDesktopRuntimeBridge
                 Label = "────────────────────────────────────────",
                 Required = false,
                 ReadOnly = true,
-                Options = Array.Empty<string>()
+                Options = Array.Empty<DesktopFormOption>()
             },
             "Spacer" => field with
             {
@@ -181,7 +222,7 @@ public static class XpsUIDesktopRuntimeBridge
                 Label = string.Empty,
                 Required = false,
                 ReadOnly = true,
-                Options = Array.Empty<string>()
+                Options = Array.Empty<DesktopFormOption>()
             },
             "Image" => field with
             {

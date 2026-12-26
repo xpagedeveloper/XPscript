@@ -7,6 +7,16 @@ Sub Main()
     Dim data As New XPJsonObject
     Dim selected As New XPJsonArray
     Dim form As New UIForm("Extended fields")
+    Dim attachment As New UIFile("attachment")
+    Dim roles As New UIMultiSelect("roles")
+    Dim features As New UICheckBoxGroup("features")
+    Dim phone As New UITel("phone")
+    Dim week As New UIWeek("week")
+    Dim amount As New UIDecimal("amount")
+    Dim price As New UICurrency("price")
+    Dim description As New UIRichText("description")
+    Dim customer As New UILookup("customerId")
+    Dim product As New UIAutoComplete("productId")
 
     Call selected.Add("admin")
     Call selected.Add("editor")
@@ -16,30 +26,44 @@ Sub Main()
     Call data.Set("week", "2026-W34")
     Call form.BindData(data)
 
-    Call form.AddFileField("attachment", "Attachment")
-    Call form.SetFileOptions("attachment", ".pdf,image/*", 8388608, True)
+    attachment.Label = "Attachment"
+    Call form.Add(attachment)
+    attachment.SetFileOptions(".pdf,image/*", 8388608, True)
+    If attachment.Accept <> ".pdf,image/*" Or attachment.MaxFileBytes <> 8388608 Or Not attachment.Multiple Then Error 5, "UIFile options should remain on the component"
 
-    Call form.AddMultiSelect("roles", "Roles")
-    Call form.AddOption("roles", "admin")
-    Call form.AddOption("roles", "editor")
-    Call form.AddOption("roles", "user")
+    roles.Label = "Roles"
+    Call form.Add(roles)
+    Call roles.AddOption("admin")
+    Call roles.AddOption("editor")
+    Call roles.AddOption("user")
 
-    Call form.AddCheckBoxGroup("features", "Features")
-    Call form.AddOption("features", "api")
-    Call form.AddOption("features", "reports")
+    features.Label = "Features"
+    Call form.Add(features)
+    Call features.AddOption("api")
+    Call features.AddOption("reports")
 
-    Call form.AddTelField("phone", "Phone")
-    Call form.SetLength("phone", 0, 64)
-    Call form.AddWeekField("week", "Week")
-    Call form.AddDecimalField("amount", "Amount")
-    Call form.SetNumberRange("amount", -1000000, 1000000)
-    Call form.AddCurrencyField("price", "Price", "SEK")
-    Call form.SetNumberRange("price", 0, 1000000)
-    Call form.AddRichTextField("description", "Description")
-    Call form.SetLength("description", 0, 100000)
+    phone.Label = "Phone"
+    phone.MinLength = 0
+    phone.MaxLength = 64
+    Call form.Add(phone)
+    week.Label = "Week"
+    Call form.Add(week)
+    amount.Label = "Amount"
+    Call amount.SetNumberRange(-1000000, 1000000)
+    Call form.Add(amount)
+    price.Label = "Price"
+    price.CurrencyCode = "SEK"
+    Call price.SetNumberRange(0, 1000000)
+    Call form.Add(price)
+    description.Label = "Description"
+    description.MinLength = 0
+    description.MaxLength = 100000
+    Call form.Add(description)
 
-    Call form.AddLookupField("customerId", "Customer", "http://127.0.0.1:18083/lookup", "id", "name")
-    Call form.AddAutoCompleteField("productId", "Product", "http://127.0.0.1:18083/lookup", "id", "name")
+    customer.Label = "Customer"
+    Call form.Add(customer)
+    product.Label = "Product"
+    Call form.Add(product)
 
     Print "FIELD_COUNT=" & CStr(form.FieldCount)
     Print "ROLE_COUNT=" & CStr(form.GetFieldValues("roles").Count)

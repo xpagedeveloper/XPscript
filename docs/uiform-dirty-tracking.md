@@ -11,13 +11,14 @@ Dim form As New UIForm("Customer")
 Dim data As New XPJsonObject
 
 Call data.Set("name", "Alice")
-Call form.AddTextField("name", "Name")
+Dim name As New UIText("name")
+Call form.Add(name)
 Call form.BindData(data)
 
 Print CStr(form.IsDirty)
 ' False
 
-Call form.SetFieldValue("name", "Bob")
+form.GetField("name").SelectedValue = "Bob"
 Print CStr(form.IsDirty)
 ' True
 ```
@@ -29,7 +30,7 @@ Setting a field to its existing value does not make the form dirty. If a changed
 `DirtyFields` returns a `XPJsonArray` containing the names of form fields whose current values differ from the baseline.
 
 ```xpscript
-Call form.SetFieldValue("name", "Bob")
+form.GetField("name").SelectedValue = "Bob"
 
 Print CStr(form.DirtyFields.Count)
 ' 1
@@ -63,10 +64,11 @@ Dim http As New XPHttpClient
 Dim response As XPHttpResponse
 Dim form As New UIForm("Customer")
 
-Call form.AddTextField("name", "Name")
+Dim name As New UIText("name")
+Call form.Add(name)
 Call http.LoadForm(form, "https://api.example.com/customers/42")
 
-Call form.SetFieldValue("name", "New name")
+form.GetField("name").SelectedValue = "New name"
 
 If form.IsDirty Then
     Set response = http.PutForm(form, "https://api.example.com/customers/42")

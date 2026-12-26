@@ -12,6 +12,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 
 namespace XPScript.UI.Desktop;
 
@@ -22,6 +24,13 @@ public static class DesktopFormHost
     private static Window? _testWindow;
 
     internal static Window? GetWindowForTests() => _testWindow;
+
+    internal static int ListViewRowIndexAt(ListBox list, Point position)
+    {
+        foreach (var item in list.GetVisualDescendants().OfType<ListBoxItem>())
+            if (item.Bounds.Contains(position)) return list.IndexFromContainer(item);
+        return -1;
+    }
 
     public static string ShowDialog(string requestJson) => ShowDialog(requestJson, null);
 
@@ -60,6 +69,7 @@ public static class DesktopFormHost
         var fieldLabels = new Dictionary<string, TextBlock>(StringComparer.OrdinalIgnoreCase);
         var fieldValidationTexts = new Dictionary<string, TextBlock>(StringComparer.OrdinalIgnoreCase);
         var containerContents = new Dictionary<string, StackPanel>(StringComparer.OrdinalIgnoreCase);
+        var gridContents = new Dictionary<string, Grid>(StringComparer.OrdinalIgnoreCase);
         var currentValidationErrors = request.Fields.ToDictionary(field => field.Name, field => field.ValidationError.Length > 0 ? field.ValidationError : field.SchemaValidationError, StringComparer.OrdinalIgnoreCase);
         var optionOverrides = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         var customButtons = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
@@ -70,7 +80,20 @@ public static class DesktopFormHost
         var fieldsGrid = CreateFieldsGrid(request.GridColumns);
         var validationText = new TextBlock { IsVisible = false, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Red };
 
-        var automaticRow = 0;
+        var gridPanels = new Dictionary<string, StackPanel>(StringComparer.OrdinalIgnoreCase);
+        var gridChildControls = new Dictionary<string, List<(int Order, Control Control, int Row, int Column, int ColumnSpan, int RowSpan)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var definition in request.Grids)
+        {
+            var explicitGrid = CreateFieldsGrid(definition.Columns);
+            var gridId = definition.Id.Length > 0 ? definition.Id : definition.Name;
+            gridContents[gridId] = explicitGrid;
+            gridChildControls[gridId] = [];
+            var gridPanel = new StackPanel { Spacing = 4, Margin = new Thickness(4), IsEnabled = definition.Enabled, IsVisible = definition.Visible };
+            gridPanels[gridId] = gridPanel;
+            gridPanel.Children.Add(explicitGrid);
+        }
+
+        var rootComponents = new List<(int Order, Control Control, int Row, int Column, int ColumnSpan, int RowSpan)>();
         foreach (var field in request.Fields)
         {
             if (field.Type.Equals("HiddenField", StringComparison.OrdinalIgnoreCase)) continue;
@@ -116,16 +139,40 @@ public static class DesktopFormHost
                 continue;
             }
 
-            var row = field.LayoutRow > 0 ? field.LayoutRow - 1 : automaticRow++;
+            if (field.ParentId.Length > 0 && gridContents.TryGetValue(field.ParentId, out var parentGrid))
+            {
+                var rowInGrid = field.LayoutRow > 0 ? field.LayoutRow - 1 : -1;
+                var columnInGrid = field.LayoutColumn > 0 ? field.LayoutColumn - 1 : 0;
+                var columnSpanInGrid = field.LayoutColumn > 0 ? Math.Max(1, field.ColumnSpan) : Math.Max(1, parentGrid.ColumnDefinitions.Count);
+                gridChildControls[field.ParentId].Add((field.SiblingIndex, fieldPanel, rowInGrid, columnInGrid, columnSpanInGrid, Math.Max(1, field.RowSpan)));
+                continue;
+            }
+
+            var row = field.LayoutRow > 0 ? field.LayoutRow - 1 : -1;
             var column = field.LayoutColumn > 0 ? field.LayoutColumn - 1 : 0;
             var columnSpan = field.LayoutColumn > 0 ? Math.Max(1, field.ColumnSpan) : Math.Max(1, request.GridColumns);
-            var rowSpan = Math.Max(1, field.RowSpan);
-            EnsureRows(fieldsGrid, row + rowSpan);
-            Grid.SetRow(fieldPanel, row);
-            Grid.SetColumn(fieldPanel, column);
-            Grid.SetColumnSpan(fieldPanel, columnSpan);
-            Grid.SetRowSpan(fieldPanel, rowSpan);
-            fieldsGrid.Children.Add(fieldPanel);
+            rootComponents.Add((field.SiblingIndex, fieldPanel, row, column, columnSpan, Math.Max(1, field.RowSpan)));
+        }
+
+        foreach (var definition in request.Grids)
+        {
+            var gridId = definition.Id.Length > 0 ? definition.Id : definition.Name;
+            var gridPanel = gridPanels[gridId];
+            if (definition.ParentId.Length > 0 && containerContents.TryGetValue(definition.ParentId, out var parentContainer))
+                parentContainer.Children.Add(gridPanel);
+            else if (definition.ParentId.Length > 0 && gridContents.TryGetValue(definition.ParentId, out var parentExplicitGrid))
+            {
+                var span = definition.LayoutColumn > 0 ? Math.Max(1, definition.ColumnSpan) : Math.Max(1, parentExplicitGrid.ColumnDefinitions.Count);
+                gridChildControls[definition.ParentId].Add((definition.SiblingIndex, gridPanel, definition.LayoutRow - 1,
+                    Math.Max(0, definition.LayoutColumn - 1), span, Math.Max(1, definition.RowSpan)));
+            }
+            else
+            {
+                var row = definition.LayoutRow > 0 ? definition.LayoutRow - 1 : -1;
+                var column = definition.LayoutColumn > 0 ? definition.LayoutColumn - 1 : 0;
+                var columnSpan = definition.LayoutColumn > 0 ? Math.Max(1, definition.ColumnSpan) : Math.Max(1, request.GridColumns);
+                rootComponents.Add((definition.SiblingIndex, gridPanel, row, column, columnSpan, Math.Max(1, definition.RowSpan)));
+            }
         }
 
         if (request.Tabs.Count == 0)
@@ -268,9 +315,11 @@ public static class DesktopFormHost
                     }
 
                     var options = state.TryGetProperty("options", out var optionsElement) && optionsElement.ValueKind == JsonValueKind.Array
-                        ? optionsElement.EnumerateArray().Select(item => item.GetString() ?? string.Empty).ToArray()
-                        : Array.Empty<string>();
-                    if (definition.Type is "Select" or "RadioGroup" or "ListBox" or "MultiListBox") optionOverrides[name] = options;
+                        ? optionsElement.EnumerateArray().Select(item => item.ValueKind == JsonValueKind.Object
+                            ? new DesktopFormOption(item.TryGetProperty("tag", out var tag) ? tag.GetString() ?? string.Empty : string.Empty, item.TryGetProperty("value", out var optionValue) ? optionValue.GetString() ?? string.Empty : string.Empty)
+                            : new DesktopFormOption(item.GetString() ?? string.Empty, item.GetString() ?? string.Empty)).ToArray()
+                        : Array.Empty<DesktopFormOption>();
+                    if (definition.Type is "Select" or "RadioGroup" or "ListBox" or "MultiListBox" or "MultiSelect" or "CheckBoxGroup" or "LookupField" or "AutoCompleteField") optionOverrides[name] = options.Select(option => option.Value).ToArray();
                     var value = state.TryGetProperty("value", out var valueElement) && valueElement.ValueKind != JsonValueKind.Null ? valueElement.ToString() : null;
                     var selectedValues = state.TryGetProperty("values", out var valuesElement) && valuesElement.ValueKind == JsonValueKind.Array
                         ? valuesElement.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString() ?? string.Empty).ToArray()
@@ -288,6 +337,18 @@ public static class DesktopFormHost
                     if (state.TryGetProperty("label", out var label)) button.Content = label.GetString() ?? string.Empty;
                     if (state.TryGetProperty("visible", out var visible)) button.IsVisible = visible.ValueKind != JsonValueKind.False;
                     if (state.TryGetProperty("enabled", out var enabled)) button.IsEnabled = enabled.ValueKind != JsonValueKind.False;
+                }
+            }
+
+            if (root.TryGetProperty("grids", out var grids) && grids.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var state in grids.EnumerateArray())
+                {
+                    if (!state.TryGetProperty("id", out var idElement)) continue;
+                    var id = idElement.GetString() ?? string.Empty;
+                    if (!gridPanels.TryGetValue(id, out var panel)) continue;
+                    if (state.TryGetProperty("enabled", out var enabled)) panel.IsEnabled = enabled.ValueKind != JsonValueKind.False;
+                    if (state.TryGetProperty("visible", out var visible)) panel.IsVisible = visible.ValueKind != JsonValueKind.False;
                 }
             }
 
@@ -310,15 +371,19 @@ public static class DesktopFormHost
             }
         }
 
-        void TriggerEvent(string token, DesktopFormField? sourceField = null, Control? sourceEditor = null)
+        void TriggerEvent(string token, DesktopFormField? sourceField = null, Control? sourceEditor = null, string? eventValue = null)
         {
             if (eventCallback is null || eventInProgress) return;
             try
             {
                 eventInProgress = true;
-                var value = token.StartsWith("button:", StringComparison.OrdinalIgnoreCase)
-                    ? SerializeCurrentEditorState()
-                    : sourceField is null || sourceEditor is null ? string.Empty : ReadEditorEventValue(sourceField, sourceEditor);
+                var separator = token.IndexOf(':');
+                var eventType = separator > 0 ? token[..separator] : string.Empty;
+                var value = eventValue ?? (eventType.Equals("keydown", StringComparison.OrdinalIgnoreCase) || eventType.Equals("keyup", StringComparison.OrdinalIgnoreCase)
+                    ? string.Empty
+                    : token.StartsWith("button:", StringComparison.OrdinalIgnoreCase)
+                        ? SerializeCurrentEditorState()
+                        : sourceField is null || sourceEditor is null ? string.Empty : ReadEditorEventValue(sourceField, sourceEditor));
                 ApplyStatePatch(eventCallback(token, value));
                 validationText.IsVisible = false;
             }
@@ -333,20 +398,113 @@ public static class DesktopFormHost
             }
         }
 
+        void WireEvents(Control control, string name, Func<string, bool> configured, DesktopFormField? field = null)
+        {
+            if (configured("click")) control.AddHandler(InputElement.TappedEvent, (_, _) => TriggerEvent("click:" + name, field, control));
+            if (configured("doubleclick")) control.AddHandler(InputElement.DoubleTappedEvent, (_, _) => TriggerEvent("doubleclick:" + name, field, control));
+            if (configured("rightclick")) control.AddHandler(InputElement.PointerReleasedEvent, (_, args) => { if (args.InitialPressMouseButton == MouseButton.Right) TriggerEvent("rightclick:" + name, field, control); });
+            if (configured("focus")) control.GotFocus += (_, _) => TriggerEvent("focus:" + name, field, control);
+            if (configured("blur")) control.LostFocus += (_, _) => TriggerEvent("blur:" + name, field, control);
+            if (configured("keydown")) control.AddHandler(InputElement.KeyDownEvent, (_, args) => TriggerEvent("keydown:" + name, field, control, JsonSerializer.Serialize(new { key = string.IsNullOrEmpty(args.KeySymbol) ? args.Key.ToString() : args.KeySymbol, code = args.PhysicalKey switch { >= PhysicalKey.A and <= PhysicalKey.Z => "Key" + args.PhysicalKey, >= PhysicalKey.Digit0 and <= PhysicalKey.Digit9 => args.PhysicalKey.ToString(), _ => args.PhysicalKey.ToString() }, altKey = args.KeyModifiers.HasFlag(KeyModifiers.Alt), ctrlKey = args.KeyModifiers.HasFlag(KeyModifiers.Control), shiftKey = args.KeyModifiers.HasFlag(KeyModifiers.Shift), metaKey = args.KeyModifiers.HasFlag(KeyModifiers.Meta) })));
+            if (configured("keyup")) control.AddHandler(InputElement.KeyUpEvent, (_, args) => TriggerEvent("keyup:" + name, field, control, JsonSerializer.Serialize(new { key = string.IsNullOrEmpty(args.KeySymbol) ? args.Key.ToString() : args.KeySymbol, code = args.PhysicalKey switch { >= PhysicalKey.A and <= PhysicalKey.Z => "Key" + args.PhysicalKey, >= PhysicalKey.Digit0 and <= PhysicalKey.Digit9 => args.PhysicalKey.ToString(), _ => args.PhysicalKey.ToString() }, altKey = args.KeyModifiers.HasFlag(KeyModifiers.Alt), ctrlKey = args.KeyModifiers.HasFlag(KeyModifiers.Control), shiftKey = args.KeyModifiers.HasFlag(KeyModifiers.Shift), metaKey = args.KeyModifiers.HasFlag(KeyModifiers.Meta) })));
+        }
+
+        foreach (var mediaField in request.Fields.Where(field => field.Type is "Audio" or "Video" && field.OnPlay.Length + field.OnPause.Length + field.OnEnded.Length + field.OnError.Length > 0))
+        {
+            if (DesktopWebViewHost.GetForTests(request.InstanceId, mediaField.Name) is not { } mediaView) continue;
+            mediaView.WebMessageReceived += (_, args) =>
+            {
+                if (DesktopMediaHost.TryReadEvent(args.Body, mediaField.Name, out var eventName, out var eventValue))
+                {
+                    var configured = eventName switch
+                    {
+                        "play" => mediaField.OnPlay,
+                        "pause" => mediaField.OnPause,
+                        "ended" => mediaField.OnEnded,
+                        "error" => mediaField.OnError,
+                        _ => string.Empty
+                    };
+                    if (configured.Length == 0) return;
+                    TriggerEvent(eventName + ":" + mediaField.Name, mediaField, mediaView, eventValue);
+                }
+            };
+        }
+
         if (eventCallback is not null)
         {
-            foreach (var sourceField in request.Fields.Where(field => request.HasValidationSchema || field.OnChangeHandler.Length > 0 || field.RefreshHandler.Length > 0))
+            foreach (var sourceField in request.Fields.Where(field => request.HasValidationSchema || field.ChangeCallback || field.OnChangeHandler.Length > 0 || field.RefreshHandler.Length > 0 || field.OnSearchHandler.Length > 0 || field.OnClick.Length + field.OnDoubleClick.Length + field.OnRightClick.Length + field.OnFocus.Length + field.OnBlur.Length + field.OnKeyDown.Length + field.OnKeyUp.Length > 0))
             {
                 if (!editors.TryGetValue(sourceField.Name, out var sourceEditor)) continue;
-                var eventKind = sourceField.OnChangeHandler.Length > 0 || sourceField.RefreshHandler.Length > 0 ? "change:" : "validate:";
+                var eventKind = sourceField.ChangeCallback
+                    ? "change:"
+                    : sourceField.OnChangeHandler.Length > 0 || sourceField.RefreshHandler.Length > 0 ? "change:"
+                    : sourceField.OnSearchHandler.Length > 0 ? "search:"
+                    : "validate:";
+                WireEvents(sourceEditor, sourceField.Name, name => name switch { "click" => sourceField.OnClick.Length > 0, "doubleclick" => sourceField.OnDoubleClick.Length > 0, "rightclick" => sourceField.OnRightClick.Length > 0, "focus" => sourceField.OnFocus.Length > 0, "blur" => sourceField.OnBlur.Length > 0, "keydown" => sourceField.OnKeyDown.Length > 0, "keyup" => sourceField.OnKeyUp.Length > 0, _ => false }, sourceField);
                 switch (sourceEditor)
                 {
+                    case Grid listViewGrid when sourceField.Type == "ListView":
+                        if (listViewGrid.Children.OfType<ListBox>().FirstOrDefault() is { } listViewList)
+                        {
+                            int PointerRowIndex(PointerEventArgs args) => ListViewRowIndexAt(listViewList, args.GetPosition(listViewList));
+                            int TappedRowIndex(TappedEventArgs args) => ListViewRowIndexAt(listViewList, args.GetPosition(listViewList));
+                            listViewList.SelectionChanged += (_, args) =>
+                            {
+                                TriggerEvent("selection:" + sourceField.Name, sourceField, listViewGrid,
+                                    JsonSerializer.Serialize(new
+                                    {
+                                        selectedIndexes = listViewList.SelectedItems?.Cast<object>().Select(item => Convert.ToInt32(item, CultureInfo.InvariantCulture)).ToArray() ?? Array.Empty<int>()
+                                    }));
+                            };
+                            if (sourceField.OnClick.Length > 0)
+                                listViewList.AddHandler(InputElement.TappedEvent, (_, args) =>
+                                    TriggerEvent("click:" + sourceField.Name, sourceField, listViewGrid,
+                                        JsonSerializer.Serialize(new
+                                        {
+                                            clickedIndex = TappedRowIndex(args),
+                                            selectedIndexes = listViewList.SelectedItems?.Cast<object>().Select(item => Convert.ToInt32(item, CultureInfo.InvariantCulture)).ToArray() ?? Array.Empty<int>()
+                                        })));
+                            WireEvents(listViewList, sourceField.Name, name => name switch
+                            {
+                                "click" or "doubleclick" or "rightclick" => false,
+                                "focus" => sourceField.OnFocus.Length > 0,
+                                "blur" => sourceField.OnBlur.Length > 0,
+                                "keydown" => sourceField.OnKeyDown.Length > 0,
+                                "keyup" => sourceField.OnKeyUp.Length > 0,
+                                _ => false
+                            }, sourceField);
+                            if (sourceField.OnDoubleClick.Length > 0)
+                                listViewList.AddHandler(InputElement.DoubleTappedEvent, (_, args) =>
+                                    TriggerEvent("doubleclick:" + sourceField.Name, sourceField, listViewGrid,
+                                        JsonSerializer.Serialize(new
+                                        {
+                                            clickedIndex = TappedRowIndex(args),
+                                            selectedIndexes = listViewList.SelectedItems?.Cast<object>().Select(item => Convert.ToInt32(item, CultureInfo.InvariantCulture)).ToArray() ?? Array.Empty<int>()
+                                        })));
+                            if (sourceField.OnRightClick.Length > 0)
+                                listViewList.AddHandler(InputElement.PointerReleasedEvent, (_, args) =>
+                                {
+                                    if (args.InitialPressMouseButton != MouseButton.Right) return;
+                                    TriggerEvent("rightclick:" + sourceField.Name, sourceField, listViewGrid,
+                                        JsonSerializer.Serialize(new
+                                        {
+                                            clickedIndex = PointerRowIndex(args),
+                                            selectedIndexes = listViewList.SelectedItems?.Cast<object>().Select(item => Convert.ToInt32(item, CultureInfo.InvariantCulture)).ToArray() ?? Array.Empty<int>()
+                                        }));
+                                });
+                        }
+                        break;
                     case ComboBox comboBox:
                         comboBox.SelectionChanged += (_, _) => TriggerEvent(eventKind + sourceField.Name, sourceField, comboBox);
                         if (sourceField.Type is "LookupField" or "AutoCompleteField")
                             comboBox.PropertyChanged += (_, args) => { if (args.Property == ComboBox.TextProperty) TriggerEvent(eventKind + sourceField.Name, sourceField, comboBox); };
                         break;
                     case ListBox listBox: listBox.SelectionChanged += (_, _) => TriggerEvent(eventKind + sourceField.Name, sourceField, listBox); break;
+                    case StackPanel choicePanel when sourceField.Type is "MultiSelect" or "CheckBoxGroup":
+                        if (sourceField.ChangeCallback)
+                            foreach (var choice in choicePanel.Children.OfType<CheckBox>())
+                                choice.IsCheckedChanged += (_, _) => TriggerEvent("change:" + sourceField.Name, sourceField, choicePanel);
+                        break;
                     case CheckBox checkBox: checkBox.Click += (_, _) => TriggerEvent(eventKind + sourceField.Name, sourceField, checkBox); break;
                     case ToggleSwitch toggleSwitch: toggleSwitch.IsCheckedChanged += (_, _) => TriggerEvent(eventKind + sourceField.Name, sourceField, toggleSwitch); break;
                     case DatePicker datePicker: datePicker.SelectedDateChanged += (_, _) => TriggerEvent(eventKind + sourceField.Name, sourceField, datePicker); break;
@@ -393,17 +551,48 @@ public static class DesktopFormHost
                 var button = new Button { Content = definition.Label, MinWidth = 80, IsVisible = definition.Visible, IsEnabled = definition.Enabled };
                 ApplyButtonStyle(definition, button);
                 customButtons[definition.Name] = button;
+                WireEvents(button, definition.Name, name => name switch { "click" => definition.OnClick.Length > 0, "doubleclick" => definition.OnDoubleClick.Length > 0, "rightclick" => definition.OnRightClick.Length > 0, "focus" => definition.OnFocus.Length > 0, "blur" => definition.OnBlur.Length > 0, "keydown" => definition.OnKeyDown.Length > 0, "keyup" => definition.OnKeyUp.Length > 0, _ => false });
                 button.Click += (_, _) =>
                 {
+                    if (definition.OnClick.Length > 0)
+                    {
+                        TriggerEvent("click:" + definition.Name);
+                        return;
+                    }
                     TriggerEvent("button:" + definition.Name);
                     if (result is not null) return;
                     result = new DesktopFormResult(definition.Result.Length > 0 ? definition.Result : definition.Name, ReadCurrentValues());
                     window?.Close();
                 };
-                footerButtons.Children.Add(button);
+                if (containerContents.TryGetValue(definition.ParentId, out var container))
+                    container.Children.Add(button);
+                else
+                {
+                    var children = gridChildControls.GetValueOrDefault(definition.ParentId) ?? rootComponents;
+                    children.Add((definition.SiblingIndex, button, definition.LayoutRow - 1,
+                        Math.Max(0, definition.LayoutColumn - 1), Math.Max(1, definition.ColumnSpan), Math.Max(1, definition.RowSpan)));
+                }
             }
         }
 
+        foreach (var (id, children) in gridChildControls) PlaceChildren(gridContents[id], children);
+        PlaceChildren(fieldsGrid, rootComponents);
+
+        static void PlaceChildren(Grid grid, List<(int Order, Control Control, int Row, int Column, int ColumnSpan, int RowSpan)> children)
+        {
+            var nextRow = 0;
+            foreach (var item in children.OrderBy(item => item.Order))
+            {
+                var row = item.Row >= 0 ? item.Row : nextRow;
+                nextRow = Math.Max(nextRow, row + item.RowSpan);
+                EnsureRows(grid, nextRow);
+                Grid.SetRow(item.Control, row);
+                Grid.SetColumn(item.Control, item.Column);
+                Grid.SetColumnSpan(item.Control, item.ColumnSpan);
+                Grid.SetRowSpan(item.Control, item.RowSpan);
+                grid.Children.Add(item.Control);
+            }
+        }
         var ok = new Button { Content = "OK", MinWidth = 80 };
         var cancel = new Button { Content = "Cancel", MinWidth = 80 };
         if (request.DefaultButtonCornerRadius is double defaultButtonRadius)
@@ -589,7 +778,7 @@ public static class DesktopFormHost
             ToolTip.SetTip(editor, field.Tooltip);
     }
 
-    private static void ApplyReactiveUpdate(DesktopFormField field, Control editor, string? value, IReadOnlyList<string> options, IReadOnlyList<string> selectedValues)
+    private static void ApplyReactiveUpdate(DesktopFormField field, Control editor, string? value, IReadOnlyList<DesktopFormOption> options, IReadOnlyList<string> selectedValues)
     {
         switch (editor)
         {
@@ -598,29 +787,29 @@ public static class DesktopFormHost
                 if (value is not null)
                 {
                     if (comboBox.IsEditable) comboBox.Text = value;
-                    else comboBox.SelectedItem = value;
+                    else comboBox.SelectedItem = options.FirstOrDefault(option => option.Value == value);
                 }
                 break;
             case ListBox listBox:
                 listBox.ItemsSource = options;
                 if (field.Type == "MultiListBox")
-                    listBox.SelectedItems = selectedValues.Where(item => options.Contains(item, StringComparer.Ordinal)).Cast<object>().ToList();
+                    listBox.SelectedItems = options.Where(option => selectedValues.Contains(option.Value, StringComparer.Ordinal)).Cast<object>().ToList();
                 else if (value is not null)
-                    listBox.SelectedItem = value;
+                    listBox.SelectedItem = options.FirstOrDefault(option => option.Value == value);
                 break;
             case StackPanel radioPanel:
                 if (field.Type == "CheckBoxGroup")
                 {
                     radioPanel.Children.Clear();
                     foreach (var option in options)
-                        radioPanel.Children.Add(new CheckBox { Content = option, IsChecked = selectedValues.Contains(option, StringComparer.Ordinal) });
+                        radioPanel.Children.Add(new CheckBox { Content = option.Tag, Tag = option.Value, IsEnabled = editor.IsEnabled, IsChecked = selectedValues.Contains(option.Value, StringComparer.Ordinal) });
                 }
                 else if (options.Count > 0)
                 {
                     radioPanel.Children.Clear();
                     foreach (var option in options)
                     {
-                        radioPanel.Children.Add(new RadioButton { Content = option, GroupName = field.Name, IsChecked = string.Equals(option, value, StringComparison.Ordinal) });
+                        radioPanel.Children.Add(new RadioButton { Content = option.Tag, Tag = option.Value, GroupName = field.Name, IsEnabled = editor.IsEnabled, IsChecked = string.Equals(option.Value, value, StringComparison.Ordinal) });
                     }
                 }
                 break;
@@ -638,7 +827,7 @@ public static class DesktopFormHost
                 if (field.Type == "ActivityIndicator" && field.ActivityRunning is bool running)
                     progressBar.IsVisible = running;
                 break;
-            case TextBox textBox when value is not null && !field.Type.Equals("PasswordField", StringComparison.OrdinalIgnoreCase):
+            case TextBox textBox when value is not null && !field.Password && !field.Type.Equals("PasswordField", StringComparison.OrdinalIgnoreCase):
                 textBox.Text = value;
                 break;
         }
@@ -662,6 +851,7 @@ public static class DesktopFormHost
             "ListBox" => CreateListBox(field, false),
             "MultiListBox" => CreateListBox(field, true),
             "MultiSelect" => CreateListBox(field, true),
+            "ListView" => CreateListView(field),
             "CheckBoxGroup" => CreateCheckBoxGroup(field),
             "RadioGroup" => CreateRadioGroup(field),
             "ProgressBar" => CreateProgressBar(field),
@@ -675,7 +865,8 @@ public static class DesktopFormHost
             "CameraPreview" => new Button { Content = field.Label.Length == 0 ? "Choose image" : field.Label, HorizontalAlignment = HorizontalAlignment.Left },
             "FileField" => new Button { Content = field.Label.Length == 0 ? "Choose file" : field.Label, HorizontalAlignment = HorizontalAlignment.Left },
             "WebView" => DesktopWebViewHost.Create(instanceId, field.Name, field.WebViewSource, field.WebViewHtml, field.WebViewUserAgent, field.WebViewBackground),
-            _ => new TextBox { Text = value }
+            "Audio" or "Video" => DesktopMediaHost.Create(instanceId, field),
+            _ => field.Password ? new TextBox { Text = string.Empty, PasswordChar = '•' } : new TextBox { Text = value }
         };
     }
 
@@ -777,14 +968,14 @@ public static class DesktopFormHost
     private static Control CreateSelect(DesktopFormField field)
     {
         var box = new ComboBox { ItemsSource = field.Options };
-        if (!string.IsNullOrEmpty(field.Value)) box.SelectedItem = field.Value;
+        if (!string.IsNullOrEmpty(field.Value)) box.SelectedItem = field.Options.FirstOrDefault(option => option.Value == field.Value);
         return box;
     }
 
     private static ComboBox CreateLookup(DesktopFormField field)
     {
         var box = new ComboBox { ItemsSource = field.Options, IsEditable = true, Text = field.Value ?? string.Empty };
-        if (!string.IsNullOrEmpty(field.Value)) box.SelectedItem = field.Value;
+        if (!string.IsNullOrEmpty(field.Value)) box.SelectedItem = field.Options.FirstOrDefault(option => option.Value == field.Value);
         return box;
     }
 
@@ -797,16 +988,56 @@ public static class DesktopFormHost
             SelectionMode = multiple ? SelectionMode.Multiple | SelectionMode.Toggle : SelectionMode.Single
         };
         if (multiple)
-            box.SelectedItems = field.Values.Cast<object>().ToList();
+            box.SelectedItems = field.Options.Where(option => field.Values.Contains(option.Value, StringComparer.Ordinal)).Cast<object>().ToList();
         else if (!string.IsNullOrEmpty(field.Value))
-            box.SelectedItem = field.Value;
+            box.SelectedItem = field.Options.FirstOrDefault(option => option.Value == field.Value);
         return box;
+    }
+
+    private static Control CreateListView(DesktopFormField field)
+    {
+        var grid = new Grid { MinHeight = 120, MaxHeight = 480 };
+        var row = new RowDefinition(GridLength.Auto);
+        grid.RowDefinitions.Add(row);
+        var header = new Grid { ColumnSpacing = 8, Background = Brushes.LightGray };
+        for (var i = 0; i < field.ListViewColumns.Count; i++)
+        {
+            header.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            header.Children.Add(new TextBlock { Text = field.ListViewColumns[i].Split('|', 2)[^1], FontWeight = FontWeight.Bold, Margin = new Thickness(6) });
+            Grid.SetColumn(header.Children[^1], i);
+        }
+        grid.Children.Add(header);
+        var list = new ListBox
+        {
+            ItemsSource = Enumerable.Range(0, field.ListViewRows.Count).ToArray(),
+            SelectionMode = field.MultiSelect ? SelectionMode.Multiple | SelectionMode.Toggle : SelectionMode.Single,
+            MinHeight = 96
+        };
+        Grid.SetRow(list, 1);
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Star));
+        list.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<int>((index, _) =>
+        {
+            var cells = new Grid { ColumnSpacing = 8 };
+            for (var columnIndex = 0; columnIndex < field.ListViewColumns.Count; columnIndex++)
+            {
+                cells.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+                var columnName = field.ListViewColumns[columnIndex].Split('|', 2)[0];
+                var text = field.ListViewRows[index].ValueKind == JsonValueKind.Object && field.ListViewRows[index].TryGetProperty(columnName, out var value)
+                    ? value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString()
+                    : string.Empty;
+                cells.Children.Add(new TextBlock { Text = text, Margin = new Thickness(6) });
+                Grid.SetColumn(cells.Children[^1], columnIndex);
+            }
+            return cells;
+        }, true);
+        grid.Children.Add(list);
+        return grid;
     }
 
     private static Control CreateRadioGroup(DesktopFormField field)
     {
         var panel = new StackPanel { Spacing = 4 };
-        foreach (var option in field.Options) panel.Children.Add(new RadioButton { Content = option, GroupName = field.Name, IsChecked = string.Equals(option, field.Value, StringComparison.Ordinal) });
+        foreach (var option in field.Options) panel.Children.Add(new RadioButton { Content = option.Tag, Tag = option.Value, GroupName = field.Name, IsChecked = string.Equals(option.Value, field.Value, StringComparison.Ordinal) });
         return panel;
     }
 
@@ -814,7 +1045,7 @@ public static class DesktopFormHost
     {
         var panel = new StackPanel { Spacing = 4 };
         foreach (var option in field.Options)
-            panel.Children.Add(new CheckBox { Content = option, IsChecked = field.Values.Contains(option, StringComparer.Ordinal) });
+            panel.Children.Add(new CheckBox { Content = option.Tag, Tag = option.Value, IsChecked = field.Values.Contains(option.Value, StringComparer.Ordinal) });
         return panel;
     }
 
@@ -831,11 +1062,11 @@ public static class DesktopFormHost
         }
         if (field.Type == "MultiListBox" && editor is ListBox multiList)
         {
-            var options = allowedOptions ?? field.Options;
+            var options = allowedOptions ?? field.Options.Select(option => option.Value).ToArray();
             var selectedItems = multiList.SelectedItems;
             if (selectedItems is not null)
             {
-                foreach (var selected in selectedItems.Cast<object>().Select(item => item?.ToString() ?? string.Empty))
+                foreach (var selected in selectedItems.Cast<DesktopFormOption>().Select(item => item.Value))
                     if (!options.Contains(selected, StringComparer.Ordinal)) return $"{field.LabelOrName()} contains an unsupported option.";
             }
             return null;
@@ -903,7 +1134,7 @@ public static class DesktopFormHost
             case "UrlField": if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return $"{field.LabelOrName()} must contain an absolute HTTP or HTTPS URL."; break;
             case "Select":
             case "ListBox":
-            case "RadioGroup": var options = allowedOptions ?? field.Options; if (!options.Contains(text, StringComparer.Ordinal)) return $"{field.LabelOrName()} contains an unsupported option."; break;
+            case "RadioGroup": var options = allowedOptions ?? field.Options.Select(option => option.Value).ToArray(); if (!options.Contains(text, StringComparer.Ordinal)) return $"{field.LabelOrName()} contains an unsupported option."; break;
         }
         return null;
     }
@@ -913,8 +1144,17 @@ public static class DesktopFormHost
         if (field.Type == "MultiListBox" && editor is ListBox multiList)
         {
             var selectedItems = multiList.SelectedItems;
-            if (selectedItems is null) return string.Empty;
-            return string.Join('\u001f', selectedItems.Cast<object>().Select(item => item?.ToString() ?? string.Empty).Where(item => item.Length > 0));
+            var selectedValues = selectedItems?.Cast<DesktopFormOption>().Select(item => item.Value).Where(item => item.Length > 0).ToArray() ?? Array.Empty<string>();
+            return JsonSerializer.Serialize(selectedValues);
+        }
+        if (field.Type is "MultiSelect" or "CheckBoxGroup" && editor is StackPanel choicePanel)
+            return JsonSerializer.Serialize(choicePanel.Children.OfType<CheckBox>().Where(item => item.IsChecked == true).Select(item => item.Tag?.ToString() ?? string.Empty).Where(item => item.Length > 0).ToArray());
+        if (field.Type == "ListView" && editor is Grid { Children: var children })
+        {
+            var list = children.OfType<ListBox>().FirstOrDefault();
+            var selected = list?.SelectedItems?.Cast<object>().Select(item => Convert.ToInt32(item, CultureInfo.InvariantCulture)).ToArray() ?? Array.Empty<int>();
+            var clickedIndex = selected.Length > 0 ? selected[^1] : -1;
+            return JsonSerializer.Serialize(new { clickedIndex, selectedIndexes = selected });
         }
         return ReadEditorText(field, editor);
     }
@@ -940,10 +1180,10 @@ public static class DesktopFormHost
             return year.ToString("0000", CultureInfo.InvariantCulture) + "-" + month.ToString("00", CultureInfo.InvariantCulture);
         }
         if (editor is Button button && field.Type is "CameraPreview" or "FileField") return button.Tag?.ToString() ?? string.Empty;
-        if (editor is ComboBox comboBox) return comboBox.IsEditable ? comboBox.Text ?? string.Empty : comboBox.SelectedItem?.ToString() ?? string.Empty;
-        if (editor is ListBox listBox) return listBox.SelectedItem?.ToString() ?? string.Empty;
-        if (editor is StackPanel radioPanel) return radioPanel.Children.OfType<RadioButton>().FirstOrDefault(x => x.IsChecked == true)?.Content?.ToString() ?? string.Empty;
-        if (editor is StackPanel checkBoxPanel) return string.Join('\u001f', checkBoxPanel.Children.OfType<CheckBox>().Where(x => x.IsChecked == true).Select(x => x.Content?.ToString() ?? string.Empty));
+        if (editor is ComboBox comboBox) return comboBox.IsEditable && comboBox.SelectedItem is not DesktopFormOption ? comboBox.Text ?? string.Empty : (comboBox.SelectedItem as DesktopFormOption)?.Value ?? string.Empty;
+        if (editor is ListBox listBox) return (listBox.SelectedItem as DesktopFormOption)?.Value ?? string.Empty;
+        if (editor is StackPanel radioPanel) return radioPanel.Children.OfType<RadioButton>().FirstOrDefault(x => x.IsChecked == true)?.Tag?.ToString() ?? string.Empty;
+        if (editor is StackPanel checkBoxPanel) return string.Join('\u001f', checkBoxPanel.Children.OfType<CheckBox>().Where(x => x.IsChecked == true).Select(x => x.Tag?.ToString() ?? string.Empty));
         return string.Empty;
     }
 
@@ -964,7 +1204,7 @@ public static class DesktopFormHost
         if (editor is DesktopDateTimeFieldEditor dateTimeEditor) return JsonSerializer.SerializeToElement(ReadEditorText(field, dateTimeEditor));
         if (editor is DesktopMonthFieldEditor monthEditor) return JsonSerializer.SerializeToElement(ReadEditorText(field, monthEditor));
         if (editor is Button button && field.Type is "CameraPreview" or "FileField") return JsonSerializer.SerializeToElement(button.Tag?.ToString() ?? string.Empty);
-        if (editor is ComboBox comboBox) return JsonSerializer.SerializeToElement(comboBox.IsEditable ? comboBox.Text ?? string.Empty : comboBox.SelectedItem?.ToString() ?? string.Empty);
+        if (editor is ComboBox comboBox) return JsonSerializer.SerializeToElement(comboBox.IsEditable && comboBox.SelectedItem is not DesktopFormOption ? comboBox.Text ?? string.Empty : (comboBox.SelectedItem as DesktopFormOption)?.Value ?? string.Empty);
         if (editor is ListBox listBox)
         {
             if (field.Type == "MultiListBox")
@@ -972,18 +1212,18 @@ public static class DesktopFormHost
                 var selectedItems = listBox.SelectedItems;
                 var selected = selectedItems is null
                     ? Array.Empty<string>()
-                    : selectedItems.Cast<object>().Select(item => item?.ToString() ?? string.Empty).Where(item => item.Length > 0).ToArray();
+                    : selectedItems.Cast<DesktopFormOption>().Select(item => item.Value).Where(item => item.Length > 0).ToArray();
                 return JsonSerializer.SerializeToElement(selected);
             }
-            return JsonSerializer.SerializeToElement(listBox.SelectedItem?.ToString() ?? string.Empty);
+            return JsonSerializer.SerializeToElement((listBox.SelectedItem as DesktopFormOption)?.Value ?? string.Empty);
         }
         if (editor is StackPanel radioPanel)
         {
-            var selected = radioPanel.Children.OfType<RadioButton>().FirstOrDefault(x => x.IsChecked == true)?.Content?.ToString() ?? string.Empty;
+            var selected = radioPanel.Children.OfType<RadioButton>().FirstOrDefault(x => x.IsChecked == true)?.Tag?.ToString() ?? string.Empty;
             return JsonSerializer.SerializeToElement(selected);
         }
         if (editor is StackPanel checkBoxPanel)
-            return JsonSerializer.SerializeToElement(checkBoxPanel.Children.OfType<CheckBox>().Where(x => x.IsChecked == true).Select(x => x.Content?.ToString() ?? string.Empty).ToArray());
+            return JsonSerializer.SerializeToElement(checkBoxPanel.Children.OfType<CheckBox>().Where(x => x.IsChecked == true).Select(x => x.Tag?.ToString() ?? string.Empty).ToArray());
         return null;
     }
 

@@ -1,0 +1,7 @@
+Sub Main()
+    Dim card As New UICard("card")
+    card.OnKeyDown = HandleCardKeyDown
+End Sub
+
+Sub HandleCardKeyDown()
+End Sub

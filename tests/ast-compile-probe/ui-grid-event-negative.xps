@@ -1,0 +1,7 @@
+Sub Main()
+    Dim grid As New UIGrid("layout")
+    grid.OnClick = HandleGridClick
+End Sub
+
+Sub HandleGridClick()
+End Sub

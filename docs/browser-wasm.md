@@ -19,20 +19,26 @@ A browser-wasm file does not need `[Get]` or another HTTP route attribute. It ca
 
 Sub Main()
     Dim form As New UIForm("Customer")
-    Dim grid As Variant
-
-    Call form.AddTextField("name", "Name")
-    Call form.AddTextField("email", "Email")
-
-    grid = form.AddGridColumns(12)
-    Call grid.SetFieldPosition("name", 6)
-    Call grid.SetFieldPosition("email", 6)
+    Dim grid As UIGrid
+    Set grid = form.AddGrid("main", 12)
+    Dim name As New UIText("name")
+    name.Label = "Name"
+    Call grid.Add(name)
+    name.Position.Row = 1
+    name.Position.Column = 1
+    name.Position.ColumnSpan = 6
+    Dim email As New UIEmail("email")
+    email.Label = "Email"
+    Call grid.Add(email)
+    email.Position.Row = 1
+    email.Position.Column = 7
+    email.Position.ColumnSpan = 6
 
     Call form.ShowDialog()
 End Sub
 ```
 
-`AddGridColumns()` returns the generated grid helper as a `Variant`. Assign it with a normal `=` assignment. `Set` is reserved for source-level object-reference variables and is not required for this runtime helper.
+Use a `UIGrid` component and set each child component's `Position` after adding it to the grid.
 
 ## On-demand compilation
 
@@ -54,7 +60,7 @@ The `.xps` request returns the generated bootstrap page. Asset requests are reso
 
 Browser WebAssembly uses the same XPScript UIForm object model and layout metadata as desktop. The browser host maps the shared UI model to DOM controls and uses Bootstrap 5.3.8 styling.
 
-The browser renderer supports the shared grid row, column, column-span and row-span metadata. `AddGridColumns`, `SetFieldPosition` and explicit row breaks therefore use the same layout intent as desktop.
+The browser renderer supports the shared grid row, column, column-span and row-span metadata through component `Position` properties, matching desktop.
 
 The browser renderer also applies the shared field metadata for visibility, enabled state, read-only state, required fields, minimum and maximum length, numeric minimum and maximum values and bound field values.
 
@@ -68,7 +74,10 @@ The browser build does not change the source-level UI API. The same UIForm sourc
 
 A browser-wasm XPScript application executes inside the browser. UI callbacks that are part of that application are local WebAssembly callbacks and do not need a network round trip merely because the event originated in a DOM control.
 
-`SetOnChangeCallback` and `AddButtonCallback` are dispatched from DOM events back into the generated WebAssembly runtime. The callback receives a `UIFormEvent` as its first argument and caller-supplied context arguments after it, matching the callback contract used by the other XPScript runtimes. Callback action state is applied back to the rendered form, including changed field/button state and navigation requests.
+Use component event properties such as `field.OnChange = FieldChanged` and
+`button.OnClick = SaveForm`; handlers may take no arguments or one
+`UIEventObject`. Event action state is applied back to the rendered form,
+including changed field/button state and navigation requests.
 
 ```xpscript
 Sub NameChanged(evt As Variant, context As String)
@@ -81,9 +90,14 @@ End Sub
 
 Sub Main()
     Dim form As New UIForm("Customer")
-    Call form.AddTextField("name", "Name")
-    Call form.SetOnChangeCallback("name", "NameChanged", "browser")
-    Call form.AddButtonCallback("save", "Save", "SaveClicked", "browser", 2)
+    Dim name As New UIText("name")
+    Dim saveButton As New UIButton("save")
+    name.Label = "Name"
+    Call form.Add(name)
+    name.OnChange = NameChanged
+    saveButton.Label = "Save"
+    saveButton.OnClick = SaveClicked
+    Call form.Add(saveButton)
     Call form.ShowDialog()
 End Sub
 ```

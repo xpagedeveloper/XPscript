@@ -1,6 +1,8 @@
 ' XPscript UIForm buttons, events, mutable fields and navigation sample
 ' (c) xpagedeveloper.com 2026
 
+Public CurrentForm As Variant
+
 Sub Main()
     Dim data As New XPJsonObject
     Dim form As New UIForm("Customer", 820, 620, True)
@@ -13,84 +15,114 @@ Sub Main()
     Call data.Set("status", "Editing")
 
     Call form.BindData(data)
-    Call form.SetGridColumns(12)
+    Dim defaultGrid As UIFormGrid
+    Set defaultGrid = form.AddGridColumns(12)
 
-    Call form.AddTextField("name", "Name")
-    Call form.AddSelect("country", "Country")
-    Call form.AddSelect("city", "City")
-    Call form.AddTextField("status", "Status")
+    Dim nameField As New UIText("name")
+    Dim countryField As New UIComboBox("country")
+    Dim cityField As New UIComboBox("city")
+    Set CurrentForm = form
+    Dim statusField As New UIText("status")
+    nameField.Label = "Name"
+    countryField.Label = "Country"
+    cityField.Label = "City"
+    statusField.Label = "Status"
+    If Not form.Add(nameField) Then Error 5, "Could not add name field"
+    If Not form.Add(countryField) Then Error 5, "Could not add country field"
+    If Not form.Add(cityField) Then Error 5, "Could not add city field"
+    If Not form.Add(statusField) Then Error 5, "Could not add status field"
 
-    Call form.AddOption("country", "SE")
-    Call form.AddOption("country", "NO")
-    Call form.AddOption("city", "Stockholm")
-    Call form.AddOption("city", "Gothenburg")
+    Call countryField.AddOption("SE")
+    Call countryField.AddOption("NO")
+    Call cityField.AddOption("Stockholm")
+    Call cityField.AddOption("Gothenburg")
 
-    Call form.SetFieldPosition("name", 1, 1, 12, 1)
-    Call form.SetFieldPosition("country", 2, 1, 6, 1)
-    Call form.SetFieldPosition("city", 2, 7, 6, 1)
-    Call form.SetFieldPosition("status", 3, 1, 12, 1)
+    nameField.Position.Row = 1
+    nameField.Position.Column = 1
+    nameField.Position.ColumnSpan = 12
+    countryField.Position.Row = 2
+    countryField.Position.Column = 1
+    countryField.Position.ColumnSpan = 6
+    cityField.Position.Row = 2
+    cityField.Position.Column = 7
+    cityField.Position.ColumnSpan = 6
+    statusField.Position.Row = 3
+    statusField.Position.Column = 1
+    statusField.Position.ColumnSpan = 12
 
-    Call form.SetFieldRegion("city", "cityRegion")
-    Call form.SetFieldRegion("status", "statusRegion")
-    Call form.SetFieldReadOnly("status", True)
+    cityField.RegionId = "cityRegion"
+    statusField.RegionId = "statusRegion"
+    statusField.ReadOnly = True
 
-    Call form.SetOnChangeCallback("country", "CountryChanged", "country-context", 7)
+    countryField.OnChange = CountryChanged
 
-    Call form.AddButtonCallback("save", "Save", "SaveCustomer", "save-context")
-    Call form.AddButton("back", "Back", "BackToPrevious")
-    Call form.SetButtonPosition("save", 10, 7, 3, 1)
-    Call form.SetButtonPosition("back", 10, 10, 3, 1)
-    Call form.SetButtonStyle("save", "Primary")
+    Dim saveButton As New UIButton("save")
+    Dim backButton As New UIButton("back")
+    saveButton.Label = "Save"
+    backButton.Label = "Back"
+    saveButton.OnClick = SaveCustomer
+    backButton.OnClick = BackToPrevious
+    If Not form.Add(saveButton) Then Error 5, "Could not add save button"
+    If Not form.Add(backButton) Then Error 5, "Could not add back button"
+    saveButton.Position.Row = 10
+    saveButton.Position.Column = 7
+    saveButton.Position.ColumnSpan = 3
+    backButton.Position.Row = 10
+    backButton.Position.Column = 10
+    backButton.Position.ColumnSpan = 3
+    saveButton.Style = "Primary"
 
     result = form.ShowDialog()
     Print "RESULT=" & result
     Print "DATA=" & data.Stringify()
 End Sub
 
-Sub CountryChanged(evt As Variant, contextName As String, contextCode As Integer)
+Sub CountryChanged(evt As UIEventObject)
     Dim form As Variant
+    Dim cityField As Variant
     Dim country As String
-    Dim eventJson As String
-    form = evt.Form
+    form = CurrentForm
+    Set cityField = form.GetField("city")
     country = form.GetFieldValueString("country")
-    eventJson = evt.ToJson()
 
-    Print "EVENT=" & evt.EventType & ":" & evt.ControlName & ":" & contextName & ":" & CStr(contextCode)
+    Print "EVENT=" & evt.EventType & ":" & evt.EventId
 
-    Call form.ClearOptions("city")
+    cityField.ClearOptions()
 
     If country = "SE" Then
-        Call form.AddOption("city", "Stockholm")
-        Call form.AddOption("city", "Gothenburg")
-        Call form.SetFieldValue("city", "Stockholm")
+        Call cityField.AddOption("Stockholm")
+        Call cityField.AddOption("Gothenburg")
+        cityField.SelectedValue = "Stockholm"
     ElseIf country = "NO" Then
-        Call form.AddOption("city", "Oslo")
-        Call form.AddOption("city", "Bergen")
-        Call form.SetFieldValue("city", "Oslo")
+        Call cityField.AddOption("Oslo")
+        Call cityField.AddOption("Bergen")
+        cityField.SelectedValue = "Oslo"
     Else
-        Call form.SetFieldValue("city", "")
+        cityField.SelectedValue = ""
     End If
 
-    Call form.SetFieldLabel("city", "City for " & country)
-    Call form.RefreshRegion("cityRegion")
+    cityField.Label = "City for " & country
 End Sub
 
-Sub SaveCustomer(evt As Variant, contextName As String)
+Sub SaveCustomer(evt As UIEventObject)
     Dim form As Variant
     Dim data As Variant
-    Dim eventJson As String
+    Dim nameField As Variant
+    Dim saveButton As Variant
     form = evt.Form
+    Set nameField = form.GetField("name")
+    Set saveButton = form.GetButton("save")
     data = form.GetData()
-    eventJson = evt.ToJson()
-
-    Print "EVENT=" & evt.EventType & ":" & evt.ControlName & ":" & contextName
+    Print "EVENT=" & evt.EventType & ":" & evt.EventId
     Call data.Set("saved", True)
-    Call form.SetFieldValue("status", "Saved")
-    Call form.SetFieldEnabled("name", False)
-    Call form.SetButtonEnabled("save", False)
+    form.GetField("status").SelectedValue = "Saved"
+    nameField.Enabled = False
+    saveButton.Enabled = False
     Call form.RefreshRegion("statusRegion")
 End Sub
 
-Sub BackToPrevious(form As Variant)
+Sub BackToPrevious(evt As UIEventObject)
+    Dim form As Variant
+    form = evt.Form
     Call form.Navigate("ui-showcase-desktop.xps", "selectedId", form.GetFieldValueString("id"))
 End Sub

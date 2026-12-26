@@ -5,7 +5,9 @@ Sub Main()
     Application.Icon = "assets/test-application-icon.ico"
 
     Dim form As New UIForm("Application icon test", 720, 480, True)
-    Call form.AddTextField("status", "Icon test")
-    Call form.SetFieldValue("status", "The application icon should appear on desktop and in browser tabs.")
+    Dim status As New UIText("status")
+    status.Label = "Icon test"
+    Call form.Add(status)
+    form.GetField("status").SelectedValue = "The application icon should appear on desktop and in browser tabs."
     Call form.Show(False)
 End Sub

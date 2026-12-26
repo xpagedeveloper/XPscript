@@ -1,0 +1,7 @@
+Sub Main()
+    Dim progress As New UIProgressBar("progress")
+    progress.OnClick = HandleProgressClick
+End Sub
+
+Sub HandleProgressClick()
+End Sub

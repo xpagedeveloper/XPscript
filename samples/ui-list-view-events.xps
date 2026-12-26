@@ -1,39 +1,43 @@
-' XPscript UIListView registered event sample
+' XPscript UIListView component event sample
 ' (c) xpagedeveloper.com 2026
 
 Sub Main()
+    Dim form As New UIForm("Customers with events")
     Dim rows As New XPJsonArray
     Dim first As New XPJsonObject
     Dim second As New XPJsonObject
-    Dim list As New UIListView("Customers with events")
-    Dim result As String
+    Dim customers As New UIListView("customers")
 
     Call first.Set("id", "1001")
     Call first.Set("name", "Kalle")
     Call first.Set("status", "Active")
     Call rows.Add(first)
-
     Call second.Set("id", "1002")
     Call second.Set("name", "Anna")
     Call second.Set("status", "Pending")
     Call rows.Add(second)
 
-    Call list.BindData(rows)
-    Call list.AddColumn("name", "Name")
-    Call list.AddColumn("status", "Status")
-    Call list.SetKeyField("id")
-    Call list.SetOnSelect("CustomerSelected")
-    Call list.SetOnDoubleClick("CustomerDoubleClicked")
-    Call list.SetRowAction("customer-form.xps", "id", "customerId")
-
-    result = list.ShowDialog()
-    Print "RESULT=" & result
+    customers.Label = "Customer results"
+    customers.Data = rows
+    customers.KeyField = "id"
+    Call customers.AddColumn("name", "Name")
+    Call customers.AddColumn("status", "Status")
+    customers.OnClick = CustomerSelected
+    customers.OnDoubleClick = CustomerDoubleClicked
+    customers.OnRightClick = CustomerRightClicked
+    Call form.Add(customers)
+    Call form.ShowDialog()
 End Sub
 
-Sub CustomerSelected(list As Variant)
-    Print "SELECTED=" & list.GetSelectedKey()
+Sub CustomerSelected(evt As UIEventObject)
+    Print "EVENT=" & evt.EventId & ":" & evt.EventType & ":" & evt.EventValue.Get("id")
+    Print "SELECTED=" & evt.SelectedItem.Get("id")
 End Sub
 
-Sub CustomerDoubleClicked(list As Variant)
-    Print "DOUBLE_CLICKED=" & list.GetSelectedValueString("name")
+Sub CustomerDoubleClicked(evt As UIEventObject)
+    Print "DOUBLE_CLICKED=" & evt.Item.Get("name")
+End Sub
+
+Sub CustomerRightClicked(evt As UIEventObject)
+    Print "RIGHT_CLICKED=" & evt.EventValue.Get("status")
 End Sub

@@ -1,0 +1,7 @@
+Sub Main()
+    Dim list As New UIListView("customers")
+    list.OnChange = HandleChange
+End Sub
+
+Sub HandleChange()
+End Sub

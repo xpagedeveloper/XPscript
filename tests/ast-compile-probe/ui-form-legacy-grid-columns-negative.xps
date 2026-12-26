@@ -1,0 +1,4 @@
+Sub Main()
+    Dim form As New UIForm("Retired grid setter")
+    Call form.SetGridColumns(12)
+End Sub

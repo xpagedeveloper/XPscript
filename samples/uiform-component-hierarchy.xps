@@ -2,14 +2,16 @@ Option Declare
 
 Sub Main()
     Dim form As New UIForm("Component hierarchy")
-    Dim panel As UIFormField
-    Dim title As UIFormField
+    Dim panel As New UIPanel("details")
+    Dim title As New UIText("title")
 
-    Set panel = form.AddPanel("details", "Details")
-    Set title = form.AddTextField("title", "Title")
+    panel.Label = "Details"
+    title.Label = "Title"
+    Call form.Add(panel)
+    Call form.Add(title)
     panel.Id = "details"
     title.Id = "title"
-    Call panel.AddChild(title)
+    If Not panel.Add(title) Then Error 3903, "UIForm panel rejected child component"
 
     If title.Parent Is Nothing Then Error 3901, "UIForm child parent was not assigned"
     If title.Parent.Id <> "details" Then Error 3902, "UIForm child parent id was not preserved"

@@ -1,0 +1,4 @@
+Sub Main()
+    Dim textField As New UIText("name")
+    textField.SelectionMode = "Multiple"
+End Sub

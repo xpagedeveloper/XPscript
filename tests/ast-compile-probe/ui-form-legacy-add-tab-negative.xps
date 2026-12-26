@@ -1,0 +1,6 @@
+Option Declare
+
+Sub Main()
+    Dim form As New UIForm("Retired form tab creation")
+    Call form.AddTab("details", "Details")
+End Sub

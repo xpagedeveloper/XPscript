@@ -1,0 +1,72 @@
+Public CurrentForm As Variant
+Public CurrentGrid As Variant
+Public CurrentAmount As Variant
+Public CurrentPassword As Variant
+Public CurrentEmail As Variant
+Public CurrentSave As Variant
+Public CurrentNestedGrid As Variant
+Public CurrentOpenGrid As Variant
+
+Sub Main()
+    Dim form As New UIForm("Grid enabled")
+    Dim grid As New UIGrid("details")
+    Dim nested As New UIGrid("nested")
+    Dim openGrid As New UIGrid("open")
+    Dim amount As New UIText("amount")
+    Dim password As New UIText("password")
+    Dim email As New UIText("email")
+    Dim save As New UIButton("save")
+
+    If Not form.Add(grid) Then Error 5, "Grid should attach to form"
+    If Not form.Add(openGrid) Then Error 5, "Second grid should attach to form"
+    If Not grid.Add(amount) Then Error 5, "Field should attach to grid"
+    If Not grid.Add(password) Then Error 5, "Password field should attach to grid"
+    If Not grid.Add(nested) Then Error 5, "Nested grid should attach to grid"
+    If Not nested.Add(email) Then Error 5, "Field should attach to nested grid"
+    If Not nested.Add(save) Then Error 5, "Button should attach to nested grid"
+    nested.Position.Row = 3
+    nested.Position.Column = 1
+    save.Position.Row = 2
+    save.Position.Column = 1
+
+    amount.Position.Row = 1
+    amount.Position.Column = 1
+    amount.Position.ColumnSpan = 1
+    amount.Position.RowSpan = 2
+    amount.Required = True
+    amount.RegexPattern = "^[0-9]+$"
+    If Not amount.Required Or amount.RegexPattern <> "^[0-9]+$" Then Error 5, "Component validation properties were not retained"
+    On Error Resume Next
+    amount.Position.ColumnSpan = 2
+    If Err = 0 Then Error 5, "Component position should reject a span beyond its parent grid"
+    On Error GoTo 0
+    On Error Resume Next
+    amount.RegexPattern = "["
+    If Err = 0 Then Error 5, "RegexPattern should reject invalid patterns"
+    On Error GoTo 0
+
+    password.Enabled = False
+    save.Enabled = False
+    grid.Enabled = False
+
+    If amount.Enabled <> True Or amount.Visible <> True Then Error 5, "Disabling a grid changed a child's own enabled or visible setting"
+    If password.Enabled <> False Or password.Visible <> True Then Error 5, "A child-level disabled setting was not retained while its grid was disabled"
+    If save.Enabled <> False Or save.Visible <> True Then Error 5, "A button's own enabled or visible setting was not retained while its grid was disabled"
+    If nested.Enabled <> True Or nested.Visible <> True Then Error 5, "Disabling a parent grid changed the nested grid's own state"
+
+    Set CurrentForm = form
+    Set CurrentGrid = grid
+    Set CurrentAmount = amount
+    Set CurrentPassword = password
+    Set CurrentEmail = email
+    Set CurrentSave = save
+    Set CurrentNestedGrid = nested
+    Set CurrentOpenGrid = openGrid
+    If Not openGrid.Add(nested) Then Error 5, "Moving a populated nested grid to an enabled parent should succeed"
+    If nested.Parent <> openGrid Or email.Parent <> nested Or save.Parent <> nested Then Error 5, "Moving a populated grid changed its child hierarchy"
+    If email.Enabled <> True Or save.Enabled <> False Then Error 5, "Moving a populated grid changed child Enabled values"
+    If Not grid.Add(nested) Then Error 5, "Moving the populated grid back under a disabled parent should succeed"
+    If nested.Parent <> grid Or email.Parent <> nested Or save.Parent <> nested Then Error 5, "Moving the grid back changed its child hierarchy"
+    If nested.Enabled <> True Or email.Enabled <> True Or save.Enabled <> False Then Error 5, "Moving the grid under a disabled parent changed own Enabled properties"
+    Print "UI_GRID_ENABLED_OWN_STATE_OK"
+End Sub

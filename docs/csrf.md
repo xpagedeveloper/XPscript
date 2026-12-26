@@ -23,8 +23,10 @@ Normal UIForm code does not need to create or validate the token manually:
 [Post]
 Sub Index()
     Dim form As New UIForm("Customer")
-    Call form.AddTextField("name", "Name")
-    Call form.AddEmailField("email", "Email")
+    Dim name As New UIText("name")
+    Dim email As New UIEmail("email")
+    Call form.Add(name)
+    Call form.Add(email)
     Call form.ShowDialog()
 End Sub
 ```

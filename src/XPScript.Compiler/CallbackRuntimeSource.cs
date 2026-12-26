@@ -56,12 +56,33 @@ internal static class XPScriptCallbackRuntime
             System.Diagnostics.Debug.WriteLine(ex.InnerException ?? ex);
             if (OperatingSystem.IsBrowser())
                 Console.Error.WriteLine($"{operation} callback '{callbackName}' failed: {ex.InnerException ?? ex}");
-            throw new XPScriptRuntimeException(5, $"{operation} callback '{callbackName}' failed.");
+            throw new XPScriptRuntimeException(5, $"{operation} callback '{callbackName}' failed: {ex.InnerException?.Message ?? ex.Message}");
         }
         catch (Exception)
         {
             throw new XPScriptRuntimeException(5, $"{operation} callback '{callbackName}' could not be invoked.");
         }
+    }
+
+    public static object? InvokeEventHandler(string callbackName, string operation, object eventObject, object?[]? additionalArguments = null)
+    {
+        var candidates = typeof(Script)
+            .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            .Where(method => method.Name.Equals(callbackName, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var oneEventParameter = candidates.Any(method =>
+        {
+            var parameters = method.GetParameters();
+            var parameterType = parameters.Length == 1 && parameters[0].ParameterType.IsByRef
+                ? parameters[0].ParameterType.GetElementType()
+                : parameters.Length == 1 ? parameters[0].ParameterType : null;
+            return parameterType?.IsInstanceOfType(eventObject) == true;
+        });
+        if (oneEventParameter)
+            return Invoke(callbackName, operation, Prepend(eventObject, additionalArguments));
+        if (additionalArguments is null or { Length: 0 } && candidates.Any(method => method.GetParameters().Length == 0))
+            return Invoke(callbackName, operation);
+        return Invoke(callbackName, operation, additionalArguments ?? []);
     }
 
     public static object?[] Prepend(object? first, object?[]? trailing)

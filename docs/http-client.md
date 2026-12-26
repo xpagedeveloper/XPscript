@@ -111,8 +111,10 @@ Dim form As New UIForm("Customer")
 
 Call http.LoadForm(form, "https://api.example.com/customers/42")
 
-Call form.AddTextField("name", "Name")
-Call form.AddEmailField("email", "Email")
+Dim name As New UIText("name")
+Dim email As New UIEmail("email")
+Call form.Add(name)
+Call form.Add(email)
 ```
 
 The endpoint must return a successful HTTP status and a JSON object.
@@ -145,8 +147,10 @@ Dim response As XPHttpResponse
 
 Call http.LoadForm(form, "https://api.example.com/customers/42")
 
-Call form.AddTextField("name", "Name")
-Call form.AddEmailField("email", "Email")
+Dim name As New UIText("name")
+Dim email As New UIEmail("email")
+Call form.Add(name)
+Call form.Add(email)
 
 If form.ShowDialog() = "OK" Then
     Set response = http.PutForm(form, "https://api.example.com/customers/42")

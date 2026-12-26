@@ -22,9 +22,10 @@ internal sealed class XPScriptUIListView
 {
 """);
 
-        generated = ReplaceRequired(generated,
-            "    private string _onDoubleClickHandler = string.Empty;\n",
-            """
+        if (!generated.Contains("private readonly List<XPScriptUIListRowAction> _rowActions", StringComparison.Ordinal))
+            generated = ReplaceRequired(generated,
+                "    private string _onDoubleClickHandler = string.Empty;\n",
+                """
     private string _onDoubleClickHandler = string.Empty;
     private readonly List<XPScriptUIListRowAction> _rowActions = [];
 """);
@@ -71,140 +72,26 @@ internal sealed class XPScriptUIListView
     public void SetOnSelect(object? handlerName)
 """);
 
-        generated = ReplaceRequired(generated,
-            """
-        string handlerName;
-        object?[] callbackArguments;
-        bool usesEventCallback;
-        string normalizedEventType;
-        if (eventName.Equals("select", StringComparison.OrdinalIgnoreCase))
-        {
-            handlerName = _onSelectHandler;
-            callbackArguments = _onSelectCallbackArguments;
-            usesEventCallback = _onSelectUsesEventCallback;
-            normalizedEventType = "select";
-        }
-        else if (eventName.Equals("doubleclick", StringComparison.OrdinalIgnoreCase))
-        {
-            handlerName = _onDoubleClickHandler;
-            callbackArguments = _onDoubleClickCallbackArguments;
-            usesEventCallback = _onDoubleClickUsesEventCallback;
-            normalizedEventType = "doubleclick";
-        }
-        else
-        {
-            throw new XPScriptRuntimeException(5, "UIListView event type is unsupported.");
-        }
+        // Dispatcher behavior is defined once by UIListViewEventPostProcessor.
 
-        if (handlerName.Length > 0)
-        {
-            if (usesEventCallback)
-            {
-                var evt = new XPScriptUIListViewEvent(this, normalizedEventType, rowIndex, GetRow(rowIndex), GetSelectedKey());
-                XPScriptCallbackRuntime.Invoke(
-                    handlerName,
-                    "UIListView event",
-                    XPScriptCallbackRuntime.Prepend(evt, callbackArguments));
-            }
-            else
-            {
-                InvokeRegisteredHandler(handlerName);
-            }
-        }
-        return SerializeLiveState();
+        if (!generated.Contains("rowActions = _rowActions.Select(action => new", StringComparison.Ordinal))
+            generated = ReplaceRequired(generated,
+                """
+                hasOnDoubleClick = _onDoubleClickHandler.Length > 0,
+                columns = visibleColumns.Select(column => new
 """,
-            """
-        string handlerName;
-        object?[] callbackArguments;
-        bool usesEventCallback;
-        string normalizedEventType;
-        var navigationTarget = string.Empty;
-        if (eventName.Equals("select", StringComparison.OrdinalIgnoreCase))
-        {
-            handlerName = _onSelectHandler;
-            callbackArguments = _onSelectCallbackArguments;
-            usesEventCallback = _onSelectUsesEventCallback;
-            normalizedEventType = "select";
-            navigationTarget = _rowActionTarget;
-        }
-        else if (eventName.Equals("doubleclick", StringComparison.OrdinalIgnoreCase))
-        {
-            handlerName = _onDoubleClickHandler;
-            callbackArguments = _onDoubleClickCallbackArguments;
-            usesEventCallback = _onDoubleClickUsesEventCallback;
-            normalizedEventType = "doubleclick";
-        }
-        else if (eventName.StartsWith("navselect:", StringComparison.OrdinalIgnoreCase))
-        {
-            var actionName = eventName[10..];
-            var action = _rowActions.FirstOrDefault(candidate => candidate.Name.Equals(actionName, StringComparison.OrdinalIgnoreCase))
-                ?? throw new XPScriptRuntimeException(5, $"UIListView row action '{actionName}' is not registered.");
-            if (!action.Kind.Equals("Navigate", StringComparison.OrdinalIgnoreCase))
-                throw new XPScriptRuntimeException(5, $"UIListView row action '{actionName}' is not a navigation action.");
-            handlerName = _onSelectHandler;
-            callbackArguments = _onSelectCallbackArguments;
-            usesEventCallback = _onSelectUsesEventCallback;
-            normalizedEventType = "select";
-            navigationTarget = action.Target;
-        }
-        else if (eventName.StartsWith("action:", StringComparison.OrdinalIgnoreCase))
-        {
-            var actionName = eventName[7..];
-            var action = _rowActions.FirstOrDefault(candidate => candidate.Name.Equals(actionName, StringComparison.OrdinalIgnoreCase))
-                ?? throw new XPScriptRuntimeException(5, $"UIListView row action '{actionName}' is not registered.");
-            if (!action.Kind.Equals("Handler", StringComparison.OrdinalIgnoreCase))
-                throw new XPScriptRuntimeException(5, $"UIListView row action '{actionName}' is not a handler action.");
-            handlerName = action.Handler;
-            callbackArguments = [];
-            usesEventCallback = false;
-            normalizedEventType = "action";
-        }
-        else
-        {
-            throw new XPScriptRuntimeException(5, "UIListView event type is unsupported.");
-        }
-
-        if (handlerName.Length > 0)
-        {
-            if (usesEventCallback)
-            {
-                var evt = new XPScriptUIListViewEvent(this, normalizedEventType, rowIndex, GetRow(rowIndex), GetSelectedKey());
-                XPScriptCallbackRuntime.Invoke(
-                    handlerName,
-                    "UIListView event",
-                    XPScriptCallbackRuntime.Prepend(evt, callbackArguments));
-            }
-            else
-            {
-                InvokeRegisteredHandler(handlerName);
-            }
-        }
-        if (navigationTarget.Length > 0)
-        {
-            var webRuntime = Type.GetType("XPScript.Web.Runtime.XpsWebRuntimeObjects, XPScript.Web.Runtime", throwOnError: false, ignoreCase: false);
-            var stageMethod = webRuntime?.GetMethod("TryStageRequestStateForNavigation", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-            stageMethod?.Invoke(null, [navigationTarget]);
-        }
-        return SerializeLiveState();
+                """
+                hasOnDoubleClick = _onDoubleClickHandler.Length > 0,
+                rowActions = _rowActions.Select(action => new
+                {
+                    name = action.Name,
+                    label = action.Label,
+                    kind = action.Kind
+                }).ToArray(),
+                columns = visibleColumns.Select(column => new
 """);
 
-        generated = ReplaceRequired(generated,
-            """
-            hasOnDoubleClick = _onDoubleClickHandler.Length > 0,
-            columns = visibleColumns.Select(column => new
-""",
-            """
-            hasOnDoubleClick = _onDoubleClickHandler.Length > 0,
-            rowActions = _rowActions.Select(action => new
-            {
-                name = action.Name,
-                label = action.Label,
-                kind = action.Kind
-            }).ToArray(),
-            columns = visibleColumns.Select(column => new
-""");
-
-        generated = ReplaceRequired(generated,
+        if (!generated.Contains("actions = _rowActions.Select(action => new", StringComparison.Ordinal)) generated = ReplaceRequired(generated,
             """
             rows = Enumerable.Range(0, _data.Count).Select(index => new
             {
@@ -231,7 +118,7 @@ internal sealed class XPScriptUIListView
             }).ToArray()
 """);
 
-        generated = ReplaceRequired(generated,
+        if (!generated.Contains("xps-list-actions-header", StringComparison.Ordinal)) generated = ReplaceRequired(generated,
             """
         sb.Append("</tr></thead><tbody>");
 """,
@@ -240,7 +127,7 @@ internal sealed class XPScriptUIListView
         sb.Append("</tr></thead><tbody>");
 """);
 
-        generated = ReplaceRequired(generated,
+        if (!generated.Contains("class=\"xps-list-actions\"", StringComparison.Ordinal)) generated = ReplaceRequired(generated,
             """
             foreach (var column in visibleColumns)
                 sb.Append("<td>").Append(Html(GetRowValueString(rowIndex, column.Name))).Append("</td>");
@@ -264,7 +151,7 @@ internal sealed class XPScriptUIListView
             sb.Append("</tr>");
 """);
 
-        generated = ReplaceRequired(generated,
+        if (!generated.Contains("const actionClick=async e=>", StringComparison.Ordinal)) generated = ReplaceRequired(generated,
             """
         sb.Append("const go=r=>{const h=r?.dataset.href;if(h)location.assign(h);};");
 """,
@@ -272,7 +159,7 @@ internal sealed class XPScriptUIListView
         sb.Append("const go=r=>{const h=r?.dataset.href;if(h)location.assign(h);};const actionClick=async e=>{const a=e.target.closest('.xps-list-action');if(!a)return false;e.stopPropagation();const r=a.closest('tr[data-row-index]');if(!r)return true;if(a.tagName==='A'){e.preventDefault();const h=a.href;await postEvent('navselect:'+String(a.dataset.action||''),r);location.assign(h);return true;}e.preventDefault();await postEvent('action:'+String(a.dataset.action||''),r);return true;};body.addEventListener('click',actionClick);");
 """);
 
-        generated = ReplaceRequired(generated,
+        if (!generated.Contains("if(rows.some(r=>Array.isArray(r.actions)", StringComparison.Ordinal)) generated = ReplaceRequired(generated,
             """
 const hr=root.querySelector('thead tr');if(hr){hr.innerHTML='';cols.forEach((c,i)=>{const th=document.createElement('th');if(Number(c.width)>0)th.style.width=Number(c.width)+'px';if(s.sortable){const b=document.createElement('button');b.type='button';b.className='xps-list-sort';b.dataset.column=String(i);b.textContent=c.label??c.name??'';th.appendChild(b);}else th.textContent=c.label??c.name??'';hr.appendChild(th);});}body.innerHTML='';rows.forEach(r=>{const tr=document.createElement('tr');tr.dataset.rowIndex=String(r.index);if(r.href){tr.dataset.href=r.href;tr.tabIndex=0;tr.setAttribute('role','link');}(Array.isArray(r.values)?r.values:[]).forEach(v=>{const td=document.createElement('td');td.textContent=v??'';tr.appendChild(td);});body.appendChild(tr);});
 """,

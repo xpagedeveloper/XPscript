@@ -1,0 +1,4 @@
+Sub Main()
+    Dim form As New UIForm("Retired option setter")
+    Call form.AddOption("country", "SE")
+End Sub

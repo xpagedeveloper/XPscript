@@ -12,7 +12,6 @@ internal sealed class UIFormAdditionalFieldFixupPostProcessor
         ArgumentNullException.ThrowIfNull(generated);
         if (!generated.Contains("AddFileField", StringComparison.Ordinal)) return generated;
 
-        generated = new UIFormAdditionalFieldValidationRepairPostProcessor().Transform(generated);
         generated = generated.Replace(
             "XPScriptUIWebAdapter.FileJson(field.Name, field.MaxFileBytes)",
             "XPScriptUIFieldBridgeRuntime.FileJson(field.Name, field.MaxFileBytes, field.Multiple)",
@@ -27,7 +26,6 @@ internal sealed class UIFormAdditionalFieldFixupPostProcessor
         if (!generated.Contains(Sentinel, StringComparison.Ordinal))
             generated += "\n" + Runtime + "\n";
 
-        generated = new UIFormRemoteSearchPostProcessor().Transform(generated);
         return generated;
     }
 

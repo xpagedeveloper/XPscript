@@ -8,6 +8,87 @@ Produce idiomatic XPscript that matches the repository's current compiler/runtim
 
 ## Source of truth
 
+For UI forms, component-first construction uses names without a `Field`
+suffix where the type is a field control, including `UIText`, `UINumber`,
+`UIDate`, `UIDateTime`, `UITime`, `UIMonth`, `UIColor`, `UIEmail`, `UIUrl`,
+`UIPassword`, `UIComboBox`, `UIListBox`, `UIListView`, `UIImage`, `UIWebView`,
+`UIFile`, `UIMultiSelect`, `UICheckBoxGroup`, `UITel`, `UIRichText`,
+`UISeparator`, `UISpacer`, `UIProgressBar`, `UIActivityIndicator`, `UIAudio`,
+`UIVideo`, `UIMap`, `UIDocumentViewer`, and `UICameraPreview`. Configure each
+component and attach it with `form.Add(component)`
+or `grid.Add(component)`. `Add` and `Insert` return Boolean success values.
+Use the component's `Position` object for row, column and span layout.
+Declare controls with their concrete component type or the shared `UIComponent`
+base type; `UIFormField` is retired. Form-level field factory methods are retired from
+the AST API; construct a concrete component and attach it with `form.Add` or
+`grid.Add`. `form.GetField(name)` remains a compatibility lookup
+for existing fields.
+`UIText.Password = True` masks displayed input while the component retains the
+real selected value. Assign event handlers directly with component properties
+such as `nameField.OnChange = NameChanged` or `saveButton.OnClick = Save`; a
+handler takes no arguments or one `UIEventObject` argument. For a button, set
+`Label` and `OnClick`, then attach it with `form.Add(button)`. See `docs/uiform.md`
+for supported events, payloads, component types and executable samples.
+
+`Enabled` is a read/write property on UI components. A disabled grid disables
+its descendants in the rendered form but leaves them visible. Each descendant
+keeps its own `Enabled` value; enabling the grid again restores those individual
+settings, including controls that were already disabled.
+
+Set mandatory validation with `field.Required = True` and text validation with
+`field.RegexPattern = "^[A-Z]+$"`. Assign an empty string to `RegexPattern` to
+clear the rule. See `docs/uiform-regex-validation.md` for supported text
+components and validation behavior.
+
+For UI refresh configuration, set `targetComponent.RegionId` and call
+`sourceComponent.SetRefreshOnChange(targetRegion [, handlerName])`. This
+configures component metadata; verify host-specific partial-refresh behavior
+against `docs/uiform.md` before relying on it in a web application.
+
+Assign an array of XPImage objects to `UICarousel.Source`, for example
+`slides.Source = Array(cover, detail)`. Reassign after editing the images.
+Assign an XPImage object to `UIImage.Source` to use an in-memory image; the
+component stores a PNG snapshot. File paths and supported media URLs remain
+valid string values for `UIImage.Source`.
+
+`UIListView` is supported by strict AST as a component attached to a UIForm.
+Use `list.BindData(rows)` or assign the array to
+`list.Data`; both reset selection. Add columns with `AddColumn(name, label)`,
+configure `MultiSelect`, assign component handlers directly
+(`list.OnClick = ListClicked`), then attach with `form.Add(list)` or
+`grid.Add(list)`. These handlers accept no parameter or one `UIEventObject`
+parameter. The event object provides the selected row in `EventValue`, `Item`
+or `SelectedItem`; use `GetSelectedRows()` and `GetSelectedValues(fieldName)`
+for all selected rows or values. Call `form.ShowDialog()` to render
+the form component.
+
+For UIForm events, handlers may also receive one `UIEventObject` parameter.
+Ordinary field changes put the new field value in `EventValue`; keyboard events
+put a JSON object with `key`, `code`, and modifier flags there. UIListView row
+pointer events put the clicked row object in `EventValue` and expose the
+resulting selection through `SelectedItems` and `GetSelectedRows()`. Keyboard
+events put the character or key name in `key`, physical key code in `code`
+(for example `KeyK`), and modifier flags in the JSON `EventValue`. `EventId`
+is the component ID, or an empty string when no ID was assigned. `EventType`
+is lowercase and prefixed with `on`, such as `onclick`, `onchange`, `onkeydown`,
+or `onplay`. `UIAutoComplete` and `UILookup` support
+`OnSearch`; return an XPJsonArray of `{text, value}` options to replace the
+suggestions.
+
+For a choice component, `SelectedValues` and `Values` read or replace the
+current selection; `SetSelectedValues(values)` assigns it. `Values` aliases
+`SelectedValues`. Multi-select components accept an XPscript array or XPJson
+array. For a multi-select field's `OnChange`, `EventValue` is an XPscript
+array. Read the selected strings with `evt.Values`, `evt.ValueCount`, or the
+zero-based `evt.GetValue(index)` method.
+
+The legacy runtime contains a standalone list dialog path, but its
+`SetOnSelectCallback`, `SetOnDoubleClickCallback` and `ShowDialog` members are
+not exposed on the current strict AST surface. Do not write new standalone
+list-dialog code against these unbound methods. See
+`samples/ui-list-view-events.xps` for direct component event assignment and
+`samples/ui-list-view-core.xps` for the component data API.
+
 When syntax or behavior is uncertain, consult these files in this order:
 
 1. `docs/language-reference.md` — language syntax and built-ins.
@@ -80,7 +161,7 @@ Exponentiation (`^`) accepts `Integer`/`Long` and floating-point operand combina
 
 `TypeName` reports the runtime representation: integral literals and `Integer`/`Long` locals stored as 64-bit values report `LONG`, including an `Integer` local defaulted by `DefInt`; `CInt(value)` returns a 32-bit value and reports `INTEGER`. See the [TypeName regression](../../tests/ast-compile-probe/typename-64bit-runtime.xps).
 
-Use `Fix(number)` to truncate toward zero; it differs from `Int(number)` for negative fractions. `Round(number [, places])` returns a Double, rounds exact midpoint ties to the nearest even digit, converts fractional `places` to an integer, and accepts negative `places` to round left of the decimal point. `Weekday(date [, firstDay])` returns 1–7 relative to a first day numbered Sunday=1 through Saturday=7; the default is 1, and `Weekday(Null)` returns `Null`. `Sqr(number)` requires a nonnegative value and raises a runtime error for negative input. `Rnd()` returns a `Single`; `Rnd(0)` repeats the latest generated value, and a negative argument reseeds the generator. `Randomize seed` makes the sequence repeatable on the same platform; `Randomize` without a seed uses `Timer` (a `Single` count of seconds since midnight rounded to hundredths). See the [LotusScript Randomize reference](https://help.hcl-software.com/dom_designer/14.5.1/basic/LSAZ_RANDOMIZE_STATEMENT.html) and [Timer reference](https://help.hcl-software.com/dom_designer/14.5.0/basic/LSAZ_TIMER_FUNCTION.html). `Str(number)` prefixes nonnegative values with a space. `Asc(text)` returns the first character code and raises a runtime error for `NULL` or empty input. `Now()` returns the current local date and time as an XPscript Date value. See `samples/reference-runtime-batch2.xps`, `samples/reference-runtime-batch3.xps`, `samples/reference-runtime-batch5.xps`, `tests/ast-compile-probe/date-parts-next.xps` and the `sqr-negative-error`, `asc-empty-error` and `asc-null-error` regression fixtures for built-in examples and invalid input behavior.
+Use `Fix(number)` to truncate toward zero; it differs from `Int(number)` for negative fractions. `Round(number [, places])` returns a Double, rounds exact midpoint ties to the nearest even digit, converts fractional `places` to an integer, and accepts negative `places` to round left of the decimal point. `Weekday(date [, firstDay])` returns 1–7 relative to a first day numbered Sunday=1 through Saturday=7; the default is 1, and `Weekday(Null)` returns `Null`. `Sqr(number)` requires a nonnegative value and raises a runtime error for negative input. `Rnd()` returns a `Single`; `Rnd(0)` repeats the latest generated value, and a negative argument reseeds the generator. `Randomize seed` makes the sequence repeatable on the same platform; `Randomize` without a seed uses `Timer` (a `Single` count of seconds since midnight rounded to hundredths). See the [LotusScript Randomize reference](https://help.hcl-software.com/dom_designer/14.5.1/basic/LSAZ_RANDOMIZE_STATEMENT.html) and [Timer reference](https://help.hcl-software.com/dom_designer/14.5.0/basic/LSAZ_TIMER_FUNCTION.html). `Str(number)` prefixes nonnegative values with a space. `Asc(text)` returns the first character code and raises a runtime error for `NULL` or empty input. XPscript `Date` values can hold both date and time; `DateTime` is an alias for the same value type. `CDate(...)`, `Date()`, and `Now()` return this value, and `TypeName` reports `DATE`. See `docs/date-time.md` and `samples/reference-runtime-batch2.xps`, `samples/reference-runtime-batch3.xps`, `samples/reference-runtime-batch5.xps`, `tests/ast-compile-probe/date-parts-next.xps` and the `sqr-negative-error`, `asc-empty-error` and `asc-null-error` regression fixtures for built-in examples and invalid input behavior.
 
 Multiline string literals use `{...}` or `|...|`. Double the closing delimiter to include it in the value. Embedded line breaks are always LF (`Chr(10)`), independent of whether the `.xps` file uses CRLF or LF. See `samples/multiline-string-literals.xps`.
 
@@ -799,7 +880,22 @@ Experimental `ast-compile` supports `On Error Resume Next`, `On Error GoTo label
 
 ## Cross-platform rules
 
-Configure UIForm controls through the object returned by `Add...`: `Set field = form.AddSelect("mode", "Mode")`, then use `field.AddOption("Standard")` and `field.SelectedValue = "Standard"`. Form-level option/value helpers remain compatibility APIs. See `docs/uiform.md` for the supported control-object properties and platform behavior.
+Configure UIForm choice controls through the component object. Use `SetOptions` with an XPJson array or XPscript array/list of strings and objects containing `tag` and `value`; `tag` is displayed and `value` is stored. `AddOption(text)` sets both to the same string, while `AddOption(text, value)` separates them. `GetOptionsList()` returns values, `GetOptionsJson()` returns `{text, value}` objects, and `ClearOptions()` clears choices and that component's selection. See `docs/uiform.md` for the supported controls and platform behavior.
+
+`SelectedValue` and `SelectedValues` are read/write properties for the current selection. Assign an XPscript array or XPJson array to `SelectedValues` to restore a saved multi-selection. `Options` contains available choices, separate from the current selected value(s).
+
+Every UI component has a read/write `Enabled` property. `component.Enabled = False` disables it while it remains visible. Setting a grid's `Enabled` to False disables its descendants in the rendered UI while preserving their own `Enabled` properties; setting the grid back to True restores each child's individual enabled state.
+
+Place components by ownership: use `form.Add(component)` for the form's default
+grid or `grid.Add(component)` for an explicit layout grid. Set
+`component.Position.Row`, `.Column`, `.ColumnSpan`, and `.RowSpan` on the
+component itself. Give a refresh target a `RegionId`, then configure a source
+component with `SetRefreshOnChange(targetRegion, handlerName)` when it needs a
+refresh callback. Do not use field-name grid/region setters.
+
+Configure upload controls on the `UIFile` component: `Accept`, `MaxFileBytes` (1 byte through 64 MiB), and `Multiple` are read/write properties. `SetFileOptions(accept, maxBytes, multiple)` sets them together.
+
+`MinLength` and `MaxLength` support text, email, URL, telephone and rich-text fields. `SetNumberRange(minimum, maximum)` supports number, range, decimal and currency fields.
 
 For tabbed forms, create a `form.AddTabContainer(name)`, add tabs to that
 container, and set `container.TabPlacement` to `Top` or `Bottom`. The returned

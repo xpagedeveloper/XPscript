@@ -1,0 +1,4 @@
+Sub Main()
+    Dim amount As New UINumber("amount")
+    amount.RegexPattern = "^[0-9]+$"
+End Sub

@@ -1,10 +1,36 @@
 Sub Main()
     Dim form As New UIForm("Remote search")
+    Dim customer As New UILookup("customerId")
+    Dim product As New UIAutoComplete("productId")
 
-    Call form.AddLookupField("customerId", "Customer", "http://127.0.0.1:18084/customers", "id", "name", True)
-    Call form.SetRemoteSearchOptions("customerId", "q", "value", 2, 25)
-    Call form.AddAutoCompleteField("productId", "Product", "http://127.0.0.1:18084/products", "id", "name", True)
-    Call form.SetRemoteSearchOptions("productId", "q", "value", 3, 20)
+    customer.Label = "Customer"
+    customer.Source = "http://127.0.0.1:18084/customers"
+    customer.ValueMember = "id"
+    customer.LabelMember = "name"
+    customer.RemoteSearch = True
+    customer.SearchParameter = "q"
+    customer.ValueParameter = "value"
+    customer.RemoteSearchMinChars = 2
+    customer.RemoteSearchMaxResults = 25
+    Call form.Add(customer)
+
+    product.Label = "Product"
+    product.Source = "http://127.0.0.1:18084/products"
+    product.ValueMember = "id"
+    product.LabelMember = "name"
+    product.RemoteSearch = True
+    product.SearchParameter = "q"
+    product.ValueParameter = "value"
+    product.RemoteSearchMinChars = 3
+    product.RemoteSearchMaxResults = 20
+    product.OnSearch = FindProducts
+    Call form.Add(product)
 
     Print "UIFORM_LOOKUP_FIELDS=OK"
 End Sub
+
+Function FindProducts(query As String) As XPJsonArray
+    Dim result As New XPJsonArray
+    Call result.Add(query & " result")
+    Set FindProducts = result
+End Function

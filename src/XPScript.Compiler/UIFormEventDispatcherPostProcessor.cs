@@ -52,11 +52,9 @@ internal sealed class UIFormEventDispatcherPostProcessor
         if (kind.Equals("validate", StringComparison.OrdinalIgnoreCase))
         {
             var field = FindField(controlName);
-            if (field.Type == "MultiListBox")
+            if (IsMultiValueType(field.Type))
             {
-                var submittedValues = submittedValue.Length == 0
-                    ? Array.Empty<string>()
-                    : submittedValue.Split('\u001f', StringSplitOptions.RemoveEmptyEntries);
+                var submittedValues = ReadSubmittedValues(submittedValue);
                 ApplySubmittedValues(field, submittedValues);
             }
             else
@@ -66,47 +64,130 @@ internal sealed class UIFormEventDispatcherPostProcessor
             return SerializeActionState();
         }
 
+        if (kind.Equals("search", StringComparison.OrdinalIgnoreCase))
+        {
+            var field = FindField(controlName);
+            if (field.Type is not ("LookupField" or "AutoCompleteField") || field.AutoCompleteProviderHandler.Length == 0)
+                throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' has no registered search handler.");
+            ApplySubmittedValue(field, submittedValue);
+            var providerResult = XPScriptCallbackRuntime.Invoke(field.AutoCompleteProviderHandler, "UIForm autocomplete provider", submittedValue);
+            ApplyAutoCompleteProviderOptions(field, providerResult);
+            return SerializeActionState();
+        }
+
         if (kind.Equals("change", StringComparison.OrdinalIgnoreCase))
         {
             var field = FindField(controlName);
-            if (field.Type == "MultiListBox")
+            if (IsMultiValueType(field.Type))
             {
-                var submittedValues = submittedValue.Length == 0
-                    ? Array.Empty<string>()
-                    : submittedValue.Split('\u001f', StringSplitOptions.RemoveEmptyEntries);
+                var submittedValues = ReadSubmittedValues(submittedValue);
                 ApplySubmittedValues(field, submittedValues);
             }
             else
             {
                 ApplySubmittedValue(field, submittedValue);
             }
-            if (field.AutoCompleteProviderHandler.Length > 0)
-            {
-                var providerResult = XPScriptCallbackRuntime.Invoke(
-                    field.AutoCompleteProviderHandler,
-                    "UIForm autocomplete provider",
-                    submittedValue);
-                ApplyAutoCompleteProviderOptions(field, providerResult);
-                return SerializeActionState();
-            }
             handlerName = field.OnChangeHandler.Length > 0 ? field.OnChangeHandler : field.RefreshHandler;
             if (handlerName.Length == 0)
                 throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' has no registered change handler.");
 
-            useEventCallback = field.UseEventCallback;
+            if (field.RefreshTargetRegion.Length > 0)
+                _requestedRefreshRegions.Add(field.RefreshTargetRegion);
+
+            useEventCallback = field.OnChangeHandler.Length > 0 || field.UseEventCallback;
             callbackArguments = field.EventCallbackArguments;
-            if (useEventCallback)
+            var values = IsMultiValueType(field.Type) ? ReadSelectedValues(field.Name) : Array.Empty<string>();
+            callbackEvent = new XPScriptUIFormEvent(
+                this,
+                "onchange",
+                field.Id,
+                IsMultiValueType(field.Type) ? values.ToArray() : GetFieldValue(field.Name),
+                values);
+        }
+        else if (kind.Equals("selection", StringComparison.OrdinalIgnoreCase) ||
+                 kind.Equals("click", StringComparison.OrdinalIgnoreCase) ||
+                 kind.Equals("doubleclick", StringComparison.OrdinalIgnoreCase) ||
+                 kind.Equals("rightclick", StringComparison.OrdinalIgnoreCase) ||
+                 kind.Equals("focus", StringComparison.OrdinalIgnoreCase) ||
+                 kind.Equals("blur", StringComparison.OrdinalIgnoreCase) ||
+                 kind.Equals("keydown", StringComparison.OrdinalIgnoreCase) ||
+                 kind.Equals("keyup", StringComparison.OrdinalIgnoreCase))
+        {
+            var field = _fields.FirstOrDefault(candidate => candidate.Name.Equals(controlName, StringComparison.OrdinalIgnoreCase));
+            var button = _buttons.FirstOrDefault(candidate => candidate.Name.Equals(controlName, StringComparison.OrdinalIgnoreCase));
+            if (field is null && button is null)
+                throw new XPScriptRuntimeException(5, $"UIForm component '{controlName}' was not found for {kind} event.");
+            var normalizedKind = kind.ToLowerInvariant();
+            var listSelectionIndexes = Array.Empty<int>();
+            var clickedIndex = -1;
+            if (field is not null && field.Type == "ListView" && submittedValue.Length > 0)
             {
-                var values = field.Type == "MultiListBox"
-                    ? ReadSelectedValues(field.Name)
-                    : Array.Empty<string>();
-                callbackEvent = new XPScriptUIFormEvent(
-                    this,
-                    "change",
-                    field.Name,
-                    field.Type == "MultiListBox" ? null : GetFieldValue(field.Name),
-                    values);
+                try
+                {
+                    using var selection = System.Text.Json.JsonDocument.Parse(submittedValue);
+                    if (selection.RootElement.TryGetProperty("clickedIndex", out var clicked) && clicked.ValueKind == System.Text.Json.JsonValueKind.Number && clicked.TryGetInt32(out var indexValue))
+                        clickedIndex = indexValue;
+                    if (selection.RootElement.TryGetProperty("selectedIndexes", out var indexes) && indexes.ValueKind == System.Text.Json.JsonValueKind.Array)
+                        listSelectionIndexes = indexes.EnumerateArray().Where(index => index.TryGetInt32(out _)).Select(index => index.GetInt32()).ToArray();
+                }
+                catch (System.Text.Json.JsonException) { }
+                field.SetListSelection(listSelectionIndexes);
+                if (normalizedKind == "selection") return SerializeActionState();
             }
+            handlerName = normalizedKind switch
+            {
+                "click" => field?.OnClick ?? button?.OnClick ?? string.Empty,
+                "doubleclick" => field?.OnDoubleClick ?? button?.OnDoubleClickHandler ?? string.Empty,
+                "rightclick" => field?.OnRightClick ?? button?.OnRightClickHandler ?? string.Empty,
+                "focus" => field?.OnFocusHandler ?? button?.OnFocusHandler ?? string.Empty,
+                "blur" => field?.OnBlurHandler ?? button?.OnBlurHandler ?? string.Empty,
+                "keydown" => field?.OnKeyDownHandler ?? button?.OnKeyDownHandler ?? string.Empty,
+                "keyup" => field?.OnKeyUpHandler ?? button?.OnKeyUpHandler ?? string.Empty,
+                _ => string.Empty
+            };
+            if (handlerName.Length == 0)
+                throw new XPScriptRuntimeException(5, $"UIForm component '{controlName}' has no registered {kind} handler.");
+            object? eventValue = submittedValue;
+            if (normalizedKind is "keydown" or "keyup" && submittedValue.StartsWith("{", StringComparison.Ordinal))
+            {
+                try
+                {
+                    using var key = System.Text.Json.JsonDocument.Parse(submittedValue);
+                    eventValue = new XPScriptJsonObject(System.Text.Json.Nodes.JsonNode.Parse(submittedValue) as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject());
+                }
+                catch (System.Text.Json.JsonException) { eventValue = submittedValue; }
+            }
+            else if (normalizedKind is not ("click" or "doubleclick" or "rightclick" or "focus" or "blur" or "keydown" or "keyup"))
+            {
+                eventValue = field is null ? submittedValue : GetFieldValue(field.Name);
+                if (field is not null && IsMultiValueType(field.Type))
+                    eventValue = ReadSubmittedValues(submittedValue);
+            }
+            normalizedKind = normalizedKind switch
+            {
+                "click" => "onclick",
+                "doubleclick" => "ondoubleclick",
+                "rightclick" => "onrightclick",
+                "focus" => "onfocus",
+                "blur" => "onblur",
+                "change" => "onchange",
+                "keydown" => "onkeydown",
+                "keyup" => "onkeyup",
+                _ => normalizedKind
+            };
+            if (field?.Type == "ListView" && normalizedKind is ("onclick" or "ondoubleclick" or "onrightclick"))
+            {
+                if (clickedIndex < 0) clickedIndex = listSelectionIndexes.LastOrDefault(-1);
+                eventValue = clickedIndex >= 0 && clickedIndex < field.ListRows.Count ? field.ListRows.Get(clickedIndex) : field.GetSelectedRow();
+            }
+            callbackEvent = new XPScriptUIFormEvent(
+                this,
+                normalizedKind,
+                field?.Id ?? button?.Id,
+                eventValue,
+                Array.Empty<string>(),
+                field?.Type == "ListView" ? field.GetSelectedRows() : null);
+            useEventCallback = true;
         }
         else if (kind.Equals("button", StringComparison.OrdinalIgnoreCase))
         {
@@ -122,10 +203,20 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 return SerializeActionState();
             var button = FindButton(controlName);
             handlerName = button.Handler;
-            useEventCallback = button.UseEventCallback;
+            useEventCallback = button.UseEventCallback || button.OnClick.Length > 0;
             callbackArguments = button.EventCallbackArguments;
-            if (useEventCallback)
-                callbackEvent = new XPScriptUIFormEvent(this, "button", button.Name, null, Array.Empty<string>());
+            callbackEvent = new XPScriptUIFormEvent(this, "onclick", button.Id, null, Array.Empty<string>());
+        }
+        else if (kind.Equals("click", StringComparison.OrdinalIgnoreCase) &&
+                 _buttons.Any(candidate => candidate.Name.Equals(controlName, StringComparison.OrdinalIgnoreCase)))
+        {
+            var button = FindButton(controlName);
+            try { ApplySubmittedStateJson(submittedValue); }
+            catch (XPScriptRuntimeException) { return SerializeActionState(); }
+            if (!IsDataValid) return SerializeActionState();
+            handlerName = button.OnClick;
+            useEventCallback = true;
+            callbackEvent = new XPScriptUIFormEvent(this, "onclick", button.Id, null, Array.Empty<string>());
         }
         else if (kind.Equals("play", StringComparison.OrdinalIgnoreCase) ||
                  kind.Equals("pause", StringComparison.OrdinalIgnoreCase) ||
@@ -141,7 +232,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 {
                     using var signal = System.Text.Json.JsonDocument.Parse(submittedValue);
                     var state = signal.RootElement;
-                    if (state.TryGetProperty("position", out var position) && position.TryGetInt64(out var positionValue)) field.Position = positionValue;
+                    if (state.TryGetProperty("position", out var position) && position.TryGetInt64(out var positionValue)) field.PlaybackPosition = positionValue;
                     if (state.TryGetProperty("duration", out var duration) && duration.TryGetInt64(out var durationValue)) field.Duration = durationValue;
                     if (state.TryGetProperty("isPlaying", out var playing) && playing.ValueKind == System.Text.Json.JsonValueKind.True) field.Play();
                     else if (state.TryGetProperty("isPlaying", out playing) && playing.ValueKind == System.Text.Json.JsonValueKind.False) field.Pause();
@@ -150,15 +241,16 @@ internal sealed class UIFormEventDispatcherPostProcessor
             }
             handlerName = kind.ToLowerInvariant() switch
             {
-                "play" => field.OnPlayHandler,
-                "pause" => field.OnPauseHandler,
-                "ended" => field.OnEndedHandler,
-                "error" => field.OnErrorHandler,
+                "play" => field.OnPlay.Length > 0 ? field.OnPlay : field.OnPlayHandler,
+                "pause" => field.OnPause.Length > 0 ? field.OnPause : field.OnPauseHandler,
+                "ended" => field.OnEnded.Length > 0 ? field.OnEnded : field.OnEndedHandler,
+                "error" => field.OnError.Length > 0 ? field.OnError : field.OnErrorHandler,
                 _ => string.Empty
             };
+            useEventCallback = true;
             if (handlerName.Length == 0)
                 throw new XPScriptRuntimeException(5, $"UIForm media field '{field.Name}' has no registered {kind} handler.");
-            callbackEvent = new XPScriptUIFormEvent(this, kind.ToLowerInvariant(), field.Name, submittedValue, Array.Empty<string>());
+            callbackEvent = new XPScriptUIFormEvent(this, "on" + kind.ToLowerInvariant(), field.Id, submittedValue, Array.Empty<string>());
         }
         else
         {
@@ -169,16 +261,29 @@ internal sealed class UIFormEventDispatcherPostProcessor
         {
             if (callbackEvent is null)
                 throw new XPScriptRuntimeException(5, "UIForm callback event could not be created.");
-            XPScriptCallbackRuntime.Invoke(
-                handlerName,
-                "UIForm event",
-                XPScriptCallbackRuntime.Prepend(callbackEvent, callbackArguments));
+            XPScriptCallbackRuntime.InvokeEventHandler(handlerName, "UIForm event", callbackEvent, callbackArguments);
         }
         else
         {
             InvokeRegisteredHandler(handlerName);
         }
         return SerializeActionState();
+    }
+
+    private static string[] ReadSubmittedValues(string submittedValue)
+    {
+        if (submittedValue.Length == 0) return Array.Empty<string>();
+        if (submittedValue.StartsWith("[", StringComparison.Ordinal))
+        {
+            try
+            {
+                using var selected = System.Text.Json.JsonDocument.Parse(submittedValue);
+                if (selected.RootElement.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    return selected.RootElement.EnumerateArray().Select(item => item.ToString()).ToArray();
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+        return submittedValue.Split('\u001f', StringSplitOptions.RemoveEmptyEntries);
     }
 
     private void ApplySubmittedStateJson(string submittedJson)
@@ -256,14 +361,9 @@ internal sealed class UIFormEventDispatcherPostProcessor
 
     private static void ApplyAutoCompleteProviderOptions(XPScriptUIField field, object? providerResult)
     {
-        field.Options.Clear();
+        field.ClearOptions();
         if (providerResult is string || providerResult is not System.Collections.IEnumerable values) return;
-        foreach (var value in values)
-        {
-            var option = XPScriptRuntime.CStr(value).Trim();
-            if (option.Length > 0 && !field.Options.Contains(option, StringComparer.Ordinal))
-                field.Options.Add(option);
-        }
+        field.SetOptions(values);
     }
 
     private string SerializeActionState(bool? accepted = null)
@@ -284,6 +384,8 @@ internal sealed class UIFormEventDispatcherPostProcessor
             {
                 name = field.Name,
                 label = field.Label,
+                selectedIndexes = field.ListSelection,
+                listViewRows = field.Type == "ListView" ? field.ListRows.Node : null,
                 visible = field.Visible,
                 enabled = field.Enabled,
                 readOnly = field.ReadOnly,
@@ -291,14 +393,20 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 placeholder = field.Placeholder,
                 tooltip = field.Tooltip,
                 regexPattern = field.RegexPattern,
-                value = field.Type is "PasswordField" or "MultiListBox" or "Separator" or "Spacer" ? null : GetFieldValueString(field.Name),
-                values = field.Type == "MultiListBox" ? ReadSelectedValues(field.Name) : Array.Empty<string>(),
+                value = field.Password || field.Type is "PasswordField" or "MultiListBox" or "MultiSelect" or "CheckBoxGroup" or "Separator" or "Spacer" ? null : GetFieldValueString(field.Name),
+                values = IsMultiValueType(field.Type) ? ReadSelectedValues(field.Name) : Array.Empty<string>(),
                 progressValue = field.Type == "ProgressBar" ? (double?)field.Value : null,
                 progressIndeterminate = field.Type == "ProgressBar" ? (bool?)field.IsIndeterminate : null,
                 activityRunning = field.Type == "ActivityIndicator" ? (bool?)field.IsRunning : null,
-                options = field.Options,
+                options = field.ChoiceOptions.Select(option => new { tag = option.Text, value = option.Value }).ToArray(),
                 regionId = field.RegionId,
                 validationError = string.IsNullOrEmpty(field.ValidationError) ? GetValidationError(field.Name) : field.ValidationError
+            }).ToArray(),
+            grids = _grids.Values.Select(grid => new
+            {
+                id = grid.Id,
+                enabled = grid.Enabled,
+                visible = grid.Visible
             }).ToArray(),
             mediaCommands = _mediaCommands.Select(command => new { name = command.Name, command = command.Command }).ToArray(),
             buttons = _buttons.Select(button => new
@@ -307,7 +415,16 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 label = button.Label,
                 visible = button.Visible,
                 enabled = button.Enabled,
-                style = button.Style
+                style = button.Style,
+                result = button.Result.Length > 0 ? button.Result : button.Name,
+                id = button.Id,
+                onClick = button.OnClick,
+                onDoubleClick = button.OnDoubleClickHandler,
+                onRightClick = button.OnRightClickHandler,
+                onFocus = button.OnFocusHandler,
+                onBlur = button.OnBlurHandler,
+                onKeyDown = button.OnKeyDownHandler,
+                onKeyUp = button.OnKeyUpHandler
             }).ToArray()
         });
 
@@ -325,4 +442,5 @@ internal sealed class UIFormEventDispatcherPostProcessor
             ? result.Replace("typeof(Script)", "typeof(Program)", StringComparison.Ordinal)
             : result;
     }
+
 }

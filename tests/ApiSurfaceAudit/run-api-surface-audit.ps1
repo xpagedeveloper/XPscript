@@ -54,7 +54,16 @@ if ($PropertySmokeOnly) {
         $info.RedirectStandardError = $true
         $info.Environment['XPSCRIPT_TEST_OUTPUT_ROOT'] = $env:XPSCRIPT_TEST_OUTPUT_ROOT
         $info.Environment['XPSCRIPT_TEMP_ROOT'] = $env:XPSCRIPT_TEMP_ROOT
-        foreach ($argument in $arguments) { [void]$info.ArgumentList.Add([string]$argument) }
+        $info.Arguments = ($arguments | ForEach-Object {
+            $argument = [string]$_
+            if (-not $argument.Length -or $argument -match '[\s"]') {
+                '"' + [regex]::Replace($argument, '(\\*)("|$)', {
+                    param($match)
+                    $slashes = $match.Groups[1].Value
+                    $slashes + $slashes + $(if ($match.Groups[2].Value) { '\"' })
+                }) + '"'
+            } else { $argument }
+        }) -join ' '
         $process = [Diagnostics.Process]::new()
         $process.StartInfo = $info
         [void]$process.Start()

@@ -1,0 +1,7 @@
+Sub Main()
+    Dim image As New UIImage("logo")
+    image.OnChange = "HandleChange"
+End Sub
+
+Sub HandleChange()
+End Sub

@@ -22,6 +22,9 @@ internal static class DesktopWebViewHost
         return view;
     }
 
+    internal static NativeWebView? GetForTests(string instanceId, string fieldName) =>
+        Views.GetValueOrDefault(Key(instanceId, fieldName));
+
     internal static void RemoveInstance(string instanceId)
     {
         var prefix = instanceId + "\u001f";

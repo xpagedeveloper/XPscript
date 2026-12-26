@@ -11,45 +11,8 @@ internal sealed class UIListViewLiveUpdatePostProcessor
 
         var (prefix, listView, suffix) = SplitListViewClass(generated);
 
-        listView = ReplaceRequired(listView,
-            """
-        if (handlerName.Length == 0) return string.Empty;
-        if (usesEventCallback)
-        {
-            var evt = new XPScriptUIListViewEvent(this, normalizedEventType, rowIndex, GetRow(rowIndex), GetSelectedKey());
-            XPScriptCallbackRuntime.Invoke(
-                handlerName,
-                "UIListView event",
-                XPScriptCallbackRuntime.Prepend(evt, callbackArguments));
-        }
-        else
-        {
-            InvokeRegisteredHandler(handlerName);
-        }
-        return string.Empty;
-    }
-
-    private void InvokeRegisteredHandler(string handlerName)
-""",
-            """
-        if (handlerName.Length > 0)
-        {
-            if (usesEventCallback)
-            {
-                var evt = new XPScriptUIListViewEvent(this, normalizedEventType, rowIndex, GetRow(rowIndex), GetSelectedKey());
-                XPScriptCallbackRuntime.Invoke(
-                    handlerName,
-                    "UIListView event",
-                    XPScriptCallbackRuntime.Prepend(evt, callbackArguments));
-            }
-            else
-            {
-                InvokeRegisteredHandler(handlerName);
-            }
-        }
-        return SerializeLiveState();
-    }
-
+        if (!listView.Contains("private string SerializeLiveState()", StringComparison.Ordinal))
+            listView = InsertBeforeClassMember(listView, ClassEndAnchor, """
     private string SerializeLiveState()
     {
         var visibleColumns = _columns.Where(column => column.Visible).ToArray();
@@ -58,23 +21,29 @@ internal sealed class UIListViewLiveUpdatePostProcessor
             selectedIndex = _selectedIndex,
             sortable = _sortable,
             filterEnabled = _filterEnabled,
-            columns = visibleColumns.Select(column => new
-            {
-                name = column.Name,
-                label = column.Label,
-                width = column.Width
-            }).ToArray(),
+            hasOnSelect = _onSelectHandler.Length > 0,
+            hasOnClick = _onClickHandler.Length > 0,
+            hasOnDoubleClick = _onDoubleClickHandler.Length > 0,
+            hasOnRightClick = _onRightClickHandler.Length > 0,
+            rowActions = _rowActions.Select(action => new { name = action.Name, label = action.Label, kind = action.Kind }).ToArray(),
+            columns = visibleColumns.Select(column => new { name = column.Name, label = column.Label, width = column.Width }).ToArray(),
             rows = Enumerable.Range(0, _data.Count).Select(index => new
             {
                 index,
                 href = BuildRowHref(index),
-                values = visibleColumns.Select(column => GetRowValueString(index, column.Name)).ToArray()
+                values = visibleColumns.Select(column => GetRowValueString(index, column.Name)).ToArray(),
+                actions = _rowActions.Select(action => new
+                {
+                    name = action.Name,
+                    label = action.Label,
+                    kind = action.Kind,
+                    href = action.Kind.Equals("Navigate", StringComparison.OrdinalIgnoreCase) ? BuildActionHref(action, index) : string.Empty
+                }).ToArray()
             }).ToArray()
         });
     }
 
-    private void InvokeRegisteredHandler(string handlerName)
-""", "event-state");
+""", "live-state");
 
         listView = ReplaceEventResponseRequired(listView);
 
@@ -159,5 +128,12 @@ internal sealed class UIListViewLiveUpdatePostProcessor
         if (!source.Contains(oldValue, StringComparison.Ordinal))
             throw new CompilerException($"Unable to install UIListView live update runtime ({stage}).");
         return source.Replace(oldValue, newValue, StringComparison.Ordinal);
+    }
+
+    private static string InsertBeforeClassMember(string source, string anchor, string member, string stage)
+    {
+        var index = source.IndexOf(anchor, StringComparison.Ordinal);
+        if (index < 0) throw new CompilerException($"Unable to install UIListView live update runtime ({stage}).");
+        return source.Insert(index, member);
     }
 }

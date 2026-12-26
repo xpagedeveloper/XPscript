@@ -5,6 +5,14 @@ Sub Main()
     Dim first As New UIForm("First", 640, 480, True)
     Dim second As New UIForm("Second")
     Dim data As New XPJsonObject
+    Dim existingField As New UIText("existing")
+    Dim missingField As New UIText("missing")
+    Dim notesField As New UITextArea("notes")
+    Dim ageField As New UINumber("age")
+    Dim enabledField As New UICheckBox("enabled")
+    Dim birthdayField As New UIDate("birthday")
+    Dim passwordField As New UIPassword("password")
+    Dim countryField As New UIComboBox("country")
 
     Print "FIRST_TITLE=" & first.Title
     Print "FIRST_WIDTH=" & CStr(first.Width)
@@ -53,8 +61,9 @@ Sub Main()
     Call customer.Set("address", address)
     Call nestedData.Set("customer", customer)
     Call nestedForm.BindData(nestedData)
-    Call nestedForm.AddTextField("customer", "Customer")
-    Set schema = XPJsonSchema.Parse("{""type"":""object"",""properties"":{""customer"":{""type"":""object"",""properties"":{""address"":{""type"":""object"",""properties"":{""city"":{""minLength"":2}}}}}}}}")
+    Dim customerField As New UIText("customer")
+    Call nestedForm.Add(customerField)
+    Set schema = XPJsonSchema.Parse("{""type"":""object"",""properties"":{""customer"":{""type"":""object"",""properties"":{""address"":{""type"":""object"",""properties"":{""city"":{""minLength"":2}}}}}}}")
     Call nestedForm.SetValidationSchema(schema)
     If nestedForm.ValidateData().FailedPaths.Get(0) <> "$.customer.address.city" Then Error 5, "Expected nested UIForm schema failure path"
     If nestedForm.GetValidationError("customer") = "" Then Error 5, "Expected nested schema error to map to parent UIForm field"
@@ -63,7 +72,8 @@ Sub Main()
     Dim arrayData As XPJsonDocument
     Set arrayData = XPJsonDocument.Parse("{""items"":[{""quantity"":0}]}")
     Call arrayForm.BindData(arrayData)
-    Call arrayForm.AddTextField("items", "Items")
+    Dim itemsField As New UIText("items")
+    Call arrayForm.Add(itemsField)
     Set schema = XPJsonSchema.Parse("{""type"":""object"",""properties"":{""items"":{""type"":""array"",""items"":{""type"":""object"",""properties"":{""quantity"":{""minimum"":1}}}}}}")
     Call arrayForm.SetValidationSchema(schema)
     If arrayForm.ValidateData().FailedPaths.Get(0) <> "$.items[0].quantity" Then Error 5, "Expected array UIForm schema failure path"
@@ -73,8 +83,10 @@ Sub Main()
     Dim prefixData As XPJsonDocument
     Set prefixData = XPJsonDocument.Parse("{""username"":""""}")
     Call prefixForm.BindData(prefixData)
-    Call prefixForm.AddTextField("user", "User")
-    Call prefixForm.AddTextField("username", "Username")
+    Dim userField As New UIText("user")
+    Dim usernameField As New UIText("username")
+    Call prefixForm.Add(userField)
+    Call prefixForm.Add(usernameField)
     Set schema = XPJsonSchema.Parse("{""type"":""object"",""properties"":{""username"":{""minLength"":2}}}")
     Call prefixForm.SetValidationSchema(schema)
     If prefixForm.GetValidationError("user") <> "" Then Error 5, "Schema error for username must not map to user prefix field"
@@ -83,25 +95,43 @@ Sub Main()
     Call first.SetValidationSchema(Nothing)
     If first.HasValidationSchema Then Error 5, "Expected UIForm JSON Schema to be cleared"
     If Not first.IsDataValid Then Error 5, "Expected UIForm data to be valid after clearing schema"
-    Call first.AddTextField("existing", "Existing")
-    Call first.AddTextField("missing", "Missing")
-    Call first.AddTextArea("notes", "Notes")
-    Call first.AddNumberField("age", "Age")
-    Call first.AddCheckBox("enabled", "Enabled")
-    Call first.AddDateField("birthday", "Birthday")
-    Call first.AddPasswordField("password", "Password")
-    Call first.AddSelect("country", "Country")
-    Call first.AddOption("country", "SE")
-    Call first.AddOption("country", "NO")
-    Call first.AddOption("country", "DK")
-    Call first.SetRequired("existing", True)
-    Call first.SetRequired("country", True)
-    Call first.SetLength("existing", 3, 100)
-    Call first.SetLength("notes", 0, 2000)
-    Call first.SetLength("password", 8, 128)
-    Call first.SetNumberRange("age", 0, 150)
-    Call first.SetRegexValidation("existing", "^[A-Za-z ]+$")
-    Call first.SetDateRange("birthday", "2020-01-01", "2030-12-31")
+    existingField.Label = "Existing"
+    missingField.Label = "Missing"
+    notesField.Label = "Notes"
+    ageField.Label = "Age"
+    enabledField.Label = "Enabled"
+    birthdayField.Label = "Birthday"
+    passwordField.Label = "Password"
+    countryField.Label = "Country"
+    Call first.Add(existingField)
+    Call first.Add(missingField)
+    Call first.Add(notesField)
+    Call first.Add(ageField)
+    Call first.Add(enabledField)
+    Call first.Add(birthdayField)
+    Call first.Add(passwordField)
+    Call first.Add(countryField)
+    Call countryField.AddOption("SE")
+    Call countryField.AddOption("NO")
+    Call countryField.AddOption("DK")
+    existingField.Required = True
+    countryField.Required = True
+    existingField.MinLength = 3
+    existingField.MaxLength = 100
+    notesField.MinLength = 0
+    notesField.MaxLength = 2000
+    passwordField.MinLength = 8
+    passwordField.MaxLength = 128
+    Call ageField.SetNumberRange(0, 150)
+    existingField.RegexPattern = "^[A-Za-z ]+$"
+    If existingField.RegexPattern <> "^[A-Za-z ]+$" Then Error 5, "RegexPattern was not retained by the text component"
+    Dim invalidRegexError As Integer
+    On Error Resume Next
+    existingField.RegexPattern = "["
+    invalidRegexError = Err
+    On Error GoTo 0
+    If invalidRegexError = 0 Then Error 5, "RegexPattern should reject invalid patterns"
+    Call birthdayField.SetDateRange(CDate("2020-01-01"), CDate("2030-12-31"))
 
     Print "VALIDATION_CONFIGURED=True"
     Print "REGEX_VALIDATION_CONFIGURED=True"
@@ -117,15 +147,15 @@ Sub Main()
     Print "NOTES_EXISTS_INITIAL=" & CStr(data.Contains("notes"))
     Print "PASSWORD_EXISTS_INITIAL=" & CStr(data.Contains("password"))
 
-    Call first.SetFieldValue("missing", "")
-    Call first.SetFieldValue("notes", "")
-    Call first.SetFieldValue("password", "")
+    first.GetField("missing").SelectedValue = ""
+    first.GetField("notes").SelectedValue = ""
+    first.GetField("password").SelectedValue = ""
     Print "MISSING_EXISTS_AFTER_EMPTY=" & CStr(data.Contains("missing"))
     Print "NOTES_EXISTS_AFTER_EMPTY=" & CStr(data.Contains("notes"))
     Print "PASSWORD_EXISTS_AFTER_EMPTY=" & CStr(data.Contains("password"))
 
-    Call first.SetFieldValue("missing", "Created by user")
-    Call first.SetFieldValue("notes", "Longer text")
+    first.GetField("missing").SelectedValue = "Created by user"
+    first.GetField("notes").SelectedValue = "Longer text"
     Print "MISSING_EXISTS_AFTER_VALUE=" & CStr(data.Contains("missing"))
     Print "NOTES_EXISTS_AFTER_VALUE=" & CStr(data.Contains("notes"))
     Print "MISSING_VALUE=" & CStr(data.Get("missing"))

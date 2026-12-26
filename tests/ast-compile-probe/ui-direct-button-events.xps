@@ -1,0 +1,16 @@
+Option Declare
+[Platform:browser-wasm]
+
+Public SavedButtonEvent As String
+
+Sub Main()
+    Dim form As New UIForm("Direct button event")
+    Dim saveButton As New UIButton("save")
+    saveButton.Label = "Save"
+    saveButton.OnClick = SaveClicked
+    Call form.Add(saveButton)
+End Sub
+
+Sub SaveClicked(evt As UIEventObject)
+    SavedButtonEvent = evt.EventType & ":" & evt.EventId
+End Sub

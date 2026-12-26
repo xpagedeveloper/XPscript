@@ -2,6 +2,9 @@ Option Declare
 
 Sub Main()
     Dim form As New UIForm("Asset packaging regression")
-    Call form.AddImage("logo", "assets/embed-test.txt", "Asset test")
+    Dim logo As New UIImage("logo")
+    logo.Source = "assets/embed-test.txt"
+    logo.ImageAltText = "Asset test"
+    Call form.Add(logo)
     Print "UIFORM_ASSETS_OK"
 End Sub

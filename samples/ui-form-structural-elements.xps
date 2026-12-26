@@ -3,19 +3,37 @@
 
 Sub Main()
     Dim form As New UIForm("Structural elements")
+    Dim name As New UIText("name")
+    Dim email As New UIEmail("email")
+    Dim active As New UICheckBox("active")
+    Dim separator As New UISeparator("customer_separator")
+    Dim spacer As New UISpacer("actions_spacer")
 
-    Call form.AddTextField("name", "Name")
-    Call form.AddSeparator("customer_separator")
-    Call form.AddTextField("email", "Email")
-    Call form.AddSpacer("actions_spacer")
-    Call form.AddCheckBox("active", "Active")
+    name.Label = "Name"
+    email.Label = "Email"
+    active.Label = "Active"
+    Call form.Add(name)
+    Call form.Add(separator)
+    Call form.Add(email)
+    Call form.Add(spacer)
+    Call form.Add(active)
 
-    Call form.SetGridColumns(12)
-    Call form.SetFieldPosition("name", 1, 1, 6)
-    Call form.SetFieldPosition("customer_separator", 2, 1, 12)
-    Call form.SetFieldPosition("email", 3, 1, 6)
-    Call form.SetFieldPosition("actions_spacer", 4, 1, 12)
-    Call form.SetFieldPosition("active", 5, 1, 12)
+    Dim defaultGrid As UIFormGrid
+    Set defaultGrid = form.AddGridColumns(12)
+    name.Position.Row = 1
+    name.Position.Column = 1
+    name.Position.ColumnSpan = 6
+    email.Position.Row = 3
+    email.Position.Column = 1
+    email.Position.ColumnSpan = 6
+    active.Position.Row = 5
+    active.Position.Column = 1
+    active.Position.ColumnSpan = 12
+
+    On Error Resume Next
+    name.Position.ColumnSpan = 13
+    If Err = 0 Then Error 5, "Component position must not extend past the configured grid"
+    On Error GoTo 0
 
     Print "FIELD_COUNT=" & form.FieldCount
 End Sub

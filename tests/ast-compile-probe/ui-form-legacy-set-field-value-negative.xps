@@ -1,0 +1,5 @@
+Option Declare
+Sub Main()
+    Dim form As New UIForm("Retired name-based field setter")
+    Call form.SetFieldValue("name", "legacy")
+End Sub

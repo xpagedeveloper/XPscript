@@ -2,10 +2,12 @@ Sub Main()
     Dim data As New XPJsonObject
     Dim form As New UIForm("Android UIForm")
     Dim result As String
+    Dim name As New UIText("name")
 
     Call Application.Debug.Info("ANDROID-UIFORM=start")
     Call form.BindData(data)
-    Call form.AddTextField("name", "Name")
+    name.Label = "Name"
+    Call form.Add(name)
     Call form.Show(False)
     result = "shown"
     Call Application.Debug.Info("ANDROID-UIFORM=result:" & result)

@@ -1,0 +1,13 @@
+Option Declare
+
+Sub Main()
+    Dim form As New UIForm("Typed tabs")
+    Dim tabs As Variant
+    Dim tab As Variant
+    Set tabs = form.AddTabContainer("settings")
+    Set tab = tabs.AddTab("general", "General")
+    tabs.TabPlacement = "Bottom"
+    Call tabs.SetVisibleTab("general")
+    If tabs.VisibleTab <> "general" Then Error 5, "VisibleTab should be readable"
+    tab.SelectedBold = True
+End Sub

@@ -182,15 +182,19 @@ Sub Main()
     Dim customer As XPJsonObject
     Dim generalForm As New UIForm("General")
     Dim addressForm As New UIForm("Address")
+    Dim name As New UIText("name")
+    Dim city As New UIText("city")
 
     Set customer = db.GetRow("customers", "id", 42)
     Call generalForm.BindData(customer)
-    Call generalForm.AddTextField("name", "Name")
+    name.Label = "Name"
+    Call generalForm.Add(name)
     Call addressForm.BindData(customer)
-    Call addressForm.AddTextField("city", "City")
+    city.Label = "City"
+    Call addressForm.Add(city)
 
-    Call generalForm.SetFieldValue("name", "Anna Andersson")
-    Call addressForm.SetFieldValue("city", "Goteborg")
+    generalForm.GetField("name").SelectedValue = "Anna Andersson"
+    addressForm.GetField("city").SelectedValue = "Goteborg"
     Call db.SaveRow("customers", "id", customer)
 End Sub
 ```
@@ -209,7 +213,7 @@ Dim list As New UIListView("Customers")
 
 Set rows = db.QueryArray("SELECT id, name, city FROM customers ORDER BY name")
 Call list.BindData(rows)
-Call list.SetKeyField("id")
+list.KeyField = "id"
 Call list.AddColumn("name", "Name")
 Call list.AddColumn("city", "City")
 ```

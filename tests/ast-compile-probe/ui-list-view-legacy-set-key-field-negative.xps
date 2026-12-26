@@ -1,0 +1,4 @@
+Sub Main()
+    Dim list As New UIListView("customers")
+    Call list.SetKeyField("id")
+End Sub

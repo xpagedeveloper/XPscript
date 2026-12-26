@@ -70,6 +70,10 @@ can have its own type. For example, `Dim name As String, enabled As Boolean`
 declares a String and a Boolean. A local `Dim` declarator may also have an
 initializer, including when several variables share the statement.
 
+`Date` is the XPscript date/time value type and can carry both calendar date
+and time. `DateTime` is an alias for the same value type. `CDate(...)`,
+`Date()`, and `Now()` return this value; `TypeName` reports `DATE`.
+
 ## Control flow and errors
 
 | Command | Syntax | Parameters | Description | Example |

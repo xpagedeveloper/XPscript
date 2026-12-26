@@ -34,7 +34,9 @@ using Avalonia.Media.Imaging;
 using Avalonia.Controls.Primitives;
 using Avalonia.Themes.Fluent;
 using Avalonia.Interactivity;
+using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace XPScript.UI.Android;
 
@@ -42,6 +44,8 @@ internal static class AndroidDebugMode
 {
     public const bool Enabled = __XPSCRIPT_ANDROID_DEBUG__;
 }
+
+internal sealed record ChoiceItem(string Text, string Value);
 
 public sealed class App : Avalonia.Application
 {
@@ -580,7 +584,11 @@ public static class AndroidFormHost
 
             var editors = new Dictionary<string, Control>(StringComparer.OrdinalIgnoreCase);
             var fieldsWithoutChangeHandlers = fields
-                .Where(field => field.TryGetProperty("hasChangeHandler", out var handler) && handler.ValueKind == JsonValueKind.False)
+                .Where(field =>
+                    (field.TryGetProperty("hasChangeHandler", out var handler) && handler.ValueKind == JsonValueKind.False ||
+                     !field.TryGetProperty("hasChangeHandler", out _)) &&
+                    (!field.TryGetProperty("changeCallback", out var callback) || callback.ValueKind != JsonValueKind.True) &&
+                    (!field.TryGetProperty("onChange", out var changeHandler) || changeHandler.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(changeHandler.GetString())))
                 .Select(field => field.GetProperty("name").GetString() ?? string.Empty)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var mediaControls = new Dictionary<string, Control>(StringComparer.OrdinalIgnoreCase);
@@ -589,6 +597,15 @@ public static class AndroidFormHost
             var fieldContainers = new Dictionary<string, Control>(StringComparer.OrdinalIgnoreCase);
             var fieldLabels = new Dictionary<string, TextBlock>(StringComparer.OrdinalIgnoreCase);
             var actionButtons = new Dictionary<string, Avalonia.Controls.Button>(StringComparer.OrdinalIgnoreCase);
+            var namedGrids = new Dictionary<string, Grid>(StringComparer.OrdinalIgnoreCase);
+            var componentGrids = new Dictionary<string, Grid>(StringComparer.OrdinalIgnoreCase);
+            var gridParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var fieldParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var fieldOwnEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            var fieldOwnVisible = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            var buttonParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var buttonOwnEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            var buttonOwnVisible = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             var panel = new StackPanel { Spacing = 12, Margin = new Thickness(16), MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Stretch };
             if (request.TryGetProperty("background", out var formBackground) && formBackground.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(formBackground.GetString()))
             {
@@ -604,7 +621,7 @@ public static class AndroidFormHost
                 try
                 {
                     var actionState = eventCallback(eventKind + ":" + fieldName, submittedValue);
-                    ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, tabControl);
+                ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                 }
                 catch (Exception exception)
                 {
@@ -618,29 +635,70 @@ public static class AndroidFormHost
                 {
                     case GeneratedAndroidVideoControl video:
                         video.IsPlayingChanged += (_, playing) => DispatchMediaEvent(fieldName, playing ? "play" : "pause", JsonSerializer.Serialize(new { position = video.Position, duration = video.Duration, isPlaying = playing }));
-                        video.PlaybackStateChanged += (_, state) => { if (state == 4) DispatchMediaEvent(fieldName, "ended"); };
-                        video.PlaybackError += (_, error) => DispatchMediaEvent(fieldName, "error", error);
+                        video.PlaybackStateChanged += (_, state) => { if (state == 4) DispatchMediaEvent(fieldName, "ended", JsonSerializer.Serialize(new { position = video.Position, duration = video.Duration, isPlaying = false })); };
+                        video.PlaybackError += (_, error) => DispatchMediaEvent(fieldName, "error", JsonSerializer.Serialize(new { message = error, position = video.Position, duration = video.Duration, isPlaying = false }));
                         break;
                     case GeneratedAndroidAudioControl audio:
                         audio.IsPlayingChanged += (_, playing) => DispatchMediaEvent(fieldName, playing ? "play" : "pause", JsonSerializer.Serialize(new { position = audio.Position, duration = audio.Duration, isPlaying = playing }));
-                        audio.PlaybackStateChanged += (_, state) => { if (state == 4) DispatchMediaEvent(fieldName, "ended"); };
-                        audio.PlaybackError += (_, error) => DispatchMediaEvent(fieldName, "error", error);
+                        audio.PlaybackStateChanged += (_, state) => { if (state == 4) DispatchMediaEvent(fieldName, "ended", JsonSerializer.Serialize(new { position = audio.Position, duration = audio.Duration, isPlaying = false })); };
+                        audio.PlaybackError += (_, error) => DispatchMediaEvent(fieldName, "error", JsonSerializer.Serialize(new { message = error, position = audio.Position, duration = audio.Duration, isPlaying = false }));
                         break;
                 }
             }
 
-            void DispatchFieldChange(string fieldName, string value)
+            void DispatchFieldChange(string fieldName, string value, bool autocompleteText = false)
             {
                 if (eventCallback is null || dispatchingFieldChange || fieldsWithoutChangeHandlers.Contains(fieldName)) return;
                 try
                 {
                     dispatchingFieldChange = true;
-                    var actionState = eventCallback("change:" + fieldName, value);
-                    ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, tabControl);
+                    var field = fields.FirstOrDefault(candidate =>
+                        candidate.TryGetProperty("name", out var name) &&
+                        string.Equals(name.GetString(), fieldName, StringComparison.OrdinalIgnoreCase));
+                    var hasSearchHandler = autocompleteText &&
+                        field.TryGetProperty("onSearchHandler", out var searchHandler) &&
+                        searchHandler.ValueKind == JsonValueKind.String &&
+                        !string.IsNullOrWhiteSpace(searchHandler.GetString());
+                    var actionState = eventCallback((hasSearchHandler ? "search:" : "change:") + fieldName, value);
+                    ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                    if (hasSearchHandler && field.TryGetProperty("onChange", out var changeHandler) && changeHandler.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(changeHandler.GetString()))
+                    {
+                        var changeState = eventCallback("change:" + fieldName, value);
+                        ApplyActionState(changeState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                    }
                 }
                 catch (Exception exception)
                 {
                     Log.Error("XPScript", "UIForm field change callback failed: " + exception);
+                }
+                finally
+                {
+                    dispatchingFieldChange = false;
+                }
+            }
+
+            string SerializeEditorChangeValue(Control editor)
+            {
+                var value = GetEditorValue(editor);
+                return value is Array ? JsonSerializer.Serialize(value) : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+            }
+
+            void DispatchComponentEvent(string fieldName, string eventKind, Control editor, Avalonia.Input.KeyEventArgs? key = null)
+            {
+                if (eventCallback is null || dispatchingFieldChange) return;
+                try
+                {
+                    dispatchingFieldChange = true;
+                    var componentValue = key is null ? GetEditorValue(editor) : null;
+                    var value = key is null
+                        ? componentValue is Array ? JsonSerializer.Serialize(componentValue) : Convert.ToString(componentValue, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty
+                        : JsonSerializer.Serialize(new { key = string.IsNullOrEmpty(key.KeySymbol) ? key.Key.ToString() : key.KeySymbol, code = key.PhysicalKey switch { >= Avalonia.Input.PhysicalKey.A and <= Avalonia.Input.PhysicalKey.Z => "Key" + key.PhysicalKey, >= Avalonia.Input.PhysicalKey.Digit0 and <= Avalonia.Input.PhysicalKey.Digit9 => key.PhysicalKey.ToString(), _ => key.PhysicalKey.ToString() }, altKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Alt), ctrlKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control), shiftKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift), metaKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Meta) });
+                    var actionState = eventCallback(eventKind + ":" + fieldName, value);
+                    ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                }
+                catch (Exception exception)
+                {
+                    Log.Error("XPScript", "UIForm component event '" + eventKind + "' callback failed: " + exception);
                 }
                 finally
                 {
@@ -748,7 +806,6 @@ public static class AndroidFormHost
                 panel.Children.Add(tabControl);
             }
 
-            var namedGrids = new Dictionary<string, Grid>(StringComparer.OrdinalIgnoreCase);
             var componentPanels = new Dictionary<string, StackPanel>(StringComparer.OrdinalIgnoreCase);
             var fileFieldButtons = new Dictionary<string, Avalonia.Controls.Button>(StringComparer.OrdinalIgnoreCase);
             if (request.TryGetProperty("grids", out var grids) && grids.ValueKind == JsonValueKind.Array)
@@ -758,10 +815,20 @@ public static class AndroidFormHost
                     var gridName = gridDefinition.GetProperty("name").GetString() ?? string.Empty;
                     var columns = gridDefinition.TryGetProperty("columns", out var columnValue) && columnValue.TryGetInt32(out var count) ? Math.Max(1, count) : 1;
                     var grid = new Grid();
+                    var gridEnabledState = !gridDefinition.TryGetProperty("enabled", out var gridEnabled) || gridEnabled.ValueKind != JsonValueKind.False;
+                    var gridVisibleState = !gridDefinition.TryGetProperty("visible", out var gridVisible) || gridVisible.ValueKind != JsonValueKind.False;
+                    grid.IsEnabled = gridEnabledState;
+                    grid.IsVisible = gridVisibleState;
                     for (var column = 0; column < columns; column++) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-                    namedGrids[gridName] = grid;
+                    var gridId = gridDefinition.TryGetProperty("id", out var gridIdValue) ? gridIdValue.GetString() ?? gridName : gridName;
+                    if (gridName.Length > 0) namedGrids[gridName] = grid;
+                    if (gridId.Length > 0) componentGrids[gridId] = grid;
                     var gridTabName = gridDefinition.TryGetProperty("tabName", out var gridTabValue) ? gridTabValue.GetString() ?? string.Empty : string.Empty;
-                    if (gridTabName.Length > 0 && tabPanels.TryGetValue(gridTabName, out var gridTabPanel)) gridTabPanel.Children.Add(grid);
+                    var gridParentId = gridDefinition.TryGetProperty("parentId", out var gridParentValue) ? gridParentValue.GetString() ?? string.Empty : string.Empty;
+                    if (gridId.Length > 0) gridParentIds[gridId] = gridParentId;
+                    if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))
+                        parentComponentGrid.Children.Add(grid);
+                    else if (gridTabName.Length > 0 && tabPanels.TryGetValue(gridTabName, out var gridTabPanel)) gridTabPanel.Children.Add(grid);
                     else panel.Children.Add(grid);
                 }
             }
@@ -778,13 +845,27 @@ public static class AndroidFormHost
                 var targetPanel = tabName.Length > 0 && tabPanels.TryGetValue(tabName, out var fieldTabPanel) ? fieldTabPanel : panel;
                 var targetGrid = gridName.Length > 0 && namedGrids.TryGetValue(gridName, out var fieldGrid) ? fieldGrid : null;
                 var parentId = field.TryGetProperty("parentId", out var parentIdValue) ? parentIdValue.GetString() ?? string.Empty : string.Empty;
+                fieldParentIds[name] = parentId;
+                fieldOwnEnabled[name] = !field.TryGetProperty("enabled", out var ownEnabledValue) || ownEnabledValue.ValueKind != JsonValueKind.False;
+                fieldOwnVisible[name] = !field.TryGetProperty("visible", out var ownVisibleValue) || ownVisibleValue.ValueKind != JsonValueKind.False;
+                if (parentId.Length > 0 && componentGrids.TryGetValue(parentId, out var parentGrid))
+                    targetGrid = parentGrid;
+                var ancestorEnabled = true;
+                var ancestorVisible = true;
+                for (var ancestorId = parentId; ancestorId.Length > 0 && componentGrids.TryGetValue(ancestorId, out var ancestorGrid);)
+                {
+                    ancestorEnabled &= ancestorGrid.IsEnabled;
+                    ancestorVisible &= ancestorGrid.IsVisible;
+                    if (!gridParentIds.TryGetValue(ancestorId, out var parentGridId)) break;
+                    ancestorId = parentGridId;
+                }
                 if (parentId.Length > 0 && componentPanels.TryGetValue(parentId, out var parentPanel))
                 {
                     targetPanel = parentPanel;
                     targetGrid = null;
                 }
                 var fieldContainer = new StackPanel { Spacing = 4, Margin = new Thickness(4) };
-                fieldContainer.IsVisible = !field.TryGetProperty("visible", out var fieldVisible) || fieldVisible.ValueKind != JsonValueKind.False;
+                fieldContainer.IsVisible = (!field.TryGetProperty("visible", out var fieldVisible) || fieldVisible.ValueKind != JsonValueKind.False) && ancestorVisible;
                 fieldContainers[name] = fieldContainer;
                 if (label.Length > 0 && type is not ("Separator" or "Spacer" or "Image"))
                 {
@@ -794,8 +875,11 @@ public static class AndroidFormHost
                 }
 
                 var fieldCornerRadius = field.TryGetProperty("cornerRadius", out var fieldCornerRadiusValue) && fieldCornerRadiusValue.TryGetDouble(out var fieldRadius) ? fieldRadius : 0;
-                var options = field.TryGetProperty("options", out var optionValues) && optionValues.ValueKind == JsonValueKind.Array
-                    ? optionValues.EnumerateArray().Select(option => option.GetString() ?? string.Empty).ToArray()
+                var listViewRows = field.TryGetProperty("listViewRows", out var listViewRowsValue) && listViewRowsValue.ValueKind == JsonValueKind.Array
+                    ? listViewRowsValue.EnumerateArray().Select(row => row.Clone()).ToArray()
+                    : Array.Empty<JsonElement>();
+                var listViewColumns = field.TryGetProperty("listViewColumns", out var listViewColumnsValue) && listViewColumnsValue.ValueKind == JsonValueKind.Array
+                    ? listViewColumnsValue.EnumerateArray().Select(column => column.GetString() ?? string.Empty).ToArray()
                     : Array.Empty<string>();
                 Control editor = type switch
                 {
@@ -820,11 +904,17 @@ public static class AndroidFormHost
                     "PasswordField" => new TextBox { PasswordChar = '•', CornerRadius = new CornerRadius(fieldCornerRadius) },
                     "NumberField" or "DecimalField" or "CurrencyField" => CreateNumberField(field),
                     "EmailField" or "UrlField" or "TelField" => new TextBox { CornerRadius = new CornerRadius(fieldCornerRadius) },
-                    "Select" => new ComboBox { ItemsSource = options },
-                    "ListBox" or "ListView" => new ListBox { ItemsSource = options, MinHeight = 112, SelectionMode = SelectionMode.Single },
-                    "MultiListBox" or "MultiSelect" or "CheckBoxGroup" => new ListBox { ItemsSource = options, MinHeight = 112, SelectionMode = SelectionMode.Multiple | SelectionMode.Toggle },
-                    "LookupField" or "AutoCompleteField" => new ComboBox { ItemsSource = options, IsEditable = true },
-                    "RadioGroup" => CreateRadioGroup(options),
+                    "ListBox" => CreateChoiceEditor(field, multiple: false, radio: false),
+                    "ListView" => CreateListViewControl(listViewRows, listViewColumns,
+                        field.TryGetProperty("multiSelect", out var multiSelect) && multiSelect.ValueKind == JsonValueKind.True,
+                        field.TryGetProperty("selectedIndexes", out var selectedListIndexes) && selectedListIndexes.ValueKind == JsonValueKind.Array
+                            ? selectedListIndexes.EnumerateArray().Where(index => index.TryGetInt32(out _)).Select(index => index.GetInt32()).ToArray()
+                            : Array.Empty<int>()),
+                    "MultiListBox" or "MultiSelect" => CreateChoiceEditor(field, multiple: true, radio: false),
+                    "CheckBoxGroup" => CreateChoiceEditor(field, multiple: true, radio: false, checkBoxes: true),
+                    "LookupField" or "AutoCompleteField" => CreateChoiceComboBox(field, editable: true),
+                    "RadioGroup" => CreateChoiceEditor(field, multiple: false, radio: true),
+                    "Select" => CreateChoiceComboBox(field, editable: false),
                     "RangeField" => CreateRangeField(field),
                     "Separator" => new Separator(),
                     "Spacer" => new Border { Height = 16 },
@@ -847,7 +937,7 @@ public static class AndroidFormHost
                 if (field.TryGetProperty("value", out var value) && value.ValueKind != JsonValueKind.Null)
                     SetEditorValue(editor, value);
 
-                editor.IsEnabled = !field.TryGetProperty("enabled", out var enabled) || enabled.ValueKind != JsonValueKind.False;
+                editor.IsEnabled = (!field.TryGetProperty("enabled", out var enabled) || enabled.ValueKind != JsonValueKind.False) && ancestorEnabled;
                 ApplyEditorReadOnly(editor, field.TryGetProperty("readOnly", out var readOnly) && readOnly.ValueKind == JsonValueKind.True);
                 fieldContainer.Children.Add(editor);
                 if (componentId.Length > 0)
@@ -864,11 +954,44 @@ public static class AndroidFormHost
                 }
                 if (type is "Separator" or "Spacer" or "Image" or "Icon" or "Card" or "Panel" or "ScrollView" or "WebView" or "CameraPreview" or "FileField" or "Carousel" or "ProgressBar" or "ActivityIndicator")
                 {
+                    void WireComponentEvent(string property, string eventKind, Action attach)
+                    {
+                        if (field.TryGetProperty(property, out var handler) && handler.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(handler.GetString())) attach();
+                    }
+                    WireComponentEvent("onClick", "click", () => editor.AddHandler(InputElement.TappedEvent, (_, _) => DispatchComponentEvent(name, "click", editor)));
+                    WireComponentEvent("onDoubleClick", "doubleclick", () => editor.AddHandler(InputElement.DoubleTappedEvent, (_, _) => DispatchComponentEvent(name, "doubleclick", editor)));
+                    WireComponentEvent("onRightClick", "rightclick", () =>
+                    {
+                        InputElement.SetIsHoldingEnabled(editor, true);
+                        editor.AddHandler(InputElement.HoldingEvent, (_, e) => { if (e.HoldingState == HoldingState.Completed) DispatchComponentEvent(name, "rightclick", editor); });
+                    });
+                    WireComponentEvent("onFocus", "focus", () => editor.GotFocus += (_, _) => DispatchComponentEvent(name, "focus", editor));
+                    WireComponentEvent("onBlur", "blur", () => editor.LostFocus += (_, _) => DispatchComponentEvent(name, "blur", editor));
+                    WireComponentEvent("onKeyDown", "keydown", () => editor.AddHandler(InputElement.KeyDownEvent, (_, e) => DispatchComponentEvent(name, "keydown", editor, e)));
+                    WireComponentEvent("onKeyUp", "keyup", () => editor.AddHandler(InputElement.KeyUpEvent, (_, e) => DispatchComponentEvent(name, "keyup", editor, e)));
                     AddFieldContainer(field, fieldContainer, targetPanel, targetGrid);
                     continue;
                 }
 
                 editors[name] = editor;
+                if (type != "ListView")
+                {
+                    void WireEditorEvent(string property, Action attach)
+                    {
+                        if (field.TryGetProperty(property, out var handler) && handler.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(handler.GetString())) attach();
+                    }
+                    WireEditorEvent("onClick", () => editor.AddHandler(InputElement.TappedEvent, (_, _) => DispatchComponentEvent(name, "click", editor)));
+                    WireEditorEvent("onDoubleClick", () => editor.AddHandler(InputElement.DoubleTappedEvent, (_, _) => DispatchComponentEvent(name, "doubleclick", editor)));
+                    WireEditorEvent("onRightClick", () =>
+                    {
+                        InputElement.SetIsHoldingEnabled(editor, true);
+                        editor.AddHandler(InputElement.HoldingEvent, (_, args) => { if (args.HoldingState == HoldingState.Completed) DispatchComponentEvent(name, "rightclick", editor); });
+                    });
+                    WireEditorEvent("onFocus", () => editor.GotFocus += (_, _) => DispatchComponentEvent(name, "focus", editor));
+                    WireEditorEvent("onBlur", () => editor.LostFocus += (_, _) => DispatchComponentEvent(name, "blur", editor));
+                    WireEditorEvent("onKeyDown", () => editor.AddHandler(InputElement.KeyDownEvent, (_, args) => DispatchComponentEvent(name, "keydown", editor, args)));
+                    WireEditorEvent("onKeyUp", () => editor.AddHandler(InputElement.KeyUpEvent, (_, args) => DispatchComponentEvent(name, "keyup", editor, args)));
+                }
                 if (type is "Video" or "Audio")
                 {
                     mediaControls[name] = editor;
@@ -907,17 +1030,94 @@ public static class AndroidFormHost
                     textEditor.TextChanged += (_, _) => DispatchFieldChange(name, textEditor.Text ?? string.Empty);
                 if (editor is ComboBox comboBox)
                 {
-                    comboBox.SelectionChanged += (_, _) => DispatchFieldChange(name, comboBox.IsEditable ? comboBox.Text ?? string.Empty : comboBox.SelectedItem?.ToString() ?? string.Empty);
+                    comboBox.SelectionChanged += (_, _) => DispatchFieldChange(name, Convert.ToString(GetEditorValue(comboBox), System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
                     if (type is "LookupField" or "AutoCompleteField")
-                        comboBox.PropertyChanged += (_, args) => { if (args.Property == ComboBox.TextProperty) DispatchFieldChange(name, comboBox.Text ?? string.Empty); };
+                        comboBox.PropertyChanged += (_, args) => { if (args.Property == ComboBox.TextProperty) DispatchFieldChange(name, comboBox.Text ?? string.Empty, autocompleteText: true); };
                 }
                 if (editor is ListBox listBox)
-                    listBox.SelectionChanged += (_, _) => DispatchFieldChange(name, listBox.SelectionMode.HasFlag(SelectionMode.Multiple)
-                        ? string.Join('\u001f', listBox.SelectedItems?.Cast<object>().Select(item => item?.ToString() ?? string.Empty) ?? Array.Empty<string>())
-                        : listBox.SelectedItem?.ToString() ?? string.Empty);
+                {
+                    if (type == "ListView")
+                    {
+                        int PointerRowIndex(PointerEventArgs args)
+                        {
+                            var position = args.GetPosition(listBox);
+                            foreach (var item in listBox.GetVisualDescendants().OfType<ListBoxItem>())
+                                if (item.Bounds.Contains(position)) return listBox.IndexFromContainer(item);
+                            return -1;
+                        }
+                        int TappedRowIndex(TappedEventArgs args)
+                        {
+                            var position = args.GetPosition(listBox);
+                            foreach (var item in listBox.GetVisualDescendants().OfType<ListBoxItem>())
+                                if (item.Bounds.Contains(position)) return listBox.IndexFromContainer(item);
+                            return -1;
+                        }
+                        void DispatchListViewEvent(string eventName, int clickedIndex = -1)
+                        {
+                            if (eventCallback is null) return;
+                            var indexes = listBox.SelectionMode.HasFlag(SelectionMode.Multiple)
+                                ? listBox.SelectedItems?.Cast<object>().Select(item => Convert.ToInt32(item, System.Globalization.CultureInfo.InvariantCulture)).ToArray() ?? Array.Empty<int>()
+                                : listBox.SelectedItem is null ? Array.Empty<int>() : [Convert.ToInt32(listBox.SelectedItem, System.Globalization.CultureInfo.InvariantCulture)];
+                            if (clickedIndex < 0 && indexes.Length > 0) clickedIndex = indexes[^1];
+                            var actionState = eventCallback(eventName + ":" + name, JsonSerializer.Serialize(new { clickedIndex, selectedIndexes = indexes }));
+                            ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                        }
+                        listBox.SelectionChanged += (_, _) => DispatchListViewEvent("selection");
+                        if (field.TryGetProperty("onClick", out var listClick) && listClick.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(listClick.GetString()))
+                            listBox.AddHandler(InputElement.TappedEvent, (_, args) => DispatchListViewEvent("click", TappedRowIndex(args)));
+                        if (field.TryGetProperty("onDoubleClick", out var listDoubleClick) && listDoubleClick.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(listDoubleClick.GetString()))
+                            listBox.AddHandler(InputElement.DoubleTappedEvent, (_, args) => DispatchListViewEvent("doubleclick", TappedRowIndex(args)));
+                        if (field.TryGetProperty("onRightClick", out var listRightClick) && listRightClick.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(listRightClick.GetString()))
+                        {
+                            InputElement.SetIsHoldingEnabled(listBox, true);
+                            listBox.AddHandler(InputElement.HoldingEvent, (_, args) =>
+                            {
+                                if (args.HoldingState != HoldingState.Completed) return;
+                                var position = args.Position;
+                                var clickedIndex = -1;
+                                foreach (var item in listBox.GetVisualDescendants().OfType<ListBoxItem>())
+                                    if (item.Bounds.Contains(position)) { clickedIndex = listBox.IndexFromContainer(item); break; }
+                                DispatchListViewEvent("rightclick", clickedIndex);
+                            });
+                        }
+                        if (field.TryGetProperty("onFocus", out var listFocus) && listFocus.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(listFocus.GetString()))
+                            listBox.GotFocus += (_, _) => DispatchComponentEvent(name, "focus", listBox);
+                        if (field.TryGetProperty("onBlur", out var listBlur) && listBlur.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(listBlur.GetString()))
+                            listBox.LostFocus += (_, _) => DispatchComponentEvent(name, "blur", listBox);
+                        if (field.TryGetProperty("onKeyDown", out var listKeyDown) && listKeyDown.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(listKeyDown.GetString()))
+                            listBox.AddHandler(InputElement.KeyDownEvent, (_, args) => DispatchComponentEvent(name, "keydown", listBox, args));
+                        if (field.TryGetProperty("onKeyUp", out var listKeyUp) && listKeyUp.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(listKeyUp.GetString()))
+                            listBox.AddHandler(InputElement.KeyUpEvent, (_, args) => DispatchComponentEvent(name, "keyup", listBox, args));
+                    }
+                    else
+                        listBox.SelectionChanged += (_, _) => DispatchFieldChange(name, SerializeEditorChangeValue(listBox));
+                }
                 if (editor is StackPanel radioPanel)
-                    foreach (var radio in radioPanel.Children.OfType<Avalonia.Controls.RadioButton>())
-                        radio.Click += (_, _) => DispatchFieldChange(name, radio.Tag?.ToString() ?? string.Empty);
+                {
+                    if (type is "CheckBoxGroup" or "MultiSelect") editors[name] = radioPanel;
+                    foreach (var optionControl in radioPanel.Children.OfType<Control>())
+                    {
+                        if (optionControl is Avalonia.Controls.RadioButton radio)
+                            radio.Click += (_, _) => DispatchFieldChange(name, radio.Tag?.ToString() ?? string.Empty);
+                        else if (optionControl is Avalonia.Controls.CheckBox optionCheckBox)
+                            optionCheckBox.IsCheckedChanged += (_, _) => DispatchFieldChange(name, SerializeEditorChangeValue(radioPanel));
+                        void WireRadioEvent(string property, string eventKind, Action attach)
+                        {
+                            if (field.TryGetProperty(property, out var handler) && handler.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(handler.GetString())) attach();
+                        }
+                        WireRadioEvent("onClick", "click", () => optionControl.AddHandler(InputElement.TappedEvent, (_, _) => DispatchComponentEvent(name, "click", radioPanel)));
+                        WireRadioEvent("onDoubleClick", "doubleclick", () => optionControl.AddHandler(InputElement.DoubleTappedEvent, (_, _) => DispatchComponentEvent(name, "doubleclick", radioPanel)));
+                        WireRadioEvent("onRightClick", "rightclick", () =>
+                        {
+                            InputElement.SetIsHoldingEnabled(optionControl, true);
+                            optionControl.AddHandler(InputElement.HoldingEvent, (_, args) => { if (args.HoldingState == HoldingState.Completed) DispatchComponentEvent(name, "rightclick", radioPanel); });
+                        });
+                        WireRadioEvent("onFocus", "focus", () => optionControl.GotFocus += (_, _) => DispatchComponentEvent(name, "focus", radioPanel));
+                        WireRadioEvent("onBlur", "blur", () => optionControl.LostFocus += (_, _) => DispatchComponentEvent(name, "blur", radioPanel));
+                        WireRadioEvent("onKeyDown", "keydown", () => optionControl.AddHandler(InputElement.KeyDownEvent, (_, args) => DispatchComponentEvent(name, "keydown", radioPanel, args)));
+                        WireRadioEvent("onKeyUp", "keyup", () => optionControl.AddHandler(InputElement.KeyUpEvent, (_, args) => DispatchComponentEvent(name, "keyup", radioPanel, args)));
+                    }
+                }
                 if (type == "FileField")
                     editors[name] = editor;
                 var validationBlock = new TextBlock
@@ -961,7 +1161,36 @@ public static class AndroidFormHost
                     if (buttonValue.TryGetProperty("fontSize", out var buttonFontSizeValue) && buttonFontSizeValue.ValueKind == JsonValueKind.Number && buttonFontSizeValue.TryGetDouble(out var buttonFontSize)) actionButton.FontSize = buttonFontSize;
                     if (buttonValue.TryGetProperty("font", out var buttonFontValue) && buttonFontValue.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(buttonFontValue.GetString())) actionButton.FontFamily = new FontFamily(buttonFontValue.GetString()!);
                     actionButton.IsEnabled = !buttonValue.TryGetProperty("enabled", out var buttonEnabled) || buttonEnabled.ValueKind != JsonValueKind.False;
+                    var buttonId = buttonValue.TryGetProperty("id", out var buttonIdValue) ? buttonIdValue.GetString() ?? string.Empty : string.Empty;
+                    buttonParentIds[buttonName] = buttonValue.TryGetProperty("parentId", out var buttonParentValue) ? buttonParentValue.GetString() ?? string.Empty : string.Empty;
+                    buttonOwnEnabled[buttonName] = !buttonValue.TryGetProperty("enabled", out var ownButtonEnabled) || ownButtonEnabled.ValueKind != JsonValueKind.False;
+                    buttonOwnVisible[buttonName] = !buttonValue.TryGetProperty("visible", out var ownButtonVisible) || ownButtonVisible.ValueKind != JsonValueKind.False;
+                    var buttonAncestorEnabled = true;
+                    var buttonAncestorVisible = true;
+                    for (var ancestorId = buttonParentIds[buttonName]; ancestorId.Length > 0 && componentGrids.TryGetValue(ancestorId, out var ancestorGrid);)
+                    {
+                        buttonAncestorEnabled &= ancestorGrid.IsEnabled;
+                        buttonAncestorVisible &= ancestorGrid.IsVisible;
+                        if (!gridParentIds.TryGetValue(ancestorId, out var parentGridId)) break;
+                        ancestorId = parentGridId;
+                    }
+                    actionButton.IsEnabled = buttonOwnEnabled[buttonName] && buttonAncestorEnabled;
+                    actionButton.IsVisible = buttonOwnVisible[buttonName] && buttonAncestorVisible;
                     actionButtons[buttonName] = actionButton;
+                    void WireButtonEvent(string property, Action attach)
+                    {
+                        if (buttonValue.TryGetProperty(property, out var handler) && handler.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(handler.GetString())) attach();
+                    }
+                    WireButtonEvent("onDoubleClick", () => actionButton.AddHandler(InputElement.DoubleTappedEvent, (_, _) => DispatchComponentEvent(buttonName, "doubleclick", actionButton)));
+                    WireButtonEvent("onRightClick", () =>
+                    {
+                        InputElement.SetIsHoldingEnabled(actionButton, true);
+                        actionButton.AddHandler(InputElement.HoldingEvent, (_, args) => { if (args.HoldingState == HoldingState.Completed) DispatchComponentEvent(buttonName, "rightclick", actionButton); });
+                    });
+                    WireButtonEvent("onFocus", () => actionButton.GotFocus += (_, _) => DispatchComponentEvent(buttonName, "focus", actionButton));
+                    WireButtonEvent("onBlur", () => actionButton.LostFocus += (_, _) => DispatchComponentEvent(buttonName, "blur", actionButton));
+                    WireButtonEvent("onKeyDown", () => actionButton.AddHandler(InputElement.KeyDownEvent, (_, args) => DispatchComponentEvent(buttonName, "keydown", actionButton, args)));
+                    WireButtonEvent("onKeyUp", () => actionButton.AddHandler(InputElement.KeyUpEvent, (_, args) => DispatchComponentEvent(buttonName, "keyup", actionButton, args)));
                     actionButton.Click += (_, _) =>
                     {
                         if (eventCallback is null) return;
@@ -970,8 +1199,9 @@ public static class AndroidFormHost
                             var submitted = editors.ToDictionary(pair => pair.Key, pair => GetEditorValue(pair.Value), StringComparer.OrdinalIgnoreCase);
                             foreach (var hidden in hiddenValues) submitted[hidden.Key] = hidden.Value;
                             var submittedValues = JsonSerializer.Serialize(submitted);
-                            var actionState = eventCallback("button:" + buttonName, submittedValues);
-                            ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, tabControl);
+                            var hasClickHandler = buttonValue.TryGetProperty("onClick", out var onClickValue) && !string.IsNullOrWhiteSpace(onClickValue.GetString());
+                            var actionState = eventCallback((hasClickHandler ? "click:" : "button:") + buttonName, submittedValues);
+                            ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                         }
                         catch (Exception exception)
                         {
@@ -1026,7 +1256,7 @@ public static class AndroidFormHost
                     {
                         var state = eventCallback("submit:OK", submittedValues);
                         using var action = JsonDocument.Parse(state);
-                        ApplyActionState(state, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, tabControl);
+                        ApplyActionState(state, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                         if (!action.RootElement.TryGetProperty("accepted", out var accepted) || accepted.ValueKind != JsonValueKind.True) return;
                     }
                     catch (Exception exception)
@@ -1073,12 +1303,42 @@ public static class AndroidFormHost
         Dictionary<string, Control> fieldContainers,
         Dictionary<string, TextBlock> fieldLabels,
         Dictionary<string, Avalonia.Controls.Button> actionButtons,
+        Dictionary<string, Grid> componentGrids,
+        Dictionary<string, string> gridParentIds,
+        Dictionary<string, string> fieldParentIds,
+        Dictionary<string, bool> fieldOwnEnabled,
+        Dictionary<string, bool> fieldOwnVisible,
+        Dictionary<string, string> buttonParentIds,
+        Dictionary<string, bool> buttonOwnEnabled,
+        Dictionary<string, bool> buttonOwnVisible,
         TabControl? tabControl)
     {
         if (string.IsNullOrWhiteSpace(actionStateJson)) return false;
         var hasValidationErrors = false;
         using var document = JsonDocument.Parse(actionStateJson);
         var root = document.RootElement;
+        if (root.TryGetProperty("grids", out var grids) && grids.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var gridDefinition in grids.EnumerateArray())
+            {
+                var gridId = gridDefinition.TryGetProperty("id", out var idValue) ? idValue.GetString() ?? string.Empty : string.Empty;
+                if (gridId.Length == 0 || !componentGrids.TryGetValue(gridId, out var grid)) continue;
+                grid.IsEnabled = !gridDefinition.TryGetProperty("enabled", out var enabledValue) || enabledValue.ValueKind != JsonValueKind.False;
+                grid.IsVisible = !gridDefinition.TryGetProperty("visible", out var visibleValue) || visibleValue.ValueKind != JsonValueKind.False;
+            }
+        }
+        bool IsEnabledThroughAncestors(string parentId)
+        {
+            for (var id = parentId; id.Length > 0 && componentGrids.TryGetValue(id, out var ancestor); id = gridParentIds.TryGetValue(id, out var next) ? next : string.Empty)
+                if (!ancestor.IsEnabled) return false;
+            return true;
+        }
+        bool IsVisibleThroughAncestors(string parentId)
+        {
+            for (var id = parentId; id.Length > 0 && componentGrids.TryGetValue(id, out var ancestor); id = gridParentIds.TryGetValue(id, out var next) ? next : string.Empty)
+                if (!ancestor.IsVisible) return false;
+            return true;
+        }
         if (root.TryGetProperty("mediaCommands", out var mediaCommands) && mediaCommands.ValueKind == JsonValueKind.Array)
         {
             foreach (var command in mediaCommands.EnumerateArray())
@@ -1127,13 +1387,18 @@ public static class AndroidFormHost
                 if (fieldLabels.TryGetValue(name, out var labelBlock) && field.TryGetProperty("label", out var labelValue))
                     labelBlock.Text = labelValue.GetString() ?? string.Empty;
                 if (fieldContainers.TryGetValue(name, out var fieldContainer))
-                    fieldContainer.IsVisible = !field.TryGetProperty("visible", out var visible) || visible.ValueKind != JsonValueKind.False;
+                    fieldContainer.IsVisible = fieldOwnVisible.GetValueOrDefault(name, true) && IsVisibleThroughAncestors(fieldParentIds.GetValueOrDefault(name, string.Empty));
                 var enabledState = !field.TryGetProperty("enabled", out var enabled) || enabled.ValueKind != JsonValueKind.False;
                 var readOnlyState = field.TryGetProperty("readOnly", out var readOnly) && readOnly.ValueKind == JsonValueKind.True;
-                editor.IsEnabled = enabledState;
+                fieldOwnEnabled[name] = enabledState;
+                if (field.TryGetProperty("visible", out var updatedVisible)) fieldOwnVisible[name] = updatedVisible.ValueKind != JsonValueKind.False;
+                editor.IsEnabled = fieldOwnEnabled[name] && IsEnabledThroughAncestors(fieldParentIds.GetValueOrDefault(name, string.Empty));
                 ApplyEditorReadOnly(editor, readOnlyState);
                 if (field.TryGetProperty("options", out var optionValues) && optionValues.ValueKind == JsonValueKind.Array)
-                    ApplyEditorOptions(editor, optionValues.EnumerateArray().Select(option => option.GetString() ?? string.Empty).ToArray());
+                    ApplyEditorOptions(editor, optionValues.EnumerateArray().Select(option => option.ValueKind == JsonValueKind.Object
+                        ? new ChoiceItem(option.TryGetProperty("text", out var text) ? text.GetString() ?? string.Empty : option.TryGetProperty("tag", out var tag) ? tag.GetString() ?? string.Empty : string.Empty,
+                            option.TryGetProperty("value", out var optionValue) ? optionValue.ToString() : string.Empty)
+                        : new ChoiceItem(option.GetString() ?? string.Empty, option.GetString() ?? string.Empty)).ToArray());
                 if (validationError.Length == 0)
                 {
                     if (field.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array)
@@ -1163,9 +1428,11 @@ public static class AndroidFormHost
                     actionButton.Content = CreateButtonContent(content.ElementAtOrDefault(0) ?? string.Empty, content.ElementAtOrDefault(1) ?? string.Empty, label);
                 }
                 if (button.TryGetProperty("visible", out var visibleValue))
-                    actionButton.IsVisible = visibleValue.ValueKind != JsonValueKind.False;
+                    buttonOwnVisible[buttonName] = visibleValue.ValueKind != JsonValueKind.False;
                 if (button.TryGetProperty("enabled", out var enabledValue))
-                    actionButton.IsEnabled = enabledValue.ValueKind != JsonValueKind.False;
+                    buttonOwnEnabled[buttonName] = enabledValue.ValueKind != JsonValueKind.False;
+                actionButton.IsVisible = buttonOwnVisible.GetValueOrDefault(buttonName, true) && IsVisibleThroughAncestors(buttonParentIds.GetValueOrDefault(buttonName, string.Empty));
+                actionButton.IsEnabled = buttonOwnEnabled.GetValueOrDefault(buttonName, true) && IsEnabledThroughAncestors(buttonParentIds.GetValueOrDefault(buttonName, string.Empty));
             }
         }
         if (root.TryGetProperty("navigation", out var navigation) && navigation.ValueKind == JsonValueKind.Object)
@@ -1184,31 +1451,112 @@ public static class AndroidFormHost
             editor.IsEnabled = false;
     }
 
-    private static void ApplyEditorOptions(Control editor, IReadOnlyList<string> options)
+    private static void ApplyEditorOptions(Control editor, IReadOnlyList<ChoiceItem> options)
     {
         if (editor is ComboBox comboBox)
+        {
             comboBox.ItemsSource = options.ToArray();
+            if (comboBox.SelectedItem is ChoiceItem selected)
+                comboBox.SelectedItem = options.FirstOrDefault(option => option.Value.Equals(selected.Value, StringComparison.Ordinal));
+        }
         else if (editor is ListBox listBox)
+        {
+            var selected = listBox.SelectedItems?.Cast<ChoiceItem>().Select(option => option.Value).ToArray() ?? Array.Empty<string>();
             listBox.ItemsSource = options.ToArray();
+            if (listBox.SelectionMode.HasFlag(SelectionMode.Multiple))
+                foreach (var option in options.Where(option => selected.Contains(option.Value, StringComparer.Ordinal))) listBox.SelectedItems?.Add(option);
+            else
+                listBox.SelectedItem = options.FirstOrDefault(option => selected.Contains(option.Value, StringComparer.Ordinal));
+        }
         else if (editor is StackPanel radioPanel)
         {
+            var selected = radioPanel.Children.OfType<Control>()
+                .Where(control => control is Avalonia.Controls.RadioButton { IsChecked: true } or Avalonia.Controls.CheckBox { IsChecked: true })
+                .Select(control => control.Tag?.ToString() ?? string.Empty)
+                .ToArray();
             radioPanel.Children.Clear();
             var groupName = Guid.NewGuid().ToString("N");
             foreach (var option in options)
-                radioPanel.Children.Add(new Avalonia.Controls.RadioButton { Content = option, Tag = option, GroupName = groupName });
+            {
+                if (radioPanel.Tag?.ToString() == "checkboxes")
+                    radioPanel.Children.Add(new Avalonia.Controls.CheckBox { Content = option.Text, Tag = option.Value, IsChecked = selected.Contains(option.Value, StringComparer.Ordinal) });
+                else
+                    radioPanel.Children.Add(new Avalonia.Controls.RadioButton { Content = option.Text, Tag = option.Value, GroupName = groupName, IsChecked = selected.Contains(option.Value, StringComparer.Ordinal) });
+            }
         }
     }
 
+    private static ComboBox CreateChoiceComboBox(JsonElement field, bool editable)
+    {
+        var choices = ReadChoiceItems(field);
+        var combo = new ComboBox { ItemsSource = choices, IsEditable = editable };
+        combo.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<ChoiceItem>((item, _) => new TextBlock { Text = item?.Text ?? string.Empty, Margin = new Thickness(6) }, true);
+        var selectedValue = field.TryGetProperty("value", out var value) ? value.ToString() : string.Empty;
+        combo.SelectedItem = choices.FirstOrDefault(option => option.Value.Equals(selectedValue, StringComparison.Ordinal));
+        if (editable && combo.SelectedItem is ChoiceItem selected) combo.Text = selected.Text;
+        return combo;
+    }
+
+    private static Control CreateChoiceEditor(JsonElement field, bool multiple, bool radio, bool checkBoxes = false)
+    {
+        var choices = ReadChoiceItems(field);
+        var selected = field.TryGetProperty("values", out var selectedValues) && selectedValues.ValueKind == JsonValueKind.Array
+            ? selectedValues.EnumerateArray().Select(value => value.ToString()).ToArray()
+            : field.TryGetProperty("value", out var selectedValue) && selectedValue.ValueKind != JsonValueKind.Null
+                ? new[] { selectedValue.ToString() }
+                : Array.Empty<string>();
+        if (radio || checkBoxes)
+        {
+            var panel = new StackPanel { Spacing = 6, Tag = checkBoxes ? "checkboxes" : "radios" };
+            var groupName = Guid.NewGuid().ToString("N");
+            foreach (var choice in choices)
+            {
+                if (checkBoxes)
+                    panel.Children.Add(new Avalonia.Controls.CheckBox { Content = choice.Text, Tag = choice.Value, IsChecked = selected.Contains(choice.Value, StringComparer.Ordinal) });
+                else
+                    panel.Children.Add(new Avalonia.Controls.RadioButton { Content = choice.Text, Tag = choice.Value, GroupName = groupName, IsChecked = selected.Contains(choice.Value, StringComparer.Ordinal) });
+            }
+            return panel;
+        }
+
+        var list = new ListBox { ItemsSource = choices, SelectionMode = multiple ? SelectionMode.Multiple | SelectionMode.Toggle : SelectionMode.Single, MinHeight = 112 };
+        list.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<ChoiceItem>((item, _) => new TextBlock { Text = item?.Text ?? string.Empty, Margin = new Thickness(6) }, true);
+        if (multiple)
+            foreach (var choice in choices.Where(choice => selected.Contains(choice.Value, StringComparer.Ordinal))) list.SelectedItems?.Add(choice);
+        else
+            list.SelectedItem = choices.FirstOrDefault(choice => selected.Contains(choice.Value, StringComparer.Ordinal));
+        return list;
+    }
+
+    private static ChoiceItem[] ReadChoiceItems(JsonElement field)
+        => field.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array
+            ? options.EnumerateArray().Select(option => option.ValueKind == JsonValueKind.Object
+                ? new ChoiceItem(option.TryGetProperty("text", out var text) ? text.GetString() ?? string.Empty : option.TryGetProperty("tag", out var tag) ? tag.GetString() ?? string.Empty : string.Empty,
+                    option.TryGetProperty("value", out var value) ? value.ToString() : string.Empty)
+                : new ChoiceItem(option.GetString() ?? string.Empty, option.GetString() ?? string.Empty)).ToArray()
+            : Array.Empty<ChoiceItem>();
+
     private static void SetEditorValues(Control editor, JsonElement values)
     {
-        if (editor is not ListBox listBox) return;
-        listBox.SelectedItems?.Clear();
-        foreach (var item in values.EnumerateArray())
+        var selected = values.EnumerateArray().Select(item => item.ToString()).ToArray();
+        if (editor is ListBox listBox)
         {
-            var selected = item.GetString() ?? string.Empty;
-            if (listBox.ItemsSource is IEnumerable<string> options && options.Contains(selected))
-                listBox.SelectedItems?.Add(selected);
+            listBox.SelectedItems?.Clear();
+            if (listBox.ItemsSource is IEnumerable<ChoiceItem> choiceItems)
+            {
+                foreach (var choice in choiceItems.Where(choice => selected.Contains(choice.Value, StringComparer.Ordinal)))
+                    listBox.SelectedItems?.Add(choice);
+            }
+            else if (listBox.ItemsSource is IEnumerable<string> options)
+            {
+                foreach (var option in options.Where(option => selected.Contains(option, StringComparer.Ordinal)))
+                    listBox.SelectedItems?.Add(option);
+            }
+            return;
         }
+        if (editor is not StackPanel panel) return;
+        foreach (var checkBox in panel.Children.OfType<Avalonia.Controls.CheckBox>())
+            checkBox.IsChecked = selected.Contains(checkBox.Tag?.ToString() ?? string.Empty, StringComparer.Ordinal);
     }
 
     private static void AddFieldContainer(JsonElement field, Control container, StackPanel targetPanel, Grid? targetGrid)
@@ -1241,6 +1589,40 @@ public static class AndroidFormHost
         if (field.TryGetProperty("source", out var source) && source.ValueKind == JsonValueKind.String)
             view.Source = source.GetString() ?? string.Empty;
         return view;
+    }
+
+    private static Control CreateListViewControl(IReadOnlyList<JsonElement> rows, IReadOnlyList<string> columns, bool multiSelect, IReadOnlyList<int> selectedIndexes)
+    {
+        var list = new ListBox
+        {
+            ItemsSource = Enumerable.Range(0, rows.Count).ToArray(),
+            SelectionMode = multiSelect ? SelectionMode.Multiple | SelectionMode.Toggle : SelectionMode.Single,
+            MinHeight = 112
+        };
+        list.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<int>((index, _) =>
+        {
+            var rowPanel = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 12 };
+            foreach (var column in columns)
+            {
+                var separator = column.IndexOf('|');
+                var columnName = separator >= 0 ? column[..separator] : column;
+                if (rows[index].ValueKind == JsonValueKind.Object && rows[index].TryGetProperty(columnName, out var value))
+                    rowPanel.Children.Add(new TextBlock { Text = value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString() });
+                else
+                    rowPanel.Children.Add(new TextBlock { Text = string.Empty });
+            }
+            return rowPanel;
+        }, true);
+        var validIndexes = selectedIndexes.Where(index => index >= 0 && index < rows.Count).Distinct().ToArray();
+        if (multiSelect)
+        {
+            foreach (var index in validIndexes) list.SelectedItems?.Add(index);
+        }
+        else if (validIndexes.Length > 0)
+        {
+            list.SelectedIndex = validIndexes[0];
+        }
+        return list;
     }
 
     private static Control CreateAudio(JsonElement field)
@@ -1821,27 +2203,40 @@ public static class AndroidFormHost
             checkBox.IsChecked = value.ValueKind == JsonValueKind.True || text.Equals("true", StringComparison.OrdinalIgnoreCase);
         else if (editor is Avalonia.Controls.ToggleSwitch toggleSwitch)
             toggleSwitch.IsChecked = value.ValueKind == JsonValueKind.True || text.Equals("true", StringComparison.OrdinalIgnoreCase);
-        else if (editor is ComboBox comboBox) { if (comboBox.IsEditable) comboBox.Text = text; else comboBox.SelectedItem = text; }
+        else if (editor is ComboBox comboBox)
+        {
+            if (comboBox.ItemsSource is IEnumerable<ChoiceItem> choices)
+            {
+                var choice = choices.FirstOrDefault(option => option.Value.Equals(text, StringComparison.Ordinal));
+                comboBox.SelectedItem = choice;
+                comboBox.Text = choice?.Text ?? text;
+            }
+            else if (comboBox.IsEditable) comboBox.Text = text;
+            else comboBox.SelectedItem = text;
+        }
         else if (editor is ListBox listBox)
         {
             if (value.ValueKind == JsonValueKind.Array)
             {
-                listBox.SelectedItems?.Clear();
-                foreach (var item in value.EnumerateArray())
-                {
-                    var selected = item.GetString() ?? string.Empty;
-                    if (listBox.ItemsSource is IEnumerable<string> options && options.Contains(selected))
-                        listBox.SelectedItems?.Add(selected);
-                }
+                SetEditorValues(editor, value);
             }
+            else if (listBox.ItemsSource is IEnumerable<ChoiceItem> choices)
+                listBox.SelectedItem = choices.FirstOrDefault(option => option.Value.Equals(text, StringComparison.Ordinal));
             else listBox.SelectedItem = text;
         }
         else if (editor is Slider slider && double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number))
             slider.Value = number;
-        else if (editor is StackPanel radioPanel)
+        else if (editor is StackPanel radioPanel && radioPanel.Tag?.ToString() != "checkboxes")
         {
             foreach (var radio in radioPanel.Children.OfType<Avalonia.Controls.RadioButton>())
                 radio.IsChecked = string.Equals(Convert.ToString(radio.Tag, System.Globalization.CultureInfo.InvariantCulture), text, StringComparison.Ordinal);
+        }
+        else if (editor is StackPanel checkBoxPanel)
+        {
+            foreach (var groupCheckBox in checkBoxPanel.Children.OfType<Avalonia.Controls.CheckBox>())
+                groupCheckBox.IsChecked = value.ValueKind == JsonValueKind.Array
+                    ? value.EnumerateArray().Any(item => string.Equals(item.ToString(), groupCheckBox.Tag?.ToString(), StringComparison.Ordinal))
+                    : string.Equals(groupCheckBox.Tag?.ToString(), text, StringComparison.Ordinal);
         }
     }
 
@@ -1859,10 +2254,13 @@ public static class AndroidFormHost
         NumericUpDown numericEditor => numericEditor.Value,
         Avalonia.Controls.CheckBox checkBox => checkBox.IsChecked == true,
         Avalonia.Controls.ToggleSwitch toggleSwitch => toggleSwitch.IsChecked == true,
-        ComboBox comboBox => comboBox.IsEditable ? comboBox.Text ?? string.Empty : comboBox.SelectedItem?.ToString() ?? string.Empty,
-        ListBox listBox when listBox.SelectionMode.HasFlag(SelectionMode.Multiple) => listBox.SelectedItems?.Cast<object>().Select(item => item?.ToString() ?? string.Empty).ToArray() ?? Array.Empty<string>(),
-        ListBox listBox => listBox.SelectedItem?.ToString() ?? string.Empty,
+        ComboBox comboBox => comboBox.IsEditable && comboBox.SelectedItem is not ChoiceItem
+            ? comboBox.Text ?? string.Empty
+            : comboBox.SelectedItem is ChoiceItem selectedChoice ? selectedChoice.Value : comboBox.SelectedItem?.ToString() ?? string.Empty,
+        ListBox listBox when listBox.SelectionMode.HasFlag(SelectionMode.Multiple) => listBox.SelectedItems?.Cast<object>().Select(item => item is ChoiceItem choice ? choice.Value : item?.ToString() ?? string.Empty).ToArray() ?? Array.Empty<string>(),
+        ListBox listBox => listBox.SelectedItem is ChoiceItem selectedChoice ? selectedChoice.Value : listBox.SelectedItem?.ToString() ?? string.Empty,
         Slider slider => slider.Value,
+        StackPanel radioPanel when radioPanel.Tag?.ToString() == "checkboxes" => radioPanel.Children.OfType<Avalonia.Controls.CheckBox>().Where(checkBox => checkBox.IsChecked == true).Select(checkBox => checkBox.Tag?.ToString() ?? string.Empty).ToArray(),
         StackPanel radioPanel => radioPanel.Children.OfType<Avalonia.Controls.RadioButton>().FirstOrDefault(radio => radio.IsChecked == true)?.Tag?.ToString() ?? string.Empty,
         _ => null
         };
@@ -1870,3 +2268,5 @@ public static class AndroidFormHost
 }
 """;
 }
+
+

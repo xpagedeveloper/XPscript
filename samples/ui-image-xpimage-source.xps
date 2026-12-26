@@ -1,0 +1,16 @@
+Sub Main()
+    Dim form As New UIForm("XPImage component source")
+    Dim picture As New XPImage(8, 6, "#336699")
+    Dim image As New UIImage("logo")
+    image.Source = picture
+    If image.ImageSource = "" Then Error 5, "UIImage XPImage source was not encoded"
+    If InStr(image.ImageSource, "data:image/png;base64,") <> 1 Then Error 5, "UIImage XPImage source was not encoded as PNG"
+    Dim sourceSnapshot As String
+    sourceSnapshot = image.ImageSource
+    If Len(sourceSnapshot) < 32 Then Error 5, "UIImage XPImage source is missing encoded image data"
+    picture.Resize(4, 4)
+    If image.ImageSource <> sourceSnapshot Then Error 5, "UIImage XPImage source changed after the XPImage was modified"
+    Call form.Add(image)
+    If image.Parent <> form Then Error 5, "UIImage XPImage source component was not attached"
+    Print "UI_IMAGE_XPIMAGE_SOURCE_OK"
+End Sub

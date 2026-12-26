@@ -13,7 +13,6 @@ internal sealed class UIFormRemoteSearchPostProcessor
         generated = InjectMetadata(generated);
         generated = InjectMethods(generated);
         generated = PatchValidation(generated);
-        generated = PatchWebRendering(generated);
         generated += "\n" + Runtime + "\n";
         return generated;
     }
@@ -58,17 +57,6 @@ internal sealed class UIFormRemoteSearchPostProcessor
             ? AddRemoteSearchField(name, label, "AutoCompleteField", url, valueMember, labelMember)
             : AddRemoteField(name, label, "AutoCompleteField", url, valueMember, labelMember);
 
-    public void SetRemoteSearchOptions(object? name, object? searchParameter, object? valueParameter, object? minChars, object? maxResults)
-    {
-        var field = FindField(name);
-        if (field.Type is not ("LookupField" or "AutoCompleteField"))
-            throw new XPScriptRuntimeException(5, "UIForm remote search options require a LookupField or AutoCompleteField.");
-        field.SearchParameter = XPScriptUIRemoteSearchRuntime.ParameterName(searchParameter, "search parameter");
-        field.ValueParameter = XPScriptUIRemoteSearchRuntime.ParameterName(valueParameter, "value parameter");
-        field.RemoteSearchMinChars = XPScriptUIRemoteSearchRuntime.BoundedInt(minChars, 0, 20, "minimum search length");
-        field.RemoteSearchMaxResults = XPScriptUIRemoteSearchRuntime.BoundedInt(maxResults, 1, 200, "maximum search results");
-    }
-
     private XPScriptUIField AddRemoteSearchField(object? name, object? label, string type, object? url, object? valueMember, object? labelMember)
     {
         var field = AddField(name, label, type);
@@ -91,7 +79,7 @@ internal sealed class UIFormRemoteSearchPostProcessor
             case "LookupField":
             case "AutoCompleteField":
                 if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }
-                if (!field.Options.Contains(submitted, StringComparer.Ordinal))
+                if (!field.HasChoiceValue(submitted))
                     throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' contains an unsupported lookup value.");
                 _data.Set(field.Name, submitted);
                 return;
@@ -105,7 +93,7 @@ internal sealed class UIFormRemoteSearchPostProcessor
                     if (!XPScriptUIRemoteSearchRuntime.ValidateOption(field.DataSourceUrl, field.ValueMember, field.LabelMember, field.ValueParameter, submitted))
                         throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' contains an unsupported lookup value.");
                 }
-                else if (!field.Options.Contains(submitted, StringComparer.Ordinal))
+                else if (!field.HasChoiceValue(submitted))
                     throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' contains an unsupported lookup value.");
                 _data.Set(field.Name, submitted);
                 return;
@@ -171,7 +159,7 @@ internal sealed class UIFormRemoteSearchPostProcessor
         var autoEnd = autoStart < 0 ? -1 : generated.IndexOf("                case \"", autoStart + 1, StringComparison.Ordinal);
         if (autoStart < 0 || autoEnd < 0)
             throw new CompilerException("Unable to install UIForm AutoCompleteField server search renderer.");
-        return generated[..autoStart] + newAuto + generated[autoEnd..];
+        return generated[..autoStart] + newAuto + "\n" + generated[autoEnd..];
     }
 
     private const string Runtime = """

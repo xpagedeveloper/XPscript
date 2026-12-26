@@ -1,0 +1,4 @@
+Sub Main()
+    Dim list As New UIListView("standalone")
+    Call list.ShowDialog()
+End Sub

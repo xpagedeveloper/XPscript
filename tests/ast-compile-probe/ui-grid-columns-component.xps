@@ -1,0 +1,7 @@
+Sub Main()
+    Dim form As New UIForm("Grid columns")
+    Dim grid As UIFormGrid
+    Set grid = form.AddGridColumns(12)
+    If grid.Columns <> 12 Then Error 5, "Default grid column count was not applied"
+    Print "UI_GRID_COLUMNS_COMPONENT_OK"
+End Sub

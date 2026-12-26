@@ -2,12 +2,13 @@
 
 Desktop UIForms also support an embedded native browser control. See [UIForm WebView](uiform-webview.md).
 
-`form.AddMap(name, label)` is a portable WebView-backed map control. It opens
+Create map and document viewer controls as components and attach them with
+`form.Add(component)` or `grid.Add(component)`. `UIMap` opens
 `https://www.openstreetmap.org/` by default and therefore uses the existing
 WebView backend on desktop, server-rendered web and Browser-WASM. Use the
-returned field's `Source` property when a different map URL is required.
+component's `Source` property when a different map URL is required.
 
-`form.AddDocumentViewer(name, label, source)` is likewise WebView-backed. For
+`UIDocumentViewer` is likewise WebView-backed. For
 PDF sources, the client WebView's built-in PDF support is used when available;
 otherwise the client may hand the URL to its default PDF viewer. No additional
 PDF NuGet package is required.
@@ -22,19 +23,25 @@ Dim form As New UIForm("Customer")
 Dim result As String
 
 Call form.BindData(data)
-Call form.AddTextField("name", "Name")
-Call form.AddTextField("email", "Email")
-Call form.AddTextField("company", "Company")
-Call form.SetRequired("name", True)
+Dim nameField As New UIText("name")
+nameField.Label = "Name"
+Dim emailField As New UIEmail("email")
+emailField.Label = "Email"
+Dim companyField As New UIText("company")
+companyField.Label = "Company"
+Call form.Add(nameField)
+Call form.Add(emailField)
+Call form.Add(companyField)
+nameField.Required = True
 
 result = form.ShowDialog()
 ```
 
 The form title belongs to the top-level form container. On the web it is rendered before the field grid.
 
-Desktop forms keep their action buttons in a fixed footer while long field lists
-scroll independently. This keeps the primary actions visible at the bottom of
-resizable forms.
+Desktop forms keep default and form-level action buttons in a fixed footer.
+Buttons attached to a component grid are placed in that grid alongside its
+fields.
 
 `UIForm` inherits `Background` from `UIComponent`. Set it to a color such
 as `"#E8F0FF"` to change the form surface. A `ShowToast` call uses the active
@@ -43,14 +50,20 @@ window.
 
 ## Clearing fields and forcing a refresh
 
-Every `UIFormField` has `Clear()`, which removes its current value. Controls that support choices also expose `AddOption(value)` and `ClearOptions()`. These methods change the shared AST form model; call `RefreshForm()` when an already displayed form must be rendered again immediately with the new value or option list.
+Every UI component with a value has `Clear()`, which removes its current value. Choice controls expose `SetOptions(values)`, `AddOption(text)`, `AddOption(text, value)`, `GetOptionsList()`, `GetOptionsJson()`, and `ClearOptions()`. A string option uses the same text and value. Object options use `tag` for displayed text and `value` for the value stored in the form data. `SetOptions` accepts an XPJson array or an ordinary XPscript array/list containing strings and/or objects with `tag` and `value` properties. `GetOptionsList()` returns the option values; `GetOptionsJson()` returns objects with `text` and `value` properties. `AddOption` ignores an option whose stored value is already present; the existing option and its display text remain unchanged. `SetOptions` rejects duplicate values in the replacement list. `Options` is the available-choice list. `SelectedValue`, `SelectedValues`, and `Values` are read/write properties for the current selection; `Values` is an alias of `SelectedValues`. `SetSelectedValues(values)` assigns the same selection. Assign one value to `SelectedValues` or `Values` on a single-select control, or an array/XPJson array for multi-select controls. Display text is normalized to its corresponding option value. `ClearOptions()` clears all configured options, including cached lookup/autocomplete results, and clears the field's current selection. These methods change the shared AST form model; call `RefreshForm()` when an already displayed form must be rendered again immediately with the new option list.
 
 ```xps
-Dim country As UIFormField
-Set country = form.AddSelect("country", "Country")
+Dim country As New UIComboBox("country")
+country.Label = "Country"
+Call form.Add(country)
 Call country.AddOption("SE")
 Call country.AddOption("NO")
 country.SelectedValue = "SE"
+Call country.AddOption("Sweden", "SE")
+Dim values As Variant
+values = country.GetOptionsList()
+Dim optionsJson As XPJsonArray
+Set optionsJson = country.GetOptionsJson()
 Call country.Clear()
 Call country.ClearOptions()
 Call country.AddOption("DK")
@@ -96,16 +109,82 @@ Call tabs.SetVisibleTab("general")
 
 Every UI component exposes a writable `Id`, a read-only `Type`, and a read-only `Parent`. IDs are optional but must be unique within the form. `UIForm.Components` returns all controls registered on the form, while `GetComponentById(id)` returns one component (or `Nothing`) and `GetComponentsByType(type)` returns an array of matching components. A field assigned to a named grid has that grid as its parent; the grid's parent is the form.
 
+Component-first construction is available for the component types listed below.
+`form.Add(component)` adds a new component to the form; `grid.Add(component)`
+adds it to an explicit grid. Both return `True` on success and `False` when the
+component cannot be attached. `Insert(existingId, component)` inserts directly
+after a child with the matching ID and returns `False` when the ID is missing.
+An attached component may be moved by adding it to another parent; its identity
+is retained and the form registry remains unique. Legacy `Add...Field` factories still exist in the internal compatibility runtime, but are retired from the AST API and cannot be called from XPscript.
+
+Button and field layout is configured on the component object using
+`component.Position.Row`, `.Column`, `.ColumnSpan`, and `.RowSpan`. Media
+playback time uses the separate `PlaybackPosition` property. Fields expose
+enabled/read-only/placeholder/tooltip and buttons expose visible/enabled/style/
+icon/image settings on the component object. The corresponding name-based
+setters are removed from the AST API. Internal compatibility methods remain in
+the generated runtime for existing internal callers, but XPscript code must use
+the component-owned properties and methods.
+
+Setting `grid.Enabled = False` disables controls inside that grid while leaving
+them visible. Each child retains its own `Enabled` value, so re-enabling the grid
+restores the state configured on every child, including children individually
+set to disabled.
+
+For reactive web forms, assign a region to its target component and configure
+the source component's refresh target:
+
+```xpscript
+cityField.RegionId = "cityRegion"
+Call countryField.SetRefreshOnChange("cityRegion", "RefreshCities")
+```
+
+`SetRefreshOnChange(targetRegion)` may omit the handler name when the target
+region is refreshed without a server-side handler. Region IDs and handler names
+are validated when assigned. When the source field's change event is dispatched,
+the configured handler runs and the action response requests the target region.
+Web partial-request transport and region replacement still need host-level AST
+verification.
+
+Direct procedure assignment supports `OnClick`, `OnDoubleClick`, `OnRightClick`,
+`OnFocus`, `OnBlur`, `OnChange`, `OnKeyDown`, and `OnKeyUp` on fields and
+buttons. `UIListView` supports pointer, focus and keyboard events; it does not
+support `OnChange`. `UIAutoComplete` and `UILookup` also support `OnSearch`. Assign the
+name of a `Sub` or `Function`; handlers may have no parameters or one
+`UIEventObject` parameter. `EventType` is lowercase and prefixed with `on`:
+`onclick`, `ondoubleclick`, `onrightclick`, `onfocus`, `onblur`, `onchange`,
+`onkeydown`, `onkeyup`, `onplay`, `onpause`, `onended` or `onerror`. Keyboard
+`EventValue` is a
+JSON object with the character or key name in `key`, a physical keyboard code
+in `code` (for example `KeyK`), and modifier flags. `EventId` is the component
+ID when one is set, and is empty when it is not. For ordinary field events,
+`EventValue` contains the new field value. A `UIListView` pointer event instead
+places the clicked row
+object in `EventValue` and exposes the current selection through `SelectedItems`
+and the list's `GetSelectedRows()` method. `OnSearch` receives the current
+query as `EventValue`; return an XPJsonArray of `{text, value}` options to
+replace the suggestions. The shared runtime dispatch and desktop interaction
+are covered by focused probes; Android rendered interaction still requires a
+local API 36 emulator or device.
+
+For a multi-select field's `OnChange`, `EventValue` is an XPscript array and
+`Values` exposes its selected strings as a read-only list. Use `ValueCount` and
+`GetValue(index)` for indexed access; the index is zero-based. For example,
+`evt.GetValue(0)` returns the first selected option value.
+
 An application can create multiple forms. On mobile, web, and browser-WASM AST targets, `Show` activates the form and hides the other registered forms; the most recently shown form is the top form, and hiding it reveals the previous form. On Windows, Linux, and macOS, each `Show` opens/activates its own window and other forms remain visible.
 
 ```xps
 Dim form As New UIForm("Example")
 Dim grid As UIFormGrid
 Set grid = form.AddGrid("main", 2)
-Dim nameField As UIFormField
-Set nameField = form.AddTextField("name", "Name")
+Dim nameField As New UIText("name")
+nameField.Label = "Name"
 nameField.Id = "customer-name"
-Call form.SetFieldGrid("name", "main")
+Call grid.Add(nameField)
+nameField.Position.Row = 1
+nameField.Position.Column = 1
+nameField.Position.ColumnSpan = 2
 Print nameField.Parent.Type       ' Grid
 Print nameField.Parent.Parent.Type ' UIForm
 Print form.GetComponentById("customer-name").Type
@@ -116,11 +195,13 @@ child remains in `UIForm.Components`, while `Parent` points to the container.
 Only components from the same form may be attached, and cycles are rejected.
 
 ```xps
-Dim panel As UIFormField
-Dim title As UIFormField
-Set panel = form.AddPanel("details", "Details")
-Set title = form.AddTextField("title", "Title")
-Call panel.AddChild(title)
+Dim panel As New UIPanel("details")
+Dim title As New UIText("title")
+panel.Label = "Details"
+title.Label = "Title"
+Call form.Add(panel)
+Call form.Add(title)
+If Not panel.Add(title) Then Error 5, "Panel could not add title"
 Print title.Parent.Id       ' details
 Print panel.Children(0).Id  ' title
 ```
@@ -128,8 +209,8 @@ Print panel.Children(0).Id  ' title
 Appearance properties are read/write and are applied consistently on Windows, Linux, macOS, server-rendered web and browser-WASM. Set defaults on the form before adding controls; a value assigned directly to a field or button overrides the form default.
 
 ```xpscript
-Dim nameField As UIFormField
-Dim saveButton As UIButton
+Dim nameField As New UIText("name")
+Dim saveButton As New UIButton("save")
 Dim form As New UIForm("Customer")
 
 form.CornerRadius = 12
@@ -138,18 +219,96 @@ form.DefaultControlHeight = 48
 form.DefaultFont = "Arial"
 form.DefaultFontSize = 16
 
-Set nameField = form.AddTextField("name", "Name")
+nameField.Label = "Name"
+Call form.Add(nameField)
 nameField.CornerRadius = 20
 nameField.Width = 400
-Set saveButton = form.AddButton("save", "Save", "Save")
+saveButton.Label = "Save"
+saveButton.OnClick = SaveCustomer
+Call form.Add(saveButton)
 saveButton.Height = 56
+
+Sub SaveCustomer(evt As UIEventObject)
+    Print "Save clicked: " & evt.EventId
+End Sub
 ```
 
-`UIForm.CornerRadius` is propagated to existing and subsequently added fields and buttons. `DefaultControlWidth`, `DefaultControlHeight`, `DefaultFont` and `DefaultFontSize` work the same way. `UIFormField` and `UIButton` expose `CornerRadius`, `Width`, `Height`, `Font` and `FontSize` as read/write properties. Dimensions and font sizes must be greater than 0 and no greater than 10000; `CornerRadius` must be between 0 and 1000. `Nothing` clears an optional dimension or font size.
+`UIForm.CornerRadius` is propagated to existing and subsequently added fields and buttons. `DefaultControlWidth`, `DefaultControlHeight`, `DefaultFont` and `DefaultFontSize` work the same way. UI components and `UIButton` expose `CornerRadius`, `Width`, `Height`, `Font` and `FontSize` as read/write properties. Dimensions and font sizes must be greater than 0 and no greater than 10000; `CornerRadius` must be between 0 and 1000. `Nothing` clears an optional dimension or font size.
 
 ## Fields
 
-Core field APIs include `AddTextField(name, label)`, `AddTextArea(name, label)`, `AddNumberField(name, label)`, `AddCheckBox(name, label)`, `AddDateField(name, label)`, `AddSelect(name, label)`, `AddRadioGroup(name, label)`, `AddListBox(name, label)` and `AddMultiListBox(name, label)`. `SetRequired(name, True)` marks a field required.
+Construct components before attaching them to a form. Use
+`UIText`, `UITextArea`, `UINumber`, `UICheckBox`, `UIRadioButton`, `UISwitch`,
+`UIDate`, `UIDateTime`, `UITime`, `UIMonth`, `UIColor`, `UIEmail`, `UIUrl`,
+`UIPassword`, `UIComboBox`, `UIListBox`, `UIListView`, `UIImage`, `UIWebView`,
+and `UIButton` with a name, configure the component, then call
+`form.Add(component)` or `grid.Add(component)`. `Add` and `Insert` return a
+Boolean. A component belongs to one parent at a time; adding it elsewhere moves
+the same instance. Set layout using the component's `Position` object. For
+example, `name.Position.Row = 1`, `name.Position.Column = 1`, and
+`name.Position.ColumnSpan = 6`. Choice controls configure their values through
+`SetOptions`, `AddOption`, and `ClearOptions` directly on the component. The
+read/write `SelectedValue` and `SelectedValues` properties control the current
+selection. Assign an XPscript array or XPJson array to `SelectedValues` to
+restore a saved multi-selection. `Options` is the available-choice list, while
+the selected properties represent the current form data.
+`Enabled` is a read/write property on every UI component. Setting it to
+`False` disables the component without hiding it. A disabled grid disables its
+descendants in the rendered UI while preserving each descendant's own
+`Enabled` value, so re-enabling the grid restores their individual states.
+Form-level field factories such as `AddTextField`, `AddImage`, `AddAudio` and
+`AddLookupField` are not part of the AST API. Create a component with `New
+<ConcreteComponent>(id)`, configure it, then attach it with `form.Add(component)`
+or `grid.Add(component)`. `GetField(name)` remains available for looking up an
+already attached component by its binding name.
+
+
+```xps
+Dim form As New UIForm("Appointment")
+Dim meeting As New UIDateTime("meeting")
+meeting.Label = "Meeting"
+Dim name As New UIText("name")
+name.Label = "Name"
+Call form.Add(meeting)
+Call form.Add(name)
+```
+
+The constructor surface also includes `UIFile`, `UIMultiSelect`,
+`UIMultiListBox`, `UICheckBoxGroup`, `UITel`, `UIWeek`, `UIDecimal`,
+`UICurrency`, `UIRichText`, `UIHidden`, `UIIcon`, `UICard`, `UIPanel`,
+`UIScrollView`, `UICarousel`, `UISeparator`, `UISpacer`, `UIProgressBar`,
+`UIActivityIndicator`, `UIAudio`, `UIVideo`, `UIMap`, `UIDocumentViewer`, and
+`UICameraPreview`. Component event
+properties currently support click, double-click, right-click, focus, blur,
+change, key-down and key-up on fields and buttons. `UIAudio` and `UIVideo` also
+support `OnPlay`, `OnPause`, `OnEnded` and `OnError`. A handler can take no
+parameters or one `UIEventObject` parameter. Cross-host interaction parity is
+still in progress.
+
+Construct each control with its concrete component class, configure it, then
+attach it using `form.Add(component)` or `grid.Add(component)`. For example:
+
+```xpscript
+Dim name As New UIText("name")
+name.Label = "Name"
+name.Required = True
+name.MinLength = 2
+name.MaxLength = 100
+name.RegexPattern = "^[A-Za-z ]+$"
+Call form.Add(name)
+```
+
+Configure validation on the component: `Required`, `MinLength` and `MaxLength`
+for text, email, URL, telephone and rich-text controls;
+`SetNumberRange(minimum, maximum)` for number, range, decimal and currency
+controls; and `RegexPattern` for supported text-entry
+controls. Form-level field factories are retired from the AST API; construct a
+concrete component and attach it with `form.Add(component)` or `grid.Add(component)`.
+`Password` is available on `UIText` and `UIPassword`. `SelectionMode` is
+available on combo boxes, list boxes, multi-list boxes, radio groups and
+checkbox groups. Unsupported component/property combinations are compile-time
+errors. `Required` is available on data-entry components except `UIHidden`;
+`RegexPattern` is available on text-entry components only.
 
 A field name is also its JSON binding key. Creating or rendering an empty field does not by itself create a missing JSON key. A supplied value creates or updates the key.
 
@@ -158,10 +317,12 @@ A field name is also its JSON binding key. Creating or rendering an empty field 
 `ListBox` allows one selected option. Its bound value is a scalar string.
 
 ```xpscript
-Call form.AddListBox("country", "Country")
-Call form.AddOption("country", "SE")
-Call form.AddOption("country", "NO")
-Call form.AddOption("country", "DK")
+Dim country As New UIListBox("country")
+country.Label = "Country"
+Call country.AddOption("Sweden", "SE")
+Call country.AddOption("Norway", "NO")
+Call country.AddOption("Denmark", "DK")
+Call form.Add(country)
 ```
 
 `MultiListBox` allows several selected options. Its bound value is a `XPJsonArray` of strings. Use `GetFieldValues(name)` when you want the selected values as a `XPJsonArray` regardless of the current backing value.
@@ -170,63 +331,86 @@ Call form.AddOption("country", "DK")
 Dim data As New XPJsonObject
 Dim selected As New XPJsonArray
 Dim values As Variant
+Dim markets As New UIMultiListBox("markets")
 
 Call selected.Add("SE")
 Call selected.Add("DK")
 Call data.Set("markets", selected)
 Call form.BindData(data)
 
-Call form.AddMultiListBox("markets", "Markets")
-Call form.AddOption("markets", "SE")
-Call form.AddOption("markets", "NO")
-Call form.AddOption("markets", "DK")
+markets.Label = "Markets"
+Call markets.AddOption("SE")
+Call markets.AddOption("NO")
+Call markets.AddOption("DK")
+Call form.Add(markets)
 
-values = form.GetFieldValues("markets")
+values = markets.SelectedValues
 Print CStr(values.Count)
 ```
 
-`AddOption` and `ClearOptions` work with `Select`, `RadioGroup`, `ListBox`, `ListView`, `MultiListBox`, `MultiSelect`, `CheckBoxGroup`, `LookupField` and `AutoCompleteField`. Submitted values are checked against the configured option list before they are written to bound data. Initial/default values are read from the form's bound data for every control type that exposes a value.
+`AddOption` and `ClearOptions` work with `UIComboBox`, `UIRadioButton`,
+`UIListBox`, `UIMultiListBox`, `UIMultiSelect`, `UICheckBoxGroup`, `UILookup`
+and `UIAutoComplete`. `UIListView` uses its JSON rows and `AddColumn` API instead
+of choice options. Submitted values are checked against the configured option
+list before they are written to bound data. Initial/default values are read
+from the form's bound data for every control type that exposes a value.
 
-Prefer configuring the returned control object directly. `UIFormField.AddOption(value)`, `UIFormField.ClearOptions()` and the read/write `UIFormField.SelectedValue` property keep options and selection attached to the control. The form-level `AddOption(name, value)` and `SetFieldValue(name, value)` calls remain available for compatibility.
+Configure options on the component object. Its `AddOption(value)`, `ClearOptions()` and read/write `SelectedValue` property keep options and selection attached to that component. Options and values are changed through component properties and methods; there is no form-level named-field setter.
 
 The same ListBox APIs are used on desktop, server-rendered web and browser-wasm. Desktop uses native Avalonia list controls. Server-rendered web uses HTML `select` controls. Browser-wasm uses DOM `select` controls and returns multiple selections as an array.
 
 ## Separator and Spacer
 
-`AddSeparator(name)` adds a visual separator to the form. `AddSpacer(name)` adds vertical spacing. They are structural elements, not data-entry fields, and are never written to bound `XPJsonObject` data.
+Create structural elements as components and attach them like other UI objects. They are not data-entry fields and are never written to bound `XPJsonObject` data.
 
 ```xpscript
-Call form.AddTextField("name", "Name")
-Call form.AddSeparator("details_separator")
-Call form.AddTextField("email", "Email")
-Call form.AddSpacer("actions_spacer")
+Dim form As New UIForm("Customer")
+Dim name As New UIText("name")
+name.Label = "Name"
+Dim separator As New UISeparator("details_separator")
+Dim email As New UIEmail("email")
+email.Label = "Email"
+Dim spacer As New UISpacer("actions_spacer")
+Call form.Add(name)
+Call form.Add(separator)
+Call form.Add(email)
+Call form.Add(spacer)
 ```
 
 Separator and Spacer participate in the same grid as normal fields. Give them a name so they can be positioned with the grid API.
 
 ```xpscript
-Set grid = form.AddGridColumns(12)
-Call grid.SetFieldPosition("name", 6)
-Call grid.SetFieldPosition("details_separator", 12)
-Call grid.SetFieldPosition("email", 6)
-Call grid.SetFieldPosition("actions_spacer", 12)
+Dim form As New UIForm("Customer")
+Dim grid As New UIGrid("customer_grid")
+Call form.Add(grid)
+Call grid.Add(name)
+Call grid.Add(separator)
+Call grid.Add(email)
+Call grid.Add(spacer)
+grid.Position.ColumnSpan = 12
+name.Position.ColumnSpan = 6
+separator.Position.ColumnSpan = 12
+email.Position.ColumnSpan = 6
+spacer.Position.ColumnSpan = 12
 ```
 
 Server-rendered web uses a Bootstrap-compatible horizontal rule for Separator and an empty spacing block for Spacer. Desktop and browser-wasm preserve the same structural intent through their UI backends.
 
 ## Placeholder and Tooltip
 
-Use `SetFieldPlaceholder(name, text)` for text-entry controls. Supported field types are `TextField`, `TextArea`, `PasswordField`, `EmailField` and `UrlField`.
+Set `field.Placeholder` for text-entry controls. Supported field types are `TextField`, `TextArea`, `PasswordField`, `EmailField` and `UrlField`.
 
 ```xpscript
-Call form.AddTextField("name", "Name")
-Call form.SetFieldPlaceholder("name", "Enter the customer name")
+Dim nameField As New UIText("name")
+nameField.Label = "Name"
+Call form.Add(nameField)
+nameField.Placeholder = "Enter the customer name"
 ```
 
-Use `SetFieldTooltip(name, text)` to add help text to normal data-entry fields.
+Set `field.Tooltip` to add help text to normal data-entry fields.
 
 ```xpscript
-Call form.SetFieldTooltip("name", "The name shown in customer lists")
+nameField.Tooltip = "The name shown in customer lists"
 ```
 
 The same metadata is used by all UI backends. Desktop maps placeholder text to the Avalonia `PlaceholderText` property and tooltip text to `ToolTip`. Server-rendered web uses HTML `placeholder` and `title` attributes. Browser-wasm sets the corresponding DOM properties.
@@ -240,42 +424,63 @@ Empty text clears an existing placeholder or tooltip. Hint text rejects control 
 UIForm supports range validation for date and time controls. The same rules are enforced by desktop, server-rendered web and browser-wasm.
 
 ```xpscript
-Call form.SetDateRange("birthday", "2020-01-01", "2030-12-31")
-Call form.SetTimeRange("start_time", "08:00", "18:00")
-Call form.SetDateTimeRange("meeting", "2026-01-01T08:00", "2026-12-31T18:00")
-Call form.SetMonthRange("billing_month", "2026-01", "2026-12")
+Dim birthday As New UIDate("birthday")
+Dim startTime As New UITime("start_time")
+Dim meeting As New UIDateTime("meeting")
+Dim billingMonth As New UIMonth("billing_month")
+Call form.Add(birthday)
+Call form.Add(startTime)
+Call form.Add(meeting)
+Call form.Add(billingMonth)
+Call birthday.SetDateRange(CDate("2020-01-01"), CDate("2030-12-31"))
+Call startTime.SetTimeRange(CDate("2026-01-01T08:00:00"), CDate("2026-01-01T18:00:00"))
+Call meeting.SetDateTimeRange(CDate("2026-01-01T08:00:00"), CDate("2026-12-31T18:00:00"))
+Call billingMonth.SetMonthRange(CDate("2026-01-01"), CDate("2026-12-01"))
 ```
 
-`SetDateRange` applies to `DateField` and uses `yyyy-MM-dd`. `SetTimeRange` applies to `TimeField` and accepts `HH:mm` or `HH:mm:ss`. `SetDateTimeRange` applies to `DateTimeField` and accepts local values in `yyyy-MM-ddTHH:mm` or `yyyy-MM-ddTHH:mm:ss`. `SetMonthRange` applies to `MonthField` and uses `yyyy-MM`.
+Each range is configured on its matching field object. `UIDate` provides `SetDateRange`, `UITime` provides `SetTimeRange`, `UIDateTime` provides `SetDateTimeRange`, and `UIMonth` provides `SetMonthRange`. XPscript `Date` values can hold both date and time; `DateTime` is an alias for the same value type. All four setters require `Date`/`DateTime` values and reject strings at compile time. `SetDateRange` compares only the calendar date, `SetTimeRange` only the time of day, `SetDateTimeRange` the complete value, and `SetMonthRange` the year and month. Reading `SelectedValue` or calling `GetFieldValue(name)` for a date, time, datetime, or month field returns an XPscript `Date` value. Web inputs are parsed into that value type on submission, then formatted for display and transport.
 
 The minimum value must not be greater than the maximum value. Server-side validation is authoritative. Web and browser-wasm also map the configured limits to native HTML `min` and `max` constraints for immediate client-side feedback.
 
 ## Grid layout
 
 The form is the top container. Add a grid with a configurable number of columns:
+`AddGridColumns(columns)` creates the form's default grid component and sets its
+column count. There is no separate form-level grid-column setter.
 
 ```xpscript
 Dim grid As Variant
 Set grid = form.AddGridColumns(12)
 ```
 
-`12` is the number of columns in a full row. Fields flow from left to right. `SetFieldPosition(fieldName, columns)` only specifies how many grid columns the field consumes. It does not specify absolute coordinates.
+`12` is the number of columns in a full row. For explicit placement, set the component's writable `Position` properties. Rows and columns are 1-based; spans must fit in the form or parent grid.
 
 ```xpscript
-Call grid.SetFieldPosition("name", 6)
-Call grid.SetFieldPosition("email", 6)
-Call grid.SetFieldPosition("company", 8)
-Call grid.SetFieldPosition("status", 4)
+form.GetField("name").Position.Row = 1
+form.GetField("name").Position.Column = 1
+form.GetField("name").Position.ColumnSpan = 6
+form.GetField("email").Position.Row = 1
+form.GetField("email").Position.Column = 7
+form.GetField("email").Position.ColumnSpan = 6
+form.GetField("company").Position.Row = 2
+form.GetField("company").Position.Column = 1
+form.GetField("company").Position.ColumnSpan = 8
+form.GetField("status").Position.Row = 2
+form.GetField("status").Position.Column = 9
+form.GetField("status").Position.ColumnSpan = 4
 ```
 
-With a 12-column grid this produces two rows: `name 6 + email 6`, then `company 8 + status 4`. If the next field does not fit in the remaining columns, it automatically flows to the next row.
+With a 12-column grid this produces two rows: `name 6 + email 6`, then `company 8 + status 4`. Position is owned by each component, so the same properties work for fields and buttons.
 
 Use `AddNewRow()` only when you want an explicit row break:
 
 ```xpscript
-Call grid.SetFieldPosition("name", 4)
-Call grid.AddNewRow()
-Call grid.SetFieldPosition("email", 6)
+form.GetField("name").Position.Row = 1
+form.GetField("name").Position.Column = 1
+form.GetField("name").Position.ColumnSpan = 4
+form.GetField("email").Position.Row = 2
+form.GetField("email").Position.Column = 1
+form.GetField("email").Position.ColumnSpan = 6
 ```
 
 The email field starts a new row even though eight columns remained on the previous row.
@@ -289,22 +494,41 @@ The email field starts a new row even though eight columns remained on the previ
 Sub Index()
     Dim data As New XPJsonObject
     Dim form As New UIForm("Customer")
-    Dim grid As Variant
+    Dim grid As UIFormGrid
     Dim result As String
+    Dim name As New UIText("name")
+    Dim email As New UIEmail("email")
+    Dim company As New UIText("company")
+    Dim status As New UIText("status")
 
     Call form.BindData(data)
-    Call form.AddTextField("name", "Name")
-    Call form.AddTextField("email", "Email")
-    Call form.AddTextField("company", "Company")
-    Call form.AddTextField("status", "Status")
-    Call form.SetRequired("name", True)
+    name.Label = "Name"
+    email.Label = "Email"
+    company.Label = "Company"
+    status.Label = "Status"
+    name.Required = True
+    Call form.Add(name)
+    Call form.Add(email)
+    Call form.Add(company)
+    Call form.Add(status)
 
-    Set grid = form.AddGridColumns(12)
-    Call grid.SetFieldPosition("name", 6)
-    Call grid.SetFieldPosition("email", 6)
-    Call grid.AddNewRow()
-    Call grid.SetFieldPosition("company", 8)
-    Call grid.SetFieldPosition("status", 4)
+    Set grid = form.AddGrid("customer", 12)
+    Call grid.Add(name)
+    Call grid.Add(email)
+    Call grid.Add(company)
+    Call grid.Add(status)
+    name.Position.Row = 1
+    name.Position.Column = 1
+    name.Position.ColumnSpan = 6
+    email.Position.Row = 1
+    email.Position.Column = 7
+    email.Position.ColumnSpan = 6
+    company.Position.Row = 2
+    company.Position.Column = 1
+    company.Position.ColumnSpan = 8
+    status.Position.Row = 2
+    status.Position.Column = 9
+    status.Position.ColumnSpan = 4
 
     result = form.ShowDialog()
     If result = "OK" Then
@@ -328,6 +552,102 @@ HTML labels, names, values, placeholders and tooltips are encoded before renderi
 
 Desktop UIForm uses the same form definition, fields, binding and layout intent. The desktop backend renders native desktop controls instead of Bootstrap HTML. Web-only styling does not change desktop rendering.
 
+## Platform component support snapshot
+
+This matrix describes the renderers currently present in the repository. “Browser” means both server-rendered web UIForms and Browser-WASM, which share the HTML/JavaScript control renderer. A check means a renderer mapping exists; it does not claim that every interaction has been manually verified on every operating system. Desktop refers to the Avalonia desktop host (Windows, Linux and macOS). Android also uses Avalonia, but has a separate, smaller host.
+
+| Component group | Browser web / WASM | Desktop | Android |
+| --- | --- | --- | --- |
+| Text input, multiline, checkbox | Yes | Yes | Partial: multiline and checkbox; basic text uses fallback |
+| Password, email, URL, hidden, number, decimal, currency, telephone, week | Yes | Partial: password and numeric family have explicit editors; other types may use text fallback | Partial: hidden is preserved on submit; week has an editor; other types may use text fallback |
+| Date, time, date-time, month, color | Yes | Yes | Partial: color has a custom editor; the other pickers use text fallback |
+| Select, lookup/autocomplete, list and choice groups | Yes | Yes | No dedicated choice editor in the current host |
+| Range/slider, progress, activity indicator | Yes | Yes | No dedicated mapping in the current host |
+| Icon, separator, spacer, card/panel, scroll view | Yes | Yes | No dedicated mapping in the current host |
+| Image, audio, video, camera preview | Yes | Partial: image is available; audio/video use the existing WebView media backend; camera preview is a placeholder button | Yes: image/audio/video/camera preview have host-specific paths |
+| WebView, tabs and grid layout | Yes | Partial: WebView and tab handling; grid is primarily field layout | Partial: tabs and named-grid layout are handled by the host; no general WebView component mapping |
+| File field, rich text, list view, carousel | Yes | Partial: file picker button; rich text falls back to multiline text; other controls vary | No dedicated renderer mapping in the current host |
+
+The Android host constructs dedicated controls for `CheckBox`, `TextArea`, `Video`, `CameraPreview`, `Audio`, `ColorField`, `Image` and embedded `UIListView`; unrecognized field types fall back to `TextBox`. The ListView displays configured row columns, supports single/multiple selection, and dispatches selection, click and double-tap events. The desktop host has explicit editor mappings for the types shown as supported or partial above. Browser rendering is broader and should be checked against the HTML renderer when adding new component types.
+
+The matrix is a source review snapshot, not an exhaustive interaction test report. Android device interaction still requires separate emulator/manual checks.
+
+## Carousel images
+
+Assign a one-dimensional array of XPImage objects to `UICarousel.Source`.
+Assignment replaces the slides and resets `CarouselIndex` to zero. The renderer
+uses PNG snapshots taken at assignment. Reassign after editing an image.
+Invalid entries raise error 13 and leave the previous slides intact.
+Browser-WASM displays the slide at `CarouselIndex`. Set `CarouselLoop` to
+wrap at either end and `CarouselAutoAdvance` to the interval in milliseconds.
+Zero disables automatic advancement.
+
+```xpscript
+Dim slides As New UICarousel("slides")
+Dim cover As New XPImage(320, 180, "#336699")
+Dim detail As New XPImage(320, 180, "#ff9900")
+slides.Source = Array(cover, detail)
+Call form.Add(slides)
+```
+
 ## UIListView on web
 
-UIListView web output uses Bootstrap table styling, responsive table wrapping, controls and buttons. UIListView runtime is installed only when a script actually uses UIListView, so a UIForm-only script does not require UIListView runtime structures.
+Use `customers.BindData(rows)` or `customers.Data = rows` to replace the rows.
+Both accept an XPJsonArray or a document with an array root and clear the selection.
+
+Create a `UIListView` as a form component, configure its JSON array and columns,
+then add it directly to the form or to a grid. `MultiSelect` controls whether
+one or several rows can be selected. Click, double-click and right-click
+handlers receive a `UIEventObject`; its `EventValue` (also `Item` and
+`SelectedItem`) is the clicked row object, even when that click removes it
+from the current selection. In a
+multi-select list, `GetSelectedRows()` and `GetSelectedValues(fieldName)` return
+the complete current selection. The selected row objects are also stored in
+the form's JSON data under the list component's name, so they are available
+through `form.Data` alongside other component values.
+Clearing the selection, disabling multi-select while several rows are selected,
+or replacing the row data also updates the form data immediately so it cannot
+retain rows from the previous selection. Adding a list component initializes
+its form data entry to an empty array before any row is selected.
+
+In Browser-WASM, hold Ctrl or Command while clicking to toggle individual
+rows when `MultiSelect` is enabled. `EventValue` identifies the clicked row
+and `SelectedItems` contains the resulting selection.
+
+```xpscript
+Sub Main()
+    Dim form As New UIForm("Customers")
+    Dim grid As New UIGrid("results")
+    Dim rows As New XPJsonArray
+    Dim row As New XPJsonObject
+    Dim customers As New UIListView("customers")
+
+    Call row.Set("id", "42")
+    Call row.Set("name", "Ada")
+    Call rows.Add(row)
+    customers.Label = "Customer results"
+    customers.Data = rows
+    customers.MultiSelect = True
+    Call customers.AddColumn("id", "ID")
+    Call customers.AddColumn("name", "Name")
+    customers.OnClick = CustomerClicked
+    customers.OnDoubleClick = CustomerDoubleClicked
+    customers.OnRightClick = CustomerRightClicked
+
+    Call form.Add(grid)
+    Call grid.Add(customers)
+    Call form.Show()
+End Sub
+
+Sub CustomerClicked(evt As UIEventObject)
+    Print evt.EventValue.Get("name")
+End Sub
+
+Sub CustomerDoubleClicked(evt As UIEventObject)
+    Print evt.Item.Get("name")
+End Sub
+
+Sub CustomerRightClicked(evt As UIEventObject)
+    Print evt.SelectedItem.Get("name")
+End Sub
+```

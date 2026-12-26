@@ -11,79 +11,62 @@ internal sealed class UIFormCallbackModelPostProcessor
         ArgumentNullException.ThrowIfNull(generated);
         if (generated.Contains(InstalledSentinel, StringComparison.Ordinal)) return generated;
 
+        var formDeclaration = "internal sealed partial class XPScriptUIForm : XPScriptUIComponent\r\n{";
+        if (!generated.Contains(formDeclaration, StringComparison.Ordinal))
+            formDeclaration = "internal sealed partial class XPScriptUIForm : XPScriptUIComponent\n{";
         generated = ReplaceRequired(
             generated,
-            "    public string OnChangeHandler { get; set; } = string.Empty;",
-            """
-    public string OnChangeHandler { get; set; } = string.Empty;
-    public string OnPlayHandler { get; set; } = string.Empty;
-    public string OnPauseHandler { get; set; } = string.Empty;
-    public string OnEndedHandler { get; set; } = string.Empty;
-    public string OnErrorHandler { get; set; } = string.Empty;
-    public string AutoCompleteProviderHandler { get; set; } = string.Empty;
-    public bool UseEventCallback { get; set; }
-    public object?[] EventCallbackArguments { get; set; } = [];
-""",
-            "field-callback-state");
-
-        generated = ReplaceRequired(
-            generated,
-            "    public required string Handler { get; set; }",
-            """
-    public required string Handler { get; set; }
-    public bool UseEventCallback { get; set; }
-    public object?[] EventCallbackArguments { get; set; } = [];
-""",
-            "button-callback-state");
-
-        generated = ReplaceRequired(
-            generated,
-            "internal sealed partial class XPScriptUIForm\n{",
+            formDeclaration,
             """
 public sealed class XPScriptUIFormEvent
 {
     internal XPScriptUIFormEvent(
         XPScriptUIForm form,
         string eventType,
-        string controlName,
+        string? eventId,
         object? value,
-        IReadOnlyList<string>? values)
+        IReadOnlyList<string>? values,
+        object?[]? selectedItems = null)
     {
         Form = form;
         EventType = eventType;
-        ControlName = controlName;
-        Value = value;
+        EventId = eventId ?? string.Empty;
+        EventValue = value;
         Values = values is null ? [] : [.. values];
+        SelectedItems = selectedItems is null ? value is null ? [] : [value] : [.. selectedItems];
     }
 
     public object Form { get; }
     public string EventType { get; }
-    public string ControlName { get; }
-    public object? Value { get; }
+    public string EventId { get; }
+    public object? EventValue { get; }
     public IReadOnlyList<string> Values { get; }
     public int ValueCount => Values.Count;
-    public void SetFieldValue(object? name, object? value) => ((XPScriptUIForm)Form).SetFieldValue(name, value);
-
     public string GetValue(object? indexValue)
     {
         int index;
         try { index = Convert.ToInt32(indexValue, System.Globalization.CultureInfo.InvariantCulture); }
         catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException)
         {
-            throw new XPScriptRuntimeException(13, "UIForm event value index must be an Integer.");
+            throw new XPScriptRuntimeException(13, "UI event value index must be an Integer.");
         }
         if (index < 0 || index >= Values.Count)
-            throw new XPScriptRuntimeException(9, "UIForm event value index is out of range.");
+            throw new XPScriptRuntimeException(9, "UI event value index is out of range.");
         return Values[index];
     }
+    public object? Item => EventValue;
+    public object? SelectedItem => EventValue;
+    public object?[] SelectedItems { get; }
+    public string ControlName => EventId;
+    public object? Value => EventValue;
 
     internal XPScriptJsonObject ToJsonObject()
     {
         var node = new System.Text.Json.Nodes.JsonObject
         {
             ["eventType"] = EventType,
-            ["controlName"] = ControlName,
-            ["value"] = XPScriptNativeJson.ToNode(Value),
+            ["eventId"] = EventId,
+            ["eventValue"] = XPScriptNativeJson.ToNode(EventValue),
             ["values"] = new System.Text.Json.Nodes.JsonArray(Values.Select(value => (System.Text.Json.Nodes.JsonNode?)System.Text.Json.Nodes.JsonValue.Create(value)).ToArray())
         };
         return new XPScriptJsonObject(node);
@@ -99,74 +82,10 @@ internal sealed partial class XPScriptUIForm
 
         generated = ReplaceRequired(
             generated,
+            "    private readonly List<XPScriptUIButton> _buttons = [];",
             """
-    public void SetOnChange(object? name, object? handlerName)
-    {
-        var field = FindField(name);
-        field.OnChangeHandler = NormalizeHandlerName(handlerName);
-    }
-""",
-            """
-    public void SetOnChange(object? name, object? handlerName)
-    {
-        var field = FindField(name);
-        field.OnChangeHandler = NormalizeHandlerName(handlerName);
-        field.UseEventCallback = false;
-        field.EventCallbackArguments = [];
-    }
+    private readonly List<XPScriptUIButton> _buttons = [];
 
-    public void SetOnChangeCallback(object? name, object? handlerName, params object?[] callbackArguments)
-    {
-        var field = FindField(name);
-        field.OnChangeHandler = NormalizeHandlerName(handlerName);
-        field.UseEventCallback = true;
-        field.EventCallbackArguments = CopyEventCallbackArguments(callbackArguments);
-    }
-
-    public void SetAutoCompleteProvider(object? name, object? handlerName)
-    {
-        var field = FindField(name);
-        if (field.Type is not ("AutoCompleteField" or "LookupField"))
-            throw new XPScriptRuntimeException(5, "UIForm autocomplete providers require an AutoCompleteField or LookupField.");
-        field.AutoCompleteProviderHandler = NormalizeHandlerName(handlerName);
-        field.OnChangeHandler = field.AutoCompleteProviderHandler;
-        field.UseEventCallback = false;
-        field.EventCallbackArguments = [];
-    }
-
-    public void SetOnPlay(object? name, object? handlerName)
-        => SetMediaHandler(name, handlerName, "play");
-
-    public void SetOnPause(object? name, object? handlerName)
-        => SetMediaHandler(name, handlerName, "pause");
-
-    public void SetOnEnded(object? name, object? handlerName)
-        => SetMediaHandler(name, handlerName, "ended");
-
-    public void SetOnError(object? name, object? handlerName)
-        => SetMediaHandler(name, handlerName, "error");
-
-    private void SetMediaHandler(object? name, object? handlerName, string eventType)
-    {
-        var field = FindField(name);
-        if (field.Type is not ("Audio" or "Video"))
-            throw new XPScriptRuntimeException(5, "Media event handlers require an Audio or Video field.");
-        var normalized = NormalizeHandlerName(handlerName);
-        switch (eventType)
-        {
-            case "play": field.OnPlayHandler = normalized; break;
-            case "pause": field.OnPauseHandler = normalized; break;
-            case "ended": field.OnEndedHandler = normalized; break;
-            case "error": field.OnErrorHandler = normalized; break;
-        }
-    }
-""",
-            "change-callback-api");
-
-        generated = ReplaceRequired(
-            generated,
-            "    public void SetButtonPosition(object? name, object? row, object? column)",
-            """
     public XPScriptUIButton AddButtonCallback(object? name, object? label, object? handlerName, params object?[] callbackArguments)
     {
         var button = AddButton(name, label, handlerName);
@@ -183,7 +102,6 @@ internal sealed partial class XPScriptUIForm
         return [.. callbackArguments];
     }
 
-    public void SetButtonPosition(object? name, object? row, object? column)
 """,
             "button-callback-api");
 

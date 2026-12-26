@@ -1,0 +1,39 @@
+Sub Main()
+    Dim form As New UIForm("WebView API")
+    Dim browser As New UIWebView("browser")
+    browser.Source = "https://example.com"
+    browser.Html = "<html><body>ready</body></html>"
+    browser.UserAgent = "XPscript UI test"
+    browser.Background = "#ffffff"
+    Dim canGoBack As Boolean
+    Dim canGoForward As Boolean
+    Dim adapterInfo As String
+    Dim platformHandle As String
+    canGoBack = browser.CanGoBack
+    canGoForward = browser.CanGoForward
+    adapterInfo = browser.AdapterInfo
+    platformHandle = browser.PlatformHandle
+    browser.Navigate("https://example.com")
+    browser.NavigateToString("<html><body>ready</body></html>")
+    Dim scriptResult As String
+    scriptResult = browser.InvokeScript("document.title")
+    canGoBack = browser.GoBack()
+    canGoForward = browser.GoForward()
+    canGoForward = browser.Refresh()
+    canGoForward = browser.Stop()
+    browser.ShowPrintUI()
+    browser.PrintToPdf("out.pdf")
+    browser.Copy()
+    browser.Cut()
+    browser.Paste()
+    browser.SelectAll()
+    browser.Undo()
+    browser.Redo()
+    Dim cookies As String
+    cookies = browser.GetCookies()
+    Call browser.SetCookie("name", "value", "example.com", "/")
+    Call browser.DeleteCookie("name", "example.com", "/")
+    browser.ClearCookies()
+    Call form.Add(browser)
+    Print "UI_WEBVIEW_COMPONENT_SURFACE_COMPILED"
+End Sub

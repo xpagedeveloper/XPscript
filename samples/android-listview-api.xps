@@ -1,9 +1,18 @@
 Sub Main()
     Dim form As New UIForm("Android ListView API")
-    Dim list = form.AddListView("items", "Items")
-    form.AddOption("items", "First")
-    form.AddOption("items", "Second")
-    Call Application.Debug.Info("ANDROID-LISTVIEW-COUNT=" & list.Options.Count)
+    Dim list As New UIListView("items")
+    list.Label = "Items"
+    Call form.Add(list)
+    Call list.AddColumn("name", "Name")
+    Dim rows As New XPJsonArray
+    Dim first As New XPJsonObject
+    Dim second As New XPJsonObject
+    Call first.Set("name", "First")
+    Call second.Set("name", "Second")
+    Call rows.Add(first)
+    Call rows.Add(second)
+    list.Data = rows
+    Call Application.Debug.Info("ANDROID-LISTVIEW-COUNT=" & list.Data.Count)
     Call Application.Debug.Info("ANDROID-LISTVIEW-STATE=ready")
     Print "ANDROID-LISTVIEW-API=ready"
 End Sub

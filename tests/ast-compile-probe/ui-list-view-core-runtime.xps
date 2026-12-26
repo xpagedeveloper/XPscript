@@ -1,0 +1,32 @@
+Sub Main()
+    Dim form As New UIForm("ListView runtime")
+    Dim rows As New XPJsonArray
+    Dim first As New XPJsonObject
+    Dim second As New XPJsonObject
+    Dim customers As New UIListView("customers")
+
+    Call first.Set("id", "1001")
+    Call first.Set("name", "Kalle")
+    Call first.Set("city", "Stockholm")
+    Call rows.Add(first)
+    Call second.Set("id", "1002")
+    Call second.Set("name", "Anna")
+    Call second.Set("city", "Gothenburg")
+    Call rows.Add(second)
+
+    customers.Data = rows
+    customers.KeyField = "id"
+    Call customers.AddColumn("name", "Name")
+    Call customers.AddColumn("city", "City")
+    Call form.Add(customers)
+    Call customers.SelectRow(1)
+
+    Print "ROWS=" & CStr(customers.RowCount)
+    Print "COLUMNS=" & CStr(customers.ColumnCount)
+    Print "FIRST_NAME=" & customers.GetRowValueString(0, "name")
+    Print "SELECTED_INDEX=" & CStr(customers.SelectedIndex)
+    Print "SELECTED_NAME=" & customers.GetSelectedValueString("name")
+    Print "SELECTED_KEY=" & customers.GetSelectedKey()
+    Call customers.ClearSelection()
+    Print "SELECTED_AFTER_CLEAR=" & CStr(customers.SelectedIndex)
+End Sub

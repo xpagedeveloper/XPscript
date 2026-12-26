@@ -1,0 +1,4 @@
+Sub Main()
+    Dim list As New UIListView("rows")
+    list.Options = Array("active", "inactive")
+End Sub

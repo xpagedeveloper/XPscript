@@ -1,0 +1,234 @@
+Public CurrentChoice As Variant
+Public OptionFixtureValues As Variant
+Public OptionFixtureJson As Variant
+Public OptionFixtureTaggedJson As Variant
+Public OptionFixtureError As Integer
+Public OptionFixtureSelectedValues As Variant
+Public OptionFixtureJsonSelectedValues As Variant
+Public OptionFixtureValuesAlias As Variant
+Public OptionFixtureSetSelectedValues As Variant
+Public OptionFixtureSingleValues As Variant
+Public OptionFixtureSingleValuesError As Integer
+Public OptionFixturePreboundValue As String
+Public OptionFixtureReboundSingle As String
+Public OptionFixtureReboundMulti As Variant
+Public OptionFixtureTextRebound As String
+Public OptionFixtureScalarJsonPersistence As Boolean
+Public OptionFixtureDateTimeJsonPersistence As Boolean
+Public OptionFixtureOptionsAttachReconciliation As Boolean
+Public OptionFixtureOptionsBindReconciliation As Boolean
+Public OptionFixtureMultiOptionsAttachReconciliation As Boolean
+Public OptionFixtureMultiOptionsBindReconciliation As Boolean
+Public OptionFixtureAddedOptionReconciliation As Boolean
+
+Sub Main()
+    Dim form As New UIForm("Component options")
+    Dim initialData As New XPJsonObject
+    Call initialData.Set("preboundCountry", "NO")
+    Call form.BindData(initialData)
+    Dim preboundCountry As New UIComboBox("preboundCountry")
+    Call preboundCountry.AddOption("Sweden", "SE")
+    Call preboundCountry.AddOption("Norway", "NO")
+    If Not form.Add(preboundCountry) Then Error 5, "Could not add pre-bound choice component"
+    OptionFixturePreboundValue = CStr(preboundCountry.SelectedValue)
+    If OptionFixturePreboundValue <> "NO" Then Error 5, "Component added after BindData should read the pre-bound value"
+    Dim attachData As New XPJsonObject
+    Call attachData.Set("attachedChoice", "Norway")
+    Dim attachForm As New UIForm("Attach choice")
+    Dim attachedChoice As New UIComboBox("attachedChoice")
+    Call attachedChoice.AddOption("Sweden", "SE")
+    Call attachedChoice.AddOption("Norway", "NO")
+    Call attachForm.BindData(attachData)
+    If Not attachForm.Add(attachedChoice) Then Error 5, "Could not add configured choice after binding data"
+    If CStr(attachData.Get("attachedChoice")) <> "NO" Then Error 5, "Adding a choice with configured options should normalize a valid pre-bound display text"
+    OptionFixtureOptionsAttachReconciliation = True
+    Dim bindData As New XPJsonObject
+    Call bindData.Set("boundChoice", "INVALID")
+    Dim bindForm As New UIForm("Bind choice")
+    Dim boundChoice As New UIComboBox("boundChoice")
+    Call boundChoice.AddOption("Sweden", "SE")
+    If Not bindForm.Add(boundChoice) Then Error 5, "Could not add a choice before binding data"
+    Call bindForm.BindData(bindData)
+    If CStr(bindData.Get("boundChoice")) <> "" Then Error 5, "Binding data after adding a choice should clear an invalid pre-bound value"
+    OptionFixtureOptionsBindReconciliation = True
+    Dim multiAttachData As New XPJsonObject
+    Dim multiAttachValues As New XPJsonArray
+    Call multiAttachValues.Add("Sweden")
+    Call multiAttachValues.Add("INVALID")
+    Call multiAttachValues.Add("SE")
+    Call multiAttachData.Set("attachedRegions", multiAttachValues)
+    Dim multiAttachForm As New UIForm("Attach multi choice")
+    Dim attachedRegions As New UIMultiListBox("attachedRegions")
+    Call attachedRegions.AddOption("Sweden", "SE")
+    Call attachedRegions.AddOption("Norway", "NO")
+    Call multiAttachForm.BindData(multiAttachData)
+    If Not multiAttachForm.Add(attachedRegions) Then Error 5, "Could not add configured multi-choice after binding data"
+    Dim normalizedAttachValues As Variant
+    Set normalizedAttachValues = multiAttachForm.GetFieldValues("attachedRegions")
+    If normalizedAttachValues.Size <> 1 Or CStr(normalizedAttachValues.Get(0)) <> "SE" Then Error 5, "Attaching a multi-choice should normalize, filter and deduplicate pre-bound values"
+    OptionFixtureMultiOptionsAttachReconciliation = True
+    Dim multiBindData As New XPJsonObject
+    Dim multiBindValues As New XPJsonArray
+    Call multiBindValues.Add("Norway")
+    Call multiBindValues.Add("INVALID")
+    Call multiBindData.Set("boundRegions", multiBindValues)
+    Dim multiBindForm As New UIForm("Bind multi choice")
+    Dim boundRegions As New UIMultiListBox("boundRegions")
+    Call boundRegions.AddOption("Sweden", "SE")
+    Call boundRegions.AddOption("Norway", "NO")
+    If Not multiBindForm.Add(boundRegions) Then Error 5, "Could not add a multi-choice before binding data"
+    Call multiBindForm.BindData(multiBindData)
+    Dim normalizedBindValues As Variant
+    Set normalizedBindValues = multiBindForm.GetFieldValues("boundRegions")
+    If normalizedBindValues.Size <> 1 Or CStr(normalizedBindValues.Get(0)) <> "NO" Then Error 5, "Binding data after adding a multi-choice should normalize and filter pre-bound values"
+    OptionFixtureMultiOptionsBindReconciliation = True
+    Dim addOptionData As New XPJsonObject
+    Call addOptionData.Set("addedChoice", "New York")
+    Dim addOptionForm As New UIForm("Add option after binding")
+    Call addOptionForm.BindData(addOptionData)
+    Dim addedChoice As New UIComboBox("addedChoice")
+    If Not addOptionForm.Add(addedChoice) Then Error 5, "Could not add choice before adding an option"
+    Call addedChoice.AddOption("New York", "NY")
+    If CStr(addOptionData.Get("addedChoice")) <> "NY" Then Error 5, "Adding an option should normalize a matching pre-bound display text"
+    OptionFixtureAddedOptionReconciliation = True
+    Dim notes As New UIText("notes")
+    Dim active As New UICheckBox("active")
+    Dim amount As New UIDecimal("amount")
+    Dim dateControl As New UIDateTime("meeting")
+    If Not form.Add(notes) Then Error 5, "Could not add text component"
+    If Not form.Add(active) Then Error 5, "Could not add checkbox component"
+    If Not form.Add(amount) Then Error 5, "Could not add decimal component"
+    If Not form.Add(dateControl) Then Error 5, "Could not add datetime component"
+    form.GetField("notes").SelectedValue = "draft"
+    If CStr(initialData.Get("notes")) <> "draft" Then Error 5, "Text component value should persist to bound JSON data"
+    active.SelectedValue = True
+    amount.SelectedValue = 12.5
+    dateControl.SelectedValue = CDate("2026-07-14T09:30:00")
+    If CBool(initialData.Get("active")) <> True Or CDbl(initialData.Get("amount")) <> 12.5 Then Error 5, "Scalar component values should persist to bound JSON data"
+    Dim country As New UIComboBox("country")
+    If Not form.Add(country) Then Error 5, "Could not add country component"
+    Call country.AddOption("Sweden", "SE")
+    Call country.AddOption("NO")
+    country.SelectedValue = "SE"
+    On Error Resume Next
+    On Error GoTo 0
+    If CStr(country.SelectedValue) <> "SE" Then Error 5, "Component selection did not round-trip"
+    Dim options As New XPJsonArray
+    Dim sweden As New XPJsonObject
+    Call sweden.Set("text", "Sweden label")
+    Call sweden.Set("value", "SE")
+    Call options.Add(sweden)
+    Call options.Add("NO")
+    country.Options = options
+    country.Values = Array("SE")
+    OptionFixtureSingleValues = country.Values
+    On Error Resume Next
+    country.Values = Array("SE", "NO")
+    OptionFixtureSingleValuesError = Err
+    On Error GoTo 0
+    If OptionFixtureSingleValuesError <> 5 Then Error 5, "Single-select Values must reject multiple selections"
+
+    Dim values(1) As String
+    values(0) = "Denmark"
+    values(1) = "Finland"
+    Call country.SetOptions(values)
+    Dim tagged As New XPJsonObject
+    Call tagged.Set("tag", "Finland label")
+    Call tagged.Set("value", "FI")
+    Dim taggedOptions(0) As Variant
+    Set taggedOptions(0) = tagged
+    Call country.SetOptions(taggedOptions)
+    OptionFixtureTaggedJson = country.GetOptionsJson()
+    Call country.SetOptions(Array(tagged, "SE"))
+    country.SelectedValue = "FI"
+    Call country.SetOptions(Array(tagged))
+    If CStr(country.SelectedValue) <> "FI" Then Error 5, "SetOptions did not preserve a selection still present in the new list"
+    Dim duplicates As New XPJsonArray
+    Call duplicates.Add("SE")
+    Call duplicates.Add("SE")
+    On Error Resume Next
+    Call country.SetOptions(duplicates)
+    OptionFixtureError = Err
+    On Error GoTo 0
+    If OptionFixtureError <> 5 Then Error 5, "Duplicate options should be rejected"
+    Call country.SetOptions(Array("Iceland", "Norway"))
+    country.SelectedValue = "Norway"
+    If CStr(country.SelectedValue) <> "Norway" Then Error 5, "Selection did not round-trip after replacing options"
+    OptionFixtureValues = country.GetOptionsList()
+    OptionFixtureJson = country.GetOptionsJson()
+    Call country.AddOption("Iceland")
+    Call country.AddOption("Other Iceland label", "Iceland")
+    If country.GetOptionsList().Length <> 2 Then Error 5, "Rejected AddOption should preserve the existing options"
+    Dim multi As New UIMultiSelect("regions")
+    Call multi.AddOption("Sweden label", "SE")
+    Call multi.AddOption("Norway label", "NO")
+    If Not form.Add(multi) Then Error 5, "Could not add multiselect component"
+    Dim selectedRegions(1) As String
+    selectedRegions(0) = "Sweden label"
+    selectedRegions(1) = "NO"
+    multi.SelectedValues = selectedRegions
+    OptionFixtureSelectedValues = multi.SelectedValues
+    Dim selectedJson As New XPJsonArray
+    Call selectedJson.Add("NO")
+    Call selectedJson.Add("SE")
+    multi.SelectedValues = selectedJson
+    OptionFixtureJsonSelectedValues = multi.SelectedValues
+    multi.Values = Array("SE", "NO")
+    OptionFixtureValuesAlias = multi.Values
+    Call multi.SetSelectedValues(Array("NO", "SE"))
+    OptionFixtureSetSelectedValues = multi.SelectedValues
+    Dim reboundData As New XPJsonObject
+    Call reboundData.Set("country", "Iceland")
+    Call reboundData.Set("notes", "rebound text")
+    Call reboundData.Set("active", False)
+    Call reboundData.Set("amount", 7.25)
+    Call reboundData.Set("meeting", "2026-08-15T10:45:00")
+    Dim reboundRegions As New XPJsonArray
+    Call reboundRegions.Add("NO")
+    Call reboundRegions.Add("SE")
+    Call reboundData.Set("regions", reboundRegions)
+    Call form.BindData(reboundData)
+    OptionFixtureReboundSingle = CStr(country.SelectedValue)
+    OptionFixtureReboundMulti = multi.SelectedValues
+    If OptionFixtureReboundSingle <> "Iceland" Then Error 5, "Rebinding form data should update an existing single-choice component"
+    If multi.SelectedValues.Size <> 2 Then Error 5, "Rebinding form data should update an existing multi-choice component count"
+    If CStr(multi.SelectedValues.Get(0)) <> "NO" Or CStr(multi.SelectedValues.Get(1)) <> "SE" Then Error 5, "Rebinding form data should update an existing multi-choice component values"
+    OptionFixtureTextRebound = CStr(form.GetField("notes").SelectedValue)
+    If OptionFixtureTextRebound <> "rebound text" Then Error 5, "Rebinding form data should update an existing text component"
+    If CBool(active.SelectedValue) Or CDbl(amount.SelectedValue) <> 7.25 Then Error 5, "Rebinding form data should update checkbox and decimal components"
+    If TypeName(dateControl.SelectedValue) <> "DATE" Then Error 5, "Rebinding form data should return a DATE for the datetime component"
+    If form.GetFieldValueString("meeting") <> "2026-08-15T10:45:00" Then Error 5, "Rebinding form data should preserve the datetime value"
+    dateControl.SelectedValue = CDate("2026-09-16T11:00:00")
+    If form.GetFieldValueString("meeting") <> "2026-09-16T11:00:00" Then Error 5, "Datetime value should persist after rebinding JSON data"
+    If InStr(reboundData.Stringify(), "2026-09-16T11:00:00") = 0 Then Error 5, "Datetime value should be serialized to bound JSON as an XPscript DATE object"
+    OptionFixtureDateTimeJsonPersistence = True
+    form.GetField("notes").SelectedValue = "saved text"
+    If CStr(reboundData.Get("notes")) <> "saved text" Then Error 5, "Text component value should persist after rebinding JSON data"
+    active.SelectedValue = True
+    amount.SelectedValue = 9.5
+    If CBool(reboundData.Get("active")) <> True Or CDbl(reboundData.Get("amount")) <> 9.5 Then Error 5, "Checkbox and decimal values should persist after rebinding JSON data"
+    OptionFixtureScalarJsonPersistence = True
+    country.SelectedValue = "Norway"
+    multi.SelectedValues = selectedRegions
+    If CStr(reboundData.Get("country")) <> "Norway" Then Error 5, "Choice selection should persist to the newly bound JSON object"
+    Dim persistedRegions As Variant
+    Set persistedRegions = form.GetFieldValues("regions")
+    If persistedRegions.Size <> 2 Then Error 5, "Multi-choice selection count should persist to the newly bound JSON object"
+    If CStr(persistedRegions.Get(0)) <> "SE" Or CStr(persistedRegions.Get(1)) <> "NO" Then Error 5, "Multi-choice selection values should persist to the newly bound JSON object"
+    Call country.SetOptions(Array("Iceland"))
+    If CStr(country.SelectedValue) <> "" Or CStr(reboundData.Get("country")) <> "" Then Error 5, "Replacing options should clear a removed single selection from bound JSON data"
+    Call multi.SetOptions(Array("SE"))
+    Dim retainedRegions As Variant
+    Set retainedRegions = form.GetFieldValues("regions")
+    If retainedRegions.Size <> 1 Then Error 5, "Replacing options should retain exactly one valid multi selection in bound JSON data"
+    If CStr(retainedRegions.Get(0)) <> "SE" Then Error 5, "Replacing options should retain the valid multi selection in bound JSON data"
+    Call country.ClearOptions()
+    If CStr(country.SelectedValue) <> "" Or CStr(reboundData.Get("country")) <> "" Then Error 5, "ClearOptions did not clear the selected value from bound JSON data"
+    Call multi.ClearOptions()
+    Dim clearedRegions As Variant
+    Set clearedRegions = form.GetFieldValues("regions")
+    If clearedRegions.Size <> 0 Then Error 5, "ClearOptions did not clear multi-selection values from bound JSON data"
+    If reboundData.Get("regions").Size <> 0 Then Error 5, "ClearOptions did not clear multi-selection values from bound JSON data"
+    Set CurrentChoice = country
+    Print "UI_COMPONENT_OPTIONS_OK"
+End Sub

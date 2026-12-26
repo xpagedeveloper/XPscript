@@ -223,7 +223,7 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
                 return Error(syntax, CompilerDiagnosticCodes.NoMatchingOverload, "No matching constructor for 'XPSpreadsheet'.");
             return new BoundNewExpression(typeof(object), syntax.Arguments.Select(Bind).ToArray(), XpTypeSymbol.User("XPSpreadsheet"));
         }
-        if (typeName.Equals("UIForm", StringComparison.OrdinalIgnoreCase) || typeName.Equals("UIFormField", StringComparison.OrdinalIgnoreCase))
+        if (typeName.Equals("UIForm", StringComparison.OrdinalIgnoreCase))
         {
             if (!typeName.Equals("UIForm", StringComparison.OrdinalIgnoreCase))
                 return Error(syntax.TypeName, CompilerDiagnosticCodes.InvalidNativeConstructor, AstUiFormSupport.ConstructorMessage);
@@ -231,13 +231,21 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
                 return Error(syntax, CompilerDiagnosticCodes.NoMatchingOverload, "No matching constructor for 'UIForm'.");
             return new BoundNewExpression(typeof(object), syntax.Arguments.Select(Bind).ToArray(), XpTypeSymbol.User("UIForm"));
         }
-        if (typeName.Equals("UIListView", StringComparison.OrdinalIgnoreCase) || typeName.Equals("UIListColumn", StringComparison.OrdinalIgnoreCase))
+        if (AstUiFormSupport.ComponentKinds.TryGetValue(typeName, out _) || typeName is "UIButton" or "UIGrid")
         {
-            if (!typeName.Equals("UIListView", StringComparison.OrdinalIgnoreCase))
-                return Error(syntax.TypeName, CompilerDiagnosticCodes.InvalidNativeConstructor, AstUiListViewSupport.ConstructorMessage);
-            if (syntax.Arguments.Count > 1)
-                return Error(syntax, CompilerDiagnosticCodes.NoMatchingOverload, "No matching constructor for 'UIListView'.");
-            return new BoundNewExpression(typeof(object), syntax.Arguments.Select(Bind).ToArray(), XpTypeSymbol.User("UIListView"));
+            if (syntax.Arguments.Count != 1)
+                return Error(syntax, CompilerDiagnosticCodes.NoMatchingOverload, $"'{typeName}' requires exactly one name argument.");
+            return new BoundNewExpression(typeof(object), syntax.Arguments.Select(Bind).ToArray(), XpTypeSymbol.User(typeName));
+        }
+        if (AstUiFormSupport.RuntimeType(typeName) is { } uiRuntimeType && typeName.StartsWith("UI", StringComparison.OrdinalIgnoreCase))
+        {
+            if (syntax.Arguments.Count != 1)
+                return Error(syntax, CompilerDiagnosticCodes.NoMatchingOverload, $"'{typeName}' requires exactly one name argument.");
+            return new BoundNewExpression(typeof(object), syntax.Arguments.Select(Bind).ToArray(), XpTypeSymbol.User(typeName));
+        }
+        if (typeName.Equals("UIListColumn", StringComparison.OrdinalIgnoreCase))
+        {
+            return Error(syntax.TypeName, CompilerDiagnosticCodes.InvalidNativeConstructor, AstUiListViewSupport.ConstructorMessage);
         }
         if (AstHttpSupport.IsHttp(typeName))
         {
@@ -449,6 +457,9 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
                 "ArchiveEntry.IsDirectory is not available. Use ArchiveEntry.IsFile or ArchiveEntry.IsFolder.");
         if (_symbols.TryLookupMember(receiver.SemanticType, syntax.NameToken.Text, out var symbol))
         {
+            if (ReferenceEquals(syntax, assignmentTarget) && symbol is PropertySymbol { Name: var eventProperty } &&
+                AstUiFormSupport.IsDirectHandlerProperty(receiver.SemanticType.Name, syntax.NameToken.Text))
+                return new BoundMemberAccessExpression(receiver, syntax.NameToken.Text, typeof(string), XpTypeSymbol.FromClr(typeof(string)));
             if (symbol is PropertySymbol property)
             {
                 if (AstSpreadsheetSupport.IsSpreadsheet(receiver.SemanticType.Name) && receiver is BoundNameExpression { Symbol: TypeSymbol })
@@ -498,7 +509,9 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
         if (syntax.ArrayIdentifier.Text.Equals("Array", StringComparison.OrdinalIgnoreCase))
         {
             var arrayArguments = syntax.Elements.Select(Bind).ToArray();
-            var arrayFunction = new FunctionSymbol("Array", typeof(object[]), arrayArguments.Select(argument => argument.Type).ToArray(), XpTypeSymbol.Variant, arrayArguments.Select(_ => XpTypeSymbol.Variant).ToArray());
+            var imageArray = arrayArguments.Length > 0 && arrayArguments.All(argument => AstImageSupport.IsImage(argument.SemanticType.Name));
+            var arrayType = imageArray ? XpTypeSymbol.ArrayOf(XpTypeSymbol.User("XPImage")) : XpTypeSymbol.Variant;
+            var arrayFunction = new FunctionSymbol("Array", imageArray ? typeof(Array) : typeof(object[]), arrayArguments.Select(argument => argument.Type).ToArray(), arrayType, arrayArguments.Select(_ => XpTypeSymbol.Variant).ToArray());
             return new BoundCallExpression(null, arrayFunction, arrayArguments);
         }
         if (_allowDynamicMembers && (syntax.ArrayIdentifier.Text.Equals("Files", StringComparison.OrdinalIgnoreCase) || syntax.ArrayIdentifier.Text.Equals("Directories", StringComparison.OrdinalIgnoreCase)))
@@ -1259,7 +1272,7 @@ public sealed class ExpressionBinder(SymbolTable? symbols = null, bool allowDyna
     {
         if (expression.Type.IsArray) return false;
         return expression.SemanticType.Name.ToUpperInvariant() is
-            "DATE" or "STRING" or "VARIANT" or "BYTE" or "INTEGER" or "LONG" or "SINGLE" or "DOUBLE" or "CURRENCY";
+            "DATE" or "DATETIME" or "STRING" or "VARIANT" or "BYTE" or "INTEGER" or "LONG" or "SINGLE" or "DOUBLE" or "CURRENCY";
     }
 
     private BoundExpression Error(SyntaxNode syntax, string message) =>

@@ -32,6 +32,18 @@ internal sealed class XPScriptUIListViewEvent
 
     public XPScriptUIListView ListView { get; }
     public string EventType { get; }
+    public string EventId => ListView.GetType().GetProperty("Name")?.GetValue(ListView)?.ToString() ?? string.Empty;
+    public object? EventValue => Row;
+    public object? Item => Row;
+    public object? SelectedItem => Row;
+    public object?[] SelectedItems
+    {
+        get
+        {
+            var rows = ListView.GetType().GetMethod("GetSelectedRows")?.Invoke(ListView, null);
+            return rows is System.Collections.IEnumerable values ? values.Cast<object?>().ToArray() : [];
+        }
+    }
     public int RowIndex { get; }
     public object? Row { get; }
     public string Key { get; }
@@ -60,6 +72,8 @@ internal sealed class XPScriptUIListViewEvent
     private string _rowActionTarget = string.Empty;
     private string _onSelectHandler = string.Empty;
     private string _onDoubleClickHandler = string.Empty;
+    private string _onClickHandler = string.Empty;
+    private string _onRightClickHandler = string.Empty;
     private object?[] _onSelectCallbackArguments = [];
     private object?[] _onDoubleClickCallbackArguments = [];
     private bool _onSelectUsesEventCallback;
@@ -84,6 +98,10 @@ internal sealed class XPScriptUIListViewEvent
         _onDoubleClickCallbackArguments = [];
         _onDoubleClickUsesEventCallback = false;
     }
+
+    public string OnClick { get => _onClickHandler; set => _onClickHandler = NormalizeHandlerName(value); }
+    public string OnDoubleClick { get => _onDoubleClickHandler; set => _onDoubleClickHandler = NormalizeHandlerName(value); }
+    public string OnRightClick { get => _onRightClickHandler; set => _onRightClickHandler = NormalizeHandlerName(value); }
 
     public void SetOnSelectCallback(object? handlerName, params object?[] callbackArguments)
     {
@@ -110,6 +128,7 @@ internal sealed class XPScriptUIListViewEvent
         object?[] callbackArguments;
         bool usesEventCallback;
         string normalizedEventType;
+        var navigationTarget = string.Empty;
         if (eventName.Equals("select", StringComparison.OrdinalIgnoreCase))
         {
             handlerName = _onSelectHandler;
@@ -124,6 +143,45 @@ internal sealed class XPScriptUIListViewEvent
             usesEventCallback = _onDoubleClickUsesEventCallback;
             normalizedEventType = "doubleclick";
         }
+        else if (eventName.Equals("click", StringComparison.OrdinalIgnoreCase))
+        {
+            handlerName = _onClickHandler;
+            callbackArguments = [];
+            usesEventCallback = true;
+            normalizedEventType = "click";
+        }
+        else if (eventName.Equals("rightclick", StringComparison.OrdinalIgnoreCase))
+        {
+            handlerName = _onRightClickHandler;
+            callbackArguments = [];
+            usesEventCallback = true;
+            normalizedEventType = "rightclick";
+        }
+        else if (eventName.StartsWith("navselect:", StringComparison.OrdinalIgnoreCase))
+        {
+            var actionName = eventName[10..];
+            var action = _rowActions.FirstOrDefault(candidate => candidate.Name.Equals(actionName, StringComparison.OrdinalIgnoreCase))
+                ?? throw new XPScriptRuntimeException(5, $"UIListView row action '{actionName}' is not registered.");
+            if (!action.Kind.Equals("Navigate", StringComparison.OrdinalIgnoreCase))
+                throw new XPScriptRuntimeException(5, $"UIListView row action '{actionName}' is not a navigation action.");
+            handlerName = _onSelectHandler;
+            callbackArguments = _onSelectCallbackArguments;
+            usesEventCallback = _onSelectUsesEventCallback;
+            normalizedEventType = "select";
+            navigationTarget = action.Target;
+        }
+        else if (eventName.StartsWith("action:", StringComparison.OrdinalIgnoreCase))
+        {
+            var actionName = eventName[7..];
+            var action = _rowActions.FirstOrDefault(candidate => candidate.Name.Equals(actionName, StringComparison.OrdinalIgnoreCase))
+                ?? throw new XPScriptRuntimeException(5, $"UIListView row action '{actionName}' is not registered.");
+            if (!action.Kind.Equals("Handler", StringComparison.OrdinalIgnoreCase))
+                throw new XPScriptRuntimeException(5, $"UIListView row action '{actionName}' is not a handler action.");
+            handlerName = action.Handler;
+            callbackArguments = [];
+            usesEventCallback = false;
+            normalizedEventType = "action";
+        }
         else
         {
             throw new XPScriptRuntimeException(5, "UIListView event type is unsupported.");
@@ -132,7 +190,7 @@ internal sealed class XPScriptUIListViewEvent
         if (handlerName.Length == 0) return string.Empty;
         if (usesEventCallback)
         {
-            var evt = new XPScriptUIListViewEvent(this, normalizedEventType, rowIndex, GetRow(rowIndex), GetSelectedKey());
+            var evt = new XPScriptUIListViewEvent(this, "on" + normalizedEventType, rowIndex, GetRow(rowIndex), GetSelectedKey());
             XPScriptCallbackRuntime.Invoke(
                 handlerName,
                 "UIListView event",
@@ -140,12 +198,18 @@ internal sealed class XPScriptUIListViewEvent
         }
         else
         {
-            InvokeRegisteredHandler(handlerName);
+            InvokeRegisteredHandler(handlerName, GetRow(rowIndex));
         }
-        return string.Empty;
+        if (navigationTarget.Length > 0)
+        {
+            var webRuntime = Type.GetType("XPScript.Web.Runtime.XpsWebRuntimeObjects, XPScript.Web.Runtime", throwOnError: false, ignoreCase: false);
+            var stageMethod = webRuntime?.GetMethod("TryStageRequestStateForNavigation", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            stageMethod?.Invoke(null, [navigationTarget]);
+        }
+        return SerializeLiveState();
     }
 
-    private void InvokeRegisteredHandler(string handlerName)
+    private void InvokeRegisteredHandler(string handlerName, object? selectedRow)
     {
         var methods = typeof(Script)
             .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
@@ -160,11 +224,15 @@ internal sealed class XPScriptUIListViewEvent
 
         if (methods.Any(method => method.GetParameters().Length == 1))
         {
-            XPScriptCallbackRuntime.Invoke(handlerName, "UIListView event", this);
+            var eventType = handlerName.Equals(_onClickHandler, StringComparison.OrdinalIgnoreCase) ? "onclick" :
+                handlerName.Equals(_onRightClickHandler, StringComparison.OrdinalIgnoreCase) ? "onrightclick" :
+                handlerName.Equals(_onDoubleClickHandler, StringComparison.OrdinalIgnoreCase) ? "ondoubleclick" : "onselect";
+            var evt = new XPScriptUIListViewEvent(this, eventType, _selectedIndex, selectedRow, GetSelectedKey());
+            XPScriptCallbackRuntime.Invoke(handlerName, "UIListView event", evt);
             return;
         }
 
-        throw new XPScriptRuntimeException(5, $"UIListView handler '{handlerName}' must accept zero parameters or the current UIListView as one parameter.");
+        throw new XPScriptRuntimeException(5, $"UIListView handler '{handlerName}' must accept zero parameters or the selected row as one parameter.");
     }
 
     private static object?[] CopyCallbackArguments(object?[]? callbackArguments)
@@ -231,6 +299,8 @@ var method = hostType.GetMethod(
             hasRowAction = _rowActionTarget.Length > 0,
             hasOnSelect = _onSelectHandler.Length > 0,
             hasOnDoubleClick = _onDoubleClickHandler.Length > 0,
+            hasOnClick = _onClickHandler.Length > 0,
+            hasOnRightClick = _onRightClickHandler.Length > 0,
             columns = visibleColumns.Select(column => new
 """, "desktop-metadata");
 
@@ -251,7 +321,7 @@ var method = hostType.GetMethod(
 """,
             """
         sb.Append("const go=r=>{const h=r?.dataset.href;if(h)location.assign(h);};");
-        if (_onSelectHandler.Length > 0 || _onDoubleClickHandler.Length > 0 || _rowActionTarget.Length > 0)
+        if (_onSelectHandler.Length > 0 || _onClickHandler.Length > 0 || _onDoubleClickHandler.Length > 0 || _onRightClickHandler.Length > 0 || _rowActionTarget.Length > 0)
             sb.Append("const postEvent=async(k,r)=>{const p=new URLSearchParams();p.set('__xps_list_event',k);p.set('__xps_list_index',r?.dataset.rowIndex||'');const x=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},credentials:'same-origin',body:p.toString()});if(!x.ok)throw new Error('UIListView event failed');};");
         else
             sb.Append("const postEvent=async()=>{};");

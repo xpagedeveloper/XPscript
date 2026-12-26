@@ -1,0 +1,4 @@
+Sub Main()
+    Dim field As New UIText("name")
+    Call field.SetLength(1, 20)
+End Sub

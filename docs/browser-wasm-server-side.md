@@ -38,7 +38,10 @@ End Function
 
 Sub Main()
     Dim form As New UIForm("Customer")
-    Call form.AddButtonCallback("save", "Save", "SaveClicked")
+    Dim saveButton As New UIButton("save")
+    saveButton.Label = "Save"
+    saveButton.OnClick = SaveClicked
+    Call form.Add(saveButton)
     Call form.ShowDialog()
 End Sub
 ```

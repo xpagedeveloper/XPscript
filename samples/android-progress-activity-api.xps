@@ -1,9 +1,13 @@
 Sub Main()
     Dim form As New UIForm("Android Progress API")
-    Dim progress = form.AddProgressBar("progress", "Progress")
+    Dim progress As New UIProgressBar("progress")
+    progress.Label = "Progress"
+    Call form.Add(progress)
     progress.Value = 0.5
     progress.IsIndeterminate = False
-    Dim activity = form.AddActivityIndicator("loading", "Loading")
+    Dim activity As New UIActivityIndicator("loading")
+    activity.Label = "Loading"
+    Call form.Add(activity)
     activity.IsRunning = True
     Call Application.Debug.Info("ANDROID-PROGRESS-VALUE=" & progress.Value)
     Call Application.Debug.Info("ANDROID-PROGRESS-INDETERMINATE=" & progress.IsIndeterminate)

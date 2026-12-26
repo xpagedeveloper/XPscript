@@ -1,10 +1,35 @@
 Sub Main()
     Dim form As New UIForm("Android Carousel API")
-    Dim carousel = form.AddCarousel("slides", "assets/slide-1.png", "assets/slide-2.png", "data:image/png;base64,iVBORw0KGgo=")
-    form.SetCarouselIndex("slides", 1)
-    form.SetCarouselLoop("slides", True)
-    form.SetCarouselAutoAdvance("slides", 3000)
-    Call Application.Debug.Info("ANDROID-CAROUSEL-ITEMS=" & carousel.CarouselSources.Count)
+    Dim carousel As New UICarousel("slides")
+    Call form.Add(carousel)
+    Dim first As New XPImage(4, 4, "#ff0000")
+    Dim second As New XPImage(4, 4, "#00ff00")
+    Dim third As New XPImage(4, 4, "#0000ff")
+    carousel.Source = Array(first, second, third)
+    Dim imageComponent As New UIImage("inline-image")
+    imageComponent.Source = first
+    If imageComponent.ImageSource = "" Then Error 5, "UIImage XPImage source was not encoded"
+    If carousel.SourceCount <> 3 Then Error 5, "Carousel image count"
+    Dim slides As Variant
+    slides = carousel.Source
+    If slides(1).Width <> 4 Then Error 5, "Carousel image readback"
+    Dim replacement(1) As XPImage
+    Set replacement(0) = second
+    Set replacement(1) = third
+    carousel.Source = replacement
+    If carousel.SourceCount <> 2 Then Error 5, "Carousel typed array replacement"
+    Dim invalidItemError As Integer
+    On Error Resume Next
+    carousel.Source = Array(first, "bad")
+    invalidItemError = Err
+    On Error GoTo 0
+    If invalidItemError <> 13 Then Error 5, "Expected carousel error 13, received " & CStr(invalidItemError)
+    If carousel.SourceCount <> 2 Then Error 5, "Failed assignment changed carousel"
+    carousel.Source = Array(first, second, third)
+    carousel.CarouselIndex = 1
+    carousel.CarouselLoop = True
+    carousel.CarouselAutoAdvance = 3000
+    Call Application.Debug.Info("ANDROID-CAROUSEL-ITEMS=" & carousel.SourceCount)
     Call Application.Debug.Info("ANDROID-CAROUSEL-INDEX=1")
     Call Application.Debug.Info("ANDROID-CAROUSEL-LOOP=True")
     Call Application.Debug.Info("ANDROID-CAROUSEL-AUTOADVANCE=3000")

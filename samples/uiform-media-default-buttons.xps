@@ -5,15 +5,28 @@ Sub Main()
     Dim grid As Variant
     Dim browser As Variant
 
-    Call form.AddImage("logo", "assets/logo.png", "Application logo")
-    Call form.AddTextField("name", "Name")
-    browser = form.AddWebView("preview", "Preview")
+    Dim grid As UIGrid
+    Set grid = form.AddGrid("media", 12)
+    Dim logo As New UIImage("logo")
+logo.Source = "assets/logo.png"
+    logo.ImageAltText = "Application logo"
+    Call grid.Add(logo)
+    Dim name As New UIText("name")
+    name.Label = "Name"
+    Call grid.Add(name)
+    Dim webPreview As New UIWebView("preview")
+    browser = webPreview
+    Call grid.Add(webPreview)
     browser.Source = "https://example.com"
-
-    Set grid = form.AddGridColumns(12)
-    Call grid.SetFieldPosition("logo", 4)
-    Call grid.SetFieldPosition("name", 8)
-    Call grid.SetFieldPosition("preview", 12)
+    logo.Position.Row = 1
+    logo.Position.Column = 1
+    logo.Position.ColumnSpan = 4
+    name.Position.Row = 1
+    name.Position.Column = 5
+    name.Position.ColumnSpan = 3
+    webPreview.Position.Row = 2
+    webPreview.Position.Column = 1
+    webPreview.Position.ColumnSpan = 12
 
     form.ShowDefaultButtons = False
     Call form.ShowDialog()

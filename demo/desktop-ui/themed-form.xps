@@ -10,38 +10,63 @@ Sub Main()
     Dim result As String
 
     Call form.SetTheme("Dark")
-    form.ShowValidationErrors = True
-    Call form.SetGridColumns(12)
+    Dim defaultGrid As UIFormGrid
+    Set defaultGrid = form.AddGridColumns(12)
 
-    Call form.AddTextField("name", "Name")
-    Call form.AddTextField("email", "Email")
-    Call form.AddTextField("company", "Company")
-    Call form.AddSelect("country", "Country")
-    Call form.AddTextArea("notes", "Notes")
+    Dim nameField As New UIText("name")
+    Dim emailField As New UIEmail("email")
+    Dim companyField As New UIText("company")
+    Dim countryField As New UIComboBox("country")
+    Dim notesField As New UITextArea("notes")
+    nameField.Label = "Name"
+    emailField.Label = "Email"
+    companyField.Label = "Company"
+    countryField.Label = "Country"
+    notesField.Label = "Notes"
+    If Not form.Add(nameField) Then Error 5, "Could not add name field"
+    If Not form.Add(emailField) Then Error 5, "Could not add email field"
+    If Not form.Add(companyField) Then Error 5, "Could not add company field"
+    If Not form.Add(countryField) Then Error 5, "Could not add country field"
+    If Not form.Add(notesField) Then Error 5, "Could not add notes field"
 
-    Call form.AddOption("country", "Sweden")
-    Call form.AddOption("country", "Norway")
-    Call form.AddOption("country", "Denmark")
-    Call form.AddOption("country", "Finland")
+    Call countryField.AddOption("Sweden")
+    Call countryField.AddOption("Norway")
+    Call countryField.AddOption("Denmark")
+    Call countryField.AddOption("Finland")
 
-    Call form.SetRequired("name", True)
-    Call form.SetRequired("email", True)
-    Call form.SetRegexValidation("email", "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+    nameField.Required = True
+    emailField.Required = True
+    emailField.RegexPattern = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"
 
-    Call form.SetFieldPlaceholder("name", "Ada Lovelace")
-    Call form.SetFieldPlaceholder("email", "ada@example.com")
-    Call form.SetFieldPlaceholder("company", "Analytical Engines Ltd")
-    Call form.SetFieldPlaceholder("notes", "Add customer notes...")
+    nameField.Placeholder = "Ada Lovelace"
+    emailField.Placeholder = "ada@example.com"
+    companyField.Placeholder = "Analytical Engines Ltd"
+    notesField.Placeholder = "Add customer notes..."
 
-    Call form.SetFieldTooltip("name", "Required customer name")
-    Call form.SetFieldTooltip("email", "Must be a valid email address")
-    Call form.SetFieldTooltip("country", "Choose the customer's country")
+    nameField.Tooltip = "Required customer name"
+    emailField.Tooltip = "Must be a valid email address"
+    countryField.Tooltip = "Choose the customer's country"
 
-    Call form.SetFieldPosition("name", 1, 1, 6, 1)
-    Call form.SetFieldPosition("email", 1, 7, 6, 1)
-    Call form.SetFieldPosition("company", 2, 1, 6, 1)
-    Call form.SetFieldPosition("country", 2, 7, 6, 1)
-    Call form.SetFieldPosition("notes", 3, 1, 12, 2)
+    nameField.Position.Row = 1
+    nameField.Position.Column = 1
+    nameField.Position.ColumnSpan = 6
+    nameField.Position.RowSpan = 1
+    emailField.Position.Row = 1
+    emailField.Position.Column = 7
+    emailField.Position.ColumnSpan = 6
+    emailField.Position.RowSpan = 1
+    companyField.Position.Row = 2
+    companyField.Position.Column = 1
+    companyField.Position.ColumnSpan = 6
+    companyField.Position.RowSpan = 1
+    countryField.Position.Row = 2
+    countryField.Position.Column = 7
+    countryField.Position.ColumnSpan = 6
+    countryField.Position.RowSpan = 1
+    notesField.Position.Row = 3
+    notesField.Position.Column = 1
+    notesField.Position.ColumnSpan = 12
+    notesField.Position.RowSpan = 2
 
     result = form.ShowDialog()
     Print "DIALOG=" & result

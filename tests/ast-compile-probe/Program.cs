@@ -7,6 +7,550 @@ using XPScript.Compiler.Binding;
 using XPScript.Compiler.Emission;
 using XPScript.Compiler.Syntax;
 
+if (args.Contains("--desktop-grid-only"))
+{
+    await DesktopGridProbe.RunAsync();
+    return;
+}
+if (args.Contains("--ui-event-dispatch-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot!.Parent!.Parent!;
+    var fixture = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-event-type-normalization.xps");
+    var output = Path.Combine(Path.GetTempPath(), "xps-ui-event-dispatch-" + Guid.NewGuid().ToString("N"));
+    var eventGeneratedSource = await AstCompiler.GenerateSourceAsync(fixture, output, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+    await RunRoslynCompiler.CompileAsync(eventGeneratedSource, output, true);
+    var assembly = Assembly.LoadFile(Path.Combine(output, "Generated.dll"));
+    var eventProgram = assembly.GetType("Program") ?? throw new InvalidOperationException("UI event dispatch fixture Program type missing.");
+    eventProgram.GetMethod("Main")!.Invoke(null, null);
+    var form = eventProgram.GetField("CurrentForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("UI event dispatch fixture did not create its form.");
+    var dispatch = form.GetType().GetMethod("DispatchRegisteredEvent", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+        ?? throw new InvalidOperationException("UI event dispatcher was not installed.");
+    string Value(string name) => eventProgram.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() ?? string.Empty;
+    _ = dispatch.Invoke(form, ["change:choice", "One"]);
+    _ = dispatch.Invoke(form, ["click:button", ""]);
+    _ = dispatch.Invoke(form, ["doubleclick:button", ""]);
+    _ = dispatch.Invoke(form, ["click:list", "{\"clickedIndex\":0,\"selectedIndexes\":[0]}"]);
+    _ = dispatch.Invoke(form, ["keydown:button", "{\"key\":\"k\",\"code\":\"KeyK\",\"altKey\":true,\"ctrlKey\":true,\"shiftKey\":false,\"metaKey\":false}"]);
+    _ = dispatch.Invoke(form, ["error:audio", ""]);
+    var androidHostPath = Path.Combine(repo.FullName, "src", "XPScript.UI.Android", "AndroidFormHost.cs");
+    var androidHostSource = File.ReadAllText(androidHostPath);
+    if (!androidHostSource.Contains("value is Array ? JsonSerializer.Serialize(value)", StringComparison.Ordinal))
+        throw new InvalidOperationException("Standalone Android UIEventObject must serialize multi-select arrays as JSON values.");
+    var arrayValue = new[] { "SCI", "ART" };
+    var serializedArray = System.Text.Json.JsonSerializer.Serialize(arrayValue);
+    if (serializedArray != "[\"SCI\",\"ART\"]")
+        throw new InvalidOperationException("Android multi-select event payload serialization changed: " + serializedArray);
+    if (Convert.ToInt32(eventProgram.GetField("NoArgEventCount", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)) != 1)
+        throw new InvalidOperationException("Parameterless UI event handler was not invoked exactly once.");
+    if (Value("ChoiceEventType") != "onchange" || Value("ButtonEventType") != "onclick" ||
+        Value("KeyEventType") != "onkeydown" || Value("KeyEventKey") != "k" ||
+        Value("KeyEventCode") != "KeyK" || Value("KeyEventAlt") != "True" || Value("KeyEventCtrl") != "True" ||
+        Value("KeyEventShift") != "False" || Value("KeyEventMeta") != "False" || Value("ListEventType") != "onclick" || Value("ListEventId") != "list" || Value("MediaEventType") != "onerror")
+        throw new InvalidOperationException("UI component event normalization mismatch: " + string.Join("|", new[] { "ChoiceEventType", "ButtonEventType", "KeyEventType", "KeyEventKey", "KeyEventCode", "ListEventType", "ListEventId", "MediaEventType" }.Select(Value)));
+    Console.WriteLine("AST_UI_EVENT_NOARG_HANDLER_OK");
+    Console.WriteLine("AST_UI_EVENT_TYPE_NORMALIZATION_OK");
+    Console.WriteLine("AST_UI_KEYBOARD_MODIFIER_PAYLOAD_OK");
+    return;
+}
+if (args.Contains("--ui-listview-catalog-only"))
+{
+    if (CompilerSymbolCatalog.Find("UIListView.OnChange") is not null)
+        throw new InvalidOperationException("Compiler symbol catalog still advertises unsupported UIListView.OnChange.");
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var fixture = Path.Combine(probeRoot!.Parent!.Parent!.FullName, "tests", "ast-compile-probe", "ui-list-view-onchange-negative.xps");
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(fixture, Path.Combine(Path.GetTempPath(), "xps-ui-listview-onchange-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("Strict AST accepted unsupported UIListView.OnChange.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+    }
+    foreach (var eventName in new[] { "OnClick", "OnDoubleClick", "OnRightClick", "OnFocus", "OnBlur", "OnKeyDown", "OnKeyUp" })
+        if (CompilerSymbolCatalog.Find("UIListView." + eventName) is null)
+            throw new InvalidOperationException("Compiler symbol catalog dropped supported UIListView." + eventName + ".");
+    Console.WriteLine("AST_UI_LISTVIEW_EVENT_CATALOG_OK");
+    return;
+}
+if (args.Contains("--android-listview-source-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var root = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for Android UIListView contract check.");
+    var androidHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
+    var bridge = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
+    if (!bridge.Contains("listViewRows = field.Type == \"ListView\" ? field.ListRows.Node : null", StringComparison.Ordinal) ||
+        !bridge.Contains("listViewColumns = field.Type == \"ListView\" ? field.ListColumns.Select", StringComparison.Ordinal) ||
+        !androidHost.Contains("field.TryGetProperty(\"selectedIndexes\", out var selectedListIndexes)", StringComparison.Ordinal) ||
+        !androidHost.Contains("selectedListIndexes.EnumerateArray().Where(index => index.TryGetInt32(out _))", StringComparison.Ordinal) ||
+        !androidHost.Contains("selectedIndexes.Where(index => index >= 0 && index < rows.Count).Distinct()", StringComparison.Ordinal) ||
+        !androidHost.Contains("foreach (var index in validIndexes) list.SelectedItems?.Add(index)", StringComparison.Ordinal) ||
+        !androidHost.Contains("list.SelectedIndex = validIndexes[0]", StringComparison.Ordinal) ||
+        !androidHost.Contains("ancestorEnabled", StringComparison.Ordinal) ||
+        !androidHost.Contains("ancestorVisible", StringComparison.Ordinal) ||
+        !androidHost.Contains("InputElement.SetIsHoldingEnabled(listBox, true)", StringComparison.Ordinal) ||
+        !androidHost.Contains("if (args.HoldingState != HoldingState.Completed) return;", StringComparison.Ordinal) ||
+        !androidHost.Contains("if (item.Bounds.Contains(position)) { clickedIndex = listBox.IndexFromContainer(item); break; }", StringComparison.Ordinal) ||
+        !androidHost.Contains("DispatchListViewEvent(\"rightclick\", clickedIndex)", StringComparison.Ordinal) ||
+        !androidHost.Contains("JsonSerializer.Serialize(new { clickedIndex, selectedIndexes = indexes })", StringComparison.Ordinal) ||
+        !androidHost.Contains("int TappedRowIndex(TappedEventArgs args)", StringComparison.Ordinal) ||
+        !androidHost.Contains("DispatchListViewEvent(\"doubleclick\", TappedRowIndex(args))", StringComparison.Ordinal) ||
+        !androidHost.Contains("if (field.TryGetProperty(\"onClick\", out var listClick)", StringComparison.Ordinal) ||
+        !androidHost.Contains("if (field.TryGetProperty(\"onDoubleClick\", out var listDoubleClick)", StringComparison.Ordinal))
+        throw new InvalidOperationException("Android UIListView JSON rows, columns, bounded selection restore or selection event transport changed.");
+    Console.WriteLine("AST_ANDROID_UI_LISTVIEW_STATE_SOURCE_OK");
+    return;
+}
+if (args.Contains("--android-component-events-source-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var root = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for Android component event contract check.");
+    static bool IsSuppressed(bool? hasChangeHandler, bool? changeCallback, bool hasOnChange) =>
+        (!hasChangeHandler.HasValue || !hasChangeHandler.Value) && !changeCallback.GetValueOrDefault() && !hasOnChange;
+    if (IsSuppressed(false, true, true) || !IsSuppressed(false, false, false) || IsSuppressed(true, false, true))
+        throw new InvalidOperationException("Android change-handler suppression truth table failed.");
+    Console.WriteLine("AST_ANDROID_CHANGE_HANDLER_SUPPRESSION_TRUTH_TABLE_OK");
+    var androidHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
+    var sharedRuntime = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    var desktopBridge = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
+    var androidRuntimeHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.UI.Android", "AndroidFormHost.cs"));
+    foreach (var standaloneStateContract in new[]
+    {
+        "void ApplyCallbackState(string? stateJson)",
+        "ApplyCallbackState(eventCallback(eventType + \":\" + name",
+        "CreateListView(JsonElement field, out Action<JsonElement> updateRows)",
+        "var listViewRowUpdates = new Dictionary<string, Action<JsonElement>>",
+        "currentRows = updatedRows.EnumerateArray().Select(value => value.Clone()).ToArray()",
+        "updateRows(listRows)",
+        "changed.TryGetProperty(\"listViewRows\", out var listRows)",
+        "changed.TryGetProperty(\"selectedIndexes\", out var selectedIndexes)",
+        "changed.TryGetProperty(\"options\", out var changedOptions)",
+        "changed.TryGetProperty(\"values\", out var values)",
+        "state.TryGetProperty(\"grids\", out var changedGrids)",
+        "field.TryGetProperty(\"ownEnabled\", out var ownEnabledValue)",
+        "field.TryGetProperty(\"ownVisible\", out var ownVisibleValue)",
+        "buttonValue.TryGetProperty(\"ownEnabled\", out var ownButtonEnabledValue)",
+        "buttonValue.TryGetProperty(\"ownVisible\", out var ownButtonVisibleValue)",
+        "AncestorsEnabled(fieldParents.GetValueOrDefault(pair.Key, string.Empty))",
+        "AncestorsVisible(buttonParents.GetValueOrDefault(pair.Key, string.Empty))",
+        "ApplyCallbackState(callbackResult)"
+    })
+        if (!androidRuntimeHost.Contains(standaloneStateContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Standalone Android callback state patch is missing: " + standaloneStateContract);
+    foreach (var standaloneListEventContract in new[]
+    {
+        "if (Handler(\"onFocus\")) listView.GotFocus += (_, _) => Trigger(\"focus\", name, listView)",
+        "if (Handler(\"onBlur\")) listView.LostFocus += (_, _) => Trigger(\"blur\", name, listView)",
+        "if (Handler(\"onKeyDown\")) listView.AddHandler(InputElement.KeyDownEvent, (_, args) => Trigger(\"keydown\", name, listView, args))",
+        "if (Handler(\"onKeyUp\")) listView.AddHandler(InputElement.KeyUpEvent, (_, args) => Trigger(\"keyup\", name, listView, args))",
+        "key = string.IsNullOrEmpty(key.KeySymbol) ? key.Key.ToString() : key.KeySymbol",
+        "metaKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Meta)"
+    })
+        if (!androidRuntimeHost.Contains(standaloneListEventContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Standalone Android UIListView event contract is missing: " + standaloneListEventContract);
+    Console.WriteLine("AST_ANDROID_STANDALONE_LISTVIEW_KEY_EVENTS_OK");
+    Console.WriteLine("AST_ANDROID_STANDALONE_CALLBACK_STATE_OK");
+    var standaloneAndroidHost = androidRuntimeHost;
+    if (!sharedRuntime.Contains("clickedIndex:Number(row.dataset.rowIndex),selectedIndexes:indexes", StringComparison.Ordinal))
+        throw new InvalidOperationException("Browser UIListView row events must preserve clickedIndex separately from the resulting selectedIndexes.");
+    Console.WriteLine("AST_BROWSER_LISTVIEW_CLICKED_ROW_PAYLOAD_OK");
+    var listViewStart = androidHost.IndexOf("if (type == \"ListView\")", StringComparison.Ordinal);
+    var listViewEnd = listViewStart < 0 ? -1 : androidHost.IndexOf("else\n                        listBox.SelectionChanged", listViewStart, StringComparison.Ordinal);
+    var listViewDispatcher = listViewStart >= 0 && listViewEnd > listViewStart ? androidHost[listViewStart..listViewEnd] : string.Empty;
+    var dispatcherStart = androidHost.IndexOf("void DispatchComponentEvent(", StringComparison.Ordinal);
+    var dispatcherEnd = dispatcherStart < 0 ? -1 : androidHost.IndexOf("void DisposeMediaControls()", dispatcherStart, StringComparison.Ordinal);
+    var dispatcher = dispatcherStart >= 0 && dispatcherEnd > dispatcherStart ? androidHost[dispatcherStart..dispatcherEnd] : string.Empty;
+    var buttonStart = androidHost.IndexOf("void WireButtonEvent(", StringComparison.Ordinal);
+    var buttonEnd = buttonStart < 0 ? -1 : androidHost.IndexOf("actionButton.Click +=", buttonStart, StringComparison.Ordinal);
+    var buttonDispatcher = buttonStart >= 0 && buttonEnd > buttonStart ? androidHost[buttonStart..buttonEnd] : string.Empty;
+    var editorStart = androidHost.LastIndexOf("if (type != \"ListView\")", androidHost.IndexOf("void WireEditorEvent(", StringComparison.Ordinal), StringComparison.Ordinal);
+    var editorEnd = editorStart < 0 ? -1 : androidHost.IndexOf("if (type is \"Video\" or \"Audio\")", editorStart, StringComparison.Ordinal);
+    var editorDispatcher = editorStart >= 0 && editorEnd > editorStart ? androidHost[editorStart..editorEnd] : string.Empty;
+    var androidEventChecks = new Dictionary<string, bool>
+    {
+        ["dispatcher_apply"] = dispatcher.Contains("ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl)", StringComparison.Ordinal),
+        ["wire_component_click"] = androidHost.Contains("WireComponentEvent(\"onClick\", \"click\"", StringComparison.Ordinal),
+        ["wire_component_keyup"] = androidHost.Contains("WireComponentEvent(\"onKeyUp\", \"keyup\"", StringComparison.Ordinal),
+        ["list_focus"] = androidHost.Contains("if (field.TryGetProperty(\"onFocus\", out var listFocus)", StringComparison.Ordinal) && androidHost.Contains("listBox.GotFocus += (_, _) => DispatchComponentEvent(name, \"focus\", listBox)", StringComparison.Ordinal),
+        ["button_routes"] = buttonDispatcher.Contains("DispatchComponentEvent(buttonName, \"keyup\", actionButton, args)", StringComparison.Ordinal),
+        ["editor_routes"] = editorDispatcher.Contains("DispatchComponentEvent(name, \"keyup\", editor, args)", StringComparison.Ordinal)
+    };
+    if (androidEventChecks.Values.Any(value => !value))
+        throw new InvalidOperationException("Android event source checks failed: " + string.Join(", ", androidEventChecks.Where(item => !item.Value).Select(item => item.Key)));
+    var androidEventSourceChecks = new Dictionary<string, bool>
+    {
+        ["dispatcher applies callback state"] = dispatcher.Contains("ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl)", StringComparison.Ordinal),
+        ["dispatcher includes component ID"] = dispatcher.Contains("eventCallback(eventKind + \":\" + fieldName, value)", StringComparison.Ordinal),
+        ["dispatcher derives non-key value"] = dispatcher.Contains("var componentValue = key is null ? GetEditorValue(editor) : null", StringComparison.Ordinal) && dispatcher.Contains("JsonSerializer.Serialize(componentValue)", StringComparison.Ordinal),
+        ["dispatcher serializes modifiers"] = dispatcher.Contains("altKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Alt), ctrlKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control), shiftKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift), metaKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Meta)", StringComparison.Ordinal),
+        ["Android component serializer emits modifier JSON using the shared payload property names"] = androidHost.Contains("JsonSerializer.Serialize(new { key = string.IsNullOrEmpty(key.KeySymbol) ? key.Key.ToString() : key.KeySymbol, code = key.PhysicalKey switch", StringComparison.Ordinal) && androidHost.Contains("altKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Alt), ctrlKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control), shiftKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift), metaKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Meta)", StringComparison.Ordinal),
+        ["dispatcher prevents reentrancy"] = dispatcher.Contains("eventCallback is null || dispatchingFieldChange", StringComparison.Ordinal),
+        ["dispatcher clears reentrancy guard"] = dispatcher.Contains("dispatchingFieldChange = false;", StringComparison.Ordinal),
+        ["Android autocomplete uses search token and preserves OnChange"] = androidHost.Contains("DispatchFieldChange(name, comboBox.Text ?? string.Empty, autocompleteText: true)", StringComparison.Ordinal) && androidHost.Contains("eventCallback((hasSearchHandler ? \"search:\" : \"change:\") + fieldName, value)", StringComparison.Ordinal) && androidHost.Contains("eventCallback(\"change:\" + fieldName, value)", StringComparison.Ordinal),
+        ["standalone Android autocomplete uses search and change tokens"] = standaloneAndroidHost.Contains("void SendAutocompleteTextChange(string value)", StringComparison.Ordinal) && standaloneAndroidHost.Contains("Trigger(\"search\", name, eventValueOverride: value)", StringComparison.Ordinal) && standaloneAndroidHost.Contains("Trigger(\"change\", name, eventValueOverride: value)", StringComparison.Ordinal),
+        ["dispatcher serializes key and code"] = dispatcher.Contains("key = string.IsNullOrEmpty(key.KeySymbol) ? key.Key.ToString() : key.KeySymbol, code = key.PhysicalKey switch", StringComparison.Ordinal),
+        ["dispatcher maps letter physical keys"] = dispatcher.Contains("PhysicalKey.A and <= Avalonia.Input.PhysicalKey.Z => \"Key\" + key.PhysicalKey", StringComparison.Ordinal),
+        ["hosted Android uses shared key and physical code"] = androidRuntimeHost.Contains("key = string.IsNullOrEmpty(key.KeySymbol) ? key.Key.ToString() : key.KeySymbol, code = key.PhysicalKey switch", StringComparison.Ordinal) && androidRuntimeHost.Contains("PhysicalKey.A and <= Avalonia.Input.PhysicalKey.Z => \"Key\" + key.PhysicalKey", StringComparison.Ordinal) && !androidRuntimeHost.Contains("key = key.Key.ToString(), code = key.Key.ToString()", StringComparison.Ordinal),
+        ["hosted Android list click is pointer-specific"] = androidRuntimeHost.Contains("listView.AddHandler(InputElement.TappedEvent, (_, args) => SendListEvent(\"click\", TappedRowIndex(args)))", StringComparison.Ordinal) && !androidRuntimeHost.Contains("listView.SelectionChanged += (_, _) => SendListEvent(\"click\")", StringComparison.Ordinal) && androidRuntimeHost.Contains("JsonSerializer.Serialize(new { clickedIndex, selectedIndexes = indexes })", StringComparison.Ordinal) && androidRuntimeHost.Contains("listView.IndexFromContainer(item)", StringComparison.Ordinal),
+        ["hosted Android list right-click reports row"] = androidRuntimeHost.Contains("SendListEvent(\"rightclick\", clickedIndex)", StringComparison.Ordinal) && androidRuntimeHost.Contains("if (item.Bounds.Contains(e.Position)) { clickedIndex = listView.IndexFromContainer(item); break; }", StringComparison.Ordinal),
+        ["hosted Android choice changes dispatch selected values"] = androidRuntimeHost.Contains("choiceList.SelectionChanged += (_, _) => Trigger(\"change\", name, choiceList)", StringComparison.Ordinal) && androidRuntimeHost.Contains("choiceCheck.IsCheckedChanged += (_, _) => Trigger(\"change\", name, choicePanel)", StringComparison.Ordinal) && androidRuntimeHost.Contains("radio.Click += (_, _) => Trigger(\"change\", name, choicePanel)", StringComparison.Ordinal) && androidRuntimeHost.Contains("value is Array ? JsonSerializer.Serialize(value) : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)", StringComparison.Ordinal) && androidRuntimeHost.Contains("SerializeEventValue(GetEditorValue(editor))", StringComparison.Ordinal),
+        ["hosted Android choice pointer routes"] = androidRuntimeHost.Contains("if (editor is ListBox choiceListBox && type != \"ListView\")", StringComparison.Ordinal) && androidRuntimeHost.Contains("choiceListBox.AddHandler(InputElement.TappedEvent, (_, _) => Trigger(\"click\", name, choiceListBox))", StringComparison.Ordinal) && androidRuntimeHost.Contains("choiceListBox.AddHandler(InputElement.DoubleTappedEvent, (_, _) => Trigger(\"doubleclick\", name, choiceListBox))", StringComparison.Ordinal) && androidRuntimeHost.Contains("if (editor is StackPanel interactiveChoicePanel)", StringComparison.Ordinal) && androidRuntimeHost.Contains("item.AddHandler(InputElement.TappedEvent, (_, _) => Trigger(\"click\", name, interactiveChoicePanel))", StringComparison.Ordinal) && androidRuntimeHost.Contains("item.AddHandler(InputElement.DoubleTappedEvent, (_, _) => Trigger(\"doubleclick\", name, interactiveChoicePanel))", StringComparison.Ordinal),
+        ["button double click"] = buttonDispatcher.Contains("WireButtonEvent(\"onDoubleClick\"", StringComparison.Ordinal) && buttonDispatcher.Contains("DispatchComponentEvent(buttonName, \"doubleclick\", actionButton)", StringComparison.Ordinal),
+        ["button right click"] = buttonDispatcher.Contains("WireButtonEvent(\"onRightClick\"", StringComparison.Ordinal) && buttonDispatcher.Contains("InputElement.SetIsHoldingEnabled(actionButton, true)", StringComparison.Ordinal) && buttonDispatcher.Contains("actionButton.AddHandler(InputElement.HoldingEvent", StringComparison.Ordinal) && buttonDispatcher.Contains("HoldingState.Completed", StringComparison.Ordinal) && buttonDispatcher.Contains("DispatchComponentEvent(buttonName, \"rightclick\", actionButton)", StringComparison.Ordinal),
+        ["button focus and blur"] = buttonDispatcher.Contains("WireButtonEvent(\"onFocus\"", StringComparison.Ordinal) && buttonDispatcher.Contains("WireButtonEvent(\"onBlur\"", StringComparison.Ordinal),
+        ["button keyboard"] = buttonDispatcher.Contains("WireButtonEvent(\"onKeyDown\"", StringComparison.Ordinal) && buttonDispatcher.Contains("DispatchComponentEvent(buttonName, \"keydown\", actionButton, args)", StringComparison.Ordinal) && buttonDispatcher.Contains("WireButtonEvent(\"onKeyUp\"", StringComparison.Ordinal) && buttonDispatcher.Contains("DispatchComponentEvent(buttonName, \"keyup\", actionButton, args)", StringComparison.Ordinal),
+        ["editor excludes ListView"] = editorDispatcher.Contains("if (type != \"ListView\")", StringComparison.Ordinal),
+        ["editor pointer events"] = editorDispatcher.Contains("WireEditorEvent(\"onClick\"", StringComparison.Ordinal) && editorDispatcher.Contains("DispatchComponentEvent(name, \"click\", editor)", StringComparison.Ordinal) && editorDispatcher.Contains("WireEditorEvent(\"onDoubleClick\"", StringComparison.Ordinal) && editorDispatcher.Contains("DispatchComponentEvent(name, \"doubleclick\", editor)", StringComparison.Ordinal) && editorDispatcher.Contains("WireEditorEvent(\"onRightClick\"", StringComparison.Ordinal) && editorDispatcher.Contains("InputElement.SetIsHoldingEnabled(editor, true)", StringComparison.Ordinal) && editorDispatcher.Contains("editor.AddHandler(InputElement.HoldingEvent", StringComparison.Ordinal) && editorDispatcher.Contains("HoldingState.Completed", StringComparison.Ordinal) && editorDispatcher.Contains("DispatchComponentEvent(name, \"rightclick\", editor)", StringComparison.Ordinal),
+        ["editor focus events"] = editorDispatcher.Contains("WireEditorEvent(\"onFocus\"", StringComparison.Ordinal) && editorDispatcher.Contains("WireEditorEvent(\"onBlur\"", StringComparison.Ordinal),
+        ["editor keyboard events"] = editorDispatcher.Contains("WireEditorEvent(\"onKeyDown\"", StringComparison.Ordinal) && editorDispatcher.Contains("DispatchComponentEvent(name, \"keydown\", editor, args)", StringComparison.Ordinal) && editorDispatcher.Contains("WireEditorEvent(\"onKeyUp\"", StringComparison.Ordinal) && editorDispatcher.Contains("DispatchComponentEvent(name, \"keyup\", editor, args)", StringComparison.Ordinal),
+        ["radio child events"] = androidHost.Contains("if (editor is StackPanel radioPanel)", StringComparison.Ordinal) && androidHost.Contains("WireRadioEvent(\"onClick\"", StringComparison.Ordinal) && androidHost.Contains("DispatchComponentEvent(name, \"click\", radioPanel)", StringComparison.Ordinal) && androidHost.Contains("WireRadioEvent(\"onDoubleClick\"", StringComparison.Ordinal) && androidHost.Contains("WireRadioEvent(\"onRightClick\"", StringComparison.Ordinal) && androidHost.Contains("WireRadioEvent(\"onFocus\"", StringComparison.Ordinal) && androidHost.Contains("WireRadioEvent(\"onBlur\"", StringComparison.Ordinal) && androidHost.Contains("WireRadioEvent(\"onKeyDown\"", StringComparison.Ordinal) && androidHost.Contains("WireRadioEvent(\"onKeyUp\"", StringComparison.Ordinal),
+        ["multi-choice change handlers bypass scalar suppression"] = androidHost.Contains("(!field.TryGetProperty(\"changeCallback\", out var callback) || callback.ValueKind != JsonValueKind.True) &&", StringComparison.Ordinal) && androidHost.Contains("(!field.TryGetProperty(\"onChange\", out var changeHandler) || changeHandler.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(changeHandler.GetString()))", StringComparison.Ordinal) && desktopBridge.Contains("changeCallback = field.OnChangeHandler.Length > 0 && field.Type is (\"MultiListBox\" or \"MultiSelect\" or \"CheckBoxGroup\")", StringComparison.Ordinal),
+        ["grid inherited state updates"] = androidHost.Contains("Dictionary<string, string> gridParentIds", StringComparison.Ordinal) && androidHost.Contains("Dictionary<string, string> fieldParentIds", StringComparison.Ordinal) && androidHost.Contains("IsEnabledThroughAncestors(fieldParentIds.GetValueOrDefault(name, string.Empty))", StringComparison.Ordinal) && androidHost.Contains("IsVisibleThroughAncestors(fieldParentIds.GetValueOrDefault(name, string.Empty))", StringComparison.Ordinal) && androidHost.Contains("IsEnabledThroughAncestors(buttonParentIds.GetValueOrDefault(buttonName, string.Empty))", StringComparison.Ordinal) && androidHost.Contains("IsVisibleThroughAncestors(buttonParentIds.GetValueOrDefault(buttonName, string.Empty))", StringComparison.Ordinal) && androidHost.Contains("fieldOwnEnabled[name] && IsEnabledThroughAncestors", StringComparison.Ordinal),
+        ["passive component events"] = new[] { "onClick", "onDoubleClick", "onRightClick", "onFocus", "onBlur", "onKeyDown", "onKeyUp" }.All(name => androidHost.Contains("WireComponentEvent(\"" + name + "\"", StringComparison.Ordinal)),
+        ["field change handler contract"] = androidHost.Contains("field.TryGetProperty(\"hasChangeHandler\"", StringComparison.Ordinal) && androidHost.Contains("DispatchFieldChange(name, textEditor.Text ?? string.Empty)", StringComparison.Ordinal),
+        ["desktop bridge change handler"] = desktopBridge.Contains("hasChangeHandler = field.OnChangeHandler.Length > 0 || field.RefreshHandler.Length > 0,", StringComparison.Ordinal),
+        ["shared web keyboard payload"] = sharedRuntime.Contains("JSON.stringify({key:e.key,code:e.code,altKey:e.altKey,ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,metaKey:e.metaKey})", StringComparison.Ordinal),
+        ["shared web list-view row event tokens"] = sharedRuntime.Contains("ev[n+'|'+(table?'row':'')+type]||ev[n+'|'+type]", StringComparison.Ordinal),
+        ["shared web list-view keyboard focus"] = sharedRuntime.Contains("if (field.OnFocusHandler.Length > 0 || field.OnBlurHandler.Length > 0 || field.OnKeyDownHandler.Length > 0 || field.OnKeyUpHandler.Length > 0)", StringComparison.Ordinal) && sharedRuntime.Contains("html.Append(\" tabindex=\\\"0\\\"\")", StringComparison.Ordinal),
+        ["desktop button style bridge"] = desktopBridge.Contains("width = button.Width, height = button.Height, font = button.Font, fontSize = button.FontSize", StringComparison.Ordinal),
+        ["list view changed-row payload"] = androidHost.Contains("JsonSerializer.Serialize(new { clickedIndex, selectedIndexes = indexes })", StringComparison.Ordinal) && androidHost.Contains("int TappedRowIndex(TappedEventArgs args)", StringComparison.Ordinal) && androidHost.Contains("listBox.IndexFromContainer(item)", StringComparison.Ordinal),
+        ["list view pointer routes"] = androidHost.Contains("DispatchListViewEvent(\"doubleclick\", TappedRowIndex(args))", StringComparison.Ordinal) && androidHost.Contains("DispatchListViewEvent(\"click\", TappedRowIndex(args))", StringComparison.Ordinal) && androidHost.Contains("DispatchListViewEvent(\"rightclick\", clickedIndex)", StringComparison.Ordinal) && androidHost.Contains("listBox.AddHandler(InputElement.HoldingEvent", StringComparison.Ordinal) && androidHost.Contains("if (field.TryGetProperty(\"onClick\", out var listClick)", StringComparison.Ordinal) && androidHost.Contains("if (field.TryGetProperty(\"onDoubleClick\", out var listDoubleClick)", StringComparison.Ordinal),
+        ["list view focus and keyboard"] = androidHost.Contains("if (field.TryGetProperty(\"onFocus\", out var listFocus)", StringComparison.Ordinal) && androidHost.Contains("listBox.GotFocus += (_, _) => DispatchComponentEvent(name, \"focus\", listBox)", StringComparison.Ordinal) && androidHost.Contains("if (field.TryGetProperty(\"onKeyDown\", out var listKeyDown)", StringComparison.Ordinal) && androidHost.Contains("listBox.AddHandler(InputElement.KeyUpEvent", StringComparison.Ordinal)
+    };
+    if (androidEventSourceChecks.Values.Any(value => !value))
+        throw new InvalidOperationException("Generated Android UI event source checks failed: " + string.Join("; ", androidEventSourceChecks.Where(item => !item.Value).Select(item => item.Key)));
+    Console.WriteLine("AST_ANDROID_MULTI_CHOICE_CHANGE_CALLBACK_OK");
+    Console.WriteLine("AST_ANDROID_COMPONENT_EVENTS_SOURCE_OK");
+    Console.WriteLine("AST_ANDROID_COMPONENT_EVENT_PAYLOAD_CONTRACT_OK");
+    Console.WriteLine("AST_ANDROID_KEYBOARD_MODIFIER_SERIALIZER_OK");
+    Console.WriteLine("AST_ANDROID_BUTTON_EVENT_ROUTES_OK");
+    Console.WriteLine("AST_ANDROID_EDITOR_EVENT_ROUTES_OK");
+    Console.WriteLine("AST_ANDROID_AUTOCOMPLETE_SEARCH_ROUTE_OK");
+    Console.WriteLine("AST_ANDROID_CHOICE_TEXT_VALUE_OK");
+    Console.WriteLine("AST_ANDROID_GRID_ANCESTOR_STATE_OK");
+    return;
+}
+if (args.Contains("--ui-grid-columns-component-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot!.Parent!.Parent!;
+    var valid = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-grid-columns-component.xps");
+    var invalid = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-grid-columns-negative.xps");
+    var output = Path.Combine(Path.GetTempPath(), "xps-ui-grid-columns-" + Guid.NewGuid().ToString("N"));
+    var generatedGridSource = await AstCompiler.GenerateSourceAsync(valid, output, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+    await RunRoslynCompiler.CompileAsync(generatedGridSource, output, true);
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(invalid, Path.Combine(Path.GetTempPath(), "xps-ui-grid-columns-legacy-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("UIForm.SetGridColumns was accepted by strict AST binding.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+        Console.WriteLine("AST_UIFORM_LEGACY_GRID_COLUMNS_REJECTED");
+    }
+    Console.WriteLine("AST_UI_GRID_COLUMNS_COMPONENT_OK");
+    return;
+}
+if (args.Contains("--ui-event-setter-retired-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot!.Parent!.Parent!;
+    var invalid = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-event-legacy-set-field-value-negative.xps");
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(invalid, Path.Combine(Path.GetTempPath(), "xps-ui-event-setter-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("UIEventObject.SetFieldValue was accepted by strict AST binding.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+        Console.WriteLine("AST_UI_EVENT_SET_FIELD_VALUE_REJECTED");
+    }
+    var legacyListKeyField = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-list-view-legacy-set-key-field-negative.xps");
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(legacyListKeyField, Path.Combine(Path.GetTempPath(), "xps-ui-list-key-field-legacy-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("UIListView.SetKeyField was accepted by strict AST binding.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+        Console.WriteLine("AST_UI_LISTVIEW_SET_KEY_FIELD_REJECTED");
+    }
+    var legacyOption = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-add-option-negative.xps");
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(legacyOption, Path.Combine(Path.GetTempPath(), "xps-ui-form-option-setter-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("UIForm.AddOption was accepted by strict AST binding.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+        Console.WriteLine("AST_UIFORM_ADD_OPTION_REJECTED");
+    }
+    var legacyComponentAddChild = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-component-legacy-add-child-negative.xps");
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(legacyComponentAddChild, Path.Combine(Path.GetTempPath(), "xps-ui-component-add-child-legacy-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("UIComponent.AddChild was accepted by strict AST binding.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+        Console.WriteLine("AST_UI_COMPONENT_ADD_CHILD_REJECTED");
+    }
+    var legacyComponentAddUiElement = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-component-legacy-add-ui-element-negative.xps");
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(legacyComponentAddUiElement, Path.Combine(Path.GetTempPath(), "xps-ui-component-add-ui-element-legacy-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("UIComponent.AddUIElement was accepted by strict AST binding.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+        Console.WriteLine("AST_UI_COMPONENT_ADD_UI_ELEMENT_REJECTED");
+    }
+    var uiRuntime = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    var uiCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
+    foreach (var retiredChildApi in new[] { "AddChild", "AddUIElement" })
+        if (uiCatalog.Contains("\"" + retiredChildApi + "\"", StringComparison.Ordinal))
+            throw new InvalidOperationException("The strict AST UI component catalog reintroduced retired child API " + retiredChildApi + ".");
+    foreach (var retired in new[] { "SetCarouselIndex", "SetCarouselLoop", "SetCarouselAutoAdvance", "SetSliderStep", "AddOption(object? name, object? value)", "SetFieldValue(object? name, object? value)" })
+        if (uiRuntime.Contains("public void " + retired, StringComparison.Ordinal))
+            throw new InvalidOperationException("Retired UIForm named setter remains in the shared runtime: " + retired);
+    Console.WriteLine("AST_UIFORM_NAMED_SETTERS_REMOVED");
+    var optionFixture = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-component-options.xps");
+    var optionOutput = Path.Combine(Path.GetTempPath(), "xps-ui-component-options-" + Guid.NewGuid().ToString("N"));
+    var optionSource = await AstCompiler.GenerateSourceAsync(optionFixture, optionOutput, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+    await RunRoslynCompiler.CompileAsync(optionSource, optionOutput, true);
+    var optionAssembly = Assembly.LoadFile(Path.Combine(optionOutput, "Generated.dll"));
+    var optionProgram = optionAssembly.GetType("Program")!;
+    optionProgram.GetMethod("Main")!.Invoke(null, null);
+    var currentChoice = optionProgram.GetField("CurrentChoice", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("UI component options fixture did not retain its component.");
+    var optionsList = (Array)currentChoice.GetType().GetMethod("GetOptionsList")!.Invoke(currentChoice, null)!;
+    var optionsJson = currentChoice.GetType().GetMethod("GetOptionsJson")!.Invoke(currentChoice, null)!;
+    if (optionsList.Length != 0 || (int)optionsJson.GetType().GetProperty("Count")!.GetValue(optionsJson)! != 0)
+        throw new InvalidOperationException("UI component ClearOptions did not clear the list and JSON getter results.");
+    var fixtureError = optionProgram.GetField("OptionFixtureError", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+    if (Convert.ToInt32(fixtureError, System.Globalization.CultureInfo.InvariantCulture) != 5)
+        throw new InvalidOperationException("Duplicate UI component options were not rejected.");
+    var optionFixtureValues = (Array)optionProgram.GetField("OptionFixtureValues", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+    if (optionFixtureValues.Length != 2 || optionFixtureValues.GetValue(0)?.ToString() != "Iceland" || optionFixtureValues.GetValue(1)?.ToString() != "Norway")
+        throw new InvalidOperationException("UI component GetOptionsList did not return the configured values.");
+    var optionFixtureJson = optionProgram.GetField("OptionFixtureJson", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("UI component fixture did not retain GetOptionsJson output.");
+    if ((int)optionFixtureJson.GetType().GetProperty("Count")!.GetValue(optionFixtureJson)! != 2)
+        throw new InvalidOperationException("UI component GetOptionsJson returned the wrong option count.");
+    var firstOption = optionFixtureJson.GetType().GetMethod("GetNthElement")!.Invoke(optionFixtureJson, [1, true])!;
+    var getOptionText = firstOption.GetType().GetMethod("Get")!;
+    if (getOptionText.Invoke(firstOption, ["text"])?.ToString() != "Iceland" || getOptionText.Invoke(firstOption, ["value"])?.ToString() != "Iceland")
+        throw new InvalidOperationException("UI component GetOptionsJson did not return text/value pairs for string options.");
+    var taggedOptions = optionProgram.GetField("OptionFixtureTaggedJson", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("UI component fixture did not retain tagged option JSON output.");
+    var taggedOption = taggedOptions.GetType().GetMethod("GetNthElement")!.Invoke(taggedOptions, [1, true])!;
+    var getTaggedOptionValue = taggedOption.GetType().GetMethod("Get")!;
+    if (getTaggedOptionValue.Invoke(taggedOption, ["text"])?.ToString() != "Finland label" || getTaggedOptionValue.Invoke(taggedOption, ["value"])?.ToString() != "FI")
+        throw new InvalidOperationException("UI component SetOptions did not preserve tag/value objects in a plain XPscript array.");
+    var selectedValues = optionProgram.GetField("OptionFixtureSelectedValues", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("UI component fixture did not retain SelectedValues output.");
+    if ((int)selectedValues.GetType().GetProperty("Count")!.GetValue(selectedValues)! != 2 ||
+        selectedValues.GetType().GetMethod("Get")!.Invoke(selectedValues, [0])?.ToString() != "SE" ||
+        selectedValues.GetType().GetMethod("Get")!.Invoke(selectedValues, [1])?.ToString() != "NO")
+        throw new InvalidOperationException("UI component SelectedValues did not normalize display text and preserve selected values.");
+    var jsonSelectedValues = optionProgram.GetField("OptionFixtureJsonSelectedValues", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("UI component fixture did not retain XPJsonArray SelectedValues output.");
+    if ((int)jsonSelectedValues.GetType().GetProperty("Count")!.GetValue(jsonSelectedValues)! != 2 ||
+        jsonSelectedValues.GetType().GetMethod("Get")!.Invoke(jsonSelectedValues, [0])?.ToString() != "NO" ||
+        jsonSelectedValues.GetType().GetMethod("Get")!.Invoke(jsonSelectedValues, [1])?.ToString() != "SE")
+        throw new InvalidOperationException("UI component SelectedValues did not round-trip an XPJsonArray input.");
+    foreach (var fixtureName in new[] { "OptionFixtureValuesAlias", "OptionFixtureSetSelectedValues" })
+    {
+        var fixtureValues = optionProgram.GetField(fixtureName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException($"UI component fixture did not retain {fixtureName} output.");
+        if ((int)fixtureValues.GetType().GetProperty("Count")!.GetValue(fixtureValues)! != 2 ||
+            fixtureValues.GetType().GetMethod("Get")!.Invoke(fixtureValues, [0])?.ToString() != (fixtureName == "OptionFixtureValuesAlias" ? "SE" : "NO") ||
+            fixtureValues.GetType().GetMethod("Get")!.Invoke(fixtureValues, [1])?.ToString() != (fixtureName == "OptionFixtureValuesAlias" ? "NO" : "SE"))
+            throw new InvalidOperationException($"UI component {fixtureName} did not round-trip selected values.");
+    }
+    Console.WriteLine("AST_UI_COMPONENT_VALUES_ALIAS_OK");
+    Console.WriteLine("AST_UI_COMPONENT_JSON_SELECTED_VALUES_OK");
+    Console.WriteLine("AST_UI_COMPONENT_OPTIONS_OK");
+    var autoCompleteFixture = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-autocomplete-on-search.xps");
+    var autoCompleteOutput = Path.Combine(Path.GetTempPath(), "xps-ui-autocomplete-search-" + Guid.NewGuid().ToString("N"));
+    var autoCompleteSource = await AstCompiler.GenerateSourceAsync(autoCompleteFixture, autoCompleteOutput, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+    await RunRoslynCompiler.CompileAsync(autoCompleteSource, autoCompleteOutput, true);
+    var autoCompleteAssembly = Assembly.LoadFile(Path.Combine(autoCompleteOutput, "Generated.dll"));
+    var autoCompleteProgram = autoCompleteAssembly.GetType("Program") ?? throw new InvalidOperationException("UIAutoComplete AST Program type missing.");
+    autoCompleteProgram.GetMethod("Main")!.Invoke(null, null);
+    var autoCompleteForm = autoCompleteProgram.GetField("SearchFixtureForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("UIAutoComplete OnSearch fixture did not expose its form.");
+    var autoCompleteDispatch = autoCompleteForm.GetType().GetMethod("DispatchRegisteredEvent", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+        ?? throw new InvalidOperationException("UIAutoComplete OnSearch fixture event dispatcher was not installed.");
+    var autoCompleteRender = autoCompleteForm.GetType().GetMethod("RenderWebForm", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null)
+        ?? throw new InvalidOperationException("UIAutoComplete web renderer was not found.");
+    var autoCompleteHtml = autoCompleteRender.Invoke(autoCompleteForm, null)?.ToString() ?? string.Empty;
+    if (!autoCompleteHtml.Contains("product|search", StringComparison.Ordinal) ||
+        !autoCompleteHtml.Contains("ev[n+'|search']", StringComparison.Ordinal) ||
+        !autoCompleteHtml.Contains("if(e.list&&Array.isArray(x.options))", StringComparison.Ordinal))
+        throw new InvalidOperationException("Server-rendered UIAutoComplete did not emit the search event route and datalist state updater.");
+    var browserCompilerSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
+    if (!browserCompilerSource.Contains("if(!f.dataSourceUrl&&!f.onSearchHandler)continue", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("if(f.onSearchHandler)e.addEventListener('input',async()=>", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("eventDispatcher('search:'+String(f.name||''),String(e.value||''))", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("root.dataset.xpscriptError=String(error?.message||error||'UI event callback failed').slice(0,2048)", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("root.dataset.xpscriptError=String(error?.message||error||'UI lookup callback failed').slice(0,2048)", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("if((field.onChangeHandler||field.onChange)&&type!=='separator'&&type!=='spacer')", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("function enableRemoteLookups(request,root)", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("enableRemoteLookups(request,root)", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("let d=e._xpsOptionList||root?.querySelector('#'+CSS.escape(id))||document.getElementById(id)", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("applyLookupOptions(request,root);", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("if(f.dataSourceUrl){const refresh=async()=>", StringComparison.Ordinal) ||
+        !browserCompilerSource.Contains("eventDispatcher('change:'+String(f.name||''),String(e.value||''))", StringComparison.Ordinal))
+        throw new InvalidOperationException("Browser-WASM UIAutoComplete does not route OnSearch and independent OnChange through their dedicated callbacks.");
+    var moduleBuilder = typeof(XPScript.Web.Compiler.XpsBrowserWasmCompiler).GetMethod("BrowserModuleSource", BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("Browser-WASM module source builder was not found.");
+    var browserModule = (string)moduleBuilder.Invoke(null, null)!;
+    var nodePath = new[] { "node", "node.exe" }.FirstOrDefault(candidate =>
+    {
+        try { using var check = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(candidate, "--version") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true }); return check is not null && check.WaitForExit(3000) && check.ExitCode == 0; }
+        catch { return false; }
+    });
+    if (nodePath is not null)
+    {
+        var browserModulePath = Path.Combine(autoCompleteOutput, "xpscript-browser-module.js");
+        var browserModuleTestPath = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "browser-wasm-autocomplete-search.cjs");
+        await File.WriteAllTextAsync(browserModulePath, browserModule);
+        var browserNodeStart = new System.Diagnostics.ProcessStartInfo(nodePath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        browserNodeStart.ArgumentList.Add(browserModuleTestPath);
+        browserNodeStart.ArgumentList.Add(browserModulePath);
+        using var browserNodeProcess = System.Diagnostics.Process.Start(browserNodeStart) ?? throw new InvalidOperationException("Could not start Browser-WASM autocomplete Node probe.");
+        var browserNodeOut = browserNodeProcess.StandardOutput.ReadToEndAsync();
+        var browserNodeErr = browserNodeProcess.StandardError.ReadToEndAsync();
+        using var browserNodeTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try { await browserNodeProcess.WaitForExitAsync(browserNodeTimeout.Token); }
+        catch (OperationCanceledException) { try { browserNodeProcess.Kill(true); } catch { } throw new InvalidOperationException("Browser-WASM autocomplete Node probe timed out: " + await browserNodeErr); }
+        var browserNodeOutput = await browserNodeOut + await browserNodeErr;
+        if (browserNodeProcess.ExitCode != 0 || !browserNodeOutput.Contains("BROWSER_WASM_ON_SEARCH_TOKEN_OK", StringComparison.Ordinal) || !browserNodeOutput.Contains("BROWSER_WASM_ON_SEARCH_OPTIONS_OK", StringComparison.Ordinal) || !browserNodeOutput.Contains("BROWSER_WASM_ON_SEARCH_ERROR_MESSAGE_OK", StringComparison.Ordinal) || !browserNodeOutput.Contains("BROWSER_WASM_REMOTE_CHANGE_TOKEN_OK", StringComparison.Ordinal))
+            throw new InvalidOperationException("Browser-WASM autocomplete generated-module probe failed: " + browserNodeOutput);
+        Console.WriteLine("AST_BROWSER_WASM_AUTOCOMPLETE_RUNTIME_OK");
+    }
+    Console.WriteLine("AST_BROWSER_WASM_AUTOCOMPLETE_SEARCH_ROUTE_OK");
+    var autoCompleteResponse = autoCompleteDispatch.Invoke(autoCompleteForm, ["search:product", "needle"])?.ToString()
+        ?? throw new InvalidOperationException("UIAutoComplete OnSearch callback did not return action state.");
+    using (var autoCompleteState = System.Text.Json.JsonDocument.Parse(autoCompleteResponse))
+    {
+        var product = autoCompleteState.RootElement.GetProperty("fields").EnumerateArray().Single(field => field.GetProperty("name").GetString() == "product");
+        if (product.GetProperty("options").GetArrayLength() != 1 ||
+            product.GetProperty("options")[0].GetProperty("tag").GetString() != "needle display" ||
+            product.GetProperty("options")[0].GetProperty("value").GetString() != "needle-value")
+            throw new InvalidOperationException("UIAutoComplete.OnSearch did not invoke the provider and replace options.");
+    }
+    var changeEventValue = autoCompleteProgram.GetField("ChangeEventValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+    if (!string.IsNullOrEmpty(changeEventValue?.GetValue(null)?.ToString()))
+        throw new InvalidOperationException("UIAutoComplete OnSearch incorrectly invoked OnChange.");
+    var autoCompleteChangeResponse = autoCompleteDispatch.Invoke(autoCompleteForm, ["change:product", "typed-value"])?.ToString()
+        ?? throw new InvalidOperationException("UIAutoComplete OnChange callback did not return action state.");
+    if (changeEventValue?.GetValue(null)?.ToString() != "typed-value")
+        throw new InvalidOperationException("UIAutoComplete OnChange did not run independently after OnSearch.");
+    Console.WriteLine("AST_UI_AUTOCOMPLETE_CHANGE_INDEPENDENT_OK");
+    Console.WriteLine("AST_UI_AUTOCOMPLETE_ON_SEARCH_RUNTIME_OK");
+    var missingAutoCompleteHandler = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-autocomplete-on-search-missing-handler-negative.xps");
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(missingAutoCompleteHandler, Path.Combine(Path.GetTempPath(), "xps-ui-autocomplete-search-negative-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("UIAutoComplete.OnSearch accepted a missing handler.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownSymbol)
+    {
+        Console.WriteLine("AST_UI_AUTOCOMPLETE_MISSING_HANDLER_REJECTED");
+    }
+    var legacyAutoCompleteProvider = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-autocomplete-legacy-provider-negative.xps");
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(legacyAutoCompleteProvider, Path.Combine(Path.GetTempPath(), "xps-ui-autocomplete-legacy-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("UIAutoComplete.SetAutoCompleteProvider was accepted by strict AST binding.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+        Console.WriteLine("AST_UI_AUTOCOMPLETE_LEGACY_PROVIDER_REJECTED");
+    }
+    Console.WriteLine("AST_UI_AUTOCOMPLETE_ON_SEARCH_OK");
+    var unrelatedRange = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-range-wrong-component-negative.xps");
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(unrelatedRange, Path.Combine(Path.GetTempPath(), "xps-ui-range-wrong-component-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("UIText.SetDateRange was accepted by strict AST binding.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+        Console.WriteLine("AST_UI_DATE_RANGE_WRONG_COMPONENT_REJECTED");
+    }
+    var stringRange = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-date-range-string-negative.xps");
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(stringRange, Path.Combine(Path.GetTempPath(), "xps-ui-range-string-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("UIDate.SetDateRange accepted strings instead of Date values.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode is CompilerDiagnosticCodes.TypeMismatch or CompilerDiagnosticCodes.ArgumentTypeMismatch or CompilerDiagnosticCodes.NoMatchingOverload)
+    {
+        Console.WriteLine("AST_UI_DATE_RANGE_STRING_REJECTED");
+    }
+    foreach (var (fixtureName, marker, description) in new[]
+    {
+        ("ui-form-unsupported-property-owner-negative.xps", "AST_UI_PASSWORD_OWNER_REJECTED", "UIEmail.Password"),
+        ("ui-form-selection-mode-owner-negative.xps", "AST_UI_SELECTION_MODE_OWNER_REJECTED", "UIText.SelectionMode"),
+        ("ui-form-length-wrong-component-negative.xps", "AST_UI_LENGTH_OWNER_REJECTED", "UINumber.MinLength"),
+        ("ui-form-regex-wrong-component-negative.xps", "AST_UI_REGEX_OWNER_REJECTED", "UINumber.RegexPattern"),
+        ("ui-form-required-hidden-negative.xps", "AST_UI_REQUIRED_HIDDEN_REJECTED", "UIHidden.Required"),
+        ("ui-hidden-event-negative.xps", "AST_UI_HIDDEN_EVENT_REJECTED", "UIHidden.OnChange"),
+        ("ui-hidden-click-event-negative.xps", "AST_UI_HIDDEN_CLICK_EVENT_REJECTED", "UIHidden.OnClick"),
+        ("ui-grid-event-negative.xps", "AST_UI_GRID_EVENT_REJECTED", "UIGrid.OnClick"),
+        ("ui-webview-event-negative.xps", "AST_UI_WEBVIEW_EVENT_REJECTED", "UIWebView.OnFocus"),
+        ("ui-progress-event-negative.xps", "AST_UI_PROGRESS_EVENT_REJECTED", "UIProgressBar.OnClick"),
+        ("ui-card-event-negative.xps", "AST_UI_CARD_EVENT_REJECTED", "UICard.OnKeyDown"),
+        ("ui-event-handler-wrong-signature-negative.xps", "AST_UI_EVENT_HANDLER_SIGNATURE_REJECTED", "UIButton.OnClick"),
+        ("ui-form-choice-options-text-negative.xps", "AST_UI_OPTIONS_OWNER_REJECTED", "UIText.Options"),
+        ("ui-form-add-option-text-negative.xps", "AST_UI_ADD_OPTION_OWNER_REJECTED", "UIText.AddOption"),
+        ("ui-list-view-options-negative.xps", "AST_UI_LISTVIEW_OPTIONS_REJECTED", "UIListView.Options"),
+        ("ui-list-view-add-option-negative.xps", "AST_UI_LISTVIEW_ADD_OPTION_REJECTED", "UIListView.AddOption"),
+        ("ui-image-media-event-negative.xps", "AST_UI_IMAGE_MEDIA_EVENT_REJECTED", "UIImage.OnPlay"),
+        ("ui-file-change-event-negative.xps", "AST_UI_FILE_CHANGE_EVENT_REJECTED", "UIFile.OnChange"),
+        ("ui-image-change-event-negative.xps", "AST_UI_IMAGE_CHANGE_EVENT_REJECTED", "UIImage.OnChange"),
+        ("ui-separator-event-negative.xps", "AST_UI_SEPARATOR_EVENT_REJECTED", "UISeparator.OnClick"),
+        ("ui-image-readonly-negative.xps", "AST_UI_IMAGE_READONLY_REJECTED", "UIImage.ReadOnly")
+    })
+    {
+        var fixture = Path.Combine(repo.FullName, "tests", "ast-compile-probe", fixtureName);
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(fixture, Path.Combine(Path.GetTempPath(), "xps-ui-property-owner-" + Guid.NewGuid().ToString("N")), RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+            throw new InvalidOperationException(description + " was accepted by strict AST binding.");
+        }
+        catch (CompilerException ex) when (
+            fixtureName == "ui-event-handler-wrong-signature-negative.xps"
+                ? ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownSymbol
+                : ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+        {
+            Console.WriteLine(marker);
+        }
+    }
+    return;
+}
+if (args.Contains("--ui-event-applicability-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot!.Parent!.Parent!;
+    var fixture = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-event-applicability-positive.xps");
+    var output = Path.Combine(Path.GetTempPath(), "xps-ui-event-applicability-" + Guid.NewGuid().ToString("N"));
+    await AstCompiler.GenerateSourceAsync(fixture, output, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+    Console.WriteLine("AST_UI_EVENT_APPLICABILITY_POSITIVE_OK");
+    return;
+}
+
 if (args.Contains("--exit-do-runtime-only") || args.Contains("--exit-for-runtime-only") || args.Contains("--exit-forall-runtime-only"))
 {
     var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -1218,6 +1762,282 @@ if (typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.XPScriptTransp
     typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.TypeDeclarationPreprocessor") is not null)
     throw new Exception("Legacy transpiler or migrated Type preprocessor remains in the compiler assembly.");
 Console.WriteLine("AST_LEGACY_REMOVAL_GUARDS_OK");
+if (args.Contains("--ui-grid-enabled-source-only"))
+{
+    var repoRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (repoRoot is not null && !Directory.Exists(Path.Combine(repoRoot.FullName, "src", "XPScript.Compiler"))) repoRoot = repoRoot.Parent;
+    var root = repoRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for UI grid enabled-state check.");
+    var sharedRuntime = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    var uiCatalog = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
+    var desktopBridge = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
+    var desktopHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
+    var androidHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.UI.Android", "AndroidFormHost.cs"));
+    var androidCompilerHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
+    var gridEnabledFixture = File.ReadAllText(Path.Combine(root, "tests", "ast-compile-probe", "ui-grid-enabled-state.xps"));
+    if (!androidCompilerHost.Contains("var choice = choices.FirstOrDefault(option => option.Value.Equals(text, StringComparison.Ordinal));", StringComparison.Ordinal) ||
+        !androidCompilerHost.Contains("comboBox.Text = choice?.Text ?? text;", StringComparison.Ordinal))
+        throw new InvalidOperationException("Android UIAutoComplete must map provider option values to display text.");
+    if (!sharedRuntime.Contains("data-xps-own-enabled", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("data-xps-own-visible", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("if (!ancestor.Enabled) return true;", StringComparison.Ordinal))
+        throw new InvalidOperationException("Web UIForm rendering no longer preserves component-owned enabled/visible state and disabled ancestor handling.");
+    if (!desktopBridge.Contains("enabled = field.Enabled && IsEnabledByAncestors(field)", StringComparison.Ordinal) ||
+        !desktopBridge.Contains("enabled = button.Enabled && IsEnabledByAncestors(button)", StringComparison.Ordinal) ||
+        !desktopHost.Contains("IsEnabled = definition.Enabled", StringComparison.Ordinal))
+        throw new InvalidOperationException("Desktop UIForm no longer serializes and applies inherited grid enabled state.");
+    if (!androidHost.Contains("&& ancestorState.Enabled", StringComparison.Ordinal) ||
+        !androidHost.Contains("&& ancestorState.Visible", StringComparison.Ordinal) ||
+        !androidHost.Contains("visible &= !grid.TryGetProperty(\"visible\", out var visibleValue) || visibleValue.ValueKind != JsonValueKind.False", StringComparison.Ordinal) ||
+        !androidCompilerHost.Contains("ancestorEnabled &= ancestorGrid.IsEnabled", StringComparison.Ordinal) ||
+        !androidCompilerHost.Contains("ancestorVisible &= ancestorGrid.IsVisible", StringComparison.Ordinal) ||
+        !androidCompilerHost.Contains("&& ancestorEnabled", StringComparison.Ordinal) ||
+        !androidCompilerHost.Contains("&& ancestorVisible", StringComparison.Ordinal) ||
+        !androidCompilerHost.Contains("&& ancestorVisible;", StringComparison.Ordinal))
+        throw new InvalidOperationException("Android UIForm no longer combines child enabled settings with ancestor grid state.");
+    if (!androidHost.Contains("field.TryGetProperty(\"selectedIndexes\"", StringComparison.Ordinal) ||
+        !androidHost.Contains("value >= 0 && value < rows.Length", StringComparison.Ordinal) ||
+        !androidHost.Contains("list.SelectedItems?.Add(index)", StringComparison.Ordinal) ||
+        !androidHost.Contains("else if (validIndexes.Length > 0) list.SelectedIndex = validIndexes[0]", StringComparison.Ordinal))
+        throw new InvalidOperationException("Android UIListView no longer restores bounded initial selected row indexes.");
+    if (!sharedRuntime.Contains("data-xps-own-enabled", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("function updateComponentState()", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("data-xps-own-visible", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("parent.dataset.xpsEnabled==='false'", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("MutationObserver(updateComponentState)", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("if(x.visible!==undefined)w.dataset.xpsOwnVisible=String(x.visible!==false)", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("if(b.enabled!==undefined)e.dataset.xpsOwnEnabled=String(b.enabled!==false)", StringComparison.Ordinal))
+        throw new InvalidOperationException("Web UIForm no longer recomputes child enabled/visible state from own state and ancestor grids after callback patches.");
+    if (!gridEnabledFixture.Contains("amount.Enabled <> True Or amount.Visible <> True", StringComparison.Ordinal) ||
+        !gridEnabledFixture.Contains("password.Enabled <> False Or password.Visible <> True", StringComparison.Ordinal) ||
+        !gridEnabledFixture.Contains("save.Enabled <> False Or save.Visible <> True", StringComparison.Ordinal) ||
+        !gridEnabledFixture.Contains("nested.Enabled <> True Or nested.Visible <> True", StringComparison.Ordinal) ||
+        !gridEnabledFixture.Contains("UI_GRID_ENABLED_OWN_STATE_OK", StringComparison.Ordinal))
+        throw new InvalidOperationException("UI grid enabled-state runtime fixture no longer asserts independent descendant Enabled/Visible properties.");
+    foreach (var removedApi in new[] { "SetFieldGrid", "SetFieldRegion", "GridName", "SetImageSource", "SetImageAltText", "SetImageCertificateValidation", "SetFieldVisible", "SetOnChange", "SetOnChangeCallback", "SetOnPlay", "SetOnPause", "SetOnEnded", "SetOnError" })
+        if (uiCatalog.Contains("\"" + removedApi + "\"", StringComparison.Ordinal))
+            throw new InvalidOperationException($"The AST UI catalog reintroduced retired name-based member '{removedApi}'.");
+    if (sharedRuntime.Contains("public void SetFieldPosition(", StringComparison.Ordinal))
+        throw new InvalidOperationException("The shared UIForm runtime reintroduced retired name-based field positioning.");
+    if (!sharedRuntime.Contains("grid.SetPosition(row, column, columnSpan, rowSpan)", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("_component.Parent is XPScriptUIGrid grid && column + columnSpan - 1 > grid.Columns", StringComparison.Ordinal))
+        throw new InvalidOperationException("UIGrid Position or parent ownership is no longer the shared layout source of truth.");
+    var nestedGridRenderer = sharedRuntime.IndexOf("foreach (var grid in _grids.Values.Where(grid => grid.Parent is XPScriptUIGrid))", StringComparison.Ordinal);
+    var nestedGridEnd = nestedGridRenderer < 0 ? -1 : sharedRuntime.IndexOf("foreach (var field in _fields)", nestedGridRenderer, StringComparison.Ordinal);
+    var buttonRenderer = sharedRuntime.IndexOf("foreach (var button in _buttons)", StringComparison.Ordinal);
+    var buttonRendererEnd = buttonRenderer < 0 ? -1 : sharedRuntime.IndexOf("if (_buttons.Count == 0)", buttonRenderer, StringComparison.Ordinal);
+    var nestedGridBlock = nestedGridRenderer >= 0 && nestedGridEnd > nestedGridRenderer ? sharedRuntime[nestedGridRenderer..nestedGridEnd] : string.Empty;
+    var buttonBlock = buttonRenderer >= 0 && buttonRendererEnd > buttonRenderer ? sharedRuntime[buttonRenderer..buttonRendererEnd] : string.Empty;
+    var fieldRenderer = sharedRuntime.IndexOf("foreach (var field in _fields)", StringComparison.Ordinal);
+    var buttonOwnVisibility = sharedRuntime.IndexOf("data-xps-own-visible", buttonRenderer, StringComparison.Ordinal);
+    foreach (var positionAttribute in new[] { "data-layout-row", "data-layout-column", "data-column-span", "data-row-span" })
+        if (!nestedGridBlock.Contains(positionAttribute, StringComparison.Ordinal) || !buttonBlock.Contains(positionAttribute, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Browser UIForm renderer does not serialize {positionAttribute} for nested grids and buttons.");
+    if (!buttonBlock.Contains("data-xps-own-visible", StringComparison.Ordinal) || !buttonBlock.Contains("if (!button.Visible) html.Append(\" hidden\")", StringComparison.Ordinal) ||
+        fieldRenderer < 0 || buttonOwnVisibility < buttonRenderer ||
+        sharedRuntime.IndexOf("data-xps-own-visible", fieldRenderer, StringComparison.Ordinal) < fieldRenderer ||
+        !sharedRuntime.Contains("node.hidden=!visible", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("if(parent.hidden||parent.dataset.xpsVisible==='false')visible=false", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("if(b.visible!==undefined)e.dataset.xpsOwnVisible=String(b.visible!==false)", StringComparison.Ordinal))
+        throw new InvalidOperationException("Browser UIForm must retain hidden buttons in the DOM so callback state can reveal them later.");
+    Console.WriteLine("AST_UI_GRID_ENABLED_INHERITANCE_SOURCE_OK");
+    return;
+}
+if (args.Contains("--uiform-component-construction-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot!.Parent!.Parent!;
+    var optionFixture = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-component-options.xps");
+    var optionOutput = Path.Combine(Path.GetTempPath(), "xps-ui-component-options-focused-" + Guid.NewGuid().ToString("N"));
+    var optionSource = await AstCompiler.GenerateSourceAsync(optionFixture, optionOutput, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+    await RunRoslynCompiler.CompileAsync(optionSource, optionOutput, true);
+    var optionAssembly = Assembly.LoadFile(Path.Combine(optionOutput, "Generated.dll"));
+    var optionProgram = optionAssembly.GetType("Program") ?? throw new InvalidOperationException("UI component options Program type missing.");
+    optionProgram.GetMethod("Main")!.Invoke(null, null);
+    if (optionProgram.GetField("OptionFixturePreboundValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "NO")
+        throw new InvalidOperationException("UI component added after BindData did not hydrate its selected value.");
+    Console.WriteLine("AST_UI_COMPONENT_PREBOUND_VALUE_OK");
+    if (optionProgram.GetField("OptionFixtureReboundSingle", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "Iceland")
+        throw new InvalidOperationException("Existing single-choice component did not read the rebound JSON value.");
+    var reboundMulti = optionProgram.GetField("OptionFixtureReboundMulti", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("Rebound multi-choice output is missing.");
+    if ((int)reboundMulti.GetType().GetProperty("Count")!.GetValue(reboundMulti)! != 2 ||
+        reboundMulti.GetType().GetMethod("Get")!.Invoke(reboundMulti, [0])?.ToString() != "NO" ||
+        reboundMulti.GetType().GetMethod("Get")!.Invoke(reboundMulti, [1])?.ToString() != "SE")
+        throw new InvalidOperationException("Existing multi-choice component did not read rebound JSON values.");
+    Console.WriteLine("AST_UI_COMPONENT_REBOUND_VALUES_OK");
+    if (optionProgram.GetField("OptionFixtureTextRebound", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "rebound text")
+        throw new InvalidOperationException("Existing text component did not read or persist rebound JSON data.");
+    Console.WriteLine("AST_UI_COMPONENT_TEXT_JSON_PERSISTENCE_OK");
+    if (optionProgram.GetField("OptionFixtureScalarJsonPersistence", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) is not true)
+        throw new InvalidOperationException("Checkbox and decimal components did not persist values to bound JSON data.");
+    Console.WriteLine("AST_UI_COMPONENT_SCALAR_JSON_PERSISTENCE_OK");
+    if (optionProgram.GetField("OptionFixtureDateTimeJsonPersistence", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) is not true)
+        throw new InvalidOperationException("DateTime component did not preserve typed values through bound JSON and rebinding.");
+    Console.WriteLine("AST_UI_COMPONENT_DATETIME_JSON_PERSISTENCE_OK");
+    if (optionProgram.GetField("OptionFixtureOptionsAttachReconciliation", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) is not true ||
+        optionProgram.GetField("OptionFixtureOptionsBindReconciliation", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) is not true ||
+        optionProgram.GetField("OptionFixtureMultiOptionsAttachReconciliation", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) is not true ||
+        optionProgram.GetField("OptionFixtureMultiOptionsBindReconciliation", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) is not true ||
+        optionProgram.GetField("OptionFixtureAddedOptionReconciliation", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) is not true)
+        throw new InvalidOperationException("Single- or multi-choice options were not reconciled for both component attachment and later form binding.");
+    Console.WriteLine("AST_UI_COMPONENT_OPTIONS_LIFECYCLE_RECONCILIATION_OK");
+    Console.WriteLine("AST_UI_COMPONENT_ADD_OPTION_RECONCILIATION_OK");
+    Console.WriteLine("AST_UI_COMPONENT_ADD_OPTION_DUPLICATE_STABLE_OK");
+    Console.WriteLine("AST_UI_COMPONENT_OPTIONS_REPLACEMENT_OK");
+    var jsonSelectedValues = optionProgram.GetField("OptionFixtureJsonSelectedValues", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("UI component fixture did not retain XPJsonArray SelectedValues output.");
+    if ((int)jsonSelectedValues.GetType().GetProperty("Count")!.GetValue(jsonSelectedValues)! != 2 ||
+        jsonSelectedValues.GetType().GetMethod("Get")!.Invoke(jsonSelectedValues, [0])?.ToString() != "NO" ||
+        jsonSelectedValues.GetType().GetMethod("Get")!.Invoke(jsonSelectedValues, [1])?.ToString() != "SE")
+        throw new InvalidOperationException("UI component SelectedValues did not round-trip an XPJsonArray input.");
+    foreach (var (fixtureName, expectedFirst, expectedSecond) in new[]
+    {
+        ("OptionFixtureValuesAlias", "SE", "NO"),
+        ("OptionFixtureSetSelectedValues", "NO", "SE")
+    })
+    {
+        var fixtureValues = optionProgram.GetField(fixtureName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException($"UI component fixture did not retain {fixtureName} output.");
+        if ((int)fixtureValues.GetType().GetProperty("Count")!.GetValue(fixtureValues)! != 2 ||
+            fixtureValues.GetType().GetMethod("Get")!.Invoke(fixtureValues, [0])?.ToString() != expectedFirst ||
+            fixtureValues.GetType().GetMethod("Get")!.Invoke(fixtureValues, [1])?.ToString() != expectedSecond)
+            throw new InvalidOperationException($"UI component {fixtureName} did not round-trip selected values.");
+    }
+    var singleValues = optionProgram.GetField("OptionFixtureSingleValues", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("Single-select Values fixture output is missing.");
+    if ((int)singleValues.GetType().GetProperty("Count")!.GetValue(singleValues)! != 1 ||
+        singleValues.GetType().GetMethod("Get")!.Invoke(singleValues, [0])?.ToString() != "SE" ||
+        Convert.ToInt32(optionProgram.GetField("OptionFixtureSingleValuesError", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null), System.Globalization.CultureInfo.InvariantCulture) != 5)
+        throw new InvalidOperationException("Single-select Values must accept one value and reject multiple values.");
+    Console.WriteLine("AST_UI_COMPONENT_VALUES_ALIAS_OK");
+    Console.WriteLine("AST_UI_COMPONENT_JSON_SELECTED_VALUES_OK");
+    var valid = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-controls-next.xps");
+    var validSource = File.ReadAllText(valid);
+    if (!validSource.Contains("carousel.Source = Array(imageSource, carouselImage)", StringComparison.Ordinal) ||
+        !validSource.Contains("carousel.SourceCount <> 2", StringComparison.Ordinal))
+        throw new InvalidOperationException("The strict UI component fixture no longer exercises UICarousel XPImage source assignment and count.");
+    Console.WriteLine("AST_UI_CAROUSEL_XPIMAGE_SOURCE_FIXTURE_OK");
+    var uiCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
+    if (!uiCatalog.Contains("\"XPScriptUIComponent[]\" => \"UIComponent()\"", StringComparison.Ordinal))
+        throw new InvalidOperationException("UIComponent.Children is not mapped to an indexable public XPscript component array.");
+    Console.WriteLine("AST_UI_COMPONENT_CHILDREN_ARRAY_TYPE_OK");
+    var sharedUiRuntime = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    var desktopUiBridge = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
+    var browserUiHost = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Browser", "BrowserRichMediaHost.cs"));
+    var astCompilerSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstCompiler.cs"));
+    if (!sharedUiRuntime.Contains("static partial void EncodeImageSource(object? value, ref string? source)", StringComparison.Ordinal) ||
+        !sharedUiRuntime.Contains("if (source is null) EncodeImageSource(value, ref source)", StringComparison.Ordinal) ||
+        !astCompilerSource.Contains("if (value is XPImage image)", StringComparison.Ordinal) ||
+        !astCompilerSource.Contains("source = \"data:image/png;base64,\" + Convert.ToBase64String(image.ToBytes(\"png\"))", StringComparison.Ordinal) ||
+        !uiCatalog.Contains("new AstNativeObjectSurface.Member(\"UIImage\", \"Source\", \"object\"", StringComparison.Ordinal) ||
+        !desktopUiBridge.Contains("imageSource = field.ImageSource", StringComparison.Ordinal) ||
+        !browserUiHost.Contains("Read(field, \"imageSource\")", StringComparison.Ordinal))
+        throw new InvalidOperationException("UIImage XPImage source is not encoded and transported to each UI renderer.");
+    Console.WriteLine("AST_UI_IMAGE_XPIMAGE_SOURCE_SURFACE_OK");
+    var invalid = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-factory-negative.xps");
+    var legacyType = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-type-negative.xps");
+    var legacyPosition = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-field-position-negative.xps");
+    var legacyRefresh = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-refresh-negative.xps");
+    var legacyActiveTab = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-active-tab-negative.xps");
+    var legacyAddTab = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-add-tab-negative.xps");
+    var legacySetFieldValue = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-set-field-value-negative.xps");
+    var legacyGridColumns = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-grid-columns-negative.xps");
+    var legacyRegexValidation = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-regex-validation-negative.xps");
+    var legacySetLength = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-set-length-negative.xps");
+    var legacySetRequired = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-form-legacy-set-required-negative.xps");
+    var standaloneListDialog = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-list-view-standalone-dialog-negative.xps");
+    foreach (var sample in new[] { "ui-list-view-core.xps", "ui-list-view-events.xps", "ui-list-view-web.xps", "ui-list-view-desktop.xps" })
+    {
+        var samplePath = Path.Combine(repo.FullName, "samples", sample);
+        await AstCompiler.GenerateSourceAsync(samplePath, Path.Combine(Path.GetTempPath(), "xps-ui-list-sample-" + Guid.NewGuid().ToString("N")), allowDynamicMembers: false);
+    }
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(standaloneListDialog, Path.Combine(Path.GetTempPath(), "xps-ui-list-standalone-" + Guid.NewGuid().ToString("N")), allowDynamicMembers: false);
+        throw new InvalidOperationException("UIListView.ShowDialog was accepted by strict AST binding.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+        Console.WriteLine("AST_UI_LISTVIEW_STANDALONE_DIALOG_REJECTED");
+    }
+    var listViewSupportSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiListViewSupport.cs"));
+    foreach (var removedMember in new[] { "SetOnSelectCallback", "SetOnDoubleClickCallback", "AddRowButton", "AddRowNavigationButton", "ClearRowActions", "RemoveSelectedRow" })
+        if (listViewSupportSource.Contains("\"" + removedMember + "\"", StringComparison.Ordinal))
+            throw new InvalidOperationException($"Unsupported standalone UIListView member '{removedMember}' remains in the strict AST declarations.");
+    Console.WriteLine("AST_UI_LISTVIEW_RUNTIME_SURFACE_MATCH_OK");
+    var typedTabs = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-tab-container-typed.xps");
+    var tabContainer = Path.Combine(repo.FullName, "samples", "ui-container-layout-properties.xps");
+    await AstCompiler.GenerateSourceAsync(valid, Path.Combine(Path.GetTempPath(), "xps-ui-components-" + Guid.NewGuid().ToString("N")), allowDynamicMembers: false);
+    var typedTabsOutput = Path.Combine(Path.GetTempPath(), "xps-ui-typed-tabs-" + Guid.NewGuid().ToString("N"));
+    var typedTabsSource = await AstCompiler.GenerateSourceAsync(typedTabs, typedTabsOutput, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+    var uiCatalogSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
+    if (!uiCatalogSource.Contains("new AstNativeObjectSurface.Member(\"UITabContainer\", \"VisibleTab\", \"string\", [], [], false, true, false)", StringComparison.Ordinal))
+        throw new InvalidOperationException("UITabContainer.VisibleTab should be read-only; use SetVisibleTab(name) to change it.");
+    if (!typedTabsSource.Contains("public XPScriptUITabContainer AddTabContainer(object? name)", StringComparison.Ordinal) ||
+        !typedTabsSource.Contains("public void SetVisibleTab(object? name)", StringComparison.Ordinal))
+        throw new InvalidOperationException("Generated UIForm runtime is missing the component-owned tab container API.");
+    await RunRoslynCompiler.CompileAsync(typedTabsSource, typedTabsOutput, true);
+    await AstCompiler.GenerateSourceAsync(tabContainer, Path.Combine(Path.GetTempPath(), "xps-ui-tabs-" + Guid.NewGuid().ToString("N")));
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(invalid, Path.Combine(Path.GetTempPath(), "xps-ui-legacy-factory-" + Guid.NewGuid().ToString("N")), allowDynamicMembers: false);
+        throw new InvalidOperationException("UIForm.AddTextField was accepted by strict AST binding.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+        Console.WriteLine("AST_UIFORM_LEGACY_FACTORY_REJECTED");
+    }
+    try
+    {
+        await AstCompiler.GenerateSourceAsync(legacyType, Path.Combine(Path.GetTempPath(), "xps-ui-legacy-type-" + Guid.NewGuid().ToString("N")), allowDynamicMembers: false);
+        throw new InvalidOperationException("UIFormField was accepted by strict AST binding.");
+    }
+    catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownSymbol)
+    {
+        Console.WriteLine("AST_UIFORMFIELD_LEGACY_TYPE_REJECTED");
+    }
+    foreach (var (fixture, label) in new[] { (legacyPosition, "position"), (legacyRefresh, "refresh"), (legacyActiveTab, "active-tab"), (legacyAddTab, "add-tab"), (legacySetFieldValue, "set-field-value"), (legacyGridColumns, "grid-columns"), (legacyRegexValidation, "regex_validation"), (legacySetLength, "set_length"), (legacySetRequired, "set_required") })
+    {
+        try
+        {
+            await AstCompiler.GenerateSourceAsync(fixture,
+                Path.Combine(Path.GetTempPath(), "xps-ui-legacy-name-setter-" + Guid.NewGuid().ToString("N")),
+                allowDynamicMembers: false);
+            throw new InvalidOperationException($"UIForm name-targeted {label} setter was accepted by strict AST binding.");
+        }
+        catch (CompilerException ex) when (ex.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+        {
+            Console.WriteLine("AST_UIFORM_LEGACY_" + label.ToUpperInvariant() + "_REJECTED");
+        }
+    }
+    Console.WriteLine("AST_UIFORM_COMPONENT_CONSTRUCTION_OK");
+    return;
+}
+if (args.Contains("--ui-direct-button-samples-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot!.Parent!.Parent!;
+    foreach (var sample in new[] { Path.Combine("tests", "ast-compile-probe", "ui-direct-button-events.xps") })
+    {
+        var samplePath = Path.Combine(repo.FullName, sample);
+        await AstCompiler.GenerateSourceAsync(samplePath,
+            Path.Combine(Path.GetTempPath(), "xps-ui-direct-button-" + Guid.NewGuid().ToString("N")),
+            runtimeIdentifier: RuntimeInformation.RuntimeIdentifier,
+            allowDynamicMembers: false);
+        await AstCompiler.GenerateSourceAsync(samplePath,
+            Path.Combine(Path.GetTempPath(), "xps-ui-direct-button-wasm-" + Guid.NewGuid().ToString("N")),
+            runtimeIdentifier: "browser-wasm",
+            allowDynamicMembers: false);
+        await AstCompiler.GenerateSourceAsync(samplePath,
+            Path.Combine(Path.GetTempPath(), "xps-ui-direct-button-web-" + Guid.NewGuid().ToString("N")),
+            runtimeIdentifier: "webiis",
+            allowDynamicMembers: false);
+        Console.WriteLine("AST_UI_DIRECT_BUTTON_SAMPLE_OK=" + Path.GetFileName(sample));
+    }
+    return;
+}
 if (args.Contains("--legacy-guards-only")) return;
 if (args.Contains("--generated-build-failure-diagnostics-only"))
 {
@@ -1501,6 +2321,7 @@ if (args.Contains("--source-emission-only"))
     return;
 }
 {
+    if (args.Contains("--ui-list-view-events-only")) { await RunListEventsAsync(); return; }
     var registry = typeof(DeclarationParser).Assembly.GetType("XPScript.Compiler.AstObjectSupportRegistry", throwOnError: true)!;
     var objects = (System.Collections.IEnumerable)registry.GetField("Objects")!.GetValue(null)!;
     foreach (var item in objects)
@@ -1513,6 +2334,7 @@ if (args.Contains("--source-emission-only"))
     }
     Console.WriteLine("AST_OBJECT_ROUTES_OK");
     if (args.Contains("--audit-object-routes")) return;
+    if (args.Contains("--ui-component-events-only")) { await RunListEventsAsync(); return; }
 }
 
 const string source = "Sub Main()\nDim message As String\nmessage = \"AST_XPS_COMPILE_OK\"\nPrint message\nExit Sub\nEnd Sub\n";
@@ -1769,32 +2591,311 @@ finally
     try { Directory.Delete(schemaEnabledOutput, recursive: true); } catch { }
 }
 
-var listEventFixture = Path.Combine(fixtureRoot.FullName, "ui-list-view-event-dispatch.xps");
+static async Task RunListEventsAsync()
+{
+var listEventFixtureRoot = new DirectoryInfo(AppContext.BaseDirectory);
+while (listEventFixtureRoot is not null && !File.Exists(Path.Combine(listEventFixtureRoot.FullName, "AstCompileProbe.csproj"))) listEventFixtureRoot = listEventFixtureRoot.Parent;
+var listEventFixture = Path.Combine((listEventFixtureRoot ?? throw new InvalidOperationException("AST probe fixture directory not found.")).FullName, "ui-list-view-event-dispatch.xps");
 listEventFixture = Path.GetFullPath(listEventFixture);
 var listEventOutput = Path.Combine(Path.GetTempPath(), "xpscript-ui-list-event-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(listEventOutput);
 try
 {
-    await XPScript.Compiler.AstCompiler.CompileAsync(listEventFixture, listEventOutput, RuntimeInformation.RuntimeIdentifier);
+    var captured = await XPScript.Compiler.AstCompiler.GenerateSourceAsync(listEventFixture, listEventOutput, RuntimeInformation.RuntimeIdentifier);
+    await XPScript.Compiler.RunRoslynCompiler.CompileAsync(captured, listEventOutput, true);
     var listAssembly = Assembly.LoadFile(Path.Combine(listEventOutput, "Generated.dll"));
     var listProgram = listAssembly.GetType("Program") ?? throw new InvalidOperationException("UIListView AST Program type missing.");
     listProgram.GetMethod("Main")!.Invoke(null, null);
+    string ModuleString(string name) => listProgram.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() ?? string.Empty;
+    if (ModuleString("RefreshTarget") != "cityRegion" || ModuleString("RefreshHandlerName") != "RefreshCities" || ModuleString("CityRegion") != "cityRegion")
+        throw new InvalidOperationException("UI component region or refresh metadata was not preserved by the AST runtime.");
+    var reactiveForm = (object)(listProgram.GetField("CurrentForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("UIForm component was not populated."));
+    var dispatchReactive = reactiveForm.GetType().GetMethod("DispatchRegisteredEvent", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+        ?? throw new InvalidOperationException("UIForm event dispatcher was not installed.");
+    var reactiveResponse = dispatchReactive.Invoke(reactiveForm, ["change:countryForRefresh", ""])?.ToString()
+        ?? throw new InvalidOperationException("UIForm reactive event did not return action state.");
+    using (var reactiveState = System.Text.Json.JsonDocument.Parse(reactiveResponse))
+    {
+        var refreshRegions = reactiveState.RootElement.GetProperty("refreshRegions");
+        if (refreshRegions.GetArrayLength() != 1 || refreshRegions[0].GetString() != "cityRegion")
+            throw new InvalidOperationException("UIForm reactive change event did not request its configured target region.");
+    }
     var currentList = listProgram.GetField("CurrentList", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
         ?? throw new InvalidOperationException("UIListView AST module field was not populated.");
-    var dispatch = currentList.GetType().GetMethod("DispatchRegisteredEvent", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-        ?? throw new InvalidOperationException("UIListView event dispatcher was not installed.");
-    dispatch.Invoke(currentList, ["select", "0"]);
-    var eventValue = listProgram.GetField("CallbackEvent", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
-    var contextValue = listProgram.GetField("CallbackContext", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
-    if (eventValue != "select" || contextValue != "probe-context")
-        throw new InvalidOperationException($"UIListView callback dispatch returned '{eventValue}|{contextValue}'.");
+    var currentForm = listProgram.GetField("CurrentForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+        ?? throw new InvalidOperationException("UIForm component was not populated.");
+    var renderWebForm = currentForm.GetType().GetMethod("RenderWebForm", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null)
+        ?? throw new InvalidOperationException("UIForm web renderer was not found.");
+    var listHtml = renderWebForm.Invoke(currentForm, null)?.ToString() ?? string.Empty;
+    if (!listHtml.Contains("data-xps-read-only=\"true\"", StringComparison.Ordinal) ||
+        !listHtml.Contains("name=\"eventChoices\" value=\"SCI\" disabled", StringComparison.Ordinal) ||
+        !listHtml.Contains("readOnly&&!textEditable", StringComparison.Ordinal) ||
+        !listHtml.Contains("w.dataset.xpsReadOnly=String(x.readOnly===true)", StringComparison.Ordinal))
+        throw new InvalidOperationException("Server-rendered read-only choice controls were not disabled or callback read-only state was not emitted.");
+    Console.WriteLine("AST_UI_WEB_READONLY_STATE_OK");
+    if (!listHtml.Contains("data-sortable=\"true\"", StringComparison.Ordinal) ||
+        !listHtml.Contains("data-filter-enabled=\"true\"", StringComparison.Ordinal) ||
+        !listHtml.Contains("data-listview-filter=\"customers\"", StringComparison.Ordinal) ||
+        !listHtml.Contains("data-listview-sort=\"id\"", StringComparison.Ordinal) ||
+        !listHtml.Contains("data-listview-sort=\"name\"", StringComparison.Ordinal))
+        throw new InvalidOperationException("UIListView sortable/filter settings were not rendered as interactive web controls.");
+    if (!listHtml.Contains("customers|rowclick", StringComparison.Ordinal) ||
+        !listHtml.Contains("customers|rowdoubleclick", StringComparison.Ordinal) ||
+        !listHtml.Contains("customers|rowrightclick", StringComparison.Ordinal) ||
+        !listHtml.Contains("clickedIndex:Number(row.dataset.rowIndex),selectedIndexes:indexes", StringComparison.Ordinal))
+        throw new InvalidOperationException("Server-rendered UIListView pointer event map or clicked/selected row payload was not emitted.");
+    Console.WriteLine("AST_UI_SERVER_LISTVIEW_POINTER_ROUTE_OK");
+    var clickButtonResponse = dispatchReactive.Invoke(currentForm, ["click:save", "{}"])?.ToString()
+        ?? throw new InvalidOperationException("Component UIButton click event did not return action state.");
+    var buttonEventType = listProgram.GetField("ButtonEventType", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+    var buttonEventId = listProgram.GetField("ButtonEventId", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+    if (buttonEventType != "onclick" || buttonEventId != "save")
+        throw new InvalidOperationException($"Component UIButton click event returned '{buttonEventType}|{buttonEventId}'.");
+    _ = dispatchReactive.Invoke(currentForm,
+        ["keydown:save", "{\"key\":\"k\",\"code\":\"KeyK\",\"altKey\":false,\"ctrlKey\":true,\"shiftKey\":false,\"metaKey\":false}"]);
+    string ModuleValue(string name) => listProgram.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() ?? string.Empty;
+    if (ModuleValue("ButtonKeyEventType") != "onkeydown" || ModuleValue("ButtonKeyEventId") != "save" ||
+        ModuleValue("ButtonKey") != "k" || ModuleValue("ButtonKeyCode") != "KeyK" ||
+        ModuleValue("ButtonKeyCtrl") != "True" || ModuleValue("ButtonKeyAlt") != "False" ||
+        ModuleValue("ButtonKeyShift") != "False" || ModuleValue("ButtonKeyMeta") != "False")
+        throw new InvalidOperationException("UIEventObject browser key payload mismatch: " + string.Join("|", new[] { "ButtonKeyEventType", "ButtonKeyEventId", "ButtonKey", "ButtonKeyCode", "ButtonKeyCtrl", "ButtonKeyAlt", "ButtonKeyShift", "ButtonKeyMeta" }.Select(ModuleValue)));
+    using (var buttonActionState = System.Text.Json.JsonDocument.Parse(clickButtonResponse))
+    {
+        var savedButton = buttonActionState.RootElement.GetProperty("buttons").EnumerateArray().Single(button => button.GetProperty("name").GetString() == "save");
+        if (savedButton.GetProperty("onClick").GetString() != "OnSaveClick")
+            throw new InvalidOperationException("Component UIButton click handler was not retained in the action state.");
+    }
+        var constructFixture = Path.Combine(listEventFixtureRoot!.FullName, "ui-grid-enabled-state.xps");
+    constructFixture = Path.GetFullPath(constructFixture);
+    var constructOutput = Path.Combine(Path.GetTempPath(), "xpscript-ui-grid-enabled-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(constructOutput);
+    try
+    {
+        var constructSource = await XPScript.Compiler.AstCompiler.GenerateSourceAsync(constructFixture, constructOutput, RuntimeInformation.RuntimeIdentifier);
+        await XPScript.Compiler.RunRoslynCompiler.CompileAsync(constructSource, constructOutput, true);
+        var constructAssembly = Assembly.LoadFile(Path.Combine(constructOutput, "Generated.dll"));
+        var constructProgram = constructAssembly.GetType("Program") ?? throw new InvalidOperationException("UI component construction Program type missing.");
+        constructProgram.GetMethod("Main")!.Invoke(null, null);
+        _ = constructProgram.GetField("CurrentForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException("UI component construction form was not populated.");
+        object Current(string name) => constructProgram.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException($"UI component construction value {name} was not populated.");
+        var grid = Current("CurrentGrid");
+        var amount = Current("CurrentAmount");
+        var password = Current("CurrentPassword");
+        var email = Current("CurrentEmail");
+        var saveButton = Current("CurrentSave");
+        var nestedGrid = Current("CurrentNestedGrid");
+    var openGrid = Current("CurrentOpenGrid");
+        var webForm = Current("CurrentForm");
+        var render = webForm.GetType().GetMethod("RenderWebForm", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null)!;
+        var html = (string)render.Invoke(webForm, null)!;
+        var registeredGrid = webForm.GetType().GetMethod("GetComponentById")!.Invoke(webForm, ["nested"]);
+        if (!ReferenceEquals(registeredGrid, nestedGrid)) throw new InvalidOperationException("A nested grid moved into a parent grid disappeared from the component registry.");
+        if (!html.Contains("data-component-id=\"nested\" data-parent-id=\"details\"", StringComparison.Ordinal) ||
+            !html.Contains("if(target)target.appendChild(child)", StringComparison.Ordinal) ||
+            !html.Contains("data-layout-row=\"3\" data-layout-column=\"1\"", StringComparison.Ordinal) ||
+            !html.Contains("data-layout-row=\"3\"", StringComparison.Ordinal) || !html.Contains("data-layout-column=\"1\"", StringComparison.Ordinal) ||
+            !html.Contains("data-xps-button=\"save\"", StringComparison.Ordinal) || !html.Contains("data-layout-row=\"2\"", StringComparison.Ordinal))
+            throw new InvalidOperationException("Server web grid lost nested grid or button settings.");
+        Console.WriteLine("AST_UI_WEB_GRID_STATE_OK");
+        var amountPosition = amount.GetType().GetProperty("Position")!.GetValue(amount)!;
+        if ((int)amountPosition.GetType().GetProperty("Row")!.GetValue(amountPosition)! != 1 ||
+            (int)amountPosition.GetType().GetProperty("Column")!.GetValue(amountPosition)! != 1 ||
+            (int)amountPosition.GetType().GetProperty("ColumnSpan")!.GetValue(amountPosition)! != 1 ||
+            (int)amountPosition.GetType().GetProperty("RowSpan")!.GetValue(amountPosition)! != 2)
+            throw new InvalidOperationException("UI component Position properties did not retain the configured row, column and spans.");
+        bool IsEffectivelyEnabled(object component)
+        {
+            if (!(bool)component.GetType().GetProperty("Enabled")!.GetValue(component)!) return false;
+            var parentProperty = component.GetType().GetProperty("Parent", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("UI component parent property was not found.");
+            for (var parent = parentProperty.GetValue(component); parent is not null; parent = parentProperty.GetValue(parent))
+                if (!(bool)parent.GetType().GetProperty("Enabled")!.GetValue(parent)!) return false;
+            return true;
+        }
+        if (IsEffectivelyEnabled(amount) || IsEffectivelyEnabled(email) || IsEffectivelyEnabled(saveButton) || IsEffectivelyEnabled(password))
+            throw new InvalidOperationException("A disabled grid did not disable all child controls through its hierarchy.");
+        foreach (var component in new[] { amount, password, email, saveButton })
+        {
+            var ownEnabled = component.GetType().GetProperty("Enabled")!;
+            var original = (bool)ownEnabled.GetValue(component)!;
+            grid.GetType().GetProperty("Enabled")!.SetValue(grid, true);
+            if (IsEffectivelyEnabled(component) != original)
+                throw new InvalidOperationException("Enabling a parent grid did not restore the component's own Enabled setting.");
+            grid.GetType().GetProperty("Enabled")!.SetValue(grid, false);
+            if (IsEffectivelyEnabled(component) || (bool)ownEnabled.GetValue(component)! != original)
+                throw new InvalidOperationException("Disabling a parent grid changed the component's own Enabled setting.");
+        }
+        grid.GetType().GetProperty("Enabled")!.SetValue(grid, true);
+        var nestedParentProperty = nestedGrid.GetType().GetProperty("Parent")!;
+        if (!ReferenceEquals(nestedParentProperty.GetValue(nestedGrid), grid) || !IsEffectivelyEnabled(email) || IsEffectivelyEnabled(saveButton))
+            throw new InvalidOperationException("Moving the nested grid under an enabled parent did not restore effective child state.");
+        openGrid.GetType().GetMethod("Add")!.Invoke(openGrid, [nestedGrid]);
+        if (!ReferenceEquals(nestedParentProperty.GetValue(nestedGrid), openGrid) || !IsEffectivelyEnabled(email) || IsEffectivelyEnabled(saveButton))
+            throw new InvalidOperationException("Moving the nested grid under another enabled parent changed child effective state.");
+        grid.GetType().GetProperty("Enabled")!.SetValue(grid, false);
+        grid.GetType().GetMethod("Add")!.Invoke(grid, [nestedGrid]);
+        if (!ReferenceEquals(nestedParentProperty.GetValue(nestedGrid), grid) || IsEffectivelyEnabled(email) || IsEffectivelyEnabled(saveButton))
+            throw new InvalidOperationException("Moving the nested grid back under a disabled parent did not disable descendants.");
+        grid.GetType().GetProperty("Enabled")!.SetValue(grid, true);
+        if (!IsEffectivelyEnabled(amount) || !IsEffectivelyEnabled(email) || IsEffectivelyEnabled(saveButton) ||
+            !(bool)amount.GetType().GetProperty("Enabled")!.GetValue(amount)! ||
+            (bool)password.GetType().GetProperty("Enabled")!.GetValue(password)! ||
+            (bool)saveButton.GetType().GetProperty("Enabled")!.GetValue(saveButton)! ||
+            !(bool)email.GetType().GetProperty("Enabled")!.GetValue(email)!)
+            throw new InvalidOperationException("Re-enabling a grid did not restore individually enabled children and preserve disabled children.");
+    }
+    finally
+    {
+        try { Directory.Delete(constructOutput, true); } catch { }
+    }
+    foreach (var (fieldName, expected) in new[] { ("OptionValue", "SE"), ("OptionText", "Sweden label,NO,DK"), ("OptionJsonValue", "SE"), ("OptionsCleared", "True"), ("OptionsBeforeAddCleared", "True"), ("OptionsAfterAddCleared", "True"), ("SelectedValuesResult", "SE,NO") })
+    {
+        var actual = listProgram.GetField(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+        if (actual != expected) throw new InvalidOperationException($"Choice option fixture {fieldName} expected '{expected}', got '{actual}'.");
+    }
+    var componentAssembly = currentForm.GetType().Assembly;
+    var uiFieldType = componentAssembly.GetType("XPScriptUIField") ?? throw new InvalidOperationException("UI field runtime type missing.");
+    var lookup = Activator.CreateInstance(uiFieldType, BindingFlags.Instance | BindingFlags.NonPublic, null,
+        ["lookup", "Lookup", "LookupField"], null)
+        ?? throw new InvalidOperationException("Lookup field could not be created for the ClearOptions regression.");
+    var remoteOptions = (System.Collections.IList)lookup.GetType().GetProperty("RemoteOptions")!.GetValue(lookup)!;
+    remoteOptions.Add(Activator.CreateInstance(remoteOptions.GetType().GetGenericArguments()[0], "one", "One"));
+    lookup.GetType().GetMethod("ClearOptions")!.Invoke(lookup, null);
+    var lookupOptions = lookup.GetType().GetMethod("GetOptionsList")!.Invoke(lookup, null) as Array;
+    var lookupJson = lookup.GetType().GetMethod("GetOptionsJson")!.Invoke(lookup, null)!;
+    if (remoteOptions.Count != 0 || lookupOptions?.Length != 0 || (int)lookupJson.GetType().GetProperty("Count")!.GetValue(lookupJson)! != 0)
+        throw new InvalidOperationException("ClearOptions did not remove lookup options from the renderer-facing collection.");
+    var optionData = currentForm.GetType().GetProperty("Data")!.GetValue(currentForm)!;
+    var getDataValue = optionData.GetType().GetMethod("Get")!;
+    var getFieldValue = currentForm.GetType().GetMethod("GetFieldValue")!;
+    if (getFieldValue.Invoke(currentForm, ["country"])?.ToString() != "SE" || getFieldValue.Invoke(currentForm, ["area"])?.ToString() != string.Empty ||
+        getDataValue.Invoke(optionData, ["country"])?.ToString() != "SE" || getDataValue.Invoke(optionData, ["area"])?.ToString() != string.Empty)
+        throw new InvalidOperationException("Choice controls did not store their selected option value.");
+    var selectedRegions = getDataValue.Invoke(optionData, ["regions"]);
+    var selectedFieldValues = getFieldValue.Invoke(currentForm, ["regions"]);
+    var selectedValueCount = (int)(selectedRegions?.GetType().GetProperty("Count")?.GetValue(selectedRegions) ?? -1);
+    var selectedValueFirst = selectedRegions?.GetType().GetMethod("Get")?.Invoke(selectedRegions, [0])?.ToString();
+    var selectedValueSecond = selectedRegions?.GetType().GetMethod("Get")?.Invoke(selectedRegions, [1])?.ToString();
+    var fieldValueCount = (int)(selectedFieldValues?.GetType().GetProperty("Count")?.GetValue(selectedFieldValues) ?? -1);
+    var fieldValueFirst = selectedFieldValues?.GetType().GetMethod("Get")?.Invoke(selectedFieldValues, [0])?.ToString();
+    var fieldValueSecond = selectedFieldValues?.GetType().GetMethod("Get")?.Invoke(selectedFieldValues, [1])?.ToString();
+    if (selectedValueCount != 2 || selectedValueFirst != "SE" || selectedValueSecond != "NO" ||
+        fieldValueCount != 2 || fieldValueFirst != "SE" || fieldValueSecond != "NO")
+        throw new InvalidOperationException($"UI component SelectedValues assignment did not normalize and persist multiple option values; form data={selectedValueCount}:{selectedValueFirst},{selectedValueSecond}; field={fieldValueCount}:{fieldValueFirst},{fieldValueSecond}.");
+    var dispatch = currentForm.GetType().GetMethod("DispatchRegisteredEvent", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+        ?? throw new InvalidOperationException("UIForm event dispatcher was not installed.");
+    _ = dispatch.Invoke(currentForm, ["change:country", "SE"]);
+    if (listProgram.GetField("ChoiceChangeEventType", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "onchange" ||
+        listProgram.GetField("ChoiceChangeEventId", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "country" ||
+        listProgram.GetField("ChoiceChangeEventValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "SE")
+        throw new InvalidOperationException("Choice component OnChange did not dispatch the normalized UIEventObject value and component ID.");
+    Console.WriteLine("AST_UI_CHOICE_ONCHANGE_EVENT_OK");
+    _ = dispatch.Invoke(currentForm, ["change:eventChoices", "SCI\u001fART"]);
+    var choiceGroupValue = listProgram.GetField("ChoiceGroupEventObject", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+    var choiceGroupValues = choiceGroupValue as Array;
+    var choiceGroupEventValueType = listProgram.GetField("ChoiceGroupEventValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+    var choiceGroupValueCount = Convert.ToInt32(listProgram.GetField("ChoiceGroupValueCount", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null));
+    var choiceGroupFirstRead = listProgram.GetField("ChoiceGroupFirstValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+    var choiceGroupSecondRead = listProgram.GetField("ChoiceGroupSecondValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+    var choiceGroupFirst = choiceGroupValues?.Length > 0 ? choiceGroupValues.GetValue(0)?.ToString() : "<missing>";
+    var choiceGroupSecond = choiceGroupValues?.Length > 1 ? choiceGroupValues.GetValue(1)?.ToString() : "<missing>";
+    if (choiceGroupEventValueType != "ARRAY" || choiceGroupValues?.Length != 2 || choiceGroupFirst != "SCI" || choiceGroupSecond != "ART" || choiceGroupValueCount != 2 || choiceGroupFirstRead != "SCI" || choiceGroupSecondRead != "ART")
+        throw new InvalidOperationException($"Multi-value UIEventObject.EventValue mismatch: type={choiceGroupEventValueType}, clrType={choiceGroupValue?.GetType().FullName}, values={choiceGroupFirst},{choiceGroupSecond}.");
+    Console.WriteLine("AST_UI_CHOICE_GROUP_EVENT_VALUES_OK");
+    _ = dispatch.Invoke(currentForm, ["change:eventArea", "South"]);
+    if (listProgram.GetField("ListBoxEventType", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "onchange" ||
+        listProgram.GetField("ListBoxEventId", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "eventArea" ||
+        listProgram.GetField("ListBoxEventValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "South")
+        throw new InvalidOperationException("UIListBox.OnChange did not dispatch the selected value and component ID.");
+    _ = dispatch.Invoke(currentForm, ["change:eventRadio", "Large"]);
+    if (listProgram.GetField("RadioEventType", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "onchange" ||
+        listProgram.GetField("RadioEventId", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "eventRadio" ||
+        listProgram.GetField("RadioEventValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "Large")
+        throw new InvalidOperationException("UIRadioButton.OnChange did not dispatch the selected value and component ID.");
+    Console.WriteLine("AST_UI_LISTBOX_RADIO_ONCHANGE_OK");
+    var mediaField = currentForm.GetType().GetField("_fields", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(currentForm) as System.Collections.IEnumerable;
+    var audioField = mediaField?.Cast<object>().Single(field => field.GetType().GetProperty("Name")?.GetValue(field)?.ToString() == "audio");
+    if (audioField is null) throw new InvalidOperationException("UIAudio field was not available for playback-state verification.");
+    foreach (var eventName in new[] { "play", "pause", "ended", "error" })
+    {
+        _ = dispatch.Invoke(currentForm, [eventName + ":audio", "{\"position\":1234,\"duration\":8765,\"isPlaying\":true}"]);
+        var mediaEventValue = listProgram.GetField("MediaEventValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+        using var mediaPayload = System.Text.Json.JsonDocument.Parse(mediaEventValue ?? "{}");
+        if (listProgram.GetField("MediaEventType", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "on" + eventName ||
+            listProgram.GetField("MediaEventId", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != "audio" ||
+            mediaPayload.RootElement.GetProperty("position").GetInt64() != 1234 ||
+            mediaPayload.RootElement.GetProperty("duration").GetInt64() != 8765 ||
+            Convert.ToInt64(audioField.GetType().GetProperty("PlaybackPosition")?.GetValue(audioField)) != 1234 ||
+            Convert.ToInt64(audioField.GetType().GetProperty("Duration")?.GetValue(audioField)) != 8765)
+            throw new InvalidOperationException($"UIAudio {eventName} event did not preserve the event type and component ID.");
+    }
+    Console.WriteLine("AST_UI_MEDIA_EVENT_OBJECT_OK");
+    foreach (var eventName in new[] { "click", "doubleclick", "rightclick" })
+    {
+        dispatch.Invoke(currentForm, [eventName + ":customers", "{\"selectedIndexes\":[0,1]}"]);
+        var type = listProgram.GetField("CallbackType", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+        var id = listProgram.GetField("CallbackId", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+        var value = listProgram.GetField("CallbackValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+        var selectedNames = listProgram.GetField("SelectedNames", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+        var storedRows = getDataValue.Invoke(optionData, ["customers"]);
+        var storedRowCount = (int)(storedRows?.GetType().GetProperty("Count")?.GetValue(storedRows) ?? 0);
+        var storedRow = storedRows?.GetType().GetMethod("Get")?.Invoke(storedRows, [0]);
+        var storedSecondRow = storedRows?.GetType().GetMethod("Get")?.Invoke(storedRows, [1]);
+        var storedFirstName = storedRow?.GetType().GetMethod("Get")?.Invoke(storedRow, ["name"])?.ToString();
+        var storedSecondName = storedSecondRow?.GetType().GetMethod("Get")?.Invoke(storedSecondRow, ["name"])?.ToString();
+        var selectedCount = (int)(currentList.GetType().GetProperty("SelectedCount")?.GetValue(currentList) ?? 0);
+        if (type != "on" + eventName || id != "customers" || value != "Grace" || selectedNames != "Ada,Grace")
+            throw new InvalidOperationException($"UIListView {eventName} callback returned '{type}|{id}|{value}'.");
+        if (storedRowCount != 2 || storedFirstName != "Ada" || storedSecondName != "Grace" || selectedCount != 2)
+            throw new InvalidOperationException($"UIListView {eventName} selection was not persisted; form data rows={storedRowCount} ({storedFirstName},{storedSecondName}), selected rows={selectedCount}.");
+    }
+    dispatch.Invoke(currentForm, ["click:customers", "{\"clickedIndex\":0,\"selectedIndexes\":[1]}"]);
+    var clickedRow = listProgram.GetField("CallbackValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+    var selectedAfterToggle = (int)(currentList.GetType().GetProperty("SelectedCount")?.GetValue(currentList) ?? 0);
+    if (clickedRow != "Ada" || selectedAfterToggle != 1)
+        throw new InvalidOperationException($"UIListView deselected-row click lost its clicked item or selection state: clicked={clickedRow}, selected={selectedAfterToggle}.");
+    Console.WriteLine("AST_UI_LISTVIEW_CLICKED_ROW_PRESERVED_OK");
+    Console.WriteLine("AST_UI_OPTIONS_CLEAR_OK");
+    _ = dispatch.Invoke(currentForm, ["focus:customers", ""]);
+    _ = dispatch.Invoke(currentForm, ["keydown:customers", "{\"key\":\"k\",\"code\":\"KeyK\",\"ctrlKey\":true}"]);
+    string ListModuleValue(string name) => listProgram.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() ?? string.Empty;
+    if (ListModuleValue("ListFocusEventType") != "onfocus" || ListModuleValue("ListFocusEventId") != "customers" ||
+        ListModuleValue("ListKeyEventType") != "onkeydown" || ListModuleValue("ListKeyEventId") != "customers" ||
+        ListModuleValue("ListKeyEventValue") != "k|KeyK|True")
+        throw new InvalidOperationException("UIListView focus/key events did not preserve the normalized UIEventObject payload.");
+    Console.WriteLine("AST_UI_LISTVIEW_FOCUS_KEY_EVENTS_OK");
+    if (listProgram.GetField("ListSelectionSyncOk", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) is not true)
+        throw new InvalidOperationException("UIListView selection reset fixture did not complete.");
+    var syncRows = getDataValue.Invoke(optionData, ["selectionSync"]);
+    var syncRowCount = (int)(syncRows?.GetType().GetProperty("Count")?.GetValue(syncRows) ?? -1);
+    if (syncRowCount != 0)
+        throw new InvalidOperationException($"UIListView ClearSelection, single-select reduction, or data replacement left {syncRowCount} stale rows in UIForm.Data.");
+    Console.WriteLine("AST_UI_LISTVIEW_SELECTION_DATA_SYNC_OK");
     Console.WriteLine("AST_UI_LIST_VIEW_EVENT_DISPATCH_OK");
+    var fileChangeFixture = Path.Combine(listEventFixtureRoot!.FullName, "ui-file-change-event-negative.xps");
+    try
+    {
+        await XPScript.Compiler.AstCompiler.GenerateSourceAsync(fileChangeFixture,
+            Path.Combine(Path.GetTempPath(), "xps-ui-file-change-negative-" + Guid.NewGuid().ToString("N")),
+            RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        throw new InvalidOperationException("UIFile.OnChange was accepted despite having no shared picker-change contract.");
+    }
+    catch (CompilerException exception) when (exception.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
+    {
+        Console.WriteLine("AST_UI_FILE_CHANGE_EVENT_REJECTED");
+    }
 }
 finally
 {
     try { Directory.Delete(listEventOutput, recursive: true); } catch { }
 }
 
+}
+
+await RunListEventsAsync();
 var targetFixture = Path.Combine(fixtureRoot.FullName, "target-specific-generated-code-next.xps");
 targetFixture = Path.GetFullPath(targetFixture);
 var targetOutput = Path.Combine(Path.GetTempPath(), "xpscript-target-source-" + Guid.NewGuid().ToString("N"));

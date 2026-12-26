@@ -256,6 +256,24 @@ Require(schemaSymbol.Parameters.SequenceEqual([new CompilerSymbolParameter("valu
 Require(schemaSymbol.DocumentationId == "api.XPJsonSchema.FromJson", "symbol documentation id");
 Require(!schemaSymbol.Deprecated, "symbol deprecation metadata");
 Require(CompilerSymbolCatalog.Find("xpjsonschema.fromjson") == schemaSymbol, "symbol lookup must be case-insensitive");
+var regexPatternSymbol = CompilerSymbolCatalog.Find("UIComponent.RegexPattern");
+Require(regexPatternSymbol is not null && regexPatternSymbol.Kind == "property" && regexPatternSymbol.ReturnType == "String",
+    "UIComponent.RegexPattern property definition");
+Require(CompilerSymbolCatalog.Find("UIComponent.SetRegexValidation") is null,
+    "retired UIComponent.SetRegexValidation method is absent");
+var minLengthSymbol = CompilerSymbolCatalog.Find("UIComponent.MinLength");
+Require(minLengthSymbol is not null && minLengthSymbol.Kind == "property" && string.Equals(minLengthSymbol.ReturnType, "long?", StringComparison.OrdinalIgnoreCase),
+    "UIComponent.MinLength property definition");
+Require(CompilerSymbolCatalog.Find("UIComponent.SetLength") is null,
+    "retired UIComponent.SetLength method is absent");
+foreach (var choiceType in new[] { "UIComboBox", "UIListBox", "UIMultiListBox", "UIRadioButton", "UICheckBoxGroup", "UIMultiSelect", "UIAutoComplete", "UILookup" })
+{
+    Require(CompilerSymbolCatalog.Find(choiceType + ".GetOptionsList")?.Kind == "method", $"{choiceType}.GetOptionsList symbol definition");
+    var supportsSelectionValues = choiceType is "UIComboBox" or "UIListBox" or "UIMultiListBox" or "UIRadioButton" or "UICheckBoxGroup" or "UIMultiSelect";
+    Require((CompilerSymbolCatalog.Find(choiceType + ".Values")?.Kind == "property") == supportsSelectionValues, $"{choiceType}.Values matches its selection contract");
+    Require((CompilerSymbolCatalog.Find(choiceType + ".SelectedValues")?.Kind == "property") == supportsSelectionValues, $"{choiceType}.SelectedValues matches its selection contract");
+    Require((CompilerSymbolCatalog.Find(choiceType + ".SetSelectedValues")?.Kind == "method") == supportsSelectionValues, $"{choiceType}.SetSelectedValues matches its selection contract");
+}
 Require(CompilerSymbolCatalog.Search("XPJson").Select(x => x.Name).SequenceEqual(
     CompilerSymbolCatalog.All.Where(x => x.Name.Contains("XPJson", StringComparison.OrdinalIgnoreCase)).Select(x => x.Name)),
     "symbol search ordering");

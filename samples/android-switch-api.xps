@@ -1,8 +1,10 @@
 Sub Main()
     Dim form As New UIForm("Android Switch API")
-    Dim enabled = form.AddSwitch("enabled", "Enabled")
-    enabled.Value = True
-    Call Application.Debug.Info("ANDROID-SWITCH-VALUE=" & enabled.Value)
+    Dim enabled As New UISwitch("enabled")
+    enabled.Label = "Enabled"
+    Call form.Add(enabled)
+    enabled.SelectedValue = True
+    Call Application.Debug.Info("ANDROID-SWITCH-VALUE=" & enabled.SelectedValue)
     Call Application.Debug.Info("ANDROID-SWITCH-STATE=ready")
     Print "ANDROID-SWITCH-API=ready"
 End Sub

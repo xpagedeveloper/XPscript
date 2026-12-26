@@ -1,0 +1,4 @@
+Sub Main()
+    Dim field As New UIText("name")
+    Call field.SetRegexValidation("^[A-Z]+$")
+End Sub

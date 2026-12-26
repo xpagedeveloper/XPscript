@@ -2,13 +2,24 @@
 
 XPScript UIForm supports additional data-entry fields for web and desktop applications.
 
-All field objects support `Clear()`. Choice fields (`Select`, `RadioGroup`, `ListBox`, `MultiSelect`, `CheckBoxGroup`, `LookupField` and `AutoCompleteField`) additionally support `ClearOptions()` and `AddOption(value)`. Use `form.RefreshForm()` after changing a displayed form when the new state must be visible immediately.
+Value-bearing UI components support `Clear()`. Text, email, URL, telephone
+and rich-text components support `MinLength` and `MaxLength`. Number, range,
+decimal and currency components support `Minimum`, `Maximum` and
+`SetNumberRange`. Choice components (`UIComboBox`, `UIRadioButton`, `UIListBox`,
+`UIMultiListBox`, `UIMultiSelect`, `UICheckBoxGroup`, `UILookup` and
+`UIAutoComplete`) support `ClearOptions()` and `AddOption(value)`.
+`UIListView` uses JSON row data and columns instead of choice options. Use
+`form.RefreshForm()` after changing a displayed form when the new state must be
+visible immediately. Construct controls with their concrete classes and attach
+them using `form.Add(component)` or `grid.Add(component)`.
 
 ## FileField
 
 ```xpscript
-Call form.AddFileField("attachment", "Attachment")
-Call form.SetFileOptions("attachment", ".pdf,image/*", 8388608, True)
+Dim attachment As New UIFile("attachment")
+attachment.Label = "Attachment"
+Call attachment.SetFileOptions(".pdf,image/*", 8388608, True)
+Call form.Add(attachment)
 ```
 
 On web forms this uses multipart/form-data. A single file is stored in `form.Data` as a JSON object. With `multiple=True`, the value is a JSON array. Each uploaded file contains:
@@ -27,9 +38,11 @@ The configured per-file maximum is enforced before the value is exposed to the f
 ## MultiSelect
 
 ```xpscript
-Call form.AddMultiSelect("roles", "Roles")
-Call form.AddOption("roles", "admin")
-Call form.AddOption("roles", "editor")
+Dim roles As New UIMultiSelect("roles")
+roles.Label = "Roles"
+Call roles.AddOption("admin")
+Call roles.AddOption("editor")
+Call form.Add(roles)
 ```
 
 The stored value is a `XPJsonArray`.
@@ -37,9 +50,11 @@ The stored value is a `XPJsonArray`.
 ## CheckBoxGroup
 
 ```xpscript
-Call form.AddCheckBoxGroup("features", "Features")
-Call form.AddOption("features", "api")
-Call form.AddOption("features", "reports")
+Dim features As New UICheckBoxGroup("features")
+features.Label = "Features"
+Call features.AddOption("api")
+Call features.AddOption("reports")
+Call form.Add(features)
 ```
 
 The web renderer uses a checkbox for each option. The stored value is a `XPJsonArray`.
@@ -47,8 +62,11 @@ The web renderer uses a checkbox for each option. The stored value is a `XPJsonA
 ## TelField
 
 ```xpscript
-Call form.AddTelField("phone", "Phone")
-Call form.SetLength("phone", 0, 64)
+Dim phone As New UITel("phone")
+phone.Label = "Phone"
+phone.MinLength = 0
+phone.MaxLength = 64
+Call form.Add(phone)
 ```
 
 The web renderer uses `input type="tel"`. XPScript does not impose one global phone-number format.
@@ -56,7 +74,9 @@ The web renderer uses `input type="tel"`. XPScript does not impose one global ph
 ## WeekField
 
 ```xpscript
-Call form.AddWeekField("week", "Week")
+Dim week As New UIWeek("week")
+week.Label = "Week"
+Call form.Add(week)
 ```
 
 Values use ISO week form such as `2026-W34` and are validated before they are stored.
@@ -64,8 +84,10 @@ Values use ISO week form such as `2026-W34` and are validated before they are st
 ## DecimalField
 
 ```xpscript
-Call form.AddDecimalField("amount", "Amount")
-Call form.SetNumberRange("amount", -1000000, 1000000)
+Dim amount As New UIDecimal("amount")
+amount.Label = "Amount"
+Call amount.SetNumberRange(-1000000, 1000000)
+Call form.Add(amount)
 ```
 
 The value is parsed using invariant decimal syntax and stored as a numeric JSON value.
@@ -73,8 +95,11 @@ The value is parsed using invariant decimal syntax and stored as a numeric JSON 
 ## CurrencyField
 
 ```xpscript
-Call form.AddCurrencyField("price", "Price", "SEK")
-Call form.SetNumberRange("price", 0, 1000000)
+Dim price As New UICurrency("price")
+price.Label = "Price"
+price.CurrencyCode = "SEK"
+Call price.SetNumberRange(0, 1000000)
+Call form.Add(price)
 ```
 
 The currency code is display metadata. The stored value is numeric. Currency codes must contain three ASCII letters.
@@ -82,8 +107,11 @@ The currency code is display metadata. The stored value is numeric. Currency cod
 ## RichTextField
 
 ```xpscript
-Call form.AddRichTextField("description", "Description")
-Call form.SetLength("description", 0, 100000)
+Dim description As New UIRichText("description")
+description.Label = "Description"
+description.MinLength = 0
+description.MaxLength = 100000
+Call form.Add(description)
 ```
 
 On the web, RichTextField stores HTML and is rendered with TinyMCE 7. Desktop falls back to a multiline text editor.
@@ -127,19 +155,20 @@ Allowed modes are `cloud` and `local`. Local mode requires a script URL. Invalid
 
 Rich-text HTML is application data. Treat it as untrusted HTML when rendering it outside the editor. Apply an allow-list HTML sanitizer before placing stored HTML into pages where arbitrary HTML execution would be unsafe.
 
-## LookupField
+## UILookup
 
 LookupField loads its options from an HTTP endpoint. This is useful when the lookup data comes from an XPS file that in turn reads Supabase, Domino REST, or another REST API.
 
-Static lookup mode loads the option array when the form is created:
+Static lookup mode loads the option array when the form is created. Configure
+the endpoint and field names on the component:
 
 ```xpscript
-Call form.AddLookupField( _
-    "customerId", _
-    "Customer", _
-    "https://app.example.com/api/customer-options.xps", _
-    "id", _
-    "name")
+Dim customer As New UILookup("customerId")
+customer.Label = "Customer"
+customer.Source = "https://app.example.com/api/customer-options.xps"
+customer.ValueMember = "id"
+customer.LabelMember = "name"
+Call form.Add(customer)
 ```
 
 The endpoint must return a JSON array:
@@ -151,31 +180,36 @@ The endpoint must return a JSON array:
 ]
 ```
 
-The fourth and fifth arguments select the JSON property used as the stored value and display label. The three-argument form expects properties named `value` and `label`.
+`ValueMember` and `LabelMember` select the JSON properties used as the stored
+value and display label. Their defaults are `value` and `label`.
 
 ```xpscript
-Call form.AddLookupField("customerId", "Customer", url)
+Dim customer As New UILookup("customerId")
+customer.Label = "Customer"
+customer.Source = url
+Call form.Add(customer)
 ```
 
 Lookup endpoints must use an absolute HTTP or HTTPS URL. Static mode accepts up to 5000 option rows. The web renderer uses a select control. Desktop currently uses its existing select control.
 
 ### Server-side lookup search
 
-For large datasets, pass `True` as the final argument. XPScript then does not preload the endpoint. The browser requests matching rows as the user types.
+For large datasets, set `RemoteSearch = True`. XPScript then does not preload
+the endpoint. The browser requests matching rows as the user types.
 
 ```xpscript
-Call form.AddLookupField( _
-    "customerId", _
-    "Customer", _
-    "https://app.example.com/api/customer-options.xps", _
-    "id", _
-    "name", _
-    True)
-
-Call form.SetRemoteSearchOptions("customerId", "q", "value", 2, 25)
+Dim customer As New UILookup("customerId")
+customer.Label = "Customer"
+customer.Source = "https://app.example.com/api/customer-options.xps"
+customer.ValueMember = "id"
+customer.LabelMember = "name"
+customer.RemoteSearch = True
+customer.SearchParameter = "q"
+customer.ValueParameter = "value"
+customer.RemoteSearchMinChars = 2
+customer.RemoteSearchMaxResults = 25
+Call form.Add(customer)
 ```
-
-`SetRemoteSearchOptions` arguments are field name, search parameter, exact-value parameter, minimum number of typed characters and maximum results shown by the client.
 
 The browser searches with requests such as:
 
@@ -193,33 +227,35 @@ The endpoint must therefore support both the configured search parameter and exa
 
 The server-side search endpoint returns the same JSON-array format as static lookup mode. Server-side search is intended primarily for same-origin XPS endpoints. Cross-origin endpoints must allow the browser request through CORS.
 
-## AutoCompleteField
+## UIAutoComplete
 
-AutoCompleteField uses the same JSON endpoint contract as LookupField:
+`UIAutoComplete` uses the same JSON endpoint contract as `UILookup`:
 
 ```xpscript
-Call form.AddAutoCompleteField( _
-    "productId", _
-    "Product", _
-    "https://app.example.com/api/product-options.xps", _
-    "id", _
-    "name")
+Dim product As New UIAutoComplete("productId")
+product.Label = "Product"
+product.Source = "https://app.example.com/api/product-options.xps"
+product.ValueMember = "id"
+product.LabelMember = "name"
+Call form.Add(product)
 ```
 
 Static mode uses an HTML datalist. The selected/stored value is the value property, not the display label. Desktop currently maps AutoCompleteField to the existing select control.
 
-Server-side autocomplete uses the same final `True` argument and remote-search settings:
+Server-side autocomplete uses the same component-owned remote-search settings:
 
 ```xpscript
-Call form.AddAutoCompleteField( _
-    "productId", _
-    "Product", _
-    "https://app.example.com/api/product-options.xps", _
-    "id", _
-    "name", _
-    True)
-
-Call form.SetRemoteSearchOptions("productId", "q", "value", 3, 20)
+Dim product As New UIAutoComplete("productId")
+product.Label = "Product"
+product.Source = "https://app.example.com/api/product-options.xps"
+product.ValueMember = "id"
+product.LabelMember = "name"
+product.RemoteSearch = True
+product.SearchParameter = "q"
+product.ValueParameter = "value"
+product.RemoteSearchMinChars = 3
+product.RemoteSearchMaxResults = 20
+Call form.Add(product)
 ```
 
 The web renderer performs a debounced search after the configured minimum number of characters. The visible label and stored value remain separate. The posted value is validated server-side using the exact-value lookup before it is accepted.
@@ -227,8 +263,11 @@ The web renderer performs a debounced search after the configured minimum number
 For a local provider on WASM, Android or desktop, register a function that receives the current type-ahead text and returns an `XPJsonArray` of option values:
 
 ```xpscript
-Call form.AddAutoCompleteField("product", "Product", "https://unused.local/provider")
-Call form.SetAutoCompleteProvider("product", "FindProducts")
+Dim product As New UIAutoComplete("product")
+product.Label = "Product"
+product.Source = "https://unused.local/provider"
+Call form.Add(product)
+product.OnSearch = FindProducts
 
 Function FindProducts(query As String) As XPJsonArray
     Dim result As New XPJsonArray

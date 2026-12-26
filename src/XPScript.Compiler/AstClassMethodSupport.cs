@@ -12,7 +12,7 @@ internal static class AstClassMethodSupport
     // Managed native families share references; images use their explicit snapshot ownership contract.
     // Other families retain their deferral until their accessor contract is covered.
     private static bool UnsupportedNativeAccessorType(string? name) =>
-        name is not null && name.Trim().ToUpperInvariant() is not ("BYTE" or "BOOLEAN" or "STRING" or "INTEGER" or "LONG" or "SINGLE" or "DOUBLE" or "CURRENCY" or "DATE") &&
+        name is not null && name.Trim().ToUpperInvariant() is not ("BYTE" or "BOOLEAN" or "STRING" or "INTEGER" or "LONG" or "SINGLE" or "DOUBLE" or "CURRENCY" or "DATE" or "DATETIME") &&
         BoundExpressionEmitter.RuntimeObjectType(name ?? "") is not null &&
         !SupportedNativeClassMethodType(name);
 
@@ -20,6 +20,7 @@ internal static class AstClassMethodSupport
         string.Equals(name, "Object", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(name, "Variant", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(name, "Date", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(name, "DateTime", StringComparison.OrdinalIgnoreCase) ||
         AstImageSupport.IsImage(name) || AstXmlSupport.IsXml(name) || AstCsvSupport.IsCsv(name) ||
         AstSpreadsheetSupport.IsSpreadsheet(name) || AstHttpSupport.IsHttp(name) ||
         new[] { "XPDBSQLite", "XPDbMySql", "XPDbMsSql", "XPDbSupabase", "XPSupabaseDB" }

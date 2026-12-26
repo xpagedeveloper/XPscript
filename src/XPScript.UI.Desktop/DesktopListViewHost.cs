@@ -20,6 +20,8 @@ public sealed record DesktopListRequest(
     bool HasRowAction,
     bool HasOnSelect,
     bool HasOnDoubleClick,
+    bool HasOnClick,
+    bool HasOnRightClick,
     IReadOnlyList<DesktopListAction> RowActions,
     IReadOnlyList<DesktopListColumn> Columns,
     IReadOnlyList<DesktopListRow> Rows);
@@ -44,6 +46,14 @@ public static class DesktopListViewHost
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
+
+    public static bool DispatchPointerEvent(bool hasHandler, bool isRightButton, int selectedIndex, Func<string, string, string>? eventCallback, out string stateJson)
+    {
+        stateJson = string.Empty;
+        if (!hasHandler || selectedIndex < 0 || eventCallback is null) return false;
+        stateJson = eventCallback(isRightButton ? "rightclick" : "click", selectedIndex.ToString(CultureInfo.InvariantCulture));
+        return true;
+    }
 
     public static string ShowDialog(string requestJson) => ShowDialog(requestJson, null);
 
@@ -263,6 +273,24 @@ public static class DesktopListViewHost
             if (!request.HasOnSelect || eventCallback is null || selectedIndex < 0) return;
             ApplyLiveState(eventCallback("select", selectedIndex.ToString(CultureInfo.InvariantCulture)));
         };
+        list.Tapped += (_, _) =>
+        {
+            var selectedIndex = SelectedIndex(list);
+            if (!DispatchPointerEvent(request.HasOnClick, isRightButton: false, selectedIndex, eventCallback, out var stateJson)) return;
+            selectedIndexState = selectedIndex;
+            ApplyLiveState(stateJson);
+        };
+        list.PointerPressed += (_, args) =>
+        {
+            var isRightButton = args.GetCurrentPoint(list).Properties.IsRightButtonPressed;
+            if (!isRightButton) return;
+            if (args.Source is Avalonia.Controls.Control source && FindListItem(source, list) is { } pointedItem)
+                list.SelectedItem = pointedItem;
+            var selectedIndex = SelectedIndex(list);
+            if (!DispatchPointerEvent(request.HasOnRightClick, isRightButton, selectedIndex, eventCallback, out var stateJson)) return;
+            selectedIndexState = selectedIndex;
+            ApplyLiveState(stateJson);
+        };
 
         window = new Window
         {
@@ -314,6 +342,13 @@ public static class DesktopListViewHost
 
     private static int SelectedIndex(ListBox list)
         => list.SelectedItem is ListBoxItem item && item.Tag is int index ? index : -1;
+
+    private static ListBoxItem? FindListItem(Avalonia.Controls.Control source, ListBox list)
+    {
+        for (Avalonia.StyledElement? current = source; current is not null && !ReferenceEquals(current, list); current = current.Parent)
+            if (current is ListBoxItem item) return item;
+        return null;
+    }
 
     private static string GetValue(DesktopListRow row, string name)
         => row.Values.TryGetValue(name, out var value) ? value ?? string.Empty : string.Empty;

@@ -1,0 +1,4 @@
+Sub Main()
+    Dim internalValue As New UIHidden("internalValue")
+    internalValue.Required = True
+End Sub

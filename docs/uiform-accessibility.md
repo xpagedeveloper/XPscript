@@ -6,7 +6,7 @@ Field properties: `AccessibleName`, `AccessibleDescription`, `AccessibleHelpText
 
 Field function: `Focus()`.
 
-Form API: `InitialFocus`, `FocusedField`, `Focus(name)`, `FocusFirst()`, `FocusFirstInvalid()`, `FocusNext()`, `FocusPrevious()`, `ValidationErrors`, `HasValidationErrors`, `SetValidationError`, `ClearValidationError`, `GetValidationErrors`, `ValidationSummary`, `FocusFirstError`, `AnnounceValidationErrors`, and `Announce(message[, priority])`.
+Form API: `InitialFocus`, `FocusedField`, `Focus(name)`, `FocusFirst()`, `FocusFirstInvalid()`, `FocusNext()`, `FocusPrevious()`, `ValidationErrors`, `HasValidationErrors`, `GetValidationErrors`, `ValidationSummary`, `FocusFirstError`, `AnnounceValidationErrors`, and `Announce(message[, priority])`. Manual errors belong to a field: `field.SetValidationError(message)` and `field.ClearValidationError()`.
 
 Desktop maps metadata to Avalonia Automation properties, native focus/tab navigation and `DataValidationErrors`.
 

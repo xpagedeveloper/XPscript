@@ -1,0 +1,7 @@
+Sub Main()
+    Dim separator As New UISeparator("line")
+    separator.OnClick = "HandleClick"
+End Sub
+
+Sub HandleClick()
+End Sub

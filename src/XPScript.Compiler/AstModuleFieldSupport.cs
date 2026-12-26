@@ -17,7 +17,7 @@ internal static class AstModuleFieldSupport
                     ? Symbol.HasTypedStorage ? Symbol.Type == typeof(string) ? "string.Empty" : "default!" : "null"
                     : Symbol.TypedInitializerLiteral ?? (Symbol.Type == typeof(string) ? "string.Empty" : Symbol.HasTypedStorage ? "default" : "null");
                 return Symbol.HasTypedStorage
-                    ? $"    public static {BoundMethodEmitter.CSharpType(Symbol.SemanticType ?? XpTypeSymbol.FromClr(Symbol.Type))} {Symbol.Name} = {initializer};"
+                    ? $"    public static {BoundMethodEmitter.SemanticStorageType(new LocalSymbol(Symbol.Name, Symbol.Type, Symbol.SemanticType), BoundMethodEmitter.CSharpType(Symbol.SemanticType ?? XpTypeSymbol.FromClr(Symbol.Type)))} {Symbol.Name} = {initializer};"
                     : $"    public static dynamic {Symbol.Name} = {initializer};";
             }
         }
@@ -37,7 +37,7 @@ internal static class AstModuleFieldSupport
                 : AstNotesRuntimeSurfaceSupport.IsTypedLocalType(typeName)
                     ? XpTypeSymbol.User(typeName)
                 : declaredType?.SemanticType
-                        ?? (typeName.Equals("Date", StringComparison.OrdinalIgnoreCase) ? XpTypeSymbol.User("Date") : null);
+                        ?? (typeName.Equals("Date", StringComparison.OrdinalIgnoreCase) || typeName.Equals("DateTime", StringComparison.OrdinalIgnoreCase) ? XpTypeSymbol.User("Date") : null);
                 var initializer = field.Initializer;
                 var isNumeric = TryGetNumericValue(initializer, out var numericValue);
                 var stringValue = initializer is LiteralExpressionSyntax { LiteralToken.Kind: SyntaxKind.StringToken, Value: string text }

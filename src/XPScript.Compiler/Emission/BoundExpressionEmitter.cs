@@ -64,6 +64,10 @@ public sealed class BoundExpressionEmitter
         BoundMemberAccessExpression member when AstApplicationSupport.PropertyTarget(member.Receiver.SemanticType.Name, member.Name) is { } appTarget => appTarget,
         BoundMemberAccessExpression member when AstApplicationSupport.RuntimeType(member.Receiver.SemanticType.Name) is { } appType =>
             $"(({appType})({Emit(member.Receiver)})).{AstApplicationSupport.MemberName(member.Receiver.SemanticType.Name, member.Name)}",
+        BoundMemberAccessExpression member when member.Receiver.SemanticType.Name.Equals("UICarousel", StringComparison.OrdinalIgnoreCase) && member.Name.Equals("Source", StringComparison.OrdinalIgnoreCase) =>
+            $"((XPScriptUIField)({Emit(member.Receiver)})).CarouselImages",
+        BoundMemberAccessExpression member when member.Receiver.SemanticType.Name.Equals("UIImage", StringComparison.OrdinalIgnoreCase) && member.Name.Equals("Source", StringComparison.OrdinalIgnoreCase) =>
+            $"((XPScriptUIField)({Emit(member.Receiver)})).ImageSource",
         BoundMemberAccessExpression member when AstImageSupport.IsImage(member.Receiver.SemanticType.Name) =>
             $"{(member.Receiver is BoundNameExpression { Symbol: TypeSymbol } ? "XPImage" : $"((XPImage)({Emit(member.Receiver)}))")}.{AstImageSupport.MemberName(member.Name)}",
         BoundMemberAccessExpression member when AstHttpSupport.RuntimeType(member.Receiver.SemanticType.Name) is { } httpType =>
@@ -106,8 +110,14 @@ public sealed class BoundExpressionEmitter
             $"XPScriptSpreadsheetFactory.Create({string.Join(", ", @new.Arguments.Select(Emit))})",
         BoundNewExpression @new when @new.SemanticType.Name.Equals("UIForm", StringComparison.OrdinalIgnoreCase) =>
             $"XPScriptUI.CreateForm({string.Join(", ", @new.Arguments.Select(Emit))})",
-        BoundNewExpression @new when @new.SemanticType.Name.Equals("UIListView", StringComparison.OrdinalIgnoreCase) =>
-            $"XPScriptUIList.CreateListView({string.Join(", ", @new.Arguments.Select(Emit))})",
+        BoundNewExpression @new when AstUiFormSupport.ComponentKinds.TryGetValue(@new.SemanticType.Name, out var uiKind) =>
+            $"XPScriptUIComponentFactory.CreateField({Emit(@new.Arguments[0])}, \"{uiKind}\")",
+        BoundNewExpression @new when @new.SemanticType.Name.Equals("UIButton", StringComparison.OrdinalIgnoreCase) =>
+            $"XPScriptUIComponentFactory.CreateButton({Emit(@new.Arguments[0])})",
+        BoundNewExpression @new when @new.SemanticType.Name.Equals("UIGrid", StringComparison.OrdinalIgnoreCase) =>
+            $"XPScriptUIComponentFactory.CreateGrid({Emit(@new.Arguments[0])})",
+        BoundNewExpression @new when AstUiFormSupport.RuntimeType(@new.SemanticType.Name) is { } uiType =>
+            $"XPScriptUIComponentFactory.Create(\"{@new.SemanticType.Name}\", {string.Join(", ", @new.Arguments.Select(Emit))})",
         BoundNewExpression @new when @new.SemanticType.Name.Equals("NetworkTools", StringComparison.OrdinalIgnoreCase) =>
             "XPScriptNetworkToolsFactory.Create()",
         BoundNewExpression @new when @new.SemanticType.Name.Equals("XPHttpDbSupabase", StringComparison.OrdinalIgnoreCase) =>
@@ -195,6 +205,10 @@ public sealed class BoundExpressionEmitter
         "XPAITOOL" => "XPScriptAiTool",
         "XPAITOOLFUNCTION" => "XPScriptAiToolFunction",
         "XPAITOOLCALL" => "XPScriptAiToolCall",
+        "UICOMPONENT" => "XPScriptUIComponent",
+        "UIFORMGRID" => "XPScriptUIGrid",
+        "UIFORMTAB" => "XPScriptUITab",
+        "UIEVENTOBJECT" => "XPScriptUIFormEvent",
         "PATH" => "XpPath",
         _ => null
     });

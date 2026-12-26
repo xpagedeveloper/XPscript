@@ -208,9 +208,11 @@ Dim form As New UIForm("Customer")
 Dim result As String
 
 Call form.BindData(data)
-Call form.AddTextField("name", "Name")
-Call form.AddEmailField("email", "Email")
-Call form.SetRequired("name", True)
+Dim name As New UIText("name")
+Dim email As New UIEmail("email")
+Call form.Add(name)
+Call form.Add(email)
+name.Required = True
 
 result = form.ShowDialog()
 ```
@@ -218,14 +220,21 @@ result = form.ShowDialog()
 12-column layout:
 
 ```xpscript
-Dim grid As Variant
-
-Set grid = form.AddGridColumns(12)
-Call grid.SetFieldPosition("name", 6)
-Call grid.SetFieldPosition("email", 6)
+Dim grid As UIGrid
+Set grid = form.AddGrid("main", 12)
+Dim name As New UIText("name")
+Dim email As New UIEmail("email")
+Call grid.Add(name)
+Call grid.Add(email)
+name.Position.Row = 1
+name.Position.Column = 1
+name.Position.ColumnSpan = 6
+email.Position.Row = 1
+email.Position.Column = 7
+email.Position.ColumnSpan = 6
 ```
 
-Common fields include `AddTextField`, `AddTextArea`, `AddNumberField`, `AddCheckBox`, `AddDateField`, `AddSelect`, `AddRadioGroup`, `AddListBox` and `AddMultiListBox`.
+Construct controls with their concrete types, such as `UIText`, `UINumber`, `UICheckBox`, `UIDate`, `UIComboBox`, `UIRadioButton` and `UIListBox`, then attach them with `form.Add(component)` or `grid.Add(component)`. See [UIForm](uiform.md#component-identity-and-hierarchy).
 
 ## Desktop UI
 
@@ -303,8 +312,9 @@ Sub Index()
     Dim result As String
 
     Call form.BindData(data)
-    Call form.AddTextField("name", "Name")
-    Call form.SetRequired("name", True)
+    Dim name As New UIText("name")
+    Call form.Add(name)
+    name.Required = True
 
     result = form.ShowDialog()
 
@@ -326,7 +336,8 @@ Entry point:
 
 Sub Main()
     Dim form As New UIForm("Browser app")
-    Call form.AddTextField("name", "Name")
+    Dim name As New UIText("name")
+    Call form.Add(name)
     Call form.ShowDialog()
 End Sub
 ```

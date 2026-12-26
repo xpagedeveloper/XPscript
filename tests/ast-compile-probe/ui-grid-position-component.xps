@@ -1,0 +1,19 @@
+Public CurrentGrid As Variant
+Public CurrentField As Variant
+
+Sub Main()
+    Dim form As New UIForm("Grid position")
+    Dim grid As New UIGrid("layout")
+    Dim field As New UIComboBox("choice")
+    field.Label = "Choice"
+    If Not form.Add(grid) Then Error 5, "Could not add grid"
+    If Not grid.Add(field) Then Error 5, "Could not add field"
+    field.Position.Row = 1
+    field.Position.Column = 1
+    field.Position.ColumnSpan = 2
+    grid.Position.Row = 2
+    grid.Position.Column = 1
+    grid.Position.ColumnSpan = 2
+    Set CurrentGrid = grid
+    Set CurrentField = field
+End Sub

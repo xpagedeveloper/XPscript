@@ -1,0 +1,64 @@
+Public CurrentForm As Variant
+Public ChoiceEventType As String
+Public ButtonEventType As String
+Public KeyEventType As String
+Public KeyEventKey As String
+Public KeyEventCode As String
+Public KeyEventAlt As String
+Public KeyEventCtrl As String
+Public KeyEventShift As String
+Public KeyEventMeta As String
+Public ListEventType As String
+Public ListEventId As String
+Public MediaEventType As String
+Public NoArgEventCount As Integer
+
+Sub Main()
+    Dim form As New UIForm("Event names")
+    Dim choice As New UIComboBox("choice")
+    Dim button As New UIButton("button")
+    Dim list As New UIListView("list")
+    Dim audio As New UIAudio("audio")
+    Call choice.AddOption("One")
+    choice.OnChange = ChoiceChanged
+    button.OnClick = ButtonClicked
+    button.OnDoubleClick = NoArgumentHandler
+    button.OnKeyDown = KeyPressed
+    list.OnClick = ListClicked
+    audio.OnError = MediaFailed
+    Call form.Add(choice)
+    Call form.Add(button)
+    Call form.Add(list)
+    Call form.Add(audio)
+    Set CurrentForm = form
+End Sub
+
+Sub ChoiceChanged(evt As UIEventObject)
+    ChoiceEventType = evt.EventType
+End Sub
+
+Sub ButtonClicked(evt As UIEventObject)
+    ButtonEventType = evt.EventType
+End Sub
+
+Sub KeyPressed(evt As UIEventObject)
+    KeyEventType = evt.EventType
+    KeyEventKey = evt.EventValue.Get("key")
+    KeyEventCode = evt.EventValue.Get("code")
+    KeyEventAlt = CStr(evt.EventValue.Get("altKey"))
+    KeyEventCtrl = CStr(evt.EventValue.Get("ctrlKey"))
+    KeyEventShift = CStr(evt.EventValue.Get("shiftKey"))
+    KeyEventMeta = CStr(evt.EventValue.Get("metaKey"))
+End Sub
+
+Sub ListClicked(evt As UIEventObject)
+    ListEventType = evt.EventType
+    ListEventId = evt.EventId
+End Sub
+
+Sub NoArgumentHandler()
+    NoArgEventCount = NoArgEventCount + 1
+End Sub
+Sub MediaFailed(evt As UIEventObject)
+    MediaEventType = evt.EventType
+End Sub

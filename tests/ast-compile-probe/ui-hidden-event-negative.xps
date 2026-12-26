@@ -1,0 +1,7 @@
+Sub Main()
+    Dim hidden As New UIHidden("internalValue")
+    hidden.OnChange = HandleHiddenChange
+End Sub
+
+Sub HandleHiddenChange()
+End Sub

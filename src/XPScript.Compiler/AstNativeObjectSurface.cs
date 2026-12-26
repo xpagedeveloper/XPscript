@@ -14,6 +14,7 @@ internal static class AstNativeObjectSurface
 
     internal static XpTypeSymbol SemanticType(string type, Func<string, string> languageType) => type.TrimEnd('?') switch
     {
+        "XPImage[]" => XpTypeSymbol.ArrayOf(XpTypeSymbol.User("XPImage")),
         "object" or "byte[]" => XpTypeSymbol.Variant,
         "int" or "long" => XpTypeSymbol.FromClr(typeof(long)),
         "double" or "float" => XpTypeSymbol.FromClr(typeof(double)),

@@ -1,0 +1,7 @@
+Sub Main()
+    Dim image As New UIImage("logo")
+    image.OnPlay = "PlayHandler"
+End Sub
+
+Sub PlayHandler()
+End Sub

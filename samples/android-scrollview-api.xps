@@ -1,6 +1,8 @@
 Sub Main()
     Dim form As New UIForm("Android ScrollView API")
-    Dim scroll = form.AddScrollView("content", "Content")
+    Dim scroll As New UIScrollView("content")
+    scroll.Label = "Content"
+    Call form.Add(scroll)
     Call Application.Debug.Info("ANDROID-SCROLLVIEW-NAME=" & scroll.Name)
     Call Application.Debug.Info("ANDROID-SCROLLVIEW-STATE=ready")
     Print "ANDROID-SCROLLVIEW-API=ready"

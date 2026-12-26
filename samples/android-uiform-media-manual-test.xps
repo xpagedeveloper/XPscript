@@ -1,35 +1,43 @@
 ' XPScript Android UIForm media manual test
 ' Run on an API 30 emulator or a physical Android device with network access.
 
+Public gVideo As UIVideo
+Public gAudio As UIAudio
+
 Sub Main()
     Dim form As New UIForm("Android Media Manual Test")
-    Dim video As Variant
-    Dim audio As Variant
+    Dim video As New UIVideo("video")
+    Dim audio As New UIAudio("audio")
+    Dim videoPlayButton As New UIButton("videoPlay")
+    Dim videoPauseButton As New UIButton("videoPause")
+    Dim videoStopButton As New UIButton("videoStop")
+    Dim audioPlayButton As New UIButton("audioPlay")
+    Dim audioPauseButton As New UIButton("audioPause")
+    Dim audioStopButton As New UIButton("audioStop")
+    Dim finishButton As New UIButton("finish")
+    Set gVideo = video
+    Set gAudio = audio
 
     Call Application.Debug.Info("MEDIA TEST STARTUP: PASS")
     Call Application.Debug.Info("MEDIA TEST INSTRUCTION: Allow network access, press each media button, rotate the device and background/restore the app.")
 
-    video = form.AddVideo("video", "Video")
+    Call form.Add(video)
     video.Source = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4"
     video.AutoPlay = True
-    Call form.SetOnPlay("video", "VideoPlaybackStarted")
-    Call form.SetOnError("video", "VideoPlaybackError")
-    audio = form.AddAudio("audio", "Audio")
+    Call form.Add(audio)
     audio.Source = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"
     audio.Volume = 0.75
     audio.AutoPlay = True
-    Call form.SetOnPlay("audio", "AudioPlaybackStarted")
-    Call form.SetOnError("audio", "AudioPlaybackError")
     audio.Loop = False
     audio.AutoPlay = False
 
-    Call form.AddButtonCallback("videoPlay", "Video Play", "VideoPlay")
-    Call form.AddButtonCallback("videoPause", "Video Pause", "VideoPause")
-    Call form.AddButtonCallback("videoStop", "Video Stop", "VideoStop")
-    Call form.AddButtonCallback("audioPlay", "Audio Play", "AudioPlay")
-    Call form.AddButtonCallback("audioPause", "Audio Pause", "AudioPause")
-    Call form.AddButtonCallback("audioStop", "Audio Stop", "AudioStop")
-    Call form.AddButtonCallback("finish", "Finish", "FinishMediaTest")
+    videoPlayButton.Label = "Video Play": videoPlayButton.OnClick = VideoPlay: Call form.Add(videoPlayButton)
+    videoPauseButton.Label = "Video Pause": videoPauseButton.OnClick = VideoPause: Call form.Add(videoPauseButton)
+    videoStopButton.Label = "Video Stop": videoStopButton.OnClick = VideoStop: Call form.Add(videoStopButton)
+    audioPlayButton.Label = "Audio Play": audioPlayButton.OnClick = AudioPlay: Call form.Add(audioPlayButton)
+    audioPauseButton.Label = "Audio Pause": audioPauseButton.OnClick = AudioPause: Call form.Add(audioPauseButton)
+    audioStopButton.Label = "Audio Stop": audioStopButton.OnClick = AudioStop: Call form.Add(audioStopButton)
+    finishButton.Label = "Finish": finishButton.OnClick = FinishMediaTest: Call form.Add(finishButton)
 
     Call Application.Debug.Info("MEDIA TEST SOURCES: PASS")
     Call Application.Debug.Info("MEDIA TEST VIDEO SOURCE=" & video.Source)
@@ -38,52 +46,52 @@ Sub Main()
     Call Application.Debug.Info("MEDIA TEST COMPLETE: inspect MEDIA TEST and XPSCRIPT lines in logcat")
 End Sub
 
-Sub VideoPlaybackStarted(evt As Variant, contextName As String)
+Sub VideoPlaybackStarted(evt As UIEventObject)
     Call Application.Debug.Info("MEDIA TEST VIDEO PLAYBACK: PASS")
 End Sub
 
-Sub VideoPlaybackError(evt As Variant, contextName As String)
+Sub VideoPlaybackError(evt As UIEventObject)
     Call Application.Debug.Info("MEDIA TEST VIDEO PLAYBACK: ERROR")
 End Sub
 
-Sub AudioPlaybackStarted(evt As Variant, contextName As String)
+Sub AudioPlaybackStarted(evt As UIEventObject)
     Call Application.Debug.Info("MEDIA TEST AUDIO PLAYBACK: PASS")
 End Sub
 
-Sub AudioPlaybackError(evt As Variant, contextName As String)
+Sub AudioPlaybackError(evt As UIEventObject)
     Call Application.Debug.Info("MEDIA TEST AUDIO PLAYBACK: ERROR")
 End Sub
 
-Sub VideoPlay(evt As Variant, contextName As String)
-    Call evt.Form.PlayMedia("video")
+Sub VideoPlay(evt As UIEventObject)
+    Call gVideo.Play()
     Call Application.Debug.Info("MEDIA TEST VIDEO PLAY REQUEST: PASS")
 End Sub
 
-Sub VideoPause(evt As Variant, contextName As String)
-    Call evt.Form.PauseMedia("video")
+Sub VideoPause(evt As UIEventObject)
+    Call gVideo.Pause()
     Call Application.Debug.Info("MEDIA TEST VIDEO PAUSE REQUEST: PASS")
 End Sub
 
-Sub VideoStop(evt As Variant, contextName As String)
-    Call evt.Form.StopMedia("video")
+Sub VideoStop(evt As UIEventObject)
+    Call gVideo.Pause()
     Call Application.Debug.Info("MEDIA TEST VIDEO STOP REQUEST: PASS")
 End Sub
 
-Sub AudioPlay(evt As Variant, contextName As String)
-    Call evt.Form.PlayMedia("audio")
+Sub AudioPlay(evt As UIEventObject)
+    Call gAudio.Play()
     Call Application.Debug.Info("MEDIA TEST AUDIO PLAY REQUEST: PASS")
 End Sub
 
-Sub AudioPause(evt As Variant, contextName As String)
-    Call evt.Form.PauseMedia("audio")
+Sub AudioPause(evt As UIEventObject)
+    Call gAudio.Pause()
     Call Application.Debug.Info("MEDIA TEST AUDIO PAUSE REQUEST: PASS")
 End Sub
 
-Sub AudioStop(evt As Variant, contextName As String)
-    Call evt.Form.StopMedia("audio")
+Sub AudioStop(evt As UIEventObject)
+    Call gAudio.Pause()
     Call Application.Debug.Info("MEDIA TEST AUDIO STOP REQUEST: PASS")
 End Sub
 
-Sub FinishMediaTest(evt As Variant, contextName As String)
+Sub FinishMediaTest(evt As UIEventObject)
     Call Application.Debug.Info("MEDIA TEST FINISH REQUEST: PASS")
 End Sub

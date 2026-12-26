@@ -62,6 +62,14 @@ internal sealed class UIFormDesktopLayoutMetadataPostProcessor
             webViewUserAgent = field.WebViewUserAgent,
             webViewBackground = field.WebViewBackground,
             regexPattern = field.RegexPattern,
+            dateMinimum = field.DateMinimum?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            dateMaximum = field.DateMaximum?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            timeMinimum = field.TimeMinimum?.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+            timeMaximum = field.TimeMaximum?.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+            dateTimeMinimum = field.DateTimeMinimum?.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+            dateTimeMaximum = field.DateTimeMaximum?.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+            monthMinimum = field.MonthMinimum?.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
+            monthMaximum = field.MonthMaximum?.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
             schemaValidationError = form.GetValidationError(field.Name),
             """);
 

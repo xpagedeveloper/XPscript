@@ -157,6 +157,15 @@ public static partial class BrowserFormHost
         if (string.IsNullOrWhiteSpace(eventToken) || eventToken.Length > MaxEventTokenLength)
             throw new ArgumentException("Browser UI event token is invalid.", nameof(eventToken));
         if (!(eventToken.StartsWith("change:", StringComparison.OrdinalIgnoreCase) ||
+              eventToken.StartsWith("search:", StringComparison.OrdinalIgnoreCase) ||
+              eventToken.StartsWith("click:", StringComparison.OrdinalIgnoreCase) ||
+              eventToken.StartsWith("doubleclick:", StringComparison.OrdinalIgnoreCase) ||
+              eventToken.StartsWith("rightclick:", StringComparison.OrdinalIgnoreCase) ||
+              eventToken.StartsWith("focus:", StringComparison.OrdinalIgnoreCase) ||
+              eventToken.StartsWith("blur:", StringComparison.OrdinalIgnoreCase) ||
+              eventToken.StartsWith("keydown:", StringComparison.OrdinalIgnoreCase) ||
+              eventToken.StartsWith("keyup:", StringComparison.OrdinalIgnoreCase) ||
+              eventToken.StartsWith("selection:", StringComparison.OrdinalIgnoreCase) ||
               eventToken.StartsWith("button:", StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Browser UI event type is unsupported.", nameof(eventToken));
         if (submittedValue is null || submittedValue.Length > MaxEventPayloadLength)

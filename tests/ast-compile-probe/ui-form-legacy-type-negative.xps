@@ -1,0 +1,5 @@
+Option Declare
+
+Sub Main()
+    Dim oldField As UIFormField
+End Sub

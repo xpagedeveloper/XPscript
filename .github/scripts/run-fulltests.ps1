@@ -4,6 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$isWindowsHost = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)
 $fullTestOutputRoot = if (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEST_OUTPUT_ROOT)) {
   [System.IO.Path]::GetFullPath($env:XPSCRIPT_TEST_OUTPUT_ROOT)
 } elseif (-not [string]::IsNullOrWhiteSpace($env:XPSCRIPT_TEMP_ROOT)) {
@@ -25,17 +26,19 @@ New-Item -ItemType Directory -Force -Path $env:XDG_DATA_HOME,$env:DOTNET_BUNDLE_
 $compilerDll = (Resolve-Path './src/XPScript.Compiler/bin/Release/net10.0/xpscriptc.dll').Path
 New-Item -ItemType Directory -Force -Path $fullTestOutputRoot | Out-Null
 $runtimeTimeoutMilliseconds = 50000
-$compileTimeoutMilliseconds = if ($IsWindows) { 180000 } else { 60000 }
+$compileTimeoutMilliseconds = if ($isWindowsHost) { 180000 } else { 60000 }
 
 function Invoke-Bounded([string] $fileName, [string[]] $arguments, [int] $timeoutMilliseconds, [string] $label) {
-  $stdoutPath = [System.IO.Path]::GetTempFileName()
-  $stderrPath = [System.IO.Path]::GetTempFileName()
-  $p = $null
+  $p = [System.Diagnostics.Process]::new()
   try {
     $startedAt = [DateTimeOffset]::UtcNow
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
     Write-Host "FULLTEST_PROCESS_START label=$label timeout_ms=$timeoutMilliseconds utc=$($startedAt.ToString('O'))"
-    $argumentList = ($arguments | ForEach-Object {
+    $startInfo = [System.Diagnostics.ProcessStartInfo]::new($fileName)
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.Arguments = ($arguments | ForEach-Object {
       $argument = [string]$_
       if (!$argument.Length -or $argument -match '[\s"]') {
         '"' + [regex]::Replace($argument, '(\\*)("|$)', {
@@ -45,13 +48,16 @@ function Invoke-Bounded([string] $fileName, [string[]] $arguments, [int] $timeou
         }) + '"'
       } else { $argument }
     }) -join ' '
-    $p = Start-Process -FilePath $fileName -ArgumentList $argumentList -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath -NoNewWindow -PassThru
+    $p.StartInfo = $startInfo
+    [void]$p.Start()
+    $stdoutTask = $p.StandardOutput.ReadToEndAsync()
+    $stderrTask = $p.StandardError.ReadToEndAsync()
     Write-Host "FULLTEST_PROCESS_PID label=$label pid=$($p.Id)"
     $lastProgress = ''
     $nextProgressMilliseconds = 30000
     while (-not $p.HasExited -and $timer.ElapsedMilliseconds -lt $timeoutMilliseconds) {
       if ($timer.ElapsedMilliseconds -ge $nextProgressMilliseconds) {
-        $recent = (Get-Content -LiteralPath $stdoutPath,$stderrPath -Tail 6 -ErrorAction SilentlyContinue) -join "`n"
+        $recent = @($stdoutTask.IsCompleted, $stderrTask.IsCompleted) -join ','
         if ($recent -and $recent -ne $lastProgress) {
           Write-Host "FULLTEST_PROCESS_PROGRESS pid=$($p.Id) elapsed_ms=$($timer.ElapsedMilliseconds)"
           Write-Host $recent
@@ -66,21 +72,22 @@ function Invoke-Bounded([string] $fileName, [string[]] $arguments, [int] $timeou
       Write-Host "FULLTEST_PROCESS_TIMEOUT label=$label pid=$($p.Id) elapsed_ms=$($timer.ElapsedMilliseconds)"
       try { $p.Kill($true) } catch { Write-Warning "Failed to kill ${label}: $_" }
       [void] $p.WaitForExit(10000)
-      Get-Content -LiteralPath $stdoutPath,$stderrPath -Tail 100 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+      try { Write-Host $stdoutTask.GetAwaiter().GetResult() } catch { }
+      try { Write-Host $stderrTask.GetAwaiter().GetResult() } catch { }
       # ErrorActionPreference is Stop: report only after terminating the child.
       Write-Error "FULLTEST_TIMEOUT: $label (pid=$($p.Id))" -ErrorAction Continue
       exit 124
     }
     $p.WaitForExit()
     $timer.Stop()
-    Write-Host "FULLTEST_PROCESS_EXIT label=$label pid=$($p.Id) exit_code=$($p.ExitCode) elapsed_ms=$($timer.ElapsedMilliseconds)"
-    $stdout = Get-Content -LiteralPath $stdoutPath -Raw -ErrorAction SilentlyContinue
-    $stderr = Get-Content -LiteralPath $stderrPath -Raw -ErrorAction SilentlyContinue
+    $exitCode = $p.ExitCode
+    Write-Host "FULLTEST_PROCESS_EXIT label=$label pid=$($p.Id) exit_code=$exitCode elapsed_ms=$($timer.ElapsedMilliseconds)"
+    $stdout = $stdoutTask.GetAwaiter().GetResult()
+    $stderr = $stderrTask.GetAwaiter().GetResult()
     if ($stdout) { Write-Host $stdout.TrimEnd() }; if ($stderr) { Write-Host $stderr.TrimEnd() }
-    return [pscustomobject]@{ ExitCode = $p.ExitCode; Output = $stdout + $stderr }
+    return [pscustomobject]@{ ExitCode = $exitCode; Output = $stdout + $stderr }
   } finally {
-    Remove-Item -LiteralPath $stdoutPath,$stderrPath -Force -ErrorAction SilentlyContinue
-    if ($p) { $p.Dispose() }
+    $p.Dispose()
   }
 }
 function Compile-Xps([string] $source, [string] $name) {
@@ -110,7 +117,7 @@ function Expect-XpsFailure([string] $name, [string[]] $arguments, [string] $labe
   }
 }
 function Should-Run([string] $name) {
-  if ($name -eq 'notes' -and ($env:GITHUB_ACTIONS -eq 'true' -or -not $IsWindows)) { return $false }
+  if ($name -eq 'notes' -and ($env:GITHUB_ACTIONS -eq 'true' -or -not $isWindowsHost)) { return $false }
   return $Suite -eq 'all' -or $Suite -eq $name
 }
 function Should-RunRuntimeSection([string] $section) {
@@ -135,10 +142,8 @@ function Test-ArchiveReadOnlyBzip2 {
 if (Should-RunRuntimeSection 'spreadsheet') {
   $baselineRef = $env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF
   if ([string]::IsNullOrWhiteSpace($baselineRef)) {
-    $runtimeRunnerProbe = Invoke-Bounded 'pwsh' @('-NoProfile','-Command', '$baselineRef = $env:XPSCRIPT_SPREADSHEET_REFERENCE_BASELINE_REF; if ((-not [string]::IsNullOrWhiteSpace($baselineRef)) -or -not [string]::IsNullOrWhiteSpace($env:TEST_BASELINE_REF)) { throw "Unexpected baseline value: $baselineRef" }; "FULLTEST_RUNNER_SPREADSHEET_BASELINE_SKIPPED=OK"') 30000 'FullTest runner optional Spreadsheet baseline guard'
-    if ($runtimeRunnerProbe.ExitCode -ne 0 -or $runtimeRunnerProbe.Output -notmatch 'FULLTEST_RUNNER_SPREADSHEET_BASELINE_SKIPPED=OK') {
-      throw "FullTest runner optional Spreadsheet baseline guard failed.`n$($runtimeRunnerProbe.Output)"
-    }
+    if (-not [string]::IsNullOrWhiteSpace($env:TEST_BASELINE_REF)) { throw "Unexpected TEST_BASELINE_REF value: $($env:TEST_BASELINE_REF)" }
+    Write-Host 'FULLTEST_RUNNER_SPREADSHEET_BASELINE_SKIPPED=OK'
     Write-Host 'AST_SPREADSHEET_PINNED_REFERENCE_PARITY_SKIPPED=BASELINE_NOT_CONFIGURED'
   } else {
     Write-Host 'BEGIN FullTest runner configured Spreadsheet baseline guard'
@@ -361,6 +366,13 @@ if ($runLanguageRuntime) {
   if ($emptyStatementDiagnostic.ExitCode -ne 0 -or $emptyStatementDiagnostic.TimedOut -or $emptyStatementDiagnostic.Output -notmatch 'MCP_FOCUSED_DIAGNOSTIC_OK fixture=colon-empty-statement-error') { throw "Empty statement CLI/MCP diagnostic parity failed (tests/ast-compile-probe/colon-empty-statement-error.xps).`n$($emptyStatementDiagnostic.Output)" }
   Write-Host 'END EMPTY_STATEMENT_CLI_MCP_DIAGNOSTIC'
   Write-Host 'END scalar module initializer type diagnostic'
+  Write-Host 'BEGIN AST UIListView component row event runtime regression'
+  $uiListViewEvents = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--ui-list-view-events-only','--debug') $compileTimeoutMilliseconds 'UIListView component construction, grid attachment, selection and click/double-click/right-click dispatch'
+  if ($uiListViewEvents.ExitCode -ne 0 -or $uiListViewEvents.TimedOut -or $uiListViewEvents.Output -notmatch 'AST_UI_OPTIONS_CLEAR_OK' -or $uiListViewEvents.Output -notmatch 'AST_UI_LISTVIEW_SELECTION_DATA_SYNC_OK' -or $uiListViewEvents.Output -notmatch 'AST_UI_LISTVIEW_FOCUS_KEY_EVENTS_OK' -or $uiListViewEvents.Output -notmatch 'AST_UI_LIST_VIEW_EVENT_DISPATCH_OK' -or $uiListViewEvents.Output -notmatch 'AST_UI_SERVER_LISTVIEW_POINTER_ROUTE_OK') { throw "UIListView component event regression failed (tests/ast-compile-probe/ui-list-view-event-dispatch.xps).`n$($uiListViewEvents.Output)" }
+  $uiListViewCatalog = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--ui-listview-catalog-only','--debug') $compileTimeoutMilliseconds 'UIListView supported IntelliSense event catalog'
+  if ($uiListViewCatalog.ExitCode -ne 0 -or $uiListViewCatalog.TimedOut -or $uiListViewCatalog.Output -notmatch 'AST_UI_LISTVIEW_EVENT_CATALOG_OK') { throw "UIListView compiler symbol catalog or strict AST applicability mismatch (src/XPScript.Compiler/AstUiFormSupport.cs, CompilerSymbolCatalog.cs).`n$($uiListViewCatalog.Output)" }
+  Write-Host 'END AST UIListView component row event runtime regression'
+
   Write-Host 'BEGIN AST Exit Do nearest-loop runtime regression'
   $exitDo = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--exit-do-runtime-only') $compileTimeoutMilliseconds 'AST Exit Do nested-loop and error-flow regression'
   if ($exitDo.ExitCode -ne 0 -or $exitDo.Output -notmatch 'AST_EXIT_DO_RUNTIME_OK exit-do' -or
@@ -655,10 +667,10 @@ if ((Should-RunRuntimeSection 'spreadsheet') -and -not [string]::IsNullOrWhiteSp
 }
 
 Write-Host "FULLTEST_SUITE=$Suite"
-if (($env:GITHUB_ACTIONS -eq 'true' -or -not $IsWindows) -and ($Suite -eq 'all' -or $Suite -eq 'notes')) {
+if (($env:GITHUB_ACTIONS -eq 'true' -or -not $isWindowsHost) -and ($Suite -eq 'all' -or $Suite -eq 'notes')) {
   Write-Host 'NOTES_FULLTEST_SKIPPED=LOCAL_WINDOWS_ONLY'
 }
-if ($Suite -eq 'notes' -and -not $IsWindows -and $env:GITHUB_ACTIONS -ne 'true') {
+if ($Suite -eq 'notes' -and -not $isWindowsHost -and $env:GITHUB_ACTIONS -ne 'true') {
   throw 'Notes FullTest is local Windows-only.'
 }
 
@@ -795,7 +807,7 @@ if ((Should-Run 'language' -and $Suite -notin @('language-runtime','language-dia
     $variantForAllArray = Run-Xps ./tests/ast-compile-probe/variant-forall-array.xps variant-forall-array
     if ($variantForAllArray.Output -notmatch '(?m)^VARIANT_FORALL_OK\r?$') { throw "AST Variant ForAll array CLI runtime failed.`n$($variantForAllArray.Output)" }
     Write-Host 'END Variant ForAll array runtime regression'
-    if ($IsWindows) {
+    if ($isWindowsHost) {
       Write-Host 'BEGIN AST ByRef focused regression matrix'
       $byrefFocused = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ast-compile-probe/run-ast-byref-cross-platform.ps1') 600000 'AST ByRef focused regression'
       if ($byrefFocused.ExitCode -ne 0 -or $byrefFocused.TimedOut -or $byrefFocused.Output -notmatch 'AST_CLI_CHECKPOINT=byref-cross-platform-complete') { throw "AST ByRef focused regression failed: $($byrefFocused.Output)" }
@@ -1013,7 +1025,7 @@ if ((Should-Run 'notes') -and $Suite -ne 'language-runtime') {
     if ($r.ExitCode -ne 0) { exit $r.ExitCode }
   }
   $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesRichTextDiagnostic/NotesRichTextDiagnostic.csproj','-c','Release','-p:BuildInParallel=false','--','./samples/notes-database-query-access-runtime-test.xps',(Join-Path $fullTestOutputRoot 'notes-query-access')) $compileTimeoutMilliseconds 'Notes QueryAccess surface'; if ($r.ExitCode -ne 0) { exit $r.ExitCode }
-  if ($IsWindows) { $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj','-c','Release','-p:BuildInParallel=false','--','NotesSession','NotesDocument','NotesDatabase','NotesDXLImporter','NotesDXLExporter') $compileTimeoutMilliseconds 'Notes surface audit'; if ($r.ExitCode -ne 0) { exit $r.ExitCode } }
+  if ($isWindowsHost) { $r = Invoke-Bounded 'dotnet' @('run','--project','./tests/NotesFullRuntimeSurfaceAudit/NotesFullRuntimeSurfaceAudit.csproj','-c','Release','-p:BuildInParallel=false','--','NotesSession','NotesDocument','NotesDatabase','NotesDXLImporter','NotesDXLExporter') $compileTimeoutMilliseconds 'Notes surface audit'; if ($r.ExitCode -ne 0) { exit $r.ExitCode } }
   Write-Host 'NOTES_FULLTEST: passed'
 }
 
@@ -1022,7 +1034,7 @@ if (Should-RunRuntimeSection 'core') {
   Write-Host 'FULLTEST_CHECKPOINT=api-property-smoke-start'
   $apiPropertyOutput = Join-Path $fullTestOutputRoot ('api-property-smoke-' + [Guid]::NewGuid().ToString('N'))
   $apiPropertySmoke = Invoke-Bounded 'pwsh' @('-NoProfile','-File','./tests/ApiSurfaceAudit/run-api-surface-audit.ps1','-PropertySmokeOnly','-PropertySmokeOutputRoot',$apiPropertyOutput) 900000 'focused runtime API property smoke across 11 families'
-  if ($apiPropertySmoke.ExitCode -ne 0 -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_SUMMARY passed=12 total=12' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=xpimage' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=network-tools' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=notes-domino' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=http-database-integrations marker=domino=12\+supabase=7' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=ui-form-and-list marker=UIFORM_UILISTVIEW_XPJSON_COMBINED=OK rows=2 selection=1 removal=1 columns=2\s+fields=6 controls=5') { throw "Focused runtime API property smoke failed.`n$($apiPropertySmoke.Output)" }
+  if ($apiPropertySmoke.ExitCode -ne 0 -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_SUMMARY passed=12 total=12' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=xpimage' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=network-tools' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=notes-domino' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=http-database-integrations marker=domino=12\+supabase=7' -or $apiPropertySmoke.Output -notmatch 'API_PROPERTY_SMOKE_OK family=ui-form-and-list marker=UIFORM_UILISTVIEW_XPJSON_COMBINED=OK rows=2 selection=1 removal=1 columns=2 fields=6 controls=5') { throw "Focused runtime API property smoke failed.`n$($apiPropertySmoke.Output)" }
   Write-Host 'FULLTEST_CHECKPOINT=api-property-smoke-complete'
   Write-Host 'FULLTEST_CHECKPOINT=api-property-family-selector-start'
   $apiPropertyFamilyOutput = Join-Path $fullTestOutputRoot ('api-property-smoke-native-json-' + [Guid]::NewGuid().ToString('N'))
@@ -1097,6 +1109,79 @@ if (Should-RunRuntimeSection 'http') {
 
 if (Should-RunRuntimeSection 'objects') {
   Write-Host 'FULLTEST_CHECKPOINT=runtime-objects-start'
+  $desktopGrid = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--desktop-grid-only','--debug') $compileTimeoutMilliseconds 'Avalonia nested UI grid and UIListView selection interaction'
+  if ($desktopGrid.ExitCode -ne 0 -or $desktopGrid.TimedOut -or $desktopGrid.Output -notmatch 'DESKTOP_GRID_RESTORE_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_LISTVIEW_EVENT_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_AUTOCOMPLETE_PROVIDER_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_PANEL_COMPOSITION_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_CHOICE_GROUP_EVENT_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_CHOICE_STATE_PATCH_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_CHOICE_ENABLED_PATCH_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_MEDIA_EVENT_DOCUMENT_OK') { throw ('Desktop UI grid, panel composition, media events or UIListView regression failed (tests/ast-compile-probe/DesktopGridProbe.cs).' + [Environment]::NewLine + $desktopGrid.Output) }
+  $carouselImages = Run-Xps ./samples/android-carousel-api.xps ui-carousel-images
+  if ($carouselImages.Output -notmatch 'ANDROID-CAROUSEL-API=ready') { throw "Carousel XPImage regression failed (samples/android-carousel-api.xps). $($carouselImages.Output)" }
+  $uiImageSource = Run-Xps ./samples/ui-image-xpimage-source.xps ui-image-xpimage-source
+  if ($uiImageSource.Output -notmatch 'UI_IMAGE_XPIMAGE_SOURCE_OK') { throw "UIImage XPImage source regression failed (samples/ui-image-xpimage-source.xps). $($uiImageSource.Output)" }
+  $uiImageRuntime = Get-Content -LiteralPath './src/XPScript.Compiler/UIExtensionRuntimeSource.cs' -Raw
+  $uiImageCompiler = Get-Content -LiteralPath './src/XPScript.Compiler/AstCompiler.cs' -Raw
+  $uiImageBridge = Get-Content -LiteralPath './src/XPScript.Compiler/UIExtensionDesktopRuntimeSource.cs' -Raw
+  $uiImageBrowserHost = Get-Content -LiteralPath './src/XPScript.UI.Browser/BrowserRichMediaHost.cs' -Raw
+  $uiImageCatalog = Get-Content -LiteralPath './src/XPScript.Compiler/AstUiFormSupport.cs' -Raw
+  if ($uiImageRuntime -notmatch 'static partial void EncodeImageSource\(object\? value, ref string\? source\)' -or
+      $uiImageRuntime -notmatch 'if \(source is null\) EncodeImageSource\(value, ref source\)' -or
+      $uiImageCompiler -notmatch 'if \(value is XPImage image\)' -or
+      $uiImageCompiler -notmatch 'source = "data:image/png;base64," \+ Convert.ToBase64String\(image.ToBytes\("png"\)\)' -or
+      $uiImageCatalog -notmatch 'new AstNativeObjectSurface\.Member\("UIImage", "Source", "object"' -or
+      $uiImageBridge -notmatch 'imageSource = field\.ImageSource' -or
+      $uiImageBrowserHost -notmatch 'Read\(field, "imageSource"\)') {
+    throw 'UIImage.Source XPImage encoding or UI renderer transport contract failed.'
+  }
+  Write-Host 'AST_UI_IMAGE_XPIMAGE_SOURCE_SURFACE_OK'
+  $uiWebViewSurface = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/ui-webview-component-surface.xps','-o',(Join-Path $fullTestOutputRoot 'ui-webview-component-surface'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'strict AST UIWebView documented component surface'
+  if ($uiWebViewSurface.ExitCode -ne 0 -or $uiWebViewSurface.TimedOut) { throw "UIWebView documented component surface failed (tests/ast-compile-probe/ui-webview-component-surface.xps).`n$($uiWebViewSurface.Output)" }
+  Write-Host 'AST_UI_WEBVIEW_COMPONENT_SURFACE_OK'
+  $androidListViewState = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--android-listview-source-only') $compileTimeoutMilliseconds 'Android UIListView JSON rows and selection state'
+  if ($androidListViewState.ExitCode -ne 0 -or $androidListViewState.TimedOut -or $androidListViewState.Output -notmatch 'AST_ANDROID_UI_LISTVIEW_STATE_SOURCE_OK') { throw "Android UIListView source contract failed (src/XPScript.UI.Android/AndroidFormHost.cs).`n$($androidListViewState.Output)" }
+  $uiGridColumns = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--ui-grid-columns-component-only') $compileTimeoutMilliseconds 'UI default grid component API migration'
+  if ($uiGridColumns.ExitCode -ne 0 -or $uiGridColumns.TimedOut -or $uiGridColumns.Output -notmatch 'AST_UI_GRID_COLUMNS_COMPONENT_OK' -or $uiGridColumns.Output -notmatch 'AST_UIFORM_LEGACY_GRID_COLUMNS_REJECTED') { throw "UI grid columns component migration failed (tests/ast-compile-probe/ui-grid-columns-component.xps).`n$($uiGridColumns.Output)" }
+  $uiEventSetter = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--ui-event-setter-retired-only') $compileTimeoutMilliseconds 'UIEventObject retired named field setter rejection'
+  if ($uiEventSetter.ExitCode -ne 0 -or $uiEventSetter.TimedOut -or $uiEventSetter.Output -notmatch 'AST_UI_EVENT_SET_FIELD_VALUE_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_LISTVIEW_SET_KEY_FIELD_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UIFORM_ADD_OPTION_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_COMPONENT_ADD_CHILD_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_COMPONENT_ADD_UI_ELEMENT_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_AUTOCOMPLETE_MISSING_HANDLER_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_AUTOCOMPLETE_LEGACY_PROVIDER_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_AUTOCOMPLETE_ON_SEARCH_OK' -or $uiEventSetter.Output -notmatch 'AST_UI_AUTOCOMPLETE_ON_SEARCH_RUNTIME_OK' -or $uiEventSetter.Output -notmatch 'AST_UI_AUTOCOMPLETE_CHANGE_INDEPENDENT_OK' -or $uiEventSetter.Output -notmatch 'AST_UI_DATE_RANGE_STRING_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_DATE_RANGE_WRONG_COMPONENT_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_PASSWORD_OWNER_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_SELECTION_MODE_OWNER_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_LENGTH_OWNER_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_REGEX_OWNER_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_REQUIRED_HIDDEN_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_HIDDEN_EVENT_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_HIDDEN_CLICK_EVENT_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_GRID_EVENT_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_WEBVIEW_EVENT_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_PROGRESS_EVENT_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_CARD_EVENT_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_OPTIONS_OWNER_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_ADD_OPTION_OWNER_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_LISTVIEW_OPTIONS_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_LISTVIEW_ADD_OPTION_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_IMAGE_CHANGE_EVENT_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_SEPARATOR_EVENT_REJECTED' -or $uiEventSetter.Output -notmatch 'AST_UI_IMAGE_READONLY_REJECTED') { throw "Retired named-field or inapplicable UI APIs were accepted or the probe failed.`n$($uiEventSetter.Output)" }
+  $uiComponentConstructAdd = Run-Xps ./samples/ui-component-construct-add.xps ui-component-construct-add
+  if ($uiComponentConstructAdd.Output -notmatch 'UI_COMPONENT_CONSTRUCT_ADD_OK' -or $uiComponentConstructAdd.Output -notmatch 'UI_COMPONENT_PANEL_COMPOSITION_OK' -or $uiComponentConstructAdd.Output -notmatch 'UI_COMPONENT_INSERT_REORDER_OK' -or $uiComponentConstructAdd.Output -notmatch 'UI_COMPONENT_CROSS_PARENT_MOVE_OK' -or $uiComponentConstructAdd.Output -notmatch 'UI_COMPONENT_CROSS_PARENT_INSERT_OK' -or $uiComponentConstructAdd.Output -notmatch 'UI_COMPONENT_POPULATED_GRID_MOVE_OK' -or $uiComponentConstructAdd.Output -notmatch 'UI_COMPONENT_DETACHED_CONTAINER_ATTACH_OK' -or $uiComponentConstructAdd.Output -notmatch 'UI_COMPONENT_DETACHED_CONFLICT_REJECTED_OK' -or $uiComponentConstructAdd.Output -notmatch 'UI_COMPONENT_DETACHED_DUPLICATE_ID_REJECTED_OK' -or $uiComponentConstructAdd.Output -notmatch 'UI_COMPONENT_DETACHED_OWNER_REJECTED_OK') { throw "UI component construction, panel composition or component move regression failed (samples/ui-component-construct-add.xps).`n$($uiComponentConstructAdd.Output)" }
+  $uiEventTypeNormalization = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--ui-event-dispatch-only','--debug') $compileTimeoutMilliseconds 'UIEventObject event type normalization'
+  if ($uiEventTypeNormalization.ExitCode -ne 0 -or $uiEventTypeNormalization.TimedOut -or $uiEventTypeNormalization.Output -notmatch 'AST_UI_EVENT_NOARG_HANDLER_OK' -or $uiEventTypeNormalization.Output -notmatch 'AST_UI_EVENT_TYPE_NORMALIZATION_OK' -or $uiEventTypeNormalization.Output -notmatch 'AST_UI_KEYBOARD_MODIFIER_PAYLOAD_OK') { throw "UIEventObject event type normalization failed (tests/ast-compile-probe/ui-event-type-normalization.xps).`n$($uiEventTypeNormalization.Output)" }
+  $uiRegexPattern = Run-Xps ./samples/ui-form-core.xps ui-form-core-regex-pattern
+  if ($uiRegexPattern.Output -notmatch 'REGEX_VALIDATION_CONFIGURED=True') { throw "UIComponent.RegexPattern regression failed (samples/ui-form-core.xps).`n$($uiRegexPattern.Output)" }
+  $uiComponentConstructionSurface = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--uiform-component-construction-only') $compileTimeoutMilliseconds 'UI component-first API and retired UIFormField regression'
+  if ($uiComponentConstructionSurface.ExitCode -ne 0 -or $uiComponentConstructionSurface.TimedOut -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORMFIELD_LEGACY_TYPE_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_LEGACY_REGEX_VALIDATION_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_LEGACY_SET_LENGTH_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_LEGACY_SET_REQUIRED_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_LISTVIEW_STANDALONE_DIALOG_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_LISTVIEW_RUNTIME_SURFACE_MATCH_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_CHILDREN_ARRAY_TYPE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_CAROUSEL_XPIMAGE_SOURCE_FIXTURE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_IMAGE_XPIMAGE_SOURCE_SURFACE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_JSON_SELECTED_VALUES_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_VALUES_ALIAS_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_PREBOUND_VALUE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_REBOUND_VALUES_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_TEXT_JSON_PERSISTENCE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_SCALAR_JSON_PERSISTENCE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_DATETIME_JSON_PERSISTENCE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_OPTIONS_LIFECYCLE_RECONCILIATION_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_ADD_OPTION_RECONCILIATION_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_ADD_OPTION_DUPLICATE_STABLE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_OPTIONS_REPLACEMENT_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_COMPONENT_CONSTRUCTION_OK') { throw "UI component-first API regression failed (tests/ast-compile-probe/ui-form-legacy-type-negative.xps).`n$($uiComponentConstructionSurface.Output)" }
+  $uiGridEnabledInheritance = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--ui-grid-enabled-source-only') $compileTimeoutMilliseconds 'UI grid inherited enabled-state regression'
+  if ($uiGridEnabledInheritance.ExitCode -ne 0 -or $uiGridEnabledInheritance.TimedOut -or $uiGridEnabledInheritance.Output -notmatch 'AST_UI_GRID_ENABLED_INHERITANCE_SOURCE_OK') { throw "UI grid inherited enabled-state regression failed.`n$($uiGridEnabledInheritance.Output)" }
+  $uiGridOwnState = Run-Xps ./tests/ast-compile-probe/ui-grid-enabled-state.xps ui-grid-enabled-own-state
+  if ($uiGridOwnState.Output -notmatch 'UI_GRID_ENABLED_OWN_STATE_OK') { throw "UI grid disabled-state preservation regression failed (tests/ast-compile-probe/ui-grid-enabled-state.xps).`n$($uiGridOwnState.Output)" }
+  $uiGridPositionCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/ui-grid-position-component.xps','-o',(Join-Path $fullTestOutputRoot 'ui-grid-position-component'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'UIGrid component Position regression'
+  if ($uiGridPositionCompile.ExitCode -ne 0 -or $uiGridPositionCompile.TimedOut) { throw "UIGrid component Position regression failed (tests/ast-compile-probe/ui-grid-position-component.xps).`n$($uiGridPositionCompile.Output)" }
+  $uiStructuralElements = Run-Xps ./samples/ui-form-structural-elements.xps ui-form-structural-elements
+  if ($uiStructuralElements.Output -notmatch 'FIELD_COUNT=5') { throw "UI structural element component-position regression failed (samples/ui-form-structural-elements.xps).`n$($uiStructuralElements.Output)" }
+  foreach ($uiComponentSource in @('./samples/ui-form-core.xps','./samples/ui-form-additional-fields.xps','./samples/ui-form-listboxes.xps','./samples/ui-form-radio-hidden.xps','./samples/ui-form-datetime-range.xps','./samples/ui-showcase-desktop.xps','./samples/ui-form-dirty-tracking.xps','./samples/ui-form-actions.xps','./samples/customer-form.xps','./samples/android-uiform-expanded-test.xps','./samples/android-slider-api.xps','./samples/android-switch-api.xps','./samples/android-progress-activity-api.xps','./samples/android-scrollview-api.xps','./samples/android-card-panel-api.xps','./samples/android-icon-api.xps','./samples/android-audio-api.xps','./samples/android-video-api.xps','./samples/android-listview-api.xps','./samples/android-uiform-camera-preview.xps','./samples/ui-list-view-core.xps','./samples/ui-list-view-events.xps','./samples/ui-list-view-web.xps','./samples/ui-list-view-desktop.xps')) {
+    $uiComponentName = [IO.Path]::GetFileNameWithoutExtension($uiComponentSource)
+    $uiComponentCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$uiComponentSource,'-o',(Join-Path $fullTestOutputRoot "ui-component-$uiComponentName"),'--runtime=false','--debug') $compileTimeoutMilliseconds "UI component-first compile $uiComponentSource"
+    if ($uiComponentCompile.ExitCode -ne 0 -or $uiComponentCompile.TimedOut) { throw "UI component-first sample failed to compile ($uiComponentSource).`n$($uiComponentCompile.Output)" }
+  }
+  foreach ($uiLayoutSource in @('./samples/ui-layout-reactive.xps')) {
+    $uiLayoutName = [IO.Path]::GetFileNameWithoutExtension($uiLayoutSource)
+    $uiLayoutCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$uiLayoutSource,'-o',(Join-Path $fullTestOutputRoot "ui-layout-$uiLayoutName"),'--runtime=false','--debug') $compileTimeoutMilliseconds "UI component Position/reactive API compile $uiLayoutSource"
+    if ($uiLayoutCompile.ExitCode -ne 0 -or $uiLayoutCompile.TimedOut) { throw "UI component Position/reactive API failed to compile ($uiLayoutSource).`n$($uiLayoutCompile.Output)" }
+  }
+  foreach ($uiComponentSource in @('./samples/browser-wasm-uiform.xps','./demo/browser-wasm/customer-form.xps','./samples/ui-form-structural-web.xps','./samples/android-uiform-controls-api.xps')) {
+    $uiComponentName = [IO.Path]::GetFileNameWithoutExtension($uiComponentSource)
+    $uiComponentCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$uiComponentSource,'-o',(Join-Path $fullTestOutputRoot "ui-component-$uiComponentName"),'--runtime=false','--debug') $compileTimeoutMilliseconds "UI component-first compile $uiComponentSource"
+    if ($uiComponentCompile.ExitCode -ne 0 -or $uiComponentCompile.TimedOut) { throw "UI component-first sample failed to compile ($uiComponentSource).`n$($uiComponentCompile.Output)" }
+  }
+  $uiChoiceComponents = Run-Xps ./samples/ui-form-password-select.xps ui-form-password-select
+  if ($uiChoiceComponents.Output -notmatch 'COUNTRY=SE' -or $uiChoiceComponents.Output -notmatch 'FIELD_COUNT=2') { throw "UI component-owned choice options regression failed (samples/ui-form-password-select.xps).`n$($uiChoiceComponents.Output)" }
+  $uiFileComponent = Run-Xps ./samples/ui-form-additional-fields.xps ui-form-file-component
+  if ($uiFileComponent.Output -notmatch 'UIFORM_ADDITIONAL_FIELDS=OK') { throw "UIFile component options regression failed (samples/ui-form-additional-fields.xps).`n$($uiFileComponent.Output)" }
+  $uiLookupComponents = Run-Xps ./samples/ui-form-lookup-fields.xps ui-form-lookup-components
+  if ($uiLookupComponents.Output -notmatch 'UIFORM_LOOKUP_FIELDS=OK') { throw "UILookup/UIAutoComplete component source and members regression failed (samples/ui-form-lookup-fields.xps).`n$($uiLookupComponents.Output)" }
+  $uiComponentEventOutput = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--ui-component-events-only') $compileTimeoutMilliseconds 'UI component event dispatch probe'
+  if ($uiComponentEventOutput.ExitCode -ne 0 -or $uiComponentEventOutput.TimedOut -or $uiComponentEventOutput.Output -notmatch 'AST_UI_LIST_VIEW_EVENT_DISPATCH_OK' -or $uiComponentEventOutput.Output -notmatch 'AST_UI_CHOICE_ONCHANGE_EVENT_OK' -or $uiComponentEventOutput.Output -notmatch 'AST_UI_CHOICE_GROUP_EVENT_VALUES_OK' -or $uiComponentEventOutput.Output -notmatch 'AST_UI_LISTBOX_RADIO_ONCHANGE_OK' -or $uiComponentEventOutput.Output -notmatch 'AST_UI_MEDIA_EVENT_OBJECT_OK' -or $uiComponentEventOutput.Output -notmatch 'AST_UI_FILE_CHANGE_EVENT_REJECTED' -or $uiComponentEventOutput.Output -notmatch 'AST_UI_WEB_READONLY_STATE_OK' -or $uiComponentEventOutput.Output -notmatch 'AST_OBJECT_ROUTES_OK') { throw "UI component event dispatch regression failed (samples/ui-component-construct-add.xps).`n$($uiComponentEventOutput.Output)" }
+  $uiEventApplicability = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--ui-event-applicability-only','--debug') $compileTimeoutMilliseconds 'strict UI event applicability positive matrix'
+  if ($uiEventApplicability.ExitCode -ne 0 -or $uiEventApplicability.TimedOut -or $uiEventApplicability.Output -notmatch 'AST_UI_EVENT_APPLICABILITY_POSITIVE_OK') { throw "Strict UI event applicability matrix failed (tests/ast-compile-probe/ui-event-applicability-positive.xps).`n$($uiEventApplicability.Output)" }
+  $uiDateTimeRanges = Run-Xps ./samples/ui-form-datetime-range.xps ui-form-datetime-range
+  if ($uiDateTimeRanges.Output -notmatch 'MEETING=2026-08-18T18:30:00' -or $uiDateTimeRanges.Output -notmatch 'START_TIME=09:30:00' -or $uiDateTimeRanges.Output -notmatch 'BILLING_MONTH=2026-08' -or $uiDateTimeRanges.Output -notmatch 'FIELD_COUNT=4') { throw "UIForm temporal typed value and range regression failed (samples/ui-form-datetime-range.xps).`n$($uiDateTimeRanges.Output)" }
   $generatedDependencies = Invoke-Bounded 'dotnet' @('run','--project','./tests/GeneratedDependencyProbe/GeneratedDependencyProbe.csproj','-c','Release') 240000 'generated addon packages, native runtime assets and exact license graph'
   if ($generatedDependencies.ExitCode -ne 0 -or $generatedDependencies.Output -notmatch 'GENERATED_DEPENDENCIES_OK') { throw 'Generated addon dependency packaging regression failed.' }
   $imageFixtureDirectory = Join-Path (Resolve-Path $fullTestOutputRoot).Path ('xpimage-' + [Guid]::NewGuid().ToString('N'))
@@ -1104,7 +1189,8 @@ if (Should-RunRuntimeSection 'objects') {
   $imageFixture = Join-Path $imageFixtureDirectory 'xpimage-parity.xps'
   Copy-Item './tests/ast-compile-probe/xpimage-parity.xps' $imageFixture
   $imageParity = Run-Xps $imageFixture xpimage-shared-runtime
-  if ($imageParity.Output.Trim().Replace("`r`n", "`n") -ne "4`n6`n0`n0`n3`n2`nXPIMAGE_PARITY_OK") { throw 'Shared XPImage runtime parity regression did not complete.' }
+  if ($imageParity.Output.Trim().Replace("
+", "`n") -ne "4`n6`n0`n0`n3`n2`nXPIMAGE_PARITY_OK") { throw 'Shared XPImage runtime parity regression did not complete.' }
   $imageSources = Run-Xps ./tests/ast-compile-probe/xpimage-source-loaders.xps xpimage-source-loaders
   if ($imageSources.Output.Trim() -ne 'XPIMAGE_SOURCE_LOADERS_OK') { throw 'XPImage source loading, error state or MIME type regression failed.' }
   $readOnlyImageProperty = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/xpimage-readonly-property-error.xps','-o',(Join-Path $fullTestOutputRoot 'xpimage-readonly-property-error'),'--debug') $compileTimeoutMilliseconds 'XPImage read-only property diagnostic'
@@ -1191,7 +1277,7 @@ if (Should-RunRuntimeSection 'spreadsheet') {
   Compile-Xps ./samples/xpspreadsheet-security-reject.xps xpspreadsheet-security-reject
   foreach ($fixture in @('malformed.xlsx','missing-workbook.xlsx','too-many-parts.xlsx','oversized-part.xlsx')) { Expect-XpsFailure xpspreadsheet-security-reject @((Join-Path $spreadsheetFixtureRoot $fixture)) "XLSX $fixture" }
   foreach ($sample in @('xpspreadsheet-basic','xpspreadsheet-worksheets','xpspreadsheet-ranges','xpspreadsheet-formatting','xpspreadsheet-autofilter','xpspreadsheet-csv-interop')) { Run-Xps "./demo/spreadsheet/$sample.xps" $sample | Out-Null }
-  if (-not $IsWindows) {
+  if (-not $isWindowsHost) {
     $xlsx = Get-ChildItem -Path . -Filter 'xpspreadsheet-basic.xlsx' -File -Recurse | Select-Object -First 1; if ($null -eq $xlsx) { throw 'XPSpreadsheet round-trip did not create expected XLSX.' }
     Add-Type -AssemblyName System.IO.Compression; $zip = [System.IO.Compression.ZipFile]::OpenRead($xlsx.FullName)
     try { $marker = $zip.GetEntry('docProps/custom.xml'); if ($null -eq $marker) { throw 'XPSpreadsheet workbook marker is missing' }; $reader = [System.IO.StreamReader]::new($marker.Open()); try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }; if ($text -notmatch 'XPScriptWorkbookVersion' -or $text -notmatch '>2<') { throw 'XPSpreadsheet workbook marker is invalid.' } } finally { $zip.Dispose() }
@@ -1216,8 +1302,28 @@ if (Should-Run 'platform') {
   if ($webCompilerServerSide.ExitCode -ne 0 -or $webCompilerServerSide.TimedOut -or $webCompilerServerSide.Output -notmatch 'WEB_ROUTE_METADATA_AST=OK' -or $webCompilerServerSide.Output -notmatch 'WEB_SOURCE_TRANSFORMS_AST=OK' -or $webCompilerServerSide.Output -notmatch 'WEB_RECURSION_AST_CYCLE_REJECTED' -or $webCompilerServerSide.Output -notmatch 'WEB_RECURSION_AST_FALSE_POSITIVES_IGNORED' -or $webCompilerServerSide.Output -notmatch 'WEB-COMPILER-SMOKE=OK') { throw "Web compiler ServerSide metadata, AST route projection/transforms or recursion regression failed (tests/WebCompilerSmoke/Program.cs).`n$($webCompilerServerSide.Output)" }
   Write-Host 'END AST ServerSide source directive and web compiler regression'
   Write-Host 'BEGIN Browser-WASM client/server/client Playwright smoke'
+  Write-Host 'BEGIN focused server-rendered UI event Playwright regression'
+  $serverUiSmoke = Invoke-Bounded 'dotnet' @('run','--project','./tests/WebBrowserWasmServerSideBrowserSmoke/WebBrowserWasmServerSideBrowserSmoke.csproj','-c','Release','--','--server-only') 300000 'Server-rendered UI event Playwright smoke'
+  if ($serverUiSmoke.ExitCode -ne 0 -or $serverUiSmoke.TimedOut -or $serverUiSmoke.Output -notmatch 'SERVER_WEB_COMPONENT_EVENT_OK' -or $serverUiSmoke.Output -notmatch 'SERVER_WEB_EVENT_PAYLOADS_OK' -or $serverUiSmoke.Output -notmatch 'SERVER_WEB_BUTTON_NO_SUBMIT_OK' -or $serverUiSmoke.Output -notmatch 'SERVER_WEB_RIGHT_CLICK_CANCEL_OK' -or $serverUiSmoke.Output -notmatch 'SERVER_WEB_LISTVIEW_ROW_EVENTS_OK' -or $serverUiSmoke.Output -notmatch 'SERVER_WEB_SCALAR_CHECKBOX_EVENT_OK' -or $serverUiSmoke.Output -notmatch 'SERVER_WEB_RADIO_EVENT_VALUE_OK' -or $serverUiSmoke.Output -notmatch 'SERVER_WEB_CHECKBOX_GROUP_EVENT_VALUES_OK' -or $serverUiSmoke.Output -notmatch 'SERVER_WEB_CHOICE_STATE_PATCH_OK') { throw "Focused server-rendered web UI event Playwright smoke failed (tests/WebBrowserWasmServerSideBrowserSmoke/Program.cs --server-only).`n$($serverUiSmoke.Output)" }
+  Write-Host 'END focused server-rendered UI event Playwright regression'
+  Write-Host 'BEGIN focused server-rendered UI read-only Playwright regression'
+  $serverUiReadOnlySmoke = Invoke-Bounded 'dotnet' @('run','--project','./tests/WebBrowserWasmServerSideBrowserSmoke/WebBrowserWasmServerSideBrowserSmoke.csproj','-c','Release','--','--readonly-only') 300000 'Server-rendered read-only UI Playwright smoke'
+  if ($serverUiReadOnlySmoke.ExitCode -ne 0 -or $serverUiReadOnlySmoke.TimedOut -or $serverUiReadOnlySmoke.Output -notmatch 'SERVER_WEB_READONLY_CHOICE_OK') { throw "Focused server-rendered UI read-only Playwright smoke failed (tests/WebBrowserWasmServerSideBrowserSmoke/Program.cs --readonly-only).`n$($serverUiReadOnlySmoke.Output)" }
+  Write-Host 'END focused server-rendered UI read-only Playwright regression'
+  Write-Host 'BEGIN focused server-rendered UI OnSearch Playwright regression'
+  $serverUiSearchSmoke = Invoke-Bounded 'dotnet' @('run','--project','./tests/WebBrowserWasmServerSideBrowserSmoke/WebBrowserWasmServerSideBrowserSmoke.csproj','-c','Release','--','--search-only') 300000 'Server-rendered UI OnSearch Playwright smoke'
+  if ($serverUiSearchSmoke.ExitCode -ne 0 -or $serverUiSearchSmoke.TimedOut -or $serverUiSearchSmoke.Output -notmatch 'SERVER_WEB_ON_SEARCH_OPTIONS_OK' -or $serverUiSearchSmoke.Output -notmatch 'SERVER_WEB_ON_SEARCH_ONCHANGE_INDEPENDENT_OK') { throw "Focused server-rendered UI OnSearch Playwright smoke failed (tests/WebBrowserWasmServerSideBrowserSmoke/Program.cs --search-only).`n$($serverUiSearchSmoke.Output)" }
+  Write-Host 'END focused server-rendered UI OnSearch Playwright regression'
+  Write-Host 'BEGIN focused server-rendered UI grid inheritance Playwright regression'
+  $serverUiGridSmoke = Invoke-Bounded 'dotnet' @('run','--project','./tests/WebBrowserWasmServerSideBrowserSmoke/WebBrowserWasmServerSideBrowserSmoke.csproj','-c','Release','--','--grid-only') 300000 'Server-rendered UI grid inheritance Playwright smoke'
+  if ($serverUiGridSmoke.ExitCode -ne 0 -or $serverUiGridSmoke.TimedOut -or $serverUiGridSmoke.Output -notmatch 'SERVER_WEB_GRID_INHERITED_STATE_OK' -or $serverUiGridSmoke.Output -notmatch 'SERVER_WEB_GRID_CHILD_EVENT_OK') { throw "Focused server-rendered UI grid inheritance smoke failed.`n$($serverUiGridSmoke.Output)" }
+  Write-Host 'END focused server-rendered UI grid inheritance Playwright regression'
+  Write-Host 'BEGIN Browser-WASM client UI Playwright smoke'
+  $browserWasmSmoke = Invoke-Bounded 'dotnet' @('run','--project','./tests/WebBrowserWasmBrowserSmoke/WebBrowserWasmBrowserSmoke.csproj','-c','Release') 900000 'Browser-WASM client UI Playwright smoke'
+  if ($browserWasmSmoke.ExitCode -ne 0 -or $browserWasmSmoke.TimedOut -or $browserWasmSmoke.Output -notmatch 'WASM_BROWSER_AUTOCOMPLETE_ON_SEARCH_OK' -or $browserWasmSmoke.Output -notmatch 'WASM_BROWSER_AUTOCOMPLETE_ON_CHANGE_VERIFIED' -or $browserWasmSmoke.Output -notmatch 'WASM_BROWSER_CALLBACK_PRESERVES_MULTISELECT_OK' -or $browserWasmSmoke.Output -notmatch 'WASM_BROWSER_MULTISELECT_ON_CHANGE_VALUES_OK' -or $browserWasmSmoke.Output -notmatch 'WASM_BROWSER_TEXT_OK' -or $browserWasmSmoke.Output -notmatch 'WASM_BROWSER_BUTTON_OK') { throw "Browser-WASM client UI Playwright smoke failed (tests/WebBrowserWasmBrowserSmoke/Program.cs).`n$($browserWasmSmoke.Output)" }
+  Write-Host 'END Browser-WASM client UI Playwright smoke'
   $wasmServerSideSmoke = Invoke-Bounded 'dotnet' @('run','--project','./tests/WebBrowserWasmServerSideBrowserSmoke/WebBrowserWasmServerSideBrowserSmoke.csproj','-c','Release') 900000 'Browser-WASM ServerSide Playwright smoke'
-  if ($wasmServerSideSmoke.ExitCode -ne 0 -or $wasmServerSideSmoke.TimedOut -or $wasmServerSideSmoke.Output -notmatch 'WASM_PLAYWRIGHT_PAGE_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_SERVERSIDE_EVENT_OK') { throw "Browser-WASM client/server/client smoke failed (tests/WebBrowserWasmServerSideBrowserSmoke/Program.cs).`n$($wasmServerSideSmoke.Output)" }
+  if ($wasmServerSideSmoke.ExitCode -ne 0 -or $wasmServerSideSmoke.TimedOut -or $wasmServerSideSmoke.Output -notmatch 'WASM_PLAYWRIGHT_PAGE_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_SERVERSIDE_EVENT_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_BACKEND_PARTIAL_REFRESH_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_LISTVIEW_KEY_FOCUS_EVENTS_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_LISTVIEW_POINTER_EVENT_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_DIRECT_BUTTON_EVENT_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_DIRECT_BUTTON_RIGHT_CLICK_CANCEL_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_FIELD_EVENT_VALUE_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_FIELD_KEY_EVENTS_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_CHOICE_GROUP_EVENT_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_CHOICE_GROUP_EVENT_VALUES_OK' -or $wasmServerSideSmoke.Output -notmatch 'WASM_GRID_CALLBACK_STATE_OK' -or $wasmServerSideSmoke.Output -notmatch 'SERVER_WEB_COMPONENT_EVENT_OK' -or $wasmServerSideSmoke.Output -notmatch 'SERVER_WEB_SCALAR_CHECKBOX_EVENT_OK' -or $wasmServerSideSmoke.Output -notmatch 'SERVER_WEB_RADIO_EVENT_VALUE_OK' -or $wasmServerSideSmoke.Output -notmatch 'SERVER_WEB_CHECKBOX_GROUP_EVENT_VALUES_OK' -or $wasmServerSideSmoke.Output -notmatch 'SERVER_WEB_EVENT_PAYLOADS_OK' -or $wasmServerSideSmoke.Output -notmatch 'SERVER_WEB_BUTTON_NO_SUBMIT_OK' -or $wasmServerSideSmoke.Output -notmatch 'SERVER_WEB_RIGHT_CLICK_CANCEL_OK' -or $wasmServerSideSmoke.Output -notmatch 'SERVER_WEB_LISTVIEW_ROW_EVENTS_OK') { throw "Browser-WASM and server-rendered web UI event Playwright smoke failed (tests/WebBrowserWasmServerSideBrowserSmoke/Program.cs).`n$($wasmServerSideSmoke.Output)" }
   Write-Host 'END Browser-WASM client/server/client Playwright smoke'
   # Android setup performs real installations when run; in CI verify the
   # future-default AST compiler without executing the installer. The legacy
@@ -1229,6 +1335,18 @@ if (Should-Run 'platform') {
   Write-Host 'BEGIN AST Android SDK/JDK-independent backend and property regression'
   $androidCompiler = Invoke-Bounded 'dotnet' @('run','--project','./tests/AndroidCompilerProbe/AndroidCompilerProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'AST Android generated project contract'
   if ($androidCompiler.ExitCode -ne 0 -or $androidCompiler.TimedOut -or $androidCompiler.Output -notmatch 'ANDROID-COMPILER-PROBE=OK') { throw "Android target project contract regression failed (tests/AndroidCompilerProbe/Program.cs).`n$($androidCompiler.Output)" }
+  $androidComponentEvents = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--android-component-events-source-only') $compileTimeoutMilliseconds 'Android UI component event wiring and callback state'
+  if ($androidComponentEvents.ExitCode -ne 0 -or $androidComponentEvents.TimedOut -or $androidComponentEvents.Output -notmatch 'AST_ANDROID_COMPONENT_EVENTS_SOURCE_OK' -or $androidComponentEvents.Output -notmatch 'AST_ANDROID_STANDALONE_LISTVIEW_KEY_EVENTS_OK' -or $androidComponentEvents.Output -notmatch 'AST_ANDROID_COMPONENT_EVENT_PAYLOAD_CONTRACT_OK' -or $androidComponentEvents.Output -notmatch 'AST_ANDROID_KEYBOARD_MODIFIER_SERIALIZER_OK' -or $androidComponentEvents.Output -notmatch 'AST_ANDROID_BUTTON_EVENT_ROUTES_OK' -or $androidComponentEvents.Output -notmatch 'AST_ANDROID_EDITOR_EVENT_ROUTES_OK' -or $androidComponentEvents.Output -notmatch 'AST_ANDROID_AUTOCOMPLETE_SEARCH_ROUTE_OK' -or $androidComponentEvents.Output -notmatch 'AST_ANDROID_CHOICE_TEXT_VALUE_OK' -or $androidComponentEvents.Output -notmatch 'AST_ANDROID_GRID_ANCESTOR_STATE_OK' -or $androidComponentEvents.Output -notmatch 'AST_BROWSER_LISTVIEW_CLICKED_ROW_PAYLOAD_OK' -or $androidComponentEvents.Output -notmatch 'AST_ANDROID_MULTI_CHOICE_CHANGE_CALLBACK_OK' -or $androidComponentEvents.Output -notmatch 'AST_ANDROID_CHANGE_HANDLER_SUPPRESSION_TRUTH_TABLE_OK') { throw "Android or browser UI component event, choice-value and grid-state source contract failed (src/XPScript.Compiler/AndroidUIHostSource.cs, UIExtensionRuntimeSource.cs).`n$($androidComponentEvents.Output)" }
+  if ($isWindowsHost -and (Test-Path "$env:LOCALAPPDATA/Android/Sdk/platforms/android-36.1/android.jar")) {
+    $androidUiBuild = Invoke-Bounded 'dotnet' @('build','./src/XPScript.UI.Android/XPScript.UI.Android.csproj','-c','Release','--no-restore','-p:TargetPlatformVersion=36.1','-p:AndroidApiLevel=36.1') 300000 'Android UIForm host compile against installed API 36.1'
+    if ($androidUiBuild.ExitCode -ne 0 -or $androidUiBuild.TimedOut -or $androidUiBuild.Output -notmatch 'Build succeeded\.') { throw "Android UIForm host build failed (src/XPScript.UI.Android/AndroidFormHost.cs).`n$($androidUiBuild.Output)" }
+    Write-Host 'AST_ANDROID_UIFORM_HOST_BUILD_OK api=36.1'
+    $androidManualUi = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/android-uiform-manual-test.xps','-o',(Join-Path $fullTestOutputRoot 'android-uiform-manual-test-android-x64'),'--runtime=false','--platform','android-x64','--debug') 300000 'Android UIForm manual sample APK build against installed API 36.1'
+    if ($androidManualUi.ExitCode -ne 0 -or $androidManualUi.TimedOut -or $androidManualUi.Output -notmatch 'AST compilation succeeded:' -or $androidManualUi.Output -notmatch 'android-uiform-manual-test-android-x64.*-Signed\.apk') { throw "Android UIForm manual sample failed to compile for Android (samples/android-uiform-manual-test.xps).`n$($androidManualUi.Output)" }
+    Write-Host 'AST_ANDROID_UIFORM_MANUAL_SAMPLE_APK_OK api=36.1'
+  } else {
+    Write-Host 'AST_ANDROID_UIFORM_HOST_BUILD_SKIPPED=API36_PLATFORM_NOT_INSTALLED'
+  }
   Write-Host 'END AST Android SDK/JDK-independent backend and property regression'
   Write-Host 'BEGIN AST desktop and web state scope isolation'
   $stateScopes = Invoke-Bounded 'dotnet' @('run','--project','./tests/StateScopeObjectProbe/StateScopeObjectProbe.csproj','-c','Release') 300000 'AST state scope isolation'

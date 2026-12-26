@@ -4,13 +4,17 @@
 Sub Main()
     Dim form As New UIForm("Color and Month")
     Dim data As New XPJsonObject
+    Dim color As New UIColor("color")
+    Dim month As New UIMonth("month")
 
     Call data.Set("color", "#336699")
     Call data.Set("month", "2026-08")
     Call form.BindData(data)
 
-    Call form.AddColorField("color", "Color")
-    Call form.AddMonthField("month", "Month")
+    color.Label = "Color"
+    month.Label = "Month"
+    Call form.Add(color)
+    Call form.Add(month)
 
     Print "COLOR=" & form.GetFieldValueString("color")
     Print "MONTH=" & form.GetFieldValueString("month")

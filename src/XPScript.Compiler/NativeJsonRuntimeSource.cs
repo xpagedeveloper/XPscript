@@ -267,6 +267,11 @@ internal sealed class XPScriptJsonElement
             _setter?.Invoke(replacement);
         }
     }
+    public object? Get(object? name)
+    {
+        if (Node is not System.Text.Json.Nodes.JsonObject obj) throw new XPScriptRuntimeException(13, "XPJsonElement.Get(name) requires a JSON object element.");
+        return obj.TryGetPropertyValue(XPScriptRuntime.CStr(name), out var value) ? XPScriptNativeJson.FromNode(value) : null;
+    }
     public void Copy(object? source)
     {
         if (source is not XPScriptJsonElement element) throw new XPScriptRuntimeException(13, "Copy requires XPJsonElement.");

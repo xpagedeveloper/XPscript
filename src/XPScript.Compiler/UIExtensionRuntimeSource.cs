@@ -8,7 +8,7 @@ internal static class XPScriptUI
     private static readonly List<XPScriptUIForm> Forms = [];
     private static XPScriptUIForm? ActiveForm;
     internal static bool SingleVisibleFormMode { get; set; }
-    internal static string CurrentBackground => ActiveForm?.Background ?? string.Empty;
+    internal static string CurrentBackground => ActiveForm?.FormBackground ?? string.Empty;
 
     private static XPScriptUIForm Register(XPScriptUIForm form)
     {
@@ -71,11 +71,32 @@ internal abstract class XPScriptUIComponent
     private string _id = string.Empty;
     private XPScriptUIForm? _owner;
     private readonly List<XPScriptUIComponent> _children = [];
+    private bool _added;
+    private bool _enabled = true;
+    private bool _visible = true;
+    private string _tabName = string.Empty;
+    public string OnSearchHandler { get; set; } = string.Empty;
+    private readonly XPScriptUIPosition _position;
 
     protected XPScriptUIComponent(XPScriptUIForm? owner = null, string type = "UIComponent")
     {
         _owner = owner;
         Type = type;
+        _position = new XPScriptUIPosition(this, (row, column, columnSpan, rowSpan) =>
+        {
+            if (this is XPScriptUIGrid grid)
+            {
+                grid.SetPosition(row, column, columnSpan, rowSpan);
+            }
+            else if (this is XPScriptUIField field)
+            {
+                field.LayoutRow = row; field.LayoutColumn = column; field.ColumnSpan = columnSpan; field.RowSpan = rowSpan;
+            }
+            else if (this is XPScriptUIButton button)
+            {
+                button.LayoutRow = row; button.LayoutColumn = column; button.ColumnSpan = columnSpan; button.RowSpan = rowSpan;
+            }
+        });
     }
 
     public string Id
@@ -94,6 +115,19 @@ internal abstract class XPScriptUIComponent
     }
 
     public virtual string Type { get; }
+    public bool Enabled { get => _enabled; set => _enabled = value; }
+    public bool Visible { get => _visible; set => _visible = value; }
+    public string TabName
+    {
+        get => _tabName;
+        set
+        {
+            var tab = XPScriptRuntime.CStr(value).Trim();
+            if (tab.Length > 0 && _owner is not null) tab = _owner.NormalizeTabName(tab);
+            _tabName = tab;
+        }
+    }
+    public XPScriptUIPosition Position => _position;
     public XPScriptUIComponent? Parent { get; internal set; }
     public XPScriptUIComponent[] Children => _children.ToArray();
     public double? Width { get; set; }
@@ -106,7 +140,7 @@ internal abstract class XPScriptUIComponent
     public string Border { get; set; } = string.Empty;
     public string TabPlacement { get; set; } = "Top";
 
-    public void AddChild(object? component)
+    internal void AddChild(object? component)
     {
         if (component is not XPScriptUIComponent child)
             throw new XPScriptRuntimeException(13, "UIForm AddChild requires a UI component.");
@@ -123,12 +157,122 @@ internal abstract class XPScriptUIComponent
         if (!_children.Contains(child)) _children.Add(child);
     }
 
-    public void AddUIElement(object? component) => AddChild(component);
+    public bool Add(object? component)
+    {
+        if (component is not XPScriptUIComponent child || child is XPScriptUIForm || ReferenceEquals(child, this))
+            return false;
+        if (this is XPScriptUIForm form) return form.MoveComponent(child, this, null);
+        if (_owner is not null) return _owner.MoveComponent(child, this, null);
+        return AddDetachedChild(child, null);
+    }
+
+    public bool Insert(object? existingId, object? component)
+    {
+        if (component is not XPScriptUIComponent child || child is XPScriptUIForm || ReferenceEquals(child, this))
+            return false;
+        var anchorId = XPScriptRuntime.CStr(existingId).Trim();
+        var anchor = _children.FirstOrDefault(item => item.Id.Equals(anchorId, StringComparison.OrdinalIgnoreCase));
+        if (anchor is null) return false;
+        if (this is XPScriptUIForm form) return form.MoveComponent(child, this, anchor);
+        if (_owner is not null) return _owner.MoveComponent(child, this, anchor);
+        return AddDetachedChild(child, anchor);
+    }
+
+    private bool AddDetachedChild(XPScriptUIComponent child, XPScriptUIComponent? anchor)
+    {
+        if (_owner is not null || child.Owner is not null || child.IsAdded || anchor is not null && !ReferenceEquals(anchor.Parent, this)) return false;
+        for (var ancestor = this; ancestor is not null; ancestor = ancestor.Parent)
+            if (ReferenceEquals(ancestor, child)) return false;
+        child.Parent?.RemoveChild(child);
+        var index = anchor is null ? _children.Count : _children.IndexOf(anchor) + 1;
+        if (index < 0) return false;
+        _children.Insert(index, child);
+        child.Parent = this;
+        return true;
+    }
 
     internal IReadOnlyList<XPScriptUIComponent> ChildComponents => _children;
+    internal int SiblingIndex => Parent?.IndexOfChild(this) ?? 0;
+    internal bool RemoveChild(XPScriptUIComponent component) => _children.Remove(component);
+    internal int IndexOfChild(XPScriptUIComponent component) => _children.IndexOf(component);
+    internal void InsertChildAt(XPScriptUIComponent component, int index) => _children.Insert(index, component);
 
     internal void AttachOwner(XPScriptUIForm owner) => _owner = owner;
     internal XPScriptUIForm? Owner => _owner;
+    internal bool IsAdded => _added;
+    internal void MarkAdded() => _added = true;
+}
+
+internal static class XPScriptUIComponentFactory
+{
+    public static XPScriptUIField CreateField(object? name, string type)
+    {
+        var value = XPScriptRuntime.CStr(name).Trim();
+        var field = new XPScriptUIField(value, value, type);
+        field.Id = value;
+        return field;
+    }
+
+    public static XPScriptUIField CreateListView(object? name)
+    {
+        var field = CreateField(name, "ListView");
+        field.EnableListView();
+        return field;
+    }
+
+    public static XPScriptUIButton CreateButton(object? name)
+    {
+        var value = XPScriptRuntime.CStr(name).Trim();
+        return new XPScriptUIButton { Id = value, Name = value, Label = value, Handler = string.Empty, Result = value };
+    }
+
+    public static XPScriptUIGrid CreateGrid(object? name)
+    {
+        var value = XPScriptRuntime.CStr(name).Trim();
+        return new XPScriptUIGrid(value);
+    }
+
+    public static XPScriptUIField Create(object? name, string type)
+    {
+        var value = XPScriptRuntime.CStr(name).Trim();
+        return new XPScriptUIField(value, value, type);
+    }
+}
+
+internal sealed class XPScriptUIPosition
+{
+    private readonly XPScriptUIComponent _component;
+    private readonly Action<int, int, int, int> _apply;
+    private int _row;
+    private int _column;
+    private int _columnSpan = 1;
+    private int _rowSpan = 1;
+
+    internal XPScriptUIPosition(XPScriptUIComponent component, Action<int, int, int, int> apply)
+    {
+        _component = component;
+        _apply = apply;
+    }
+
+    public int Row { get => _row; set => Update(value, _column, _columnSpan, _rowSpan); }
+    public int Column { get => _column; set => Update(_row, value, _columnSpan, _rowSpan); }
+    public int ColumnSpan { get => _columnSpan; set => Update(_row, _column, value, _rowSpan); }
+    public int RowSpan { get => _rowSpan; set => Update(_row, _column, _columnSpan, value); }
+
+    internal void Update(int row, int column, int columnSpan, int rowSpan)
+    {
+        if (row < 0 || column < 0 || columnSpan < 1 || rowSpan < 1)
+            throw new XPScriptRuntimeException(5, "UIForm layout row and column cannot be negative, and spans must be greater than zero.");
+        if (column > 0 && _component.Parent is XPScriptUIGrid grid && column + columnSpan - 1 > grid.Columns)
+            throw new XPScriptRuntimeException(5, $"UIForm component position exceeds the parent grid's {grid.Columns} columns.");
+        if (column > 0 && _component.Parent is XPScriptUIForm form && column + columnSpan - 1 > form.GridColumns)
+            throw new XPScriptRuntimeException(5, $"UIForm component position exceeds the form grid's {form.GridColumns} columns.");
+        if (row > 0 && column > 0) _apply(row, column, columnSpan, rowSpan);
+        _row = row;
+        _column = column;
+        _columnSpan = columnSpan;
+        _rowSpan = rowSpan;
+    }
 }
 
 internal sealed class XPScriptUIFieldRegion : XPScriptUIComponent
@@ -143,21 +287,201 @@ internal sealed class XPScriptUIFieldRegion : XPScriptUIComponent
     public string Name { get; }
     public string RegionId { get; }
 
-    public void AddUIElement(object? component)
+    public bool Add(object? component)
     {
-        AddChild(component);
-        if (component is XPScriptUIField field) field.RegionId = RegionId;
+        if (component is not XPScriptUIComponent child || !base.Add(child)) return false;
+        if (child is XPScriptUIField field) field.RegionId = RegionId;
+        return true;
     }
 }
 
-internal sealed class XPScriptUIField : XPScriptUIComponent
+internal sealed class XPScriptUIGrid : XPScriptUIComponent
 {
-    private readonly XPScriptUIForm _owner;
-    private readonly string _controlType;
+    private XPScriptUIForm? _form;
+    private readonly int _columns;
+    private readonly string _name;
+    private int _row = 1;
+    private int _usedColumns;
+
+    internal XPScriptUIGrid(string name) : base(null, "Grid")
+    {
+        _columns = 1;
+        _name = name;
+        Id = name;
+    }
+    internal XPScriptUIGrid(XPScriptUIForm form, int columns, string name = "") : this(name)
+    {
+        _form = form;
+        _columns = columns;
+        AttachOwner(form);
+    }
+
+    public int Columns => _columns;
+    public string Name => _name;
+    public int Row { get; private set; }
+    public int Column { get; private set; }
+    public int ColumnSpan { get; private set; } = 1;
+    public int RowSpan { get; private set; } = 1;
+    internal void SetPosition(int row, int column, int columnSpan, int rowSpan)
+    {
+        Row = row;
+        Column = column;
+        ColumnSpan = columnSpan;
+        RowSpan = rowSpan;
+    }
+    public new bool Visible { get => base.Visible; set => base.Visible = value; }
+    public new bool Enabled { get => base.Enabled; set => base.Enabled = value; }
+    internal void AttachTo(XPScriptUIForm form)
+    {
+        if (_form is not null && !ReferenceEquals(_form, form)) throw new XPScriptRuntimeException(5, "UIGrid already belongs to another form.");
+        _form = form;
+        AttachOwner(form);
+        if (TabName.Length > 0) TabName = form.NormalizeTabName(TabName);
+        if (_name.Length > 0) form.RegisterGrid(_name, this);
+    }
+    public new XPScriptUIPosition Position => base.Position;
+    public bool Add(object? component) => component is XPScriptUIComponent item && _form?.MoveComponent(item, this, null) == true;
+    public bool Insert(object? existingId, object? component)
+    {
+        if (component is not XPScriptUIComponent item) return false;
+        var id = XPScriptRuntime.CStr(existingId).Trim();
+        var anchor = ChildComponents.FirstOrDefault(child => child.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        return anchor is not null && _form?.MoveComponent(item, this, anchor) == true;
+    }
+    public void AddNewRow() { if (_usedColumns == 0) return; _row++; _usedColumns = 0; }
+}
+
+internal sealed partial class XPScriptUIField : XPScriptUIComponent
+{
+    internal sealed record ChoiceOption(string Text, string Value);
+    private XPScriptUIForm? _owner;
+    private string _controlType;
+    private string _fieldName;
+    private readonly List<ChoiceOption> _options = [];
+    public List<XPScriptUIRemoteOption> RemoteOptions { get; } = [];
+    private string _accept = string.Empty;
+    private long _maxFileBytes = 8L * 1024 * 1024;
+    private bool _multiple;
+    public string Accept
+    {
+        get => _accept;
+        set
+        {
+            EnsureFileField();
+            _accept = (value ?? string.Empty).Trim();
+        }
+    }
+    public long MaxFileBytes
+    {
+        get => _maxFileBytes;
+        set
+        {
+            EnsureFileField();
+            if (value < 1 || value > 64L * 1024 * 1024) throw new XPScriptRuntimeException(5, "UIForm file size limit must be between 1 byte and 64 MiB.");
+            _maxFileBytes = value;
+        }
+    }
+    public bool Multiple
+    {
+        get => _multiple;
+        set { EnsureFileField(); _multiple = value; }
+    }
+    public void SetFileOptions(object? accept, object? maxBytes, object? multiple)
+    {
+        EnsureFileField();
+        Accept = XPScriptRuntime.CStr(accept);
+        MaxFileBytes = XPScriptRuntime.CLng(maxBytes);
+        Multiple = Convert.ToBoolean(multiple, System.Globalization.CultureInfo.CurrentCulture);
+    }
+    private void EnsureFileField()
+    {
+        if (_controlType != "FileField") throw new XPScriptRuntimeException(5, "File options are only supported for UIFile components.");
+    }
+    public string CurrencyCode { get; set; } = string.Empty;
+    public string DataSourceUrl { get; set; } = string.Empty;
+    private string _valueMember = "value";
+    private string _labelMember = "label";
+    private string _searchParameter = "q";
+    private string _valueParameter = "value";
+    private int _remoteSearchMinChars = 2;
+    private int _remoteSearchMaxResults = 25;
+    public bool RemoteSearch
+    {
+        get => _remoteSearch;
+        set { EnsureLookupControl("RemoteSearch"); _remoteSearch = value; }
+    }
+    private bool _remoteSearch;
+    public string SearchParameter
+    {
+        get => _searchParameter;
+        set { EnsureLookupControl("SearchParameter"); _searchParameter = ValidateParameterName(value, "search parameter"); }
+    }
+    public string ValueParameter
+    {
+        get => _valueParameter;
+        set { EnsureLookupControl("ValueParameter"); _valueParameter = ValidateParameterName(value, "value parameter"); }
+    }
+    public int RemoteSearchMinChars
+    {
+        get => _remoteSearchMinChars;
+        set { EnsureLookupControl("RemoteSearchMinChars"); _remoteSearchMinChars = ValidateBoundedInt(value, 0, 20, "minimum search length"); }
+    }
+    public int RemoteSearchMaxResults
+    {
+        get => _remoteSearchMaxResults;
+        set { EnsureLookupControl("RemoteSearchMaxResults"); _remoteSearchMaxResults = ValidateBoundedInt(value, 1, 200, "maximum search results"); }
+    }
+    public string ValueMember
+    {
+        get => _valueMember;
+        set { EnsureLookupControl("ValueMember"); _valueMember = ValidateMemberName(value, "value member"); }
+    }
+    public string LabelMember
+    {
+        get => _labelMember;
+        set { EnsureLookupControl("LabelMember"); _labelMember = ValidateMemberName(value, "label member"); }
+    }
+    private void EnsureLookupControl(string property)
+    {
+        if (_controlType is not ("LookupField" or "AutoCompleteField"))
+            throw new XPScriptRuntimeException(5, $"{property} is only supported for UILookup and UIAutoComplete components.");
+    }
+    private static string ValidateParameterName(string? value, string label)
+    {
+        var result = (value ?? string.Empty).Trim();
+        if (result.Length == 0 || result.Length > 128 || !result.All(ch => char.IsLetterOrDigit(ch) || ch == '_' || ch == '-'))
+            throw new XPScriptRuntimeException(5, $"UI remote-search {label} is invalid.");
+        return result;
+    }
+    private static string ValidateMemberName(string? value, string label)
+    {
+        var result = (value ?? string.Empty).Trim();
+        if (result.Length == 0 || result.Length > 128 || !char.IsLetter(result[0]) && result[0] != '_' || !result.All(ch => char.IsLetterOrDigit(ch) || ch == '_'))
+            throw new XPScriptRuntimeException(5, $"UI lookup {label} is invalid.");
+        return result;
+    }
+    private static int ValidateBoundedInt(int value, int minimum, int maximum, string label)
+    {
+        if (value < minimum || value > maximum)
+            throw new XPScriptRuntimeException(5, $"UI remote-search {label} must be between {minimum} and {maximum}.");
+        return value;
+    }
+    private XPScriptJsonArray _listRows = XPScriptNativeJson.CreateArray();
+    private readonly List<int> _selectedListRows = [];
+    private bool _listMultiSelect;
+    private readonly List<(string Name, string Label)> _listColumns = [];
+    private string _listKeyField = string.Empty;
+    private bool _listSortable = true;
+    private bool _listFilterEnabled = true;
+    private bool _listViewEnabled;
+    private string _onClickHandler;
+    private string _onDoubleClickHandler;
+    private string _onRightClickHandler;
     private string _webViewSource = "about:blank";
     private string _webViewHtml = string.Empty;
     private string _webViewUserAgent = string.Empty;
     private string _webViewBackground = string.Empty;
+    private bool _password;
     private string _mediaSource = string.Empty;
     private long _mediaPosition;
     private long _mediaDuration;
@@ -175,69 +499,716 @@ internal sealed class XPScriptUIField : XPScriptUIComponent
     private string _youTubeVideoId = string.Empty;
     private bool _runOnLoad;
 
-    internal XPScriptUIField(XPScriptUIForm owner, string name, string label, string type)
-        : base(owner, type)
+    internal XPScriptUIField(string name, string label, string type)
+        : base(null, type)
     {
-        _owner = owner;
-        Name = name;
+        _fieldName = name;
+        Name = NormalizeFieldName(name);
         Label = label;
         _controlType = type;
     }
 
-    public string Name { get; }
+    private static string NormalizeFieldName(string value)
+    {
+        var normalized = (value ?? string.Empty).Trim();
+        if (normalized.Length is < 1 or > 128 || normalized.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '_' or '-')))
+            throw new XPScriptRuntimeException(5, "UIForm field name is invalid.");
+        return normalized;
+    }
+
+    private static string NormalizeRegionId(object? value)
+    {
+        var region = XPScriptRuntime.CStr(value).Trim();
+        if (region.Length is < 1 or > 128 || region.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '_' or '-')))
+            throw new XPScriptRuntimeException(5, "UIForm region ID must contain between 1 and 128 valid characters.");
+        return region;
+    }
+
+    internal void AttachTo(XPScriptUIForm owner)
+    {
+        if (_owner is not null && !ReferenceEquals(_owner, owner))
+            throw new XPScriptRuntimeException(5, "UIForm field already belongs to another form.");
+        _owner = owner;
+        AttachOwner(owner);
+        if (_tabName.Length > 0) _tabName = owner.NormalizeTabName(_tabName);
+        owner.ReconcileFieldChoiceValue(this);
+    }
+
+    public string Name
+    {
+        get => _fieldName;
+        set
+        {
+            var normalized = NormalizeFieldName(XPScriptRuntime.CStr(value));
+            if (IsAdded && !normalized.Equals(_fieldName, StringComparison.OrdinalIgnoreCase))
+                throw new XPScriptRuntimeException(5, "UIForm field name cannot be changed after it is added.");
+            if (_owner is not null && _owner.HasFieldName(normalized, this))
+                throw new XPScriptRuntimeException(5, $"UIForm field '{normalized}' already exists.");
+            _fieldName = normalized;
+        }
+    }
+    internal XPScriptJsonArray ListRows => _listRows;
+    internal int[] ListSelection => _selectedListRows.ToArray();
+    internal IReadOnlyList<(string Name, string Label)> ListColumns => _listColumns;
+    public void BindData(object? rows) => Data = rows!;
+    public object Data
+    {
+        get => _listRows;
+        set
+        {
+            if (Type != "ListView" && !_listViewEnabled) throw new XPScriptRuntimeException(5, "Data is only supported for UIListView.");
+            _listRows = value switch
+            {
+                XPScriptJsonArray rows => rows,
+                XPScriptJsonDocument document when document.Root.AsArray() is XPScriptJsonArray rows => rows,
+                _ => throw new XPScriptRuntimeException(13, "UIListView.Data requires a JsonArray or a JsonDocument with an array root.")
+            };
+            _selectedListRows.Clear();
+            PersistListSelection();
+        }
+    }
+    public bool MultiSelect
+    {
+        get => _listMultiSelect;
+        set
+        {
+            if (Type != "ListView" && !_listViewEnabled) throw new XPScriptRuntimeException(5, "MultiSelect is only supported for UIListView.");
+            _listMultiSelect = value;
+            if (!value && _selectedListRows.Count > 1) _selectedListRows.RemoveRange(1, _selectedListRows.Count - 1);
+            PersistListSelection();
+        }
+    }
+    public int SelectedCount => _selectedListRows.Count;
+    public int RowCount => _listRows.Count;
+    public int ColumnCount => _listColumns.Count;
+    public int SelectedIndex => _selectedListRows.Count == 0 ? -1 : _selectedListRows[0];
+    public string KeyField { get => _listKeyField; set => _listKeyField = (value ?? string.Empty).Trim(); }
+    public bool Sortable { get => _listSortable; set => _listSortable = value; }
+    public bool FilterEnabled { get => _listFilterEnabled; set => _listFilterEnabled = value; }
+    public string OnClick { get => _onClickHandler ?? OnClickHandler; set { _onClickHandler = value ?? string.Empty; OnClickHandler = _onClickHandler; } }
+    public string OnDoubleClick { get => _onDoubleClickHandler ?? OnDoubleClickHandler; set { _onDoubleClickHandler = value ?? string.Empty; OnDoubleClickHandler = _onDoubleClickHandler; } }
+    public string OnRightClick { get => _onRightClickHandler ?? OnRightClickHandler; set { _onRightClickHandler = value ?? string.Empty; OnRightClickHandler = _onRightClickHandler; } }
+    public string OnFocus { get => OnFocusHandler; set => OnFocusHandler = value ?? string.Empty; }
+    public string OnBlur { get => OnBlurHandler; set => OnBlurHandler = value ?? string.Empty; }
+    public string OnKeyDown { get => OnKeyDownHandler; set => OnKeyDownHandler = value ?? string.Empty; }
+    public string OnKeyUp { get => OnKeyUpHandler; set => OnKeyUpHandler = value ?? string.Empty; }
+    public void SetOnClick(object? handlerName) => OnClick = XPScriptRuntime.CStr(handlerName).Trim();
+    public void SetOnDoubleClick(object? handlerName) => OnDoubleClick = XPScriptRuntime.CStr(handlerName).Trim();
+    public void SetOnRightClick(object? handlerName) => OnRightClick = XPScriptRuntime.CStr(handlerName).Trim();
+    internal void EnableListView() { _listViewEnabled = true; _controlType = "ListView"; }
+    public void AddColumn(object? name) => AddColumn(name, name);
+    public void AddColumn(object? name, object? label)
+    {
+        if (Type != "ListView" && !_listViewEnabled) throw new XPScriptRuntimeException(5, "AddColumn is only supported for UIListView.");
+        var columnName = XPScriptRuntime.CStr(name).Trim();
+        if (columnName.Length == 0) throw new XPScriptRuntimeException(5, "UIListView column name cannot be empty.");
+        if (_listColumns.Any(column => column.Name.Equals(columnName, StringComparison.OrdinalIgnoreCase)))
+            throw new XPScriptRuntimeException(5, $"UIListView column '{columnName}' already exists.");
+        _listColumns.Add((columnName, XPScriptRuntime.CStr(label)));
+    }
+    public void SetColumnLabel(object? name, object? label)
+    {
+        var index = FindListColumn(name);
+        _listColumns[index] = (_listColumns[index].Name, XPScriptRuntime.CStr(label));
+    }
+    public void SetColumnWidth(object? name, object? width)
+    {
+        _ = FindListColumn(name);
+        _ = Convert.ToInt32(width, System.Globalization.CultureInfo.InvariantCulture);
+    }
+    public void SetKeyField(object? name) => KeyField = XPScriptRuntime.CStr(name);
+    public void SetSortable(object? value) => Sortable = Convert.ToBoolean(value, System.Globalization.CultureInfo.CurrentCulture);
+    public void SetFilterEnabled(object? value) => FilterEnabled = Convert.ToBoolean(value, System.Globalization.CultureInfo.CurrentCulture);
+    public object? GetRow(object? index) => _listRows.Get(ValidateListRowIndex(index));
+    public object? GetRowValue(object? index, object? fieldName)
+    {
+        var row = GetRow(index);
+        var name = XPScriptRuntime.CStr(fieldName).Trim();
+        return row is XPScriptJsonObject obj && obj.Contains(name) ? obj.Get(name) ?? string.Empty : string.Empty;
+    }
+    public string GetRowValueString(object? index, object? fieldName) => XPScriptRuntime.CStr(GetRowValue(index, fieldName));
+    public void SelectRow(object? index) => SetListSelection([ValidateListRowIndex(index)]);
+    public string GetSelectedKey() => _listKeyField.Length == 0 || SelectedIndex < 0 ? string.Empty : GetRowValueString(SelectedIndex, _listKeyField);
+    public void RemoveSelectedRow()
+    {
+        if (SelectedIndex < 0) return;
+        _listRows.RemoveAt(SelectedIndex);
+        _selectedListRows.Clear();
+    }
+    private int FindListColumn(object? name)
+    {
+        var normalized = XPScriptRuntime.CStr(name).Trim();
+        var index = _listColumns.FindIndex(column => column.Name.Equals(normalized, StringComparison.OrdinalIgnoreCase));
+        if (index < 0) throw new XPScriptRuntimeException(5, $"UIListView column '{normalized}' was not found.");
+        return index;
+    }
+    private int ValidateListRowIndex(object? index)
+    {
+        int value;
+        try { value = Convert.ToInt32(index, System.Globalization.CultureInfo.InvariantCulture); }
+        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException) { throw new XPScriptRuntimeException(13, "UIListView row index must be an Integer."); }
+        if (value < 0 || value >= _listRows.Count) throw new XPScriptRuntimeException(9, $"UIListView row index {value} is outside the available rows.");
+        return value;
+    }
+    public object? GetSelectedRow() => _selectedListRows.Count == 0 ? null : _listRows.Get(_selectedListRows[0]);
+    public object?[] GetSelectedRows() => _selectedListRows.Select(index => (object?)_listRows.Get(index)).ToArray();
+    public object? GetSelectedValue(object? fieldName)
+    {
+        var row = GetSelectedRow();
+        var name = XPScriptRuntime.CStr(fieldName).Trim();
+        return row is XPScriptJsonObject obj && obj.Contains(name) ? obj.Get(name) : null;
+    }
+    public string GetSelectedValueString(object? fieldName) => XPScriptRuntime.CStr(GetSelectedValue(fieldName));
+    public object?[] GetSelectedValues(object? fieldName) => _selectedListRows.Select(index =>
+    {
+        var row = _listRows.Get(index);
+        var name = XPScriptRuntime.CStr(fieldName).Trim();
+        return row is XPScriptJsonObject obj && obj.Contains(name) ? obj.Get(name) : null;
+    }).ToArray();
+    public void ClearSelection()
+    {
+        _selectedListRows.Clear();
+        PersistListSelection();
+    }
+    internal void SetListSelection(IEnumerable<int> indexes)
+    {
+        _selectedListRows.Clear();
+        foreach (var index in indexes.Where(index => index >= 0 && index < _listRows.Count).Distinct())
+        {
+            _selectedListRows.Add(index);
+            if (!_listMultiSelect) break;
+        }
+        PersistListSelection();
+    }
+    internal void PersistListSelection()
+    {
+        var owner = _owner;
+        if (owner is not null)
+        {
+            var selectedRows = XPScriptNativeJson.CreateArray();
+            foreach (var row in GetSelectedRows()) selectedRows.Add(row);
+            owner.SetComponentData(Name, selectedRows);
+        }
+    }
+    public bool IsEmbeddedListView => Type == "ListView";
+    public XPScriptUIPosition LayoutPosition => Position;
     public string Label { get; set; }
+    public string SelectionMode
+    {
+        get => _controlType is "MultiListBox" or "MultiSelect" or "CheckBoxGroup" ? "Multiple" : "Single";
+        set
+        {
+            if (_controlType is not ("ListBox" or "MultiListBox" or "RadioGroup" or "CheckBoxGroup" or "Select"))
+                throw new XPScriptRuntimeException(5, "SelectionMode is only supported for list and selection controls.");
+            var mode = XPScriptRuntime.CStr(value).Trim();
+            if (!mode.Equals("Single", StringComparison.OrdinalIgnoreCase) && !mode.Equals("Multiple", StringComparison.OrdinalIgnoreCase))
+                throw new XPScriptRuntimeException(5, "SelectionMode must be Single or Multiple.");
+            if (mode.Equals("Multiple", StringComparison.OrdinalIgnoreCase) && _controlType == "ListBox") _controlType = "MultiListBox";
+            if (mode.Equals("Single", StringComparison.OrdinalIgnoreCase) && _controlType == "MultiListBox") _controlType = "ListBox";
+        }
+    }
+    public bool Password
+    {
+        get => _password || _controlType == "PasswordField";
+        set
+        {
+            if (_controlType is not ("TextField" or "PasswordField"))
+                throw new XPScriptRuntimeException(5, "Password is only supported for text fields.");
+            _password = value;
+        }
+    }
     public override string Type => _controlType;
+    internal void SetType(string type)
+    {
+        if (IsAdded) throw new XPScriptRuntimeException(5, "A UI component type cannot change after it is added to a form.");
+        _controlType = type;
+    }
     public List<string> CarouselSources { get; } = [];
+    private Array _carouselImages = Array.Empty<object>();
+    internal object CarouselImages
+    {
+        get => _carouselImages.Clone();
+        set
+        {
+            if (value is not Array { Rank: 1 } images)
+                throw new XPScriptRuntimeException(13, "UICarousel.Source requires a one-dimensional array of XPImage objects.");
+            var sources = new List<string>(images.Length);
+            foreach (var item in images)
+            {
+                string? encoded = null;
+                EncodeCarouselImage(item, ref encoded);
+                sources.Add(encoded ?? throw new XPScriptRuntimeException(13, "UICarousel.Source items must be XPImage objects."));
+            }
+            _carouselImages = (Array)images.Clone();
+            CarouselSources.Clear();
+            CarouselSources.AddRange(sources);
+            CarouselIndex = 0;
+        }
+    }
+    static partial void EncodeCarouselImage(object? item, ref string? encoded);
+    public int SourceCount => CarouselSources.Count;
     public int CarouselIndex { get; set; }
     public bool CarouselLoop { get; set; }
     public int? CarouselAutoAdvanceMilliseconds { get; set; }
+    public int CarouselAutoAdvance
+    {
+        get => CarouselAutoAdvanceMilliseconds ?? 0;
+        set
+        {
+            if (Type != "Carousel") throw new XPScriptRuntimeException(5, "CarouselAutoAdvance is only supported for UICarousel.");
+            if (value < 0) throw new XPScriptRuntimeException(5, "Carousel auto-advance interval cannot be negative.");
+            CarouselAutoAdvanceMilliseconds = value == 0 ? null : value;
+        }
+    }
+    public void AddSource(object? source)
+    {
+        if (Type != "Carousel") throw new XPScriptRuntimeException(5, "AddSource is only supported for UICarousel.");
+        var normalized = NormalizeMediaSource(source, "carousel");
+        if (normalized.Length == 0) throw new XPScriptRuntimeException(5, "Carousel source cannot be empty.");
+        CarouselSources.Add(normalized);
+        if (CarouselSources.Count == 1) CarouselIndex = 0;
+    }
     public bool Required { get; set; }
-    public int? MinLength { get; set; }
-    public int? MaxLength { get; set; }
-    public decimal? Minimum { get; set; }
-    public decimal? Maximum { get; set; }
+    private long? _minLength;
+    private long? _maxLength;
+    public long? MinLength
+    {
+        get => _minLength;
+        set
+        {
+            EnsureTextLengthField();
+            if (value is < 0 || value is { } minimum && _maxLength is { } maximum && minimum > maximum)
+                throw new XPScriptRuntimeException(5, "UIForm text length range is invalid.");
+            _minLength = value;
+        }
+    }
+    public long? MaxLength
+    {
+        get => _maxLength;
+        set
+        {
+            EnsureTextLengthField();
+            if (value is < 0 || value is { } maximum && _minLength is { } minimum && maximum < minimum)
+                throw new XPScriptRuntimeException(5, "UIForm text length range is invalid.");
+            _maxLength = value;
+        }
+    }
+    private decimal? _minimum;
+    private decimal? _maximum;
+    public decimal? Minimum
+    {
+        get => _minimum;
+        set
+        {
+            EnsureNumberRangeField();
+            if (value is { } minimum && _maximum is { } maximum && minimum > maximum)
+                throw new XPScriptRuntimeException(5, "UIForm numeric range is invalid.");
+            _minimum = value;
+        }
+    }
+    public decimal? Maximum
+    {
+        get => _maximum;
+        set
+        {
+            EnsureNumberRangeField();
+            if (value is { } maximum && _minimum is { } minimum && maximum < minimum)
+                throw new XPScriptRuntimeException(5, "UIForm numeric range is invalid.");
+            _maximum = value;
+        }
+    }
     public double Step { get { EnsureSlider(); return _step; } set { EnsureSlider(); if (double.IsNaN(value) || double.IsInfinity(value) || value <= 0) throw new XPScriptRuntimeException(5, "UIForm Slider Step must be greater than zero."); _step = value; } }
-    public List<string> Options { get; } = [];
+    internal IReadOnlyList<ChoiceOption> ChoiceOptions => _options;
+    internal bool HasChoiceValue(string value) => _options.Any(option => option.Value.Equals(value, StringComparison.Ordinal));
     public object? SelectedValue
     {
-        get => _owner.GetFieldValue(Name);
-        set => _owner.SetFieldValue(Name, value);
+        get => OwnerOrThrow().GetFieldValue(Name);
+        set => OwnerOrThrow().SetFieldValue(Name, value);
+    }
+    public object? SelectedValues
+    {
+        get => OwnerOrThrow().GetFieldValues(Name);
+        set => OwnerOrThrow().SetFieldValue(Name, value);
+    }
+    public object? Values
+    {
+        get => SelectedValues;
+        set => SelectedValues = value;
+    }
+    public object Options
+    {
+        get
+        {
+            var result = XPScriptNativeJson.CreateArray();
+            foreach (var option in ChoiceOptions)
+            {
+                var item = result.AppendObject();
+                item.Set("tag", option.Text);
+                item.Set("value", option.Value);
+            }
+            return result;
+        }
+        set => SetOptions(value);
+    }
+    public void SetOptions(object? values) => SetChoiceOptions(values);
+    public void SetSelectedValues(object? values) => SelectedValues = values;
+    public bool Checked
+    {
+        get => Convert.ToBoolean(SelectedValue ?? false, System.Globalization.CultureInfo.InvariantCulture);
+        set => SelectedValue = value;
     }
 
-    public void Clear() => _owner.SetFieldValue(Name, string.Empty);
+    public void Clear() => OwnerOrThrow().SetFieldValue(Name, string.Empty);
+    private XPScriptUIForm OwnerOrThrow() => _owner ?? throw new XPScriptRuntimeException(5, $"UIForm field '{Name}' must be added to a form before accessing its value.");
 
     public void AddOption(object? value)
+        => AddOption(value, value);
+
+    public void AddOption(object? text, object? value)
     {
         if (_controlType is not ("Select" or "RadioGroup" or "ListBox" or "ListView" or "MultiListBox" or "MultiSelect" or "CheckBoxGroup" or "LookupField" or "AutoCompleteField"))
             throw new XPScriptRuntimeException(5, "Options are not supported for this UIForm control.");
-        var option = XPScriptRuntime.CStr(value);
-        if (option.Length is < 1 or > 256)
-            throw new XPScriptRuntimeException(5, "UIForm option must contain between 1 and 256 characters.");
-        if (!Options.Contains(option, StringComparer.Ordinal)) Options.Add(option);
+        var optionText = XPScriptRuntime.CStr(text);
+        var optionValue = XPScriptRuntime.CStr(value);
+        if (optionText.Length is < 1 or > 256 || optionValue.Length is < 1 or > 256)
+            throw new XPScriptRuntimeException(5, "UIForm option text and value must each contain between 1 and 256 characters.");
+        if (ChoiceOptions.Any(option => option.Value.Equals(optionValue, StringComparison.Ordinal))) return;
+        _options.Add(new ChoiceOption(optionText, optionValue));
+        _owner?.ReconcileFieldChoiceValue(this);
+    }
+
+    private void SetChoiceOptions(object? values)
+    {
+        if (_controlType is not ("Select" or "RadioGroup" or "ListBox" or "ListView" or "MultiListBox" or "MultiSelect" or "CheckBoxGroup" or "LookupField" or "AutoCompleteField"))
+            throw new XPScriptRuntimeException(5, "Options are not supported for this UIForm control.");
+        var source = values switch
+        {
+            XPScriptJsonArray jsonArray => Enumerable.Range(0, jsonArray.Count).Select(index => jsonArray.Get(index)).ToArray(),
+            System.Collections.IEnumerable sequence when values is not string => sequence.Cast<object?>().ToArray(),
+            _ => throw new XPScriptRuntimeException(13, "Options requires an XPJsonArray or an XPscript array/list.")
+        };
+        var parsed = new List<ChoiceOption>(source.Length);
+        for (var index = 0; index < source.Length; index++)
+        {
+            var item = source[index];
+            var optionObject = item switch
+            {
+                XPScriptJsonObject jsonObject => jsonObject,
+                XPScriptJsonElement element => element.AsObject(),
+                System.Collections.IDictionary dictionary => DictionaryToJsonObject(dictionary),
+                _ => null
+            };
+            if (optionObject is not null)
+            {
+                var textProperty = optionObject.Contains("tag") ? "tag" : optionObject.Contains("text") ? "text" : string.Empty;
+                if (textProperty.Length == 0 || !optionObject.Contains("value"))
+                    throw new XPScriptRuntimeException(13, $"Options item {index} must have a tag (or text) property and a value property.");
+                var text = XPScriptRuntime.CStr(optionObject.Get(textProperty));
+                var value = XPScriptRuntime.CStr(optionObject.Get("value"));
+                if (text.Length is < 1 or > 256 || value.Length is < 1 or > 256)
+                    throw new XPScriptRuntimeException(5, $"Options item {index} text and value must each contain between 1 and 256 characters.");
+                if (parsed.Any(option => option.Value.Equals(value, StringComparison.Ordinal)))
+                    throw new XPScriptRuntimeException(5, $"Options contains duplicate value '{value}'.");
+                parsed.Add(new ChoiceOption(text, value));
+            }
+            else
+            {
+                var text = XPScriptRuntime.CStr(item);
+                if (text.Length is < 1 or > 256) throw new XPScriptRuntimeException(5, $"Options item {index} must contain between 1 and 256 characters.");
+                if (parsed.Any(option => option.Value.Equals(text, StringComparison.Ordinal)))
+                    throw new XPScriptRuntimeException(5, $"Options contains duplicate value '{text}'.");
+                parsed.Add(new ChoiceOption(text, text));
+            }
+        }
+        _options.Clear();
+        _options.AddRange(parsed);
+        if (_owner is null) return;
+        if (_controlType is "MultiListBox" or "MultiSelect" or "CheckBoxGroup")
+        {
+            var selected = (XPScriptJsonArray)_owner.GetFieldValues(Name);
+            var retained = XPScriptNativeJson.CreateArray();
+            for (var index = 0; index < selected.Count; index++)
+            {
+                var value = XPScriptRuntime.CStr(selected.Get(index));
+                if (HasChoiceValue(value)) retained.Add(value);
+            }
+            _owner.SetFieldValue(Name, retained);
+        }
+        else
+        {
+            var selected = XPScriptRuntime.CStr(_owner.GetFieldValue(Name));
+            if (selected.Length > 0 && !HasChoiceValue(selected)) _owner.SetFieldValue(Name, string.Empty);
+        }
+    }
+
+    private static XPScriptJsonObject DictionaryToJsonObject(System.Collections.IDictionary dictionary)
+    {
+        var result = XPScriptNativeJson.CreateObject();
+        foreach (System.Collections.DictionaryEntry entry in dictionary)
+            result.Set(XPScriptRuntime.CStr(entry.Key), entry.Value);
+        return result;
+    }
+
+    public IReadOnlyList<string> OptionValues => ChoiceOptions.Select(option => option.Value).ToArray();
+    public string[] GetOptionsList() => OptionValues.ToArray();
+    public XPScriptJsonArray GetOptionsJson()
+    {
+        var result = XPScriptNativeJson.CreateArray();
+        foreach (var option in ChoiceOptions)
+        {
+            var item = result.AppendObject();
+            item.Set("text", option.Text);
+            item.Set("value", option.Value);
+        }
+        return result;
     }
 
     public void ClearOptions()
     {
         if (_controlType is not ("Select" or "RadioGroup" or "ListBox" or "ListView" or "MultiListBox" or "MultiSelect" or "CheckBoxGroup" or "LookupField" or "AutoCompleteField"))
             throw new XPScriptRuntimeException(5, "Options are not supported for this UIForm control.");
-        Options.Clear();
+        _options.Clear();
+        RemoteOptions.Clear();
+        _owner?.ClearFieldChoiceValue(Name, _controlType is "MultiListBox" or "MultiSelect" or "CheckBoxGroup");
     }
     public bool Focusable { get; set; }
     public bool IsTabStop { get; set; }
-    public string RegexPattern { get; set; } = string.Empty;
-    public string ImageSource { get; set; } = string.Empty;
-    public string ImageAltText { get; set; } = string.Empty;
-    public string ImageCertificateValidation { get; set; } = "Strict";
+    private string _regexPattern = string.Empty;
+    public string RegexPattern
+    {
+        get => _regexPattern;
+        set
+        {
+            if (Type is not ("TextField" or "TextArea" or "PasswordField" or "EmailField" or "UrlField" or "TelField" or "RichTextField"))
+                throw new XPScriptRuntimeException(5, "UIForm regex validation is only supported for text-entry fields.");
+            var pattern = XPScriptRuntime.CStr(value);
+            if (pattern.Length > 1024 || pattern.Any(char.IsControl))
+                throw new XPScriptRuntimeException(5, "UIForm regex pattern is invalid.");
+            if (pattern.Length > 0)
+            {
+                try { _ = new System.Text.RegularExpressions.Regex(pattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)); }
+                catch (ArgumentException ex) { throw new XPScriptRuntimeException(5, "UIForm regex pattern is invalid: " + ex.Message); }
+            }
+            _regexPattern = pattern;
+        }
+    }
+    public DateTime? DateMinimum { get; set; }
+    public DateTime? DateMaximum { get; set; }
+    public TimeOnly? TimeMinimum { get; set; }
+    public TimeOnly? TimeMaximum { get; set; }
+    public DateTime? DateTimeMinimum { get; set; }
+    public DateTime? DateTimeMaximum { get; set; }
+    public DateTime? MonthMinimum { get; set; }
+    public DateTime? MonthMaximum { get; set; }
+    public string ValidationError { get; internal set; } = string.Empty;
+    public void SetValidationError(object? message) => ValidationError = XPScriptRuntime.CStr(message).Trim();
+    public void ClearValidationError() => ValidationError = string.Empty;
+    public void SetDateRange(object? minimum, object? maximum)
+    {
+        if (Type != "DateField") throw new XPScriptRuntimeException(5, "UIForm date range validation is only supported for DateField.");
+        if (minimum?.GetType().Name != "XpDate" || maximum?.GetType().Name != "XpDate" ||
+            !XPScriptUIDateRuntime.TryGetDate(minimum, out var minValue) || !XPScriptUIDateRuntime.TryGetDate(maximum, out var maxValue))
+            throw new XPScriptRuntimeException(13, "UIForm date range limits must be XPscript Date values.");
+        var min = minValue.Date;
+        var max = maxValue.Date;
+        if (max < min) throw new XPScriptRuntimeException(5, "UIForm date range is invalid.");
+        DateMinimum = min;
+        DateMaximum = max;
+    }
+    public void SetTimeRange(object? minimum, object? maximum)
+    {
+        if (Type != "TimeField") throw new XPScriptRuntimeException(5, "UIForm time range validation is only supported for TimeField.");
+        var minDate = RequireDateValue(minimum, "time");
+        var maxDate = RequireDateValue(maximum, "time");
+        var min = TimeOnly.FromDateTime(minDate);
+        var max = TimeOnly.FromDateTime(maxDate);
+        if (max < min) throw new XPScriptRuntimeException(5, "UIForm time range is invalid.");
+        TimeMinimum = min;
+        TimeMaximum = max;
+    }
+    public void SetDateTimeRange(object? minimum, object? maximum)
+    {
+        if (Type != "DateTimeField") throw new XPScriptRuntimeException(5, "UIForm date/time range validation is only supported for DateTimeField.");
+        var min = RequireDateValue(minimum, "date/time");
+        var max = RequireDateValue(maximum, "date/time");
+        if (max < min) throw new XPScriptRuntimeException(5, "UIForm date/time range is invalid.");
+        DateTimeMinimum = min;
+        DateTimeMaximum = max;
+    }
+    public void SetMonthRange(object? minimum, object? maximum)
+    {
+        if (Type != "MonthField") throw new XPScriptRuntimeException(5, "UIForm month range validation is only supported for MonthField.");
+        var min = RequireDateValue(minimum, "month");
+        var max = RequireDateValue(maximum, "month");
+        if (max < min) throw new XPScriptRuntimeException(5, "UIForm month range is invalid.");
+        MonthMinimum = min;
+        MonthMaximum = max;
+    }
+    private static DateTime RequireDateValue(object? value, string rangeKind)
+    {
+        if (XPScriptUIDateRuntime.TryGetDate(value, out var date) is false)
+            throw new XPScriptRuntimeException(13, $"UIForm {rangeKind} range limits must be XPscript Date/DateTime values.");
+        return date;
+    }
+    public void SetRequired(object? required)
+    {
+        if (Type == "HiddenField" && Convert.ToBoolean(required, System.Globalization.CultureInfo.CurrentCulture))
+            throw new XPScriptRuntimeException(5, "UIForm HiddenField cannot be marked required.");
+        Required = Convert.ToBoolean(required, System.Globalization.CultureInfo.CurrentCulture);
+    }
+    public void SetRegexValidation(object? pattern)
+    {
+        RegexPattern = XPScriptRuntime.CStr(pattern);
+    }
+    public void SetLength(object? minLength, object? maxLength)
+    {
+        int min;
+        int max;
+        try
+        {
+            min = Convert.ToInt32(minLength, System.Globalization.CultureInfo.CurrentCulture);
+            max = Convert.ToInt32(maxLength, System.Globalization.CultureInfo.CurrentCulture);
+        }
+        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException)
+        {
+            throw new XPScriptRuntimeException(13, "UIForm text length limits must be Integer values.");
+        }
+        if (min < 0 || max < min)
+            throw new XPScriptRuntimeException(5, "UIForm text length range is invalid.");
+        EnsureTextLengthField();
+        if (max < min) throw new XPScriptRuntimeException(5, "UIForm text length range is invalid.");
+        _minLength = min;
+        _maxLength = max;
+    }
+
+    private void EnsureTextLengthField()
+    {
+        if (Type is not ("TextField" or "TextArea" or "PasswordField" or "EmailField" or "UrlField" or "TelField" or "RichTextField"))
+            throw new XPScriptRuntimeException(5, "UIForm length validation is only supported for text fields.");
+    }
+
+    public void SetNumberRange(object? minimum, object? maximum)
+    {
+        decimal min;
+        decimal max;
+        try
+        {
+            min = Convert.ToDecimal(minimum, System.Globalization.CultureInfo.InvariantCulture);
+            max = Convert.ToDecimal(maximum, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException)
+        {
+            throw new XPScriptRuntimeException(13, "UIForm numeric range limits must be numeric values.");
+        }
+        EnsureNumberRangeField();
+        if (max < min) throw new XPScriptRuntimeException(5, "UIForm numeric range is invalid.");
+        _minimum = min;
+        _maximum = max;
+    }
+
+    private void EnsureNumberRangeField()
+    {
+        if (Type is not ("NumberField" or "RangeField" or "DecimalField" or "CurrencyField"))
+            throw new XPScriptRuntimeException(5, "UIForm numeric range is only supported for number, range, decimal and currency fields.");
+    }
+
+    private string _imageSource = string.Empty;
+    private string _imageAltText = string.Empty;
+    private string _imageCertificateValidation = "Strict";
+    public object ImageSource
+    {
+        get => _imageSource;
+        set
+        {
+            EnsureControlType("Image", "UIImage.ImageSource");
+            string? source = value as string;
+            if (source is null) EncodeImageSource(value, ref source);
+            if (source is null) throw new XPScriptRuntimeException(13, "UIImage.Source requires a string or XPImage object.");
+            _imageSource = NormalizeMediaSource(source, "image");
+        }
+    }
+    static partial void EncodeImageSource(object? value, ref string? source);
+    public string ImageAltText
+    {
+        get => _imageAltText;
+        set
+        {
+            EnsureControlType("Image", "UIImage.ImageAltText");
+            var text = XPScriptRuntime.CStr(value);
+            if (text.Length > 1024 || text.Any(char.IsControl))
+                throw new XPScriptRuntimeException(5, "UIForm image alt text must contain at most 1024 characters and no control characters.");
+            _imageAltText = text;
+        }
+    }
+    public string ImageCertificateValidation
+    {
+        get => _imageCertificateValidation;
+        set
+        {
+            EnsureControlType("Image", "UIImage.ImageCertificateValidation");
+            var mode = (value ?? string.Empty).Trim();
+            if (!(mode.Equals("Strict", StringComparison.OrdinalIgnoreCase) || mode.Equals("AllowSelfSigned", StringComparison.OrdinalIgnoreCase) || mode.Equals("Insecure", StringComparison.OrdinalIgnoreCase)))
+                throw new XPScriptRuntimeException(5, "Image certificate validation must be Strict, AllowSelfSigned, or Insecure.");
+            _imageCertificateValidation = mode;
+        }
+    }
+    private void EnsureControlType(string expectedType, string api)
+    {
+        if (!_controlType.Equals(expectedType, StringComparison.OrdinalIgnoreCase))
+            throw new XPScriptRuntimeException(5, $"{api} is only supported for UIImage components.");
+    }
+    public void SetSource(object? source) => ImageSource = source ?? string.Empty;
     public int LayoutRow { get; set; }
     public int LayoutColumn { get; set; }
     public int ColumnSpan { get; set; } = 1;
     public int RowSpan { get; set; } = 1;
-    public string RegionId { get; set; } = string.Empty;
-    public string RefreshTargetRegion { get; set; } = string.Empty;
+    private string _regionId = string.Empty;
+    private string _refreshTargetRegion = string.Empty;
+    public string RegionId { get => _regionId; set => _regionId = value.Length == 0 ? string.Empty : NormalizeRegionId(value); }
+    public string RefreshTargetRegion { get => _refreshTargetRegion; set => _refreshTargetRegion = value.Length == 0 ? string.Empty : NormalizeRegionId(value); }
     public string RefreshHandler { get; set; } = string.Empty;
     public string OnChangeHandler { get; set; } = string.Empty;
-    public bool Visible { get; set; } = true;
-    public bool Enabled { get; set; } = true;
+    public string OnPlay { get; set; } = string.Empty;
+    public string OnPause { get; set; } = string.Empty;
+    public string OnEnded { get; set; } = string.Empty;
+    public string OnError { get; set; } = string.Empty;
+    public string OnPlayHandler { get; set; } = string.Empty;
+    public string OnPauseHandler { get; set; } = string.Empty;
+    public string OnEndedHandler { get; set; } = string.Empty;
+    public string OnErrorHandler { get; set; } = string.Empty;
+    public void SetRefreshOnChange(object? targetRegion) => SetRefreshOnChange(targetRegion, string.Empty);
+    public void SetRefreshOnChange(object? targetRegion, object? handlerName)
+    {
+        RefreshTargetRegion = XPScriptRuntime.CStr(targetRegion).Trim();
+        var handler = XPScriptRuntime.CStr(handlerName).Trim();
+        if (handler.Length > 0 && (handler.Length > 128 || !handler.All(ch => char.IsLetterOrDigit(ch) || ch == '_') || !char.IsLetter(handler[0]) && handler[0] != '_'))
+            throw new XPScriptRuntimeException(5, "UIForm refresh handler name is invalid.");
+        RefreshHandler = handler;
+    }
+    public string AutoCompleteProviderHandler { get => OnSearchHandler; set => OnSearchHandler = value ?? string.Empty; }
+    public string OnSearch { get => AutoCompleteProviderHandler; set => AutoCompleteProviderHandler = value ?? string.Empty; }
+    public void SetAutoCompleteProvider(object? handlerName)
+    {
+        if (_controlType is not ("LookupField" or "AutoCompleteField"))
+            throw new XPScriptRuntimeException(5, "SetAutoCompleteProvider is only supported for UILookup and UIAutoComplete components.");
+        var handler = XPScriptRuntime.CStr(handlerName).Trim();
+        if (handler.Length == 0 || handler.Length > 128 ||
+            !handler.All(ch => char.IsLetterOrDigit(ch) || ch == '_') ||
+            !char.IsLetter(handler[0]) && handler[0] != '_')
+            throw new XPScriptRuntimeException(5, "UI auto-complete provider handler name is invalid.");
+        AutoCompleteProviderHandler = handler;
+    }
+    public bool UseEventCallback { get; set; }
+    public object?[] EventCallbackArguments { get; set; } = [];
+    public string OnClickHandler { get; set; } = string.Empty;
+    public string OnDoubleClickHandler { get; set; } = string.Empty;
+    public string OnRightClickHandler { get; set; } = string.Empty;
+    public string OnFocusHandler { get; set; } = string.Empty;
+    public string OnBlurHandler { get; set; } = string.Empty;
+    public string OnKeyDownHandler { get; set; } = string.Empty;
+    public string OnKeyUpHandler { get; set; } = string.Empty;
+    public new bool Visible { get => base.Visible; set => base.Visible = value; }
+    public bool Enabled { get => base.Enabled; set => base.Enabled = value; }
     public bool ReadOnly { get; set; }
     private double _cornerRadius;
     private double? _width;
@@ -260,6 +1231,16 @@ internal sealed class XPScriptUIField : XPScriptUIComponent
     public double? FontSize { get => _fontSize; set => _fontSize = NormalizeOptionalDimension(value, "FontSize"); }
     public string Placeholder { get; set; } = string.Empty;
     public string Tooltip { get; set; } = string.Empty;
+    private string _tabName = string.Empty;
+    public string TabName
+    {
+        get => _tabName;
+        set
+        {
+            var tab = XPScriptRuntime.CStr(value).Trim();
+            _tabName = tab.Length == 0 ? string.Empty : _owner?.NormalizeTabName(tab) ?? tab;
+        }
+    }
 
     private static double? NormalizeOptionalDimension(double? value, string name)
     {
@@ -268,8 +1249,6 @@ internal sealed class XPScriptUIField : XPScriptUIComponent
             throw new XPScriptRuntimeException(5, $"UIForm control {name} must be greater than 0 and no more than 10000.");
         return value;
     }
-    public string TabName { get; set; } = string.Empty;
-    public string GridName { get; set; } = string.Empty;
     public string IconName { get; set; } = string.Empty;
     public string YouTubeVideoId
     {
@@ -295,12 +1274,18 @@ internal sealed class XPScriptUIField : XPScriptUIComponent
     {
         get
         {
+            if (Type is "LookupField" or "AutoCompleteField") return DataSourceUrl;
             if (Type == "WebView") return _owner.Visible ? WebViewCommand("source", null) : _webViewSource;
             if (Type is "Video" or "Audio") return _mediaSource;
             throw new XPScriptRuntimeException(5, "Source is only supported for WebView, Video and Audio fields.");
         }
         set
         {
+            if (Type is "LookupField" or "AutoCompleteField")
+            {
+                DataSourceUrl = XPScriptUIAdditionalFieldRuntime.AbsoluteHttpUrl(value);
+                return;
+            }
             if (Type is "Video" or "Audio")
             {
                 _mediaSource = NormalizeMediaSource(value);
@@ -319,11 +1304,12 @@ internal sealed class XPScriptUIField : XPScriptUIComponent
 
     private static string YouTubeSource(string id, bool runOnLoad)
         => "https://www.youtube.com/embed/" + id + (runOnLoad ? "?autoplay=1" : string.Empty);
-    public long Position
+    public long PlaybackPosition
     {
         get { EnsureMedia(); return ReadDesktopMediaLong("position", _mediaPosition); }
         set { EnsureMedia(); _mediaPosition = Math.Max(0, value); TryDesktopMediaCommand("position", _mediaPosition.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
     }
+    public long PositionMilliseconds { get => PlaybackPosition; set => PlaybackPosition = value; }
     public long Duration { get { EnsureMedia(); return ReadDesktopMediaLong("duration", _mediaDuration); } internal set { EnsureMedia(); _mediaDuration = Math.Max(0, value); } }
     public double Volume
     {
@@ -486,6 +1472,8 @@ internal sealed class XPScriptUIField : XPScriptUIComponent
             throw new XPScriptRuntimeException(5, "UIForm media Source is invalid.");
         if (uri.IsAbsoluteUri)
         {
+            if (uri.Scheme.Equals("data", StringComparison.OrdinalIgnoreCase) && uri.OriginalString.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+                return uri.OriginalString;
             if (uri.Scheme is not ("http" or "https" or "file" or "content" or "android.resource"))
                 throw new XPScriptRuntimeException(5, "UIForm media Source uses an unsupported URI scheme.");
             return uri.AbsoluteUri;
@@ -514,6 +1502,31 @@ internal sealed class XPScriptUIField : XPScriptUIComponent
 
     private static string NormalizeMediaSource(object? value, string kind)
         => NormalizeMediaSource(XPScriptRuntime.CStr(value));
+}
+
+internal static class XPScriptUIDateRuntime
+{
+    public static bool TryGetDate(object? value, out DateTime date)
+    {
+        if (value is DateTime dateTime) { date = dateTime; return true; }
+        if (value is not null && value.GetType().Name == "XpDate" && value.GetType().GetProperty("Value")?.GetValue(value) is DateTime wrapped)
+        { date = wrapped; return true; }
+        date = default;
+        return false;
+    }
+
+    public static object Create(DateTime value)
+    {
+        var type = AppDomain.CurrentDomain.GetAssemblies()
+            .SelectMany(assembly =>
+            {
+                try { return assembly.GetTypes(); }
+                catch (System.Reflection.ReflectionTypeLoadException exception) { return exception.Types.OfType<Type>(); }
+            })
+            .FirstOrDefault(candidate => candidate.Name == "XpDate");
+        if (type is null) throw new XPScriptRuntimeException(5, "XPscript Date runtime type is unavailable.");
+        return Activator.CreateInstance(type, value) ?? throw new XPScriptRuntimeException(5, "Unable to create an XPscript Date value.");
+    }
 }
 
 internal sealed class XPScriptUITab
@@ -566,11 +1579,24 @@ internal sealed class XPScriptUITabContainer : XPScriptUIComponent
         => _form.GetType().GetMethod("SetActiveTab")?.Invoke(_form, [name]);
 }
 
-internal sealed class XPScriptUIButton
+internal sealed class XPScriptUIButton : XPScriptUIComponent
 {
+    public XPScriptUIButton()
+        : base(null, "Button")
+    {
+    }
     public required string Name { get; init; }
     public required string Label { get; set; }
     public required string Handler { get; set; }
+    public string OnClick { get => Handler; set => Handler = value ?? string.Empty; }
+    public bool UseEventCallback { get; set; }
+    public object?[] EventCallbackArguments { get; set; } = [];
+    public string OnDoubleClickHandler { get; set; } = string.Empty;
+    public string OnRightClickHandler { get; set; } = string.Empty;
+    public string OnFocusHandler { get; set; } = string.Empty;
+    public string OnBlurHandler { get; set; } = string.Empty;
+    public string OnKeyDownHandler { get; set; } = string.Empty;
+    public string OnKeyUpHandler { get; set; } = string.Empty;
     public string Result { get; set; } = string.Empty;
     public string Style { get; set; } = "Default";
     public string Icon { get; set; } = string.Empty;
@@ -594,8 +1620,8 @@ internal sealed class XPScriptUIButton
     public int LayoutColumn { get; set; }
     public int ColumnSpan { get; set; } = 1;
     public int RowSpan { get; set; } = 1;
-    public bool Visible { get; set; } = true;
-    public bool Enabled { get; set; } = true;
+    public bool Visible { get => base.Visible; set => base.Visible = value; }
+    public bool Enabled { get => base.Enabled; set => base.Enabled = value; }
 }
 
 internal sealed partial class XPScriptUIForm : XPScriptUIComponent
@@ -616,7 +1642,9 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     private string _bootText = string.Empty;
     private string _bootImage = string.Empty;
     private XPScriptJsonObject _data = XPScriptNativeJson.CreateObject();
+    private readonly Dictionary<string, object?> _typedFieldValues = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<XPScriptUIField> _fields = [];
+    private readonly Dictionary<string, XPScriptUIGrid> _grids = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<XPScriptUIComponent> _components = [];
     private readonly List<(string Name, string Command)> _mediaCommands = [];
     private readonly List<XPScriptUIButton> _buttons = [];
@@ -646,6 +1674,16 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     }
 
     public string Title { get => _title; set => _title = value ?? string.Empty; }
+    public string FormBackground { get; set; } = string.Empty;
+    public new string Background { get => FormBackground; set => FormBackground = value ?? string.Empty; }
+    public string TabPlacement { get; set; } = "Top";
+    private static string NormalizeRegionId(object? value)
+    {
+        var region = XPScriptRuntime.CStr(value).Trim();
+        if (region.Length is < 1 or > 128 || region.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '_' or '-')))
+            throw new XPScriptRuntimeException(5, "UIForm region ID must contain between 1 and 128 valid characters.");
+        return region;
+    }
     public int Width { get => _width ?? 0; set { if (value <= 0) throw new XPScriptRuntimeException(5, "UIForm width must be greater than zero."); _width = value; } }
     public int Height { get => _height ?? 0; set { if (value <= 0) throw new XPScriptRuntimeException(5, "UIForm height must be greater than zero."); _height = value; } }
     public bool Resizable { get => _resizable; set => _resizable = value; }
@@ -704,6 +1742,83 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     internal bool Centered => _center;
     public object Data => _data;
     public int FieldCount => _fields.Count;
+    public string ActiveTab
+    {
+        get => _activeTab;
+        set => SetActiveTab(value);
+    }
+    public void SetActiveTab(object? name)
+    {
+        var value = XPScriptRuntime.CStr(name).Trim();
+        var tab = _tabs.FirstOrDefault(item => item.Name.Equals(value, StringComparison.OrdinalIgnoreCase))
+            ?? throw new XPScriptRuntimeException(5, $"UIForm tab '{value}' does not exist.");
+        _activeTab = tab.Name;
+    }
+    public XPScriptUIButton AddButton(object? name, object? label, object? handlerName)
+    {
+        var buttonName = XPScriptRuntime.CStr(name).Trim();
+        if (buttonName.Length is < 1 or > 128 || buttonName.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '_' or '-')))
+            throw new XPScriptRuntimeException(5, "UIForm button name is invalid.");
+        if (_buttons.Any(button => button.Name.Equals(buttonName, StringComparison.OrdinalIgnoreCase)))
+            throw new XPScriptRuntimeException(5, $"UIForm button '{buttonName}' already exists.");
+        var button = new XPScriptUIButton
+        {
+            Id = buttonName,
+            Name = buttonName,
+            Label = XPScriptRuntime.CStr(label),
+            Handler = XPScriptRuntime.CStr(handlerName).Trim(),
+            Result = buttonName,
+            CornerRadius = _cornerRadius
+        };
+        if (_defaultControlWidth.HasValue) button.Width = _defaultControlWidth;
+        if (_defaultControlHeight.HasValue) button.Height = _defaultControlHeight;
+        if (_defaultFont.Length > 0) button.Font = _defaultFont;
+        if (_defaultFontSize.HasValue) button.FontSize = _defaultFontSize;
+        if (!Add(button)) throw new XPScriptRuntimeException(5, $"UIForm button '{buttonName}' could not be added.");
+        return button;
+    }
+    public XPScriptUIGrid AddGridColumns(object? columns)
+    {
+        int value;
+        try { value = Convert.ToInt32(columns, System.Globalization.CultureInfo.InvariantCulture); }
+        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException)
+        { throw new XPScriptRuntimeException(13, "UIForm grid column count must be an Integer value."); }
+        if (value is < 1 or > 64) throw new XPScriptRuntimeException(5, "UIForm grid column count must be between 1 and 64.");
+        _gridColumns = value;
+        var grid = new XPScriptUIGrid(this, value);
+        if (!Add(grid)) throw new XPScriptRuntimeException(5, "UIForm default grid could not be added.");
+        return grid;
+    }
+    public XPScriptUIGrid AddGrid(object? name, object? columns)
+    {
+        var gridName = XPScriptRuntime.CStr(name).Trim();
+        if (gridName.Length is < 1 or > 128 || gridName.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '_' or '-')))
+            throw new XPScriptRuntimeException(5, "UIForm grid name is invalid.");
+        if (_grids.ContainsKey(gridName)) throw new XPScriptRuntimeException(5, $"UIForm grid '{gridName}' already exists.");
+        int value;
+        try { value = Convert.ToInt32(columns, System.Globalization.CultureInfo.InvariantCulture); }
+        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException)
+        { throw new XPScriptRuntimeException(13, "UIForm grid column count must be an Integer value."); }
+        if (value is < 1 or > 64) throw new XPScriptRuntimeException(5, "UIForm grid column count must be between 1 and 64.");
+        var grid = new XPScriptUIGrid(this, value, gridName);
+        if (!Add(grid)) throw new XPScriptRuntimeException(5, $"UIForm grid '{gridName}' could not be added.");
+        return grid;
+    }
+    internal string NormalizeTabName(string tabName)
+    {
+        var tab = tabName.Trim();
+        return _tabs.FirstOrDefault(item => item.Name.Equals(tab, StringComparison.OrdinalIgnoreCase))?.Name
+            ?? throw new XPScriptRuntimeException(5, $"UIForm tab '{tab}' does not exist.");
+    }
+    internal IReadOnlyCollection<XPScriptUIGrid> Grids => _grids.Values;
+    internal bool TryGetGridColumns(string name, out int columns)
+    {
+        if (_grids.TryGetValue(name, out var grid)) { columns = grid.Columns; return true; }
+        columns = _gridColumns;
+        return false;
+    }
+    internal bool HasFieldName(string name, XPScriptUIField? except = null) =>
+        _fields.Any(field => !ReferenceEquals(field, except) && field.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
     public XPScriptUIComponent[] Components => _components.ToArray();
     public XPScriptUIComponent? GetComponentById(object? id)
     {
@@ -718,7 +1833,111 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         var value = XPScriptRuntime.CStr(type).Trim();
         return _components.Where(component => component.Type.Equals(value, StringComparison.OrdinalIgnoreCase)).ToArray();
     }
+
+    public bool Add(object? component) => component is XPScriptUIComponent item && MoveComponent(item, this, null);
+
+    public bool Insert(object? existingId, object? component)
+    {
+        if (component is not XPScriptUIComponent item || item is XPScriptUIForm) return false;
+        var anchorId = XPScriptRuntime.CStr(existingId).Trim();
+        var anchor = ChildComponents.FirstOrDefault(candidate => candidate.Id.Equals(anchorId, StringComparison.OrdinalIgnoreCase));
+        return anchor is not null && MoveComponent(item, this, anchor);
+    }
+
+    internal bool MoveComponent(XPScriptUIComponent component, XPScriptUIComponent parent, XPScriptUIComponent? anchor)
+    {
+        if (component is XPScriptUIForm || ReferenceEquals(component, parent)) return false;
+        if (component.Owner is not null && !ReferenceEquals(component.Owner, this)) return false;
+        if (component.IsAdded && ReferenceEquals(component.Parent, parent) && anchor is null) return false;
+        if (anchor is not null && !ReferenceEquals(anchor.Parent, parent)) return false;
+        for (var ancestor = parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (ReferenceEquals(ancestor, component)) return false;
+        if (component is XPScriptUIField field && _fields.Any(existing => !ReferenceEquals(existing, field) && existing.Name.Equals(field.Name, StringComparison.OrdinalIgnoreCase))) return false;
+        if (component is XPScriptUIButton button && _buttons.Any(existing => !ReferenceEquals(existing, button) && existing.Name.Equals(button.Name, StringComparison.OrdinalIgnoreCase))) return false;
+        if (component.Id.Length > 0 && _components.Any(existing => !ReferenceEquals(existing, component) && existing.Id.Equals(component.Id, StringComparison.OrdinalIgnoreCase))) return false;
+        if (!_components.Contains(component) && !CanRegisterComponentTree(component)) return false;
+        var oldParent = component.Parent;
+        var oldIndex = oldParent?.IndexOfChild(component) ?? -1;
+        if (ReferenceEquals(oldParent, parent) && (ReferenceEquals(anchor, component) || anchor is null && oldIndex == parent.ChildComponents.Count - 1)) return true;
+        oldParent?.RemoveChild(component);
+        component.AttachOwner(this);
+        if (component is XPScriptUIField uiField)
+        {
+            if (uiField.Type == "Image") uiField.SetType("Image");
+            uiField.AttachTo(this);
+            uiField.CornerRadius = _cornerRadius;
+            ApplyDefaults(uiField);
+        }
+        if (component is XPScriptUIButton uiButton)
+        {
+            uiButton.CornerRadius = _cornerRadius;
+            if (_defaultControlWidth.HasValue) uiButton.Width = _defaultControlWidth;
+            if (_defaultControlHeight.HasValue) uiButton.Height = _defaultControlHeight;
+            if (_defaultFont.Length > 0) uiButton.Font = _defaultFont;
+            if (_defaultFontSize.HasValue) uiButton.FontSize = _defaultFontSize;
+        }
+        if (component is XPScriptUIGrid uiGrid) uiGrid.AttachTo(this);
+        if (component is XPScriptUIField movedField) _fields.Remove(movedField);
+        if (component is XPScriptUIButton movedButton) _buttons.Remove(movedButton);
+        var insertionIndex = anchor is null ? parent.ChildComponents.Count : parent.IndexOfChild(anchor) + 1;
+        parent.InsertChildAt(component, insertionIndex);
+        if (!_components.Contains(component)) RegisterComponentTree(component, parent);
+        else component.Parent = parent;
+        component.Parent = parent;
+        component.MarkAdded();
+        RebuildRenderOrder();
+        return true;
+    }
+
+    private bool CanRegisterComponentTree(XPScriptUIComponent root)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var fieldNames = new HashSet<string>(_fields.Select(field => field.Name), StringComparer.OrdinalIgnoreCase);
+        var buttonNames = new HashSet<string>(_buttons.Select(button => button.Name), StringComparer.OrdinalIgnoreCase);
+        var pending = new Stack<XPScriptUIComponent>();
+        pending.Push(root);
+        while (pending.TryPop(out var component))
+        {
+            if (component.Owner is not null && !ReferenceEquals(component.Owner, this)) return false;
+            if (component.Id.Length > 0 && (!ids.Add(component.Id) || _components.Any(existing => !ReferenceEquals(existing, component) && existing.Id.Equals(component.Id, StringComparison.OrdinalIgnoreCase)))) return false;
+            if (component is XPScriptUIField field && !fieldNames.Add(field.Name)) return false;
+            if (component is XPScriptUIButton button && !buttonNames.Add(button.Name)) return false;
+            foreach (var child in component.ChildComponents) pending.Push(child);
+        }
+        return true;
+    }
+
+    private void RebuildRenderOrder()
+    {
+        _fields.Clear();
+        _buttons.Clear();
+        _grids.Clear();
+        void Visit(XPScriptUIComponent parent)
+        {
+            foreach (var child in parent.ChildComponents)
+            {
+                if (child is XPScriptUIField field) _fields.Add(field);
+                else if (child is XPScriptUIButton button) _buttons.Add(button);
+                else if (child is XPScriptUIGrid grid && grid.Name.Length > 0) _grids[grid.Name] = grid;
+                Visit(child);
+            }
+        }
+        Visit(this);
+    }
     public int GridColumns => _gridColumns;
+    public XPScriptUIField GetField(object? name) => FindField(name);
+    public void SetRefreshOnChange(object? sourceField, object? targetRegion)
+        => SetRefreshOnChange(sourceField, targetRegion, string.Empty);
+    public void SetRefreshOnChange(object? sourceField, object? targetRegion, object? handlerName)
+    {
+        var field = FindField(sourceField);
+        var region = NormalizeRegionId(targetRegion);
+        var handler = XPScriptRuntime.CStr(handlerName).Trim();
+        if (handler.Length > 0 && (handler.Length > 128 || !handler.All(ch => char.IsLetterOrDigit(ch) || ch == '_') || !char.IsLetter(handler[0]) && handler[0] != '_'))
+            throw new XPScriptRuntimeException(5, "UIForm refresh handler name is invalid.");
+        field.RefreshTargetRegion = region;
+        field.RefreshHandler = handler;
+    }
     public void BindData(object? value)
     {
         _data = value switch
@@ -728,6 +1947,17 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
             null => XPScriptNativeJson.CreateObject(),
             _ => throw new XPScriptRuntimeException(13, "UIForm.BindData requires a JsonObject or a JsonDocument with an object root.")
         };
+        _typedFieldValues.Clear();
+        foreach (var field in _fields)
+        {
+            if (_data.Contains(field.Name))
+            {
+                var boundValue = _data.Get(field.Name);
+                if (field.Type is "DateField" or "TimeField" or "DateTimeField" or "MonthField" && XPScriptUIDateRuntime.TryGetDate(boundValue, out var boundDate))
+                    _typedFieldValues[field.Name] = XPScriptUIDateRuntime.Create(boundDate);
+            }
+            ReconcileFieldChoiceValue(field);
+        }
     }
 
     public XPScriptUIField AddTextField(object? name) => AddField(name, name, "TextField");
@@ -823,28 +2053,6 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         foreach (var source in sources ?? []) field.CarouselSources.Add(NormalizeMediaSource(source, "carousel"));
         return field;
     }
-    public void SetCarouselIndex(object? name, object? index)
-    {
-        var field = FindField(name);
-        if (field.Type != "Carousel") throw new XPScriptRuntimeException(5, "UIForm.SetCarouselIndex requires a Carousel field.");
-        var value = Convert.ToInt32(index, System.Globalization.CultureInfo.InvariantCulture);
-        if (value < 0 || value >= field.CarouselSources.Count) throw new XPScriptRuntimeException(5, "Carousel index is outside the available item range.");
-        field.CarouselIndex = value;
-    }
-    public void SetCarouselLoop(object? name, object? loop)
-    {
-        var field = FindField(name);
-        if (field.Type != "Carousel") throw new XPScriptRuntimeException(5, "UIForm.SetCarouselLoop requires a Carousel field.");
-        field.CarouselLoop = Convert.ToBoolean(loop, System.Globalization.CultureInfo.InvariantCulture);
-    }
-    public void SetCarouselAutoAdvance(object? name, object? milliseconds)
-    {
-        var field = FindField(name);
-        if (field.Type != "Carousel") throw new XPScriptRuntimeException(5, "UIForm.SetCarouselAutoAdvance requires a Carousel field.");
-        var value = Convert.ToInt32(milliseconds, System.Globalization.CultureInfo.InvariantCulture);
-        if (value < 0) throw new XPScriptRuntimeException(5, "Carousel auto-advance interval cannot be negative.");
-        field.CarouselAutoAdvanceMilliseconds = value == 0 ? null : value;
-    }
     private static string NormalizeMediaSource(object? value, string kind)
         => XPScriptRuntime.CStr(value).Trim();
     public XPScriptUIField AddAudio(object? name) => AddField(name, name, "Audio");
@@ -883,89 +2091,40 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     public XPScriptUIField AddCameraPreview(object? name) => AddField(name, name, "CameraPreview");
     public XPScriptUIField AddCameraPreview(object? name, object? label) => AddField(name, label, "CameraPreview");
 
-    public void AddOption(object? name, object? value)
-    {
-        var field = FindField(name);
-        field.AddOption(value);
-    }
-
-    public void SetRequired(object? name, object? required)
-    {
-        var field = FindField(name);
-        if (field.Type == "HiddenField")
-            throw new XPScriptRuntimeException(5, "UIForm HiddenField cannot be marked required.");
-        field.Required = Convert.ToBoolean(required, System.Globalization.CultureInfo.CurrentCulture);
-    }
-
-    public void SetLength(object? name, object? minLength, object? maxLength)
-    {
-        var field = FindField(name);
-        if (field.Type is not ("TextField" or "TextArea" or "PasswordField" or "EmailField" or "UrlField"))
-            throw new XPScriptRuntimeException(5, "UIForm length validation is only supported for text fields.");
-        int min;
-        int max;
-        try
-        {
-            min = Convert.ToInt32(minLength, System.Globalization.CultureInfo.CurrentCulture);
-            max = Convert.ToInt32(maxLength, System.Globalization.CultureInfo.CurrentCulture);
-        }
-        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException)
-        {
-            throw new XPScriptRuntimeException(13, "UIForm text length limits must be Integer values.");
-        }
-        if (min < 0 || max < min)
-            throw new XPScriptRuntimeException(5, "UIForm text length range is invalid.");
-        field.MinLength = min;
-        field.MaxLength = max;
-    }
-
-    public void SetNumberRange(object? name, object? minimum, object? maximum)
-    {
-        var field = FindField(name);
-        if (field.Type is not ("NumberField" or "RangeField"))
-            throw new XPScriptRuntimeException(5, "UIForm numeric range is only supported for NumberField and RangeField.");
-        decimal min;
-        decimal max;
-        try
-        {
-            min = Convert.ToDecimal(minimum, System.Globalization.CultureInfo.InvariantCulture);
-            max = Convert.ToDecimal(maximum, System.Globalization.CultureInfo.InvariantCulture);
-        }
-        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException)
-        {
-            throw new XPScriptRuntimeException(13, "UIForm numeric range limits must be numeric values.");
-        }
-        if (max < min)
-            throw new XPScriptRuntimeException(5, "UIForm numeric range is invalid.");
-        field.Minimum = min;
-        field.Maximum = max;
-    }
-
-    public void SetSliderStep(object? name, object? step)
-    {
-        var field = FindField(name);
-        field.Step = Convert.ToDouble(step, System.Globalization.CultureInfo.InvariantCulture);
-    }
-
-    public void SetRegexValidation(object? name, object? pattern)
-    {
-        var field = FindField(name);
-        if (field.Type is not ("TextField" or "TextArea" or "PasswordField" or "EmailField" or "UrlField"))
-            throw new XPScriptRuntimeException(5, "UIForm regex validation is only supported for text-entry fields.");
-        var value = XPScriptRuntime.CStr(pattern);
-        if (value.Length > 1024 || value.Any(char.IsControl))
-            throw new XPScriptRuntimeException(5, "UIForm regex pattern is invalid.");
-        if (value.Length > 0) _ = new System.Text.RegularExpressions.Regex(value, System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
-        field.RegexPattern = value;
-    }
-
     public object? GetFieldValue(object? name)
     {
         var fieldName = NormalizeFieldName(name);
-        return _data.Contains(fieldName) ? _data.Get(fieldName) ?? string.Empty : string.Empty;
+        if (_typedFieldValues.TryGetValue(fieldName, out var typedValue)) return typedValue;
+        if (!_data.Contains(fieldName)) return string.Empty;
+        var value = _data.Get(fieldName);
+        if (value is null) return string.Empty;
+        if (FindField(fieldName).Type is "DateField" or "TimeField" or "DateTimeField" or "MonthField")
+        {
+            if (XPScriptUIDateRuntime.TryGetDate(value, out _)) return value;
+            if (DateTime.TryParse(XPScriptRuntime.CStr(value), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dateValue))
+            {
+                var parsedDateValue = XPScriptUIDateRuntime.Create(dateValue);
+                return parsedDateValue;
+            }
+        }
+        return value;
     }
 
-    public string GetFieldValueString(object? name) => XPScriptRuntime.CStr(GetFieldValue(name));
+    public string GetFieldValueString(object? name)
+    {
+        var value = GetFieldValue(name);
+        var field = FindField(name);
+        if (XPScriptUIDateRuntime.TryGetDate(value, out var date))
+            return field.Type switch
+            {
+                "DateField" => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                "TimeField" => date.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+                "DateTimeField" => date.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+                "MonthField" => date.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
+                _ => date.ToString(System.Globalization.CultureInfo.CurrentCulture)
+            };
+        return XPScriptRuntime.CStr(value);
+    }
 
     public object GetFieldValues(object? name)
     {
@@ -975,13 +2134,48 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         return result;
     }
 
-    public void SetFieldValue(object? name, object? value)
+    internal void SetFieldValue(object? name, object? value)
     {
         var fieldName = NormalizeFieldName(name);
         var exists = _data.Contains(fieldName);
         var isEmptyText = value is null || XPScriptRuntime.CStr(value).Length == 0;
         if (!exists && isEmptyText) return;
+        var field = FindField(fieldName);
+        if (field.Type is "Select" or "ListBox" or "RadioGroup" or "LookupField" or "AutoCompleteField")
+        {
+            var submitted = value switch
+            {
+                XPScriptJsonArray array => Enumerable.Range(0, array.Count).Select(index => XPScriptRuntime.CStr(array.Get(index))).ToArray(),
+                System.Collections.IEnumerable sequence when value is not string => sequence.Cast<object?>().Select(XPScriptRuntime.CStr).ToArray(),
+                _ => isEmptyText ? Array.Empty<string>() : [XPScriptRuntime.CStr(value)]
+            };
+            if (submitted.Length > 1)
+                throw new XPScriptRuntimeException(5, $"UIForm choice field '{fieldName}' accepts only one selected value.");
+            _data.Set(fieldName, submitted.Length == 0 ? string.Empty : NormalizeSubmittedOptionValues(field, submitted)[0]);
+            return;
+        }
+        if (field.Type is "MultiListBox" or "MultiSelect" or "CheckBoxGroup")
+        {
+            var submitted = value switch
+            {
+                XPScriptJsonArray array => Enumerable.Range(0, array.Count).Select(index => XPScriptRuntime.CStr(array.Get(index))).ToArray(),
+                System.Collections.IEnumerable sequence when value is not string => sequence.Cast<object?>().Select(XPScriptRuntime.CStr).ToArray(),
+                _ => new[] { XPScriptRuntime.CStr(value) }
+            };
+            var selected = NormalizeSubmittedOptionValues(field, submitted);
+            var jsonValues = XPScriptNativeJson.CreateArray();
+            foreach (var item in selected) jsonValues.Add(item);
+            _data.Set(fieldName, jsonValues);
+            return;
+        }
         _data.Set(fieldName, value ?? string.Empty);
+        if (field.Type is "DateField" or "TimeField" or "DateTimeField" or "MonthField")
+        {
+            if (XPScriptUIDateRuntime.TryGetDate(value, out var dateValue)) _typedFieldValues[fieldName] = XPScriptUIDateRuntime.Create(dateValue);
+            else if (DateTime.TryParse(XPScriptRuntime.CStr(value), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out dateValue))
+                _typedFieldValues[fieldName] = XPScriptUIDateRuntime.Create(dateValue);
+            else _typedFieldValues.Remove(fieldName);
+        }
     }
 
     private string DispatchDialogEvent(string eventToken, string eventValue)
@@ -1003,8 +2197,10 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         if (XPScriptUIWebAdapter.Method.Equals("POST", StringComparison.OrdinalIgnoreCase))
         {
             var eventToken = XPScriptUIWebAdapter.FormFirst("__xps_uiform_event").Trim();
-            var eventFieldName = eventToken.StartsWith("change:", StringComparison.OrdinalIgnoreCase)
-                ? eventToken["change:".Length..]
+            var separator = eventToken.IndexOf(':');
+            var eventKind = separator > 0 ? eventToken[..separator] : string.Empty;
+            var eventFieldName = separator > 0 && !eventKind.Equals("button", StringComparison.OrdinalIgnoreCase)
+                ? eventToken[(separator + 1)..]
                 : string.Empty;
             foreach (var field in _fields)
             {
@@ -1016,10 +2212,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
             if (eventToken.Length > 0)
             {
                 var eventValue = XPScriptUIWebAdapter.FormFirst("__xps_uiform_event_value");
-                var eventField = eventFieldName.Length > 0 ? _fields.FirstOrDefault(field => field.Name.Equals(eventFieldName, StringComparison.OrdinalIgnoreCase)) : null;
-                XPScriptUIWebAdapter.WriteJson(eventField is not null && eventField.RefreshHandler.Length == 0
-                    ? SerializeDialogActionState()
-                    : DispatchDialogEvent(eventToken, eventValue));
+                XPScriptUIWebAdapter.WriteJson(DispatchDialogEvent(eventToken, eventValue));
                 return "Pending";
             }
             var submittedResult = XPScriptUIWebAdapter.FormFirst("__xps_uiform_result").Trim();
@@ -1035,12 +2228,59 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         var fieldName = NormalizeFieldName(name);
         if (_fields.Any(field => field.Name.Equals(fieldName, StringComparison.OrdinalIgnoreCase)))
             throw new XPScriptRuntimeException(5, $"UIForm field '{fieldName}' already exists.");
-        var field = new XPScriptUIField(this, fieldName, XPScriptRuntime.CStr(label), type);
+        var field = new XPScriptUIField(fieldName, XPScriptRuntime.CStr(label), type);
         field.CornerRadius = _cornerRadius;
         ApplyDefaults(field);
-        _fields.Add(field);
-        RegisterComponent(field);
+        Add(field);
         return field;
+    }
+
+    private void RevalidateFieldOptions(object? name, object? values)
+    {
+        var field = FindField(name);
+        field.SetOptions(values);
+        ReconcileFieldChoiceValue(field);
+    }
+
+    internal void ReconcileFieldChoiceValue(XPScriptUIField field)
+    {
+        if (!_data.Contains(field.Name) || field.ChoiceOptions.Count == 0) return;
+        if (field.Type is "Select" or "ListBox" or "RadioGroup")
+        {
+            var existing = XPScriptRuntime.CStr(_data.Get(field.Name));
+            if (existing.Length == 0) return;
+            var option = field.ChoiceOptions.FirstOrDefault(candidate =>
+                candidate.Value.Equals(existing, StringComparison.Ordinal) || candidate.Text.Equals(existing, StringComparison.Ordinal));
+            _data.Set(field.Name, option?.Value ?? string.Empty);
+        }
+        else if (IsMultiValueType(field.Type))
+        {
+            var retained = XPScriptNativeJson.CreateArray();
+            var stored = _data.Get(field.Name);
+            var existingValues = stored switch
+            {
+                XPScriptJsonArray array => Enumerable.Range(0, array.Count).Select(index => XPScriptRuntime.CStr(array.Get(index))).ToArray(),
+                System.Collections.IEnumerable sequence when stored is not string => sequence.Cast<object?>().Select(XPScriptRuntime.CStr).ToArray(),
+                null => Array.Empty<string>(),
+                _ => new[] { XPScriptRuntime.CStr(stored) }
+            };
+            foreach (var existing in existingValues)
+            {
+                var option = field.ChoiceOptions.FirstOrDefault(candidate =>
+                    candidate.Value.Equals(existing, StringComparison.Ordinal) || candidate.Text.Equals(existing, StringComparison.Ordinal));
+                if (option is not null && !Enumerable.Range(0, retained.Count)
+                        .Select(existingIndex => XPScriptRuntime.CStr(retained.Get(existingIndex)))
+                        .Contains(option.Value, StringComparer.Ordinal))
+                    retained.Add(option.Value);
+            }
+            _data.Set(field.Name, retained);
+        }
+    }
+
+    internal void ClearFieldChoiceValue(object? name, bool multiple)
+    {
+        var fieldName = NormalizeFieldName(name);
+        _data.Set(fieldName, multiple ? XPScriptNativeJson.CreateArray() : string.Empty);
     }
 
     private static string NormalizeControlType(object? value)
@@ -1061,10 +2301,30 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     internal void RegisterComponent(XPScriptUIComponent component, XPScriptUIComponent? parent = null)
     {
         component.AttachOwner(this);
-        component.Parent = parent ?? this;
+        var actualParent = parent ?? this;
+        component.Parent = actualParent;
+        if (!ReferenceEquals(actualParent, component) && !actualParent.ChildComponents.Contains(component))
+            actualParent.InsertChildAt(component, actualParent.ChildComponents.Count);
         _components.Add(component);
         if (component.Id.Length > 0) SetComponentId(component, component.Id);
+        if (component is XPScriptUIField { Type: "ListView" } listView) listView.PersistListSelection();
     }
+
+    private void RegisterComponentTree(XPScriptUIComponent component, XPScriptUIComponent? parent = null)
+    {
+        RegisterComponent(component, parent);
+        foreach (var child in component.ChildComponents)
+            RegisterComponentTree(child, component);
+    }
+
+    internal void RegisterGrid(string name, XPScriptUIGrid grid)
+    {
+        if (name.Length == 0) return;
+        if (_grids.TryGetValue(name, out var existing) && !ReferenceEquals(existing, grid))
+            throw new XPScriptRuntimeException(5, $"UIForm grid '{name}' already exists.");
+        _grids[name] = grid;
+    }
+    internal bool HasGrid(string name) => _grids.ContainsKey(name);
 
     internal void SetComponentId(XPScriptUIComponent component, string id)
     {
@@ -1072,6 +2332,9 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
             id.Length > 0 && !ReferenceEquals(component, this) && Id.Equals(id, StringComparison.OrdinalIgnoreCase))
             throw new XPScriptRuntimeException(5, $"UIForm component Id '{id}' is already in use.");
     }
+
+    internal void SetComponentData(string name, object? value)
+        => _data.Set(NormalizeFieldName(name), value);
 
     private void ApplyDefaults()
     {
@@ -1110,11 +2373,18 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         return value;
     }
 
-    private XPScriptUIField FindField(object? name)
+    internal XPScriptUIField FindField(object? name)
     {
         var fieldName = NormalizeFieldName(name);
         return _fields.FirstOrDefault(field => field.Name.Equals(fieldName, StringComparison.OrdinalIgnoreCase))
             ?? throw new XPScriptRuntimeException(5, $"UIForm field '{fieldName}' does not exist.");
+    }
+
+    private XPScriptUIButton FindButton(object? name)
+    {
+        var buttonName = XPScriptRuntime.CStr(name).Trim();
+        return _buttons.FirstOrDefault(button => button.Name.Equals(buttonName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new XPScriptRuntimeException(5, $"UIForm button '{buttonName}' does not exist.");
     }
 
     private IReadOnlyList<string> ReadSelectedValues(string fieldName)
@@ -1127,12 +2397,28 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
             for (var i = 0; i < array.Count; i++)
             {
                 var item = XPScriptRuntime.CStr(array.Get(i));
-                if (item.Length > 0 && !values.Contains(item, StringComparer.Ordinal)) values.Add(item);
+                var option = FindField(fieldName).ChoiceOptions.FirstOrDefault(candidate => candidate.Value.Equals(item, StringComparison.Ordinal) || candidate.Text.Equals(item, StringComparison.Ordinal));
+                var stored = option?.Value ?? item;
+                if (stored.Length > 0 && !values.Contains(stored, StringComparer.Ordinal)) values.Add(stored);
             }
             return values;
         }
         var scalar = XPScriptRuntime.CStr(value);
-        return scalar.Length == 0 ? Array.Empty<string>() : new[] { scalar };
+        if (scalar.Length == 0) return Array.Empty<string>();
+        var selectedOption = FindField(fieldName).ChoiceOptions.FirstOrDefault(candidate => candidate.Value.Equals(scalar, StringComparison.Ordinal) || candidate.Text.Equals(scalar, StringComparison.Ordinal));
+        return new[] { selectedOption?.Value ?? scalar };
+    }
+
+    private static IReadOnlyList<string> NormalizeSubmittedOptionValues(XPScriptUIField field, IReadOnlyList<string> submitted)
+    {
+        var result = new List<string>(submitted.Count);
+        foreach (var item in submitted.Where(value => !string.IsNullOrEmpty(value)))
+        {
+            var option = field.ChoiceOptions.FirstOrDefault(candidate => candidate.Value.Equals(item, StringComparison.Ordinal) || candidate.Text.Equals(item, StringComparison.Ordinal));
+            if (option is null) throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' contains an unsupported option.");
+            if (!result.Contains(option.Value, StringComparer.Ordinal)) result.Add(option.Value);
+        }
+        return result;
     }
 
     private void ApplySubmittedValues(XPScriptUIField field, IReadOnlyList<string> submitted)
@@ -1140,19 +2426,10 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         if (!IsMultiValueType(field.Type))
             throw new XPScriptRuntimeException(5, "UIForm multi-value submission is not supported for this field.");
 
-        var selected = submitted
-            .Where(value => !string.IsNullOrEmpty(value))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        if (field.Required && selected.Length == 0)
+        var selected = NormalizeSubmittedOptionValues(field, submitted);
+        if (field.Required && selected.Count == 0)
             throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' is required.");
-        foreach (var value in selected)
-        {
-            if (!field.Options.Contains(value, StringComparer.Ordinal))
-                throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' contains an unsupported option.");
-        }
-
-        if (selected.Length == 0 && !_data.Contains(field.Name)) return;
+        if (selected.Count == 0 && !_data.Contains(field.Name)) return;
         var array = XPScriptNativeJson.CreateArray();
         foreach (var value in selected) array.Add(value);
         _data.Set(field.Name, array);
@@ -1165,7 +2442,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
             return;
         if (field.Required && submitted.Length == 0)
             throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' is required.");
-        if (field.Type is "TextField" or "TextArea" or "PasswordField" or "EmailField" or "UrlField")
+                if (field.Type is "TextField" or "TextArea" or "PasswordField" or "EmailField" or "UrlField")
         {
             if (field.MinLength.HasValue && submitted.Length < field.MinLength.Value)
                 throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must contain at least {field.MinLength.Value} characters.");
@@ -1192,28 +2469,49 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
                 _data.Set(field.Name, submitted.Equals("1", StringComparison.OrdinalIgnoreCase) || submitted.Equals("true", StringComparison.OrdinalIgnoreCase) || submitted.Equals("on", StringComparison.OrdinalIgnoreCase));
                 return;
             case "DateField":
-                if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }
-                if (!DateTime.TryParseExact(submitted, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+                if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); _typedFieldValues.Remove(field.Name); return; }
+                if (!DateTime.TryParseExact(submitted, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dateValue))
                     throw new XPScriptRuntimeException(13, $"UIForm field '{field.Name}' must contain a valid date in yyyy-MM-dd format.");
-                _data.Set(field.Name, submitted);
+                if (field.DateMinimum is { } dateMinimum && dateValue.Date < dateMinimum.Date)
+                    throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must be on or after {dateMinimum.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}.");
+                if (field.DateMaximum is { } dateMaximum && dateValue.Date > dateMaximum.Date)
+                    throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must be on or before {dateMaximum.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}.");
+                _data.Set(field.Name, dateValue.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+                _typedFieldValues[field.Name] = XPScriptUIDateRuntime.Create(dateValue);
                 return;
             case "TimeField":
-                if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }
-                if (!TimeOnly.TryParseExact(submitted, new[] { "HH:mm", "HH:mm:ss" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+                if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); _typedFieldValues.Remove(field.Name); return; }
+                if (!TimeOnly.TryParseExact(submitted, new[] { "HH:mm", "HH:mm:ss" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var timeValue))
                     throw new XPScriptRuntimeException(13, $"UIForm field '{field.Name}' must contain a valid time in HH:mm or HH:mm:ss format.");
-                _data.Set(field.Name, submitted);
+                var timeDateValue = DateTime.Today.Add(timeValue.ToTimeSpan());
+                if (field.TimeMinimum is { } timeMinimum && TimeOnly.FromDateTime(timeDateValue) < timeMinimum)
+                    throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must be at or after {timeMinimum.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)}.");
+                if (field.TimeMaximum is { } timeMaximum && TimeOnly.FromDateTime(timeDateValue) > timeMaximum)
+                    throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must be at or before {timeMaximum.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)}.");
+                _data.Set(field.Name, timeDateValue.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+                _typedFieldValues[field.Name] = XPScriptUIDateRuntime.Create(timeDateValue);
                 return;
             case "DateTimeField":
-                if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }
-                if (!DateTime.TryParseExact(submitted, new[] { "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+                if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); _typedFieldValues.Remove(field.Name); return; }
+                if (!DateTime.TryParseExact(submitted, new[] { "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dateTimeValue))
                     throw new XPScriptRuntimeException(13, $"UIForm field '{field.Name}' must contain a valid local date/time in yyyy-MM-ddTHH:mm or yyyy-MM-ddTHH:mm:ss format.");
-                _data.Set(field.Name, submitted);
+                if (field.DateTimeMinimum is { } dateTimeMinimum && dateTimeValue < dateTimeMinimum)
+                    throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must be on or after {dateTimeMinimum.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)}.");
+                if (field.DateTimeMaximum is { } dateTimeMaximum && dateTimeValue > dateTimeMaximum)
+                    throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must be on or before {dateTimeMaximum.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)}.");
+                _data.Set(field.Name, dateTimeValue.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+                _typedFieldValues[field.Name] = XPScriptUIDateRuntime.Create(dateTimeValue);
                 return;
             case "MonthField":
-                if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }
-                if (!DateTime.TryParseExact(submitted, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _))
+                if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); _typedFieldValues.Remove(field.Name); return; }
+                if (!DateTime.TryParseExact(submitted, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var monthValue))
                     throw new XPScriptRuntimeException(13, $"UIForm field '{field.Name}' must contain a valid month in yyyy-MM format.");
-                _data.Set(field.Name, submitted);
+                if (field.MonthMinimum is { } monthMinimum && (monthValue.Year < monthMinimum.Year || monthValue.Year == monthMinimum.Year && monthValue.Month < monthMinimum.Month))
+                    throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must be on or after {monthMinimum.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)}.");
+                if (field.MonthMaximum is { } monthMaximum && (monthValue.Year > monthMaximum.Year || monthValue.Year == monthMaximum.Year && monthValue.Month > monthMaximum.Month))
+                    throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must be on or before {monthMaximum.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)}.");
+                _data.Set(field.Name, monthValue.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture));
+                _typedFieldValues[field.Name] = XPScriptUIDateRuntime.Create(monthValue);
                 return;
             case "ColorField":
                 if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }
@@ -1244,9 +2542,8 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
             case "ListBox":
             case "RadioGroup":
                 if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }
-                if (!field.Options.Contains(submitted, StringComparer.Ordinal))
-                    throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' contains an unsupported option.");
-                _data.Set(field.Name, submitted);
+                var selectedOption = NormalizeSubmittedOptionValues(field, [submitted])[0];
+                _data.Set(field.Name, selectedOption);
                 return;
             default:
                 if (!exists && submitted.Length == 0) return;
@@ -1291,6 +2588,45 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
             }
             html.Append("</div>");
         }
+        foreach (var grid in _grids.Values.Where(grid => grid.Parent is XPScriptUIForm))
+        {
+            var gridId = System.Net.WebUtility.HtmlEncode(grid.Id);
+            var columns = Math.Clamp(grid.Columns, 1, 64);
+            var ancestorDisabled = IsDisabledByAncestors(grid);
+            var ancestorVisible = IsVisibleThroughAncestors(grid);
+            html.Append("<div class=\"xpscript-uiform-grid\" data-component-id=\"").Append(gridId)
+                .Append("\" data-parent-id=\"").Append(System.Net.WebUtility.HtmlEncode(grid.Parent?.Id ?? string.Empty))
+                .Append("\" data-xps-enabled=\"").Append(grid.Enabled ? "true" : "false")
+                .Append("\" data-xps-own-enabled=\"").Append(grid.Enabled ? "true" : "false")
+                .Append("\" data-xps-visible=\"").Append(grid.Visible ? "true" : "false")
+                .Append(grid.Visible && ancestorVisible ? "\"" : "\" hidden")
+                .Append(" data-sibling-index=\"").Append(grid.SiblingIndex.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-layout-row=\"").Append(grid.Position.Row.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-layout-column=\"").Append(grid.Position.Column.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-column-span=\"").Append(grid.Position.ColumnSpan.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-row-span=\"").Append(grid.Position.RowSpan.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" style=\"display:grid;grid-template-columns:repeat(").Append(columns)
+                .Append(",minmax(0,1fr));gap:0.75rem\"></div>");
+        }
+        foreach (var grid in _grids.Values.Where(grid => grid.Parent is XPScriptUIGrid))
+        {
+            var gridId = System.Net.WebUtility.HtmlEncode(grid.Id);
+            var ancestorDisabled = IsDisabledByAncestors(grid);
+            var ancestorVisible = IsVisibleThroughAncestors(grid);
+            html.Append("<div class=\"xpscript-uiform-grid\" data-component-id=\"").Append(gridId)
+                .Append("\" data-parent-id=\"").Append(System.Net.WebUtility.HtmlEncode(grid.Parent?.Id ?? string.Empty))
+                .Append("\" data-xps-enabled=\"").Append(grid.Enabled ? "true" : "false")
+                .Append("\" data-xps-own-enabled=\"").Append(grid.Enabled ? "true" : "false")
+                .Append("\" data-xps-visible=\"").Append(grid.Visible ? "true" : "false")
+                .Append(grid.Visible && ancestorVisible ? "\"" : "\" hidden")
+                .Append(" data-sibling-index=\"").Append(grid.SiblingIndex.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-layout-row=\"").Append(grid.Position.Row.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-layout-column=\"").Append(grid.Position.Column.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-column-span=\"").Append(grid.Position.ColumnSpan.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-row-span=\"").Append(grid.Position.RowSpan.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" style=\"display:grid;grid-template-columns:repeat(").Append(Math.Clamp(grid.Columns, 1, 64))
+                .Append(",minmax(0,1fr));gap:0.75rem\"></div>");
+        }
         foreach (var field in _fields)
         {
             var name = System.Net.WebUtility.HtmlEncode(field.Name);
@@ -1310,110 +2646,253 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
             var range = (field.Minimum.HasValue ? $" min=\"{field.Minimum.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}\"" : string.Empty)
                 + (field.Maximum.HasValue ? $" max=\"{field.Maximum.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}\"" : string.Empty);
             html.Append("<div id=\"xps_field_").Append(name).Append("\" class=\"xpscript-uiform-field\"");
+            if (field.RegionId.Length > 0)
+                html.Append(" data-xps-region=\"").Append(System.Net.WebUtility.HtmlEncode(field.RegionId)).Append("\"");
             if (field.TabName.Length > 0)
             {
                 html.Append(" data-xps-tab-panel=\"").Append(System.Net.WebUtility.HtmlEncode(field.TabName)).Append("\"");
                 if (!field.TabName.Equals(_activeTab, StringComparison.OrdinalIgnoreCase)) html.Append(" style=\"display:none\"");
             }
             if (parentId.Length > 0) html.Append(" data-parent-id=\"").Append(parentId).Append("\"");
+            html.Append(" data-sibling-index=\"").Append(field.SiblingIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\"");
+            html.Append(" data-layout-row=\"").Append(field.LayoutRow.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-layout-column=\"").Append(field.LayoutColumn.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-column-span=\"").Append(field.ColumnSpan.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-row-span=\"").Append(field.RowSpan.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\"");
             if (field.Id.Length > 0) html.Append(" data-component-id=\"").Append(System.Net.WebUtility.HtmlEncode(field.Id)).Append("\"");
+            var ancestorDisabled = IsDisabledByAncestors(field);
+            var ancestorVisible = IsVisibleThroughAncestors(field);
+            var disabled = !field.Enabled || field.ReadOnly && field.Type is not ("TextField" or "TextArea" or "EmailField" or "UrlField" or "PasswordField" or "LookupField" or "AutoCompleteField") || ancestorDisabled ? " disabled" : string.Empty;
+            html.Append(" data-xps-own-enabled=\"").Append(field.Enabled ? "true" : "false").Append("\"")
+                .Append(" data-xps-own-visible=\"").Append(field.Visible ? "true" : "false").Append("\"")
+                .Append(" data-xps-read-only=\"").Append(field.ReadOnly ? "true" : "false").Append("\"");
+            if (!field.Visible || !ancestorVisible) html.Append(" hidden");
             html.Append(controlStyle).Append(">").Append("<label for=\"xps_").Append(name).Append("\">").Append(label).Append("</label>");
             switch (field.Type)
             {
-                case "TextArea": html.Append("<textarea id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(controlStyle).Append(required).Append(length).Append(">").Append(value).Append("</textarea>"); break;
-                case "NumberField": html.Append("<input type=\"number\" step=\"any\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(required).Append(range).Append(">"); break;
-                case "RangeField": html.Append("<input type=\"range\" step=\"any\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(required).Append(range).Append(">"); break;
+                case "TextArea": html.Append("<textarea id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(disabled).Append(controlStyle).Append(required).Append(length).Append(">").Append(value).Append("</textarea>"); break;
+                case "NumberField": html.Append("<input type=\"number\" step=\"any\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(range).Append(">"); break;
+                case "RangeField": html.Append("<input type=\"range\" step=\"any\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(range).Append(">"); break;
                 case "CheckBox":
                 case "Switch":
                     var checkedValue = GetFieldValue(field.Name) is bool b && b;
                     html.Append("<input type=\"checkbox\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"1\"");
                     if (checkedValue) html.Append(" checked");
-                    html.Append(required).Append(">");
+                    html.Append(disabled).Append(required).Append(">");
                     break;
-                case "DateField": html.Append("<input type=\"date\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(required).Append(">"); break;
-                case "TimeField": html.Append("<input type=\"time\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(required).Append(">"); break;
-                case "DateTimeField": html.Append("<input type=\"datetime-local\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(required).Append(">"); break;
-                case "MonthField": html.Append("<input type=\"month\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(required).Append(">"); break;
-                case "ColorField": html.Append("<input type=\"color\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(required).Append(">"); break;
-                case "CameraPreview": html.Append("<input type=\"file\" accept=\"image/*\" capture=\"environment\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(required).Append(">"); break;
+                case "DateField": html.Append("<input type=\"date\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled); if (field.DateMinimum is { } dateMinimum) html.Append(" min=\"").Append(dateMinimum.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)).Append("\""); if (field.DateMaximum is { } dateMaximum) html.Append(" max=\"").Append(dateMaximum.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)).Append("\""); html.Append(required).Append(">"); break;
+                case "TimeField": html.Append("<input type=\"time\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled); if (field.TimeMinimum is { } timeMinimum) html.Append(" min=\"").Append(timeMinimum.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Append("\""); if (field.TimeMaximum is { } timeMaximum) html.Append(" max=\"").Append(timeMaximum.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Append("\""); html.Append(required).Append(">"); break;
+                case "DateTimeField": html.Append("<input type=\"datetime-local\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled); if (field.DateTimeMinimum is { } dateTimeMinimum) html.Append(" min=\"").Append(dateTimeMinimum.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Append("\""); if (field.DateTimeMaximum is { } dateTimeMaximum) html.Append(" max=\"").Append(dateTimeMaximum.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).Append("\""); html.Append(required).Append(">"); break;
+                case "MonthField": html.Append("<input type=\"month\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled); if (field.MonthMinimum is { } monthMinimum) html.Append(" min=\"").Append(monthMinimum.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)).Append("\""); if (field.MonthMaximum is { } monthMaximum) html.Append(" max=\"").Append(monthMaximum.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture)).Append("\""); html.Append(required).Append(">"); break;
+                case "ColorField": html.Append("<input type=\"color\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(">"); break;
+                case "CameraPreview": html.Append("<input type=\"file\" accept=\"image/*\" capture=\"environment\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(disabled).Append(required).Append(">"); break;
                 case "Card":
                 case "Panel": html.Append("<div class=\"xpscript-uiform-container xpscript-uiform-").Append(field.Type.ToLowerInvariant()).Append("\"><div class=\"xpscript-uiform-container-children\"></div></div>"); break;
                 case "ScrollView": html.Append("<div class=\"xpscript-uiform-container xpscript-uiform-scrollview\" style=\"max-height:320px;overflow:auto\"><div class=\"xpscript-uiform-container-children\"></div></div>"); break;
-                case "EmailField": html.Append("<input type=\"email\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(required).Append(length).Append(">"); break;
-                case "UrlField": html.Append("<input type=\"url\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(required).Append(length).Append(">"); break;
-                case "PasswordField": html.Append("<input type=\"password\" autocomplete=\"new-password\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(required).Append(length).Append(">"); break;
+                case "EmailField": html.Append("<input type=\"email\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(length).Append(">"); break;
+                case "UrlField": html.Append("<input type=\"url\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(length).Append(">"); break;
+                case "PasswordField": html.Append("<input type=\"password\" autocomplete=\"new-password\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(disabled).Append(required).Append(length).Append(">"); break;
                 case "Select":
                 case "ListBox":
                     html.Append("<select id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"");
                     if (field.Type == "ListBox") html.Append(" size=\"6\"");
-                    html.Append(required).Append(">");
+                    html.Append(disabled).Append(required).Append(">");
                     if (field.Type == "Select" && !field.Required) html.Append("<option value=\"\"></option>");
-                    foreach (var option in field.Options)
+                    foreach (var option in field.ChoiceOptions)
                     {
-                        var encodedOption = System.Net.WebUtility.HtmlEncode(option);
-                        html.Append("<option value=\"").Append(encodedOption).Append("\"");
-                        if (option == GetFieldValueString(field.Name)) html.Append(" selected");
-                        html.Append(">").Append(encodedOption).Append("</option>");
+                        var encodedText = System.Net.WebUtility.HtmlEncode(option.Text);
+                        html.Append("<option value=\"").Append(System.Net.WebUtility.HtmlEncode(option.Value)).Append("\"");
+                        if (option.Value == GetFieldValueString(field.Name)) html.Append(" selected");
+                        html.Append(">").Append(encodedText).Append("</option>");
                     }
                     html.Append("</select>");
                     break;
+                case "ListView":
+                    if (field.FilterEnabled)
+                        html.Append("<input type=\"search\" class=\"xpscript-uiform-listview-filter\" data-listview-filter=\"").Append(name).Append("\" aria-label=\"Filter ").Append(System.Net.WebUtility.HtmlEncode(field.Label)).Append("\" placeholder=\"Filter\"").Append(disabled).Append(">");
+                    html.Append("<table class=\"xpscript-uiform-listview\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" data-listview=\"").Append(name)
+                        .Append("\" data-multiselect=\"").Append(field.MultiSelect ? "true" : "false")
+                        .Append("\" data-sortable=\"").Append(field.Sortable ? "true" : "false")
+                        .Append("\" data-filter-enabled=\"").Append(field.FilterEnabled ? "true" : "false").Append("\"").Append(disabled).Append("><thead><tr>");
+                    foreach (var column in field.ListColumns)
+                    {
+                        html.Append("<th>");
+                        if (field.Sortable)
+                            html.Append("<button type=\"button\" class=\"xpscript-uiform-listview-sort\" data-listview-sort=\"").Append(System.Net.WebUtility.HtmlEncode(column.Name)).Append("\">").Append(System.Net.WebUtility.HtmlEncode(column.Label)).Append("</button>");
+                        else
+                            html.Append(System.Net.WebUtility.HtmlEncode(column.Label));
+                        html.Append("</th>");
+                    }
+                    html.Append("</tr></thead><tbody>");
+                    for (var rowIndex = 0; rowIndex < field.ListRows.Count; rowIndex++)
+                    {
+                        html.Append("<tr data-row-index=\"").Append(rowIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\"");
+                        if (field.OnFocusHandler.Length > 0 || field.OnBlurHandler.Length > 0 || field.OnKeyDownHandler.Length > 0 || field.OnKeyUpHandler.Length > 0)
+                            html.Append(" tabindex=\"0\"");
+                        html.Append(">");
+                        foreach (var column in field.ListColumns)
+                        {
+                            var row = field.ListRows.Get(rowIndex);
+                            var cell = row is XPScriptJsonObject obj && obj.Contains(column.Name) ? XPScriptRuntime.CStr(obj.Get(column.Name)) : string.Empty;
+                            html.Append("<td>").Append(System.Net.WebUtility.HtmlEncode(cell)).Append("</td>");
+                        }
+                        html.Append("</tr>");
+                    }
+                    html.Append("</tbody></table>");
+                    break;
                 case "MultiListBox":
                 case "MultiSelect":
-                case "CheckBoxGroup":
                     var selectedValues = ReadSelectedValues(field.Name);
-                    html.Append("<select multiple size=\"6\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(required).Append(">");
-                    foreach (var option in field.Options)
+                    html.Append("<select multiple size=\"6\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(disabled).Append(required).Append(">");
+                    foreach (var option in field.ChoiceOptions)
                     {
-                        var encodedOption = System.Net.WebUtility.HtmlEncode(option);
-                        html.Append("<option value=\"").Append(encodedOption).Append("\"");
-                        if (selectedValues.Contains(option, StringComparer.Ordinal)) html.Append(" selected");
-                        html.Append(">").Append(encodedOption).Append("</option>");
+                        var encodedText = System.Net.WebUtility.HtmlEncode(option.Text);
+                        html.Append("<option value=\"").Append(System.Net.WebUtility.HtmlEncode(option.Value)).Append("\"");
+                        if (selectedValues.Contains(option.Value, StringComparer.Ordinal)) html.Append(" selected");
+                        html.Append(">").Append(encodedText).Append("</option>");
                     }
                     html.Append("</select>");
                     break;
                 case "LookupField":
                 case "AutoCompleteField":
                     var listId = "xps_options_" + name;
-                    html.Append("<input type=\"text\" list=\"").Append(listId).Append("\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(required).Append(length).Append(">");
+                    html.Append("<input type=\"text\" list=\"").Append(listId).Append("\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(length).Append(">");
                     html.Append("<datalist id=\"").Append(listId).Append("\">");
-                    foreach (var option in field.Options) html.Append("<option value=\"").Append(System.Net.WebUtility.HtmlEncode(option)).Append("\">");
+                    foreach (var option in field.ChoiceOptions) html.Append("<option value=\"").Append(System.Net.WebUtility.HtmlEncode(option.Value)).Append("\">").Append(System.Net.WebUtility.HtmlEncode(option.Text)).Append("</option>");
                     html.Append("</datalist>");
                     break;
                 case "RadioGroup":
-                    foreach (var option in field.Options)
+                    foreach (var option in field.ChoiceOptions)
                     {
-                        var encodedOption = System.Net.WebUtility.HtmlEncode(option);
-                        html.Append("<label><input type=\"radio\" name=\"").Append(name).Append("\" value=\"").Append(encodedOption).Append("\"");
-                        if (option == GetFieldValueString(field.Name)) html.Append(" checked");
-                        html.Append(required).Append(">").Append(encodedOption).Append("</label>");
+                        var encodedText = System.Net.WebUtility.HtmlEncode(option.Text);
+                        html.Append("<label><input type=\"radio\" name=\"").Append(name).Append("\" value=\"").Append(System.Net.WebUtility.HtmlEncode(option.Value)).Append("\"").Append(disabled);
+                        if (option.Value == GetFieldValueString(field.Name)) html.Append(" checked");
+                        html.Append(required).Append(">").Append(encodedText).Append("</label>");
                     }
                     break;
-                default: html.Append("<input type=\"text\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(controlStyle).Append(required).Append(length).Append(">"); break;
+                case "CheckBoxGroup":
+                    html.Append("<div class=\"xpscript-uiform-checkbox-group\" data-xps-checkbox-group=\"").Append(name).Append("\">");
+                    foreach (var option in field.ChoiceOptions)
+                    {
+                        var encodedText = System.Net.WebUtility.HtmlEncode(option.Text);
+                        html.Append("<label><input type=\"checkbox\" name=\"").Append(name).Append("\" value=\"").Append(System.Net.WebUtility.HtmlEncode(option.Value)).Append("\"").Append(disabled);
+                        if (ReadSelectedValues(field.Name).Contains(option.Value, StringComparer.Ordinal)) html.Append(" checked");
+                        html.Append(required).Append(">").Append(encodedText).Append("</label>");
+                    }
+                    html.Append("</div>");
+                    break;
+                default:
+                    html.Append("<input type=\"").Append(field.Password ? "password" : "text").Append("\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(field.Password ? string.Empty : value).Append("\"").Append(disabled).Append(controlStyle).Append(required).Append(length).Append(">");
+                    break;
             }
             html.Append("</div>");
         }
-        html.Append("<script>(function(){for(const child of document.querySelectorAll('[data-parent-id]')){const id=child.dataset.parentId;const parent=document.querySelector('[data-component-id=\"'+CSS.escape(id)+'\"]')||document.getElementById('xps_field_'+CSS.escape(id));const target=parent?.querySelector('.xpscript-uiform-container-children');if(target)target.appendChild(child);}function xpsUIFormTab(b){var n=b.getAttribute('data-xps-tab');document.querySelectorAll('[data-xps-tab]').forEach(function(x){var s=x===b;x.classList.toggle('active',s);x.style.background=s?(x.dataset.tabSelectedBg||x.dataset.tabBg||''):(x.dataset.tabBg||'');x.style.color=s?(x.dataset.tabSelectedColor||x.dataset.tabColor||''):(x.dataset.tabColor||'');});document.querySelectorAll('[data-xps-tab-panel]').forEach(function(x){x.style.display=x.getAttribute('data-xps-tab-panel')===n?'':'none'});}document.querySelectorAll('[data-xps-tab]').forEach(function(x){x.addEventListener('click',function(){xpsUIFormTab(x);});});})();</script>");
-        html.Append(RenderWebEventScript());
-        foreach (var button in _buttons.Where(button => button.Visible))
+        foreach (var button in _buttons)
         {
+            var ancestorDisabled = false;
+            for (var ancestor = button.Parent; ancestor is not null; ancestor = ancestor.Parent)
+                ancestorDisabled |= !ancestor.Enabled;
             var result = System.Net.WebUtility.HtmlEncode(button.Result.Length > 0 ? button.Result : button.Name);
             var label = System.Net.WebUtility.HtmlEncode(button.Label);
-            html.Append("<button type=\"submit\" name=\"__xps_uiform_result\" value=\"").Append(result).Append("\"");
-            if (!button.Enabled) html.Append(" disabled");
+            var parentId = System.Net.WebUtility.HtmlEncode(button.Parent?.Id ?? string.Empty);
+            html.Append("<button type=\"submit\" id=\"xps_button_").Append(System.Net.WebUtility.HtmlEncode(button.Name)).Append("\" data-component-id=\"").Append(System.Net.WebUtility.HtmlEncode(button.Id)).Append("\" data-parent-id=\"").Append(parentId).Append("\" data-sibling-index=\"").Append(button.SiblingIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\" data-xps-button=\"").Append(System.Net.WebUtility.HtmlEncode(button.Name)).Append("\" name=\"__xps_uiform_result\" value=\"").Append(result).Append("\"");
+            html.Append(" data-layout-row=\"").Append(button.Position.Row.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-layout-column=\"").Append(button.Position.Column.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-column-span=\"").Append(button.Position.ColumnSpan.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\" data-row-span=\"").Append(button.Position.RowSpan.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\"");
+            html.Append(" data-xps-own-enabled=\"").Append(button.Enabled ? "true" : "false").Append("\"")
+                .Append(" data-xps-own-visible=\"").Append(button.Visible ? "true" : "false").Append("\"");
+            if (!button.Visible) html.Append(" hidden");
+            if (!button.Enabled || ancestorDisabled) html.Append(" disabled");
             html.Append(">").Append(label).Append("</button>");
         }
         if (_buttons.Count == 0) html.Append("<button type=\"submit\" name=\"__xps_uiform_result\" value=\"OK\">OK</button>");
+        html.Append("<script>(function(){const f=document.querySelector('form.xpscript-uiform');const nodes=[...(f?.querySelectorAll('[data-sibling-index]')||[])];for(const child of nodes){const id=child.dataset.parentId;if(!id)continue;const parent=f.querySelector('[data-component-id=\"'+CSS.escape(id)+'\"]')||f.querySelector('#xps_field_'+CSS.escape(id));if(!parent)continue;if(parent.classList.contains('xpscript-uiform-grid'))parent.appendChild(child);else{const target=parent.querySelector('.xpscript-uiform-container-children');if(target)target.appendChild(child);}}for(const parent of [f,...(f?.querySelectorAll('[data-component-id]')||[])]){const children=[...(parent?.children||[])].filter(x=>x.hasAttribute('data-sibling-index')).sort((a,b)=>(+a.dataset.siblingIndex)-(+b.dataset.siblingIndex));for(const child of children)parent.appendChild(child);if(parent.classList?.contains('xpscript-uiform-grid'))for(const child of children){const row=+child.dataset.layoutRow,column=+child.dataset.layoutColumn;child.style.gridRow=row>0?row+' / span '+Math.max(1,+child.dataset.rowSpan||1):'';child.style.gridColumn=column>0?column+' / span '+Math.max(1,+child.dataset.columnSpan||1):'';}}function updateComponentState(){for(const node of [...(f?.querySelectorAll('[data-xps-own-enabled]')||[])]){let enabled=node.dataset.xpsOwnEnabled!=='false',visible=node.dataset.xpsOwnVisible!=='false';for(let parent=node.parentElement;parent&&parent!==f;parent=parent.parentElement)if(parent.classList.contains('xpscript-uiform-grid')){if(parent.dataset.xpsEnabled==='false')enabled=false;if(parent.hidden||parent.dataset.xpsVisible==='false')visible=false;}node.hidden=!visible;const readOnly=node.dataset.xpsReadOnly==='true';for(const control of node.matches('input,select,textarea,button,table')?[node]:node.querySelectorAll('input,select,textarea,button,table')){const textEditable=control.matches('input[type=text],input[type=email],input[type=url],input[type=password],input[type=search],input[type=number],textarea');if(textEditable)control.readOnly=readOnly;control.toggleAttribute('disabled',!enabled||control.dataset.xpsOwnEnabled==='false'||readOnly&&!textEditable);}}}updateComponentState();f?.querySelectorAll('.xpscript-uiform-grid').forEach(grid=>new MutationObserver(updateComponentState).observe(grid,{attributes:true,attributeFilter:['data-xps-own-enabled','hidden']}));function xpsUIFormTab(b){var n=b.getAttribute('data-xps-tab');document.querySelectorAll('[data-xps-tab]').forEach(function(x){var s=x===b;x.classList.toggle('active',s);x.style.background=s?(x.dataset.tabSelectedBg||x.dataset.tabBg||''):(x.dataset.tabBg||'');x.style.color=s?(x.dataset.tabSelectedColor||x.dataset.tabColor||''):(x.dataset.tabColor||'');});document.querySelectorAll('[data-xps-tab-panel]').forEach(function(x){x.style.display=x.getAttribute('data-xps-tab-panel')===n?'':'none'});}document.querySelectorAll('[data-xps-tab]').forEach(function(x){x.addEventListener('click',function(){xpsUIFormTab(x);});});})();</script>");
+        html.Append(RenderWebEventScript());
         html.Append("</form>");
         return html.ToString();
     }
 
+    private static bool IsDisabledByAncestors(XPScriptUIComponent component)
+    {
+        for (var ancestor = component.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (!ancestor.Enabled) return true;
+        return false;
+    }
+
+    private static bool IsVisibleThroughAncestors(XPScriptUIComponent component)
+    {
+        for (var ancestor = component.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (!ancestor.Visible) return false;
+        return true;
+    }
+
     private string RenderWebEventScript()
     {
-        var fields = _fields.Where(field => field.OnChangeHandler.Length > 0 || field.RefreshTargetRegion.Length > 0).ToArray();
-        if (fields.Length == 0) return string.Empty;
-        var map = System.Text.Json.JsonSerializer.Serialize(fields.ToDictionary(field => field.Name, field => "change:" + field.Name));
-        return "<script>(function(){const f=document.currentScript.previousElementSibling?.previousElementSibling?.closest('form')||document.querySelector('form.xpscript-uiform');if(!f)return;const ev=" + map + ";function apply(s){for(const x of s.fields||[]){const e=f.elements.namedItem(x.name);if(!e)continue;if(e.tagName==='SELECT'&&Array.isArray(x.options)){e.replaceChildren(...x.options.map(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;return o;}));e.value=x.value||'';}}}f.addEventListener('change',async e=>{const n=e.target?.name;if(!ev[n])return;const d=new FormData(f);d.set('__xps_uiform_event',ev[n]);d.set('__xps_uiform_event_value',e.target.value||'');const r=await fetch(location.href,{method:'POST',body:d,credentials:'same-origin',headers:{'X-XPScript-Event':'1'}});if(r.ok)apply(await r.json());});})();</script>";
+        var eventMap = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in _fields)
+        {
+            foreach (var (eventName, handler) in new[]
+            {
+                ("click", field.OnClick), ("dblclick", field.OnDoubleClick), ("contextmenu", field.OnRightClick),
+                ("focusin", field.OnFocusHandler), ("focusout", field.OnBlurHandler), ("keydown", field.OnKeyDownHandler),
+                ("keyup", field.OnKeyUpHandler), ("change", field.OnChangeHandler),
+                ("play", field.OnPlay), ("pause", field.OnPause), ("ended", field.OnEnded), ("error", field.OnError)
+            })
+                if (handler.Length > 0) eventMap[field.Name + "|" + eventName] = EventKind(eventName) + ":" + field.Name;
+            if (field.OnSearchHandler.Length > 0 && field.Type is ("LookupField" or "AutoCompleteField"))
+                eventMap[field.Name + "|search"] = "search:" + field.Name;
+            if (field.Type == "ListView")
+            {
+                if (field.OnClick.Length > 0) eventMap[field.Name + "|rowclick"] = "click:" + field.Name;
+                if (field.OnDoubleClick.Length > 0) eventMap[field.Name + "|rowdoubleclick"] = "doubleclick:" + field.Name;
+                if (field.OnRightClick.Length > 0) eventMap[field.Name + "|rowrightclick"] = "rightclick:" + field.Name;
+                if (field.OnFocusHandler.Length > 0) eventMap[field.Name + "|rowfocusin"] = "focus:" + field.Name;
+                if (field.OnBlurHandler.Length > 0) eventMap[field.Name + "|rowfocusout"] = "blur:" + field.Name;
+                if (field.OnKeyDownHandler.Length > 0) eventMap[field.Name + "|rowkeydown"] = "keydown:" + field.Name;
+                if (field.OnKeyUpHandler.Length > 0) eventMap[field.Name + "|rowkeyup"] = "keyup:" + field.Name;
+            }
+        }
+        foreach (var button in _buttons)
+        {
+            foreach (var (eventName, handler) in new[]
+            {
+                ("click", button.OnClick), ("dblclick", button.OnDoubleClickHandler), ("contextmenu", button.OnRightClickHandler),
+                ("focusin", button.OnFocusHandler), ("focusout", button.OnBlurHandler), ("keydown", button.OnKeyDownHandler), ("keyup", button.OnKeyUpHandler)
+            })
+                if (handler.Length > 0) eventMap[button.Name + "|" + eventName] = EventKind(eventName) + ":" + button.Name;
+        }
+        static string EventKind(string name) => name switch
+        {
+            "focusin" => "focus", "focusout" => "blur", "dblclick" => "doubleclick",
+            "contextmenu" => "rightclick", _ => name
+        };
+        foreach (var field in _fields.Where(field => field.RefreshTargetRegion.Length > 0 && field.OnChangeHandler.Length == 0))
+            eventMap[field.Name + "|change"] = "change:" + field.Name;
+        if (eventMap.Count == 0) return string.Empty;
+        var map = System.Text.Json.JsonSerializer.Serialize(eventMap);
+        return RenderWebEventScript(map);
     }
+
+    private static string RenderWebEventScript(string eventMapJson) =>
+        "<script>(function(){const f=document.querySelector('form.xpscript-uiform');if(!f)return;const ev=" + eventMapJson + ";" +
+        "function updateComponentState(){for(const node of [...f.querySelectorAll('[data-xps-own-enabled]')]){let enabled=node.dataset.xpsOwnEnabled!=='false',visible=node.dataset.xpsOwnVisible!=='false';for(let parent=node.parentElement;parent&&parent!==f;parent=parent.parentElement)if(parent.classList.contains('xpscript-uiform-grid')){if(parent.dataset.xpsEnabled==='false')enabled=false;if(parent.hidden||parent.dataset.xpsVisible==='false')visible=false;}node.hidden=!visible;const readOnly=node.dataset.xpsReadOnly==='true';for(const control of node.matches('input,select,textarea,button,table')?[node]:node.querySelectorAll('input,select,textarea,button,table')){const textEditable=control.matches('input[type=text],input[type=email],input[type=url],input[type=password],input[type=search],input[type=number],textarea');if(textEditable)control.readOnly=readOnly;control.toggleAttribute('disabled',!enabled||control.dataset.xpsOwnEnabled==='false'||readOnly&&!textEditable);}}}async function apply(s){for(const x of s.fields||[]){const controls=[...f.querySelectorAll('[name=\"'+CSS.escape(String(x.name||''))+'\"]')];const e=controls.find(control=>control.matches('input,select,textarea,button'))||null;if(!e)continue;const w=e.closest('.xpscript-uiform-field');if(w){if(x.visible!==undefined)w.dataset.xpsOwnVisible=String(x.visible!==false);if(x.enabled!==undefined)w.dataset.xpsOwnEnabled=String(x.enabled!==false);if(x.readOnly!==undefined)w.dataset.xpsReadOnly=String(x.readOnly===true);}if('readOnly'in e)e.readOnly=x.readOnly===true;if('required'in e)for(const control of controls)control.required=x.required===true;if(e.tagName==='SELECT'&&Array.isArray(x.options)){e.replaceChildren(...x.options.map(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;return o;}));if(e.multiple&&Array.isArray(x.values))for(const o of e.options)o.selected=x.values.includes(o.value);else e.value=x.value||'';}else if(e.list&&Array.isArray(x.options)){const list=e.list;list.replaceChildren(...x.options.map(option=>{const o=document.createElement('option');o.value=String(typeof option==='object'&&option!==null?option.value:option);o.textContent=String(typeof option==='object'&&option!==null?(option.tag??option.text??o.value):option);return o;}));}else if(controls.length>1&&controls.every(control=>control.type==='radio'||control.type==='checkbox')){const group=e.closest('[data-xps-checkbox-group]')||w;if(Array.isArray(x.options)&&group){group.replaceChildren(...x.options.map(option=>{const value=String(typeof option==='object'&&option!==null?option.value:option),label=String(typeof option==='object'&&option!==null?(option.tag??option.text??value):option),control=document.createElement('input');control.type=e.type;control.name=x.name;control.value=value;control.required=x.required===true;control.checked=control.type==='radio'?value===String(x.value??''):Array.isArray(x.values)&&x.values.includes(value);const wrapper=document.createElement('label');wrapper.append(control,document.createTextNode(label));return wrapper;}));}else for(const control of controls)control.checked=control.type==='radio'?control.value===String(x.value??''):Array.isArray(x.values)&&x.values.includes(control.value);}else if(e.type==='checkbox'&&controls.length===1)e.checked=String(x.value).toLowerCase()==='true';else if(x.value!=null&&e.type!=='password'&&controls.length===1)e.value=x.value;}for(const x of s.grids||[]){const g=f.querySelector('[data-component-id=\"'+CSS.escape(x.id)+'\"]');if(g){g.hidden=x.visible===false;g.dataset.xpsOwnEnabled=String(x.enabled!==false);g.dataset.xpsEnabled=String(x.enabled!==false);g.dataset.xpsVisible=String(x.visible!==false);}}for(const b of s.buttons||[]){const e=f.querySelector('[data-xps-button=\"'+CSS.escape(b.name)+'\"]');if(e){if(b.visible!==undefined)e.dataset.xpsOwnVisible=String(b.visible!==false);if(b.enabled!==undefined)e.dataset.xpsOwnEnabled=String(b.enabled!==false);e.textContent=b.label||'';}}updateComponentState();for(const id of s.refreshRegions||[]){const d=new FormData(f);d.set('__xps_uiform_partial',id);const r=await fetch(location.href,{method:'POST',body:d,credentials:'same-origin',headers:{'X-XPScript-Partial':'1'}});if(r.ok){const old=document.getElementById('xps_region_'+CSS.escape(id));if(old)old.outerHTML=await r.text();updateComponentState();}}}" +
+        "async function send(e,type){const target=e.target;if(target.closest(':disabled,[disabled],[data-xps-enabled=false]')||target.closest('.xpscript-uiform-field')?.dataset.xpsReadOnly==='true')return;" +
+        "const row=target.closest('tr[data-row-index]'),table=row?.closest('table[data-listview]');" +
+        "const filter=target.closest('[data-listview-filter]');if(filter){const table=f.querySelector('table[data-listview=\"'+CSS.escape(filter.dataset.listviewFilter)+'\"]');if(table){const q=filter.value.toLocaleLowerCase();for(const r of table.tBodies[0]?.rows||[])r.hidden=q.length>0&&!r.textContent.toLocaleLowerCase().includes(q);}return;}" +
+        "const sort=target.closest('[data-listview-sort]');if(sort){const table=sort.closest('table[data-listview]'),body=table?.tBodies[0],index=[...sort.closest('tr').cells].indexOf(sort.parentElement),direction=sort.dataset.direction==='asc'?'desc':'asc';if(body&&index>=0){sort.dataset.direction=direction;[...body.rows].sort((a,b)=>{const x=a.cells[index]?.textContent.trim()||'',y=b.cells[index]?.textContent.trim()||'',n=Number(x)-Number(y),cmp=Number.isFinite(n)&&x!==''&&y!==''?n:x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'});return (direction==='asc'?cmp:-cmp);}).forEach(r=>body.appendChild(r));}return;}" +
+        "const n=table?.dataset.listview||target.dataset.xpsButton||target.name;if(!n)return;" +
+        "let value=type==='keydown'||type==='keyup'?JSON.stringify({key:e.key,code:e.code,altKey:e.altKey,ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,metaKey:e.metaKey}):target.value||'';" +
+        "if(table&&['click','dblclick','contextmenu'].includes(type)){" +
+        "const multi=table.dataset.multiselect==='true'&&(e.ctrlKey||e.metaKey);" +
+        "const selected=[...table.querySelectorAll('tr[aria-selected=true]')];" +
+        "if(!multi)for(const item of selected)item.setAttribute('aria-selected','false');" +
+        "row.setAttribute('aria-selected',String(!(multi&&type==='click'&&e.detail===1&&selected.includes(row))));" +
+        "const indexes=[...selected.filter(x=>x!==row),row].filter(x=>x.getAttribute('aria-selected')==='true').map(x=>Number(x.dataset.rowIndex));" +
+        "value=JSON.stringify({clickedIndex:Number(row.dataset.rowIndex),selectedIndexes:indexes});}" +
+        "if(target.type==='checkbox'&&target.name){const group=target.closest('[data-xps-checkbox-group]');value=group?JSON.stringify(new FormData(f).getAll(target.name)):String(target.checked);}const token=ev[n+'|'+(table?'row':'')+type]||ev[n+'|'+type];if(!token)return;if(type==='contextmenu')e.preventDefault();if(type==='click'&&target.tagName==='BUTTON')e.preventDefault();const d=new FormData(f);d.set('__xps_uiform_event',token);d.set('__xps_uiform_event_value',value);const r=await fetch(location.href,{method:'POST',body:d,credentials:'same-origin',headers:{'X-XPScript-Event':'1'}});if(r.ok)await apply(await r.json());}" +
+        "const searchTimers=new WeakMap();f.addEventListener('input',e=>{const target=e.target,n=target.name;if(!n||!ev[n+'|search']||target.matches(':disabled,[disabled]'))return;clearTimeout(searchTimers.get(target));searchTimers.set(target,setTimeout(()=>send({target,preventDefault(){}},'search'),180));},true);" +
+        "for(const [dom,name] of [['click','click'],['dblclick','dblclick'],['contextmenu','contextmenu'],['focusin','focusin'],['focusout','focusout'],['keydown','keydown'],['keyup','keyup'],['change','change']])f.addEventListener(dom,e=>send(e,name));})();</script>";
 
     private static string BuildWebControlStyle(XPScriptUIField field)
     {

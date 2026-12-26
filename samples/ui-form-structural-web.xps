@@ -6,18 +6,23 @@
 [Post]
 Sub Index()
     Dim form As New UIForm("Structural web form")
-    Dim grid As Variant
+    Dim grid As New UIGrid("structural-grid")
+    Dim name As New UIText("name")
+    Dim email As New UIEmail("email")
+    Dim separator As New UISeparator("details_separator")
+    Dim spacer As New UISpacer("submit_spacer")
 
-    Call form.AddTextField("name", "Name")
-    Call form.AddSeparator("details_separator")
-    Call form.AddTextField("email", "Email")
-    Call form.AddSpacer("submit_spacer")
-
-    grid = form.AddGridColumns(12)
-    Call grid.SetFieldPosition("name", 6)
-    Call grid.SetFieldPosition("details_separator", 12)
-    Call grid.SetFieldPosition("email", 6)
-    Call grid.SetFieldPosition("submit_spacer", 12)
+    name.Label = "Name"
+    email.Label = "Email"
+    Call form.Add(grid)
+    Call form.Add(separator)
+    Call form.Add(spacer)
+    Call grid.Add(name)
+    Call grid.Add(email)
+    name.Position.Row = 1
+    name.Position.Column = 1
+    email.Position.Row = 2
+    email.Position.Column = 1
 
     Call form.ShowDialog()
 End Sub

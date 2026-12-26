@@ -73,7 +73,8 @@ internal sealed class UIFormDirtyTrackingPostProcessor
     private static string ReplaceBindData(string generated)
     {
         const string marker = "public void BindData(object? value)";
-        var start = generated.IndexOf(marker, StringComparison.Ordinal);
+        var form = generated.IndexOf("class XPScriptUIForm :", StringComparison.Ordinal);
+        var start = form < 0 ? -1 : generated.IndexOf(marker, form, StringComparison.Ordinal);
         if (start < 0) throw new CompilerException("Unable to install UIForm dirty tracking baseline (BindData not found).");
 
         var brace = generated.IndexOf('{', start);

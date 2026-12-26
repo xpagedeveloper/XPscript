@@ -98,6 +98,20 @@ internal static class XPScriptUIDesktopAdapter
     private static bool ReadHasValidationSchema(XPScriptUIForm form)
         => form.GetType().GetProperty("HasValidationSchema")?.GetValue(form) as bool? == true;
 
+    private static bool IsEnabledByAncestors(XPScriptUIComponent component)
+    {
+        for (var ancestor = component.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (!ancestor.Enabled) return false;
+        return true;
+    }
+
+    private static bool IsVisibleByAncestors(XPScriptUIComponent component)
+    {
+        for (var ancestor = component.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            if (!ancestor.Visible) return false;
+        return true;
+    }
+
     private static string ReadValidationError(XPScriptUIForm form, string fieldName)
         => form.GetType().GetMethod("GetValidationError", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)?.Invoke(form, [fieldName]) as string ?? string.Empty;
 
@@ -133,13 +147,26 @@ internal static class XPScriptUIDesktopAdapter
             bootImage = form.BootImage,
             fields = fields.Select(field => new
             {
-                name = field.Name, id = field.Id, label = field.Label, type = field.Type, parentId = field.Parent?.Id ?? string.Empty, required = field.Required, layoutRow = field.LayoutRow, layoutColumn = field.LayoutColumn, columnSpan = field.ColumnSpan, rowSpan = field.RowSpan,
+                name = field.Name, id = field.Id, label = field.Label, type = field.Type, parentId = field.Parent?.Id ?? string.Empty, siblingIndex = field.SiblingIndex, required = field.Required, enabled = field.Enabled && IsEnabledByAncestors(field), ownEnabled = field.Enabled, ownVisible = field.Visible, layoutRow = field.LayoutRow, layoutColumn = field.LayoutColumn, columnSpan = field.ColumnSpan, rowSpan = field.RowSpan,
                 placeholder = field.Placeholder, tooltip = field.Tooltip, imageSource = field.ImageSource, imageAltText = field.ImageAltText, imageCertificateValidation = field.ImageCertificateValidation,
+                visible = field.Visible && IsVisibleByAncestors(field),
+                password = field.Password,
+                listViewColumns = field.Type == "ListView" ? field.ListColumns.Select(column => column.Name + "|" + column.Label).ToArray() : Array.Empty<string>(),
+                listViewRows = field.Type == "ListView" ? field.ListRows.Node : null,
+                selectedIndexes = field.ListSelection,
+                multiSelect = field.Type == "ListView" && field.MultiSelect,
+                onSearchHandler = field.OnSearchHandler,
                 hasChangeHandler = field.OnChangeHandler.Length > 0 || field.RefreshHandler.Length > 0,
-                regexPattern = field.RegexPattern, schemaValidationError = ReadValidationError(form, field.Name),
-                value = field.Type is "PasswordField" or "MultiListBox" ? null : (data.Contains(field.Name) ? form.GetFieldValueString(field.Name) : null),
-                values = field.Type == "MultiListBox" ? ReadValues(data, field.Name) : Array.Empty<string>(),
-                minLength = field.MinLength, maxLength = field.MaxLength, minimum = field.Minimum, maximum = field.Maximum, step = field.Type == "RangeField" ? field.Step : (double?)null, options = field.Options, dataSourceUrl = field.DataSourceUrl, valueMember = field.ValueMember, labelMember = field.LabelMember, cornerRadius = field.CornerRadius, width = field.Width, height = field.Height, font = field.Font, fontSize = field.FontSize, tabName = field.TabName, gridName = field.GridName,
+                onChange = field.OnChangeHandler,
+                changeCallback = field.OnChangeHandler.Length > 0 && field.Type is ("MultiListBox" or "MultiSelect" or "CheckBoxGroup"),
+                values = field.Type is "MultiListBox" or "MultiSelect" or "CheckBoxGroup" ? ReadValues(data, field.Name) : Array.Empty<string>(),
+                onClick = field.OnClick, onDoubleClick = field.OnDoubleClick, onRightClick = field.OnRightClick,
+                onFocus = field.OnFocusHandler, onBlur = field.OnBlurHandler, onKeyDown = field.OnKeyDownHandler, onKeyUp = field.OnKeyUpHandler,
+                onPlay = field.OnPlay, onPause = field.OnPause, onEnded = field.OnEnded, onError = field.OnError,
+                regexPattern = field.RegexPattern,
+                schemaValidationError = ReadValidationError(form, field.Name),
+                value = (field.Password || field.Type is "MultiListBox" or "MultiSelect" or "CheckBoxGroup") ? null : (data.Contains(field.Name) ? form.GetFieldValueString(field.Name) : null),
+                minLength = field.MinLength, maxLength = field.MaxLength, minimum = field.Minimum, maximum = field.Maximum, step = field.Type == "RangeField" ? field.Step : (double?)null, options = field.ChoiceOptions.Select(option => new { tag = option.Text, value = option.Value }).ToArray(), dataSourceUrl = field.DataSourceUrl, valueMember = field.ValueMember, labelMember = field.LabelMember, cornerRadius = field.CornerRadius, width = field.Width, height = field.Height, font = field.Font, fontSize = field.FontSize, tabName = field.TabName,
                 webViewSource = field.WebViewSource, webViewHtml = field.WebViewHtml, webViewUserAgent = field.WebViewUserAgent, webViewBackground = field.WebViewBackground, icon = field.IconName,
                 source = field.Type is "Video" or "Audio" ? field.Source : null,
                 carouselSources = field.Type == "Carousel" ? (IReadOnlyList<string>)field.CarouselSources : Array.Empty<string>(),
@@ -151,13 +178,25 @@ internal static class XPScriptUIDesktopAdapter
                 activityRunning = field.Type == "ActivityIndicator" ? (bool?)field.IsRunning : null
             }).ToArray(),
             tabs = form.Tabs.Select(tab => new { name = tab.Name, label = tab.Label, background = tab.Background, fontColor = tab.FontColor, font = tab.Font, fontSize = tab.FontSize, bold = tab.Bold, selectedBackground = tab.SelectedBackground, selectedFontColor = tab.SelectedFontColor, selectedFont = tab.SelectedFont, selectedFontSize = tab.SelectedFontSize, selectedBold = tab.SelectedBold }).ToArray(),
-            grids = form.Grids.Select(grid => new { name = grid.Name, columns = grid.Columns, tabName = grid.TabName }).ToArray(),
+            grids = form.Grids.Select(grid => new
+            {
+                name = grid.Name, columns = grid.Columns, tabName = grid.TabName,
+                id = grid.Id, parentId = grid.Parent?.Id ?? string.Empty,
+                enabled = grid.Enabled,
+                visible = grid.Visible && IsVisibleByAncestors(grid),
+                siblingIndex = grid.SiblingIndex,
+                layoutRow = grid.Position.Row, layoutColumn = grid.Position.Column,
+                columnSpan = grid.Position.ColumnSpan, rowSpan = grid.Position.RowSpan
+            }).ToArray(),
             activeTab = form.ActiveTab,
             tabPlacement = form.TabPlacement,
             buttons = form.Buttons.Select(button => new
             {
-                name = button.Name, label = button.Label, result = button.Result.Length > 0 ? button.Result : button.Name, visible = button.Visible, enabled = button.Enabled, style = button.Style, icon = button.Icon, image = button.Image, cornerRadius = button.CornerRadius, width = button.Width, height = button.Height, font = button.Font, fontSize = button.FontSize,
-                layoutRow = button.LayoutRow, layoutColumn = button.LayoutColumn, columnSpan = button.ColumnSpan, rowSpan = button.RowSpan
+                name = button.Name, label = button.Label, result = button.Result.Length > 0 ? button.Result : button.Name, visible = button.Visible && IsVisibleByAncestors(button), enabled = button.Enabled && IsEnabledByAncestors(button), ownEnabled = button.Enabled, ownVisible = button.Visible, style = button.Style, icon = button.Icon, image = button.Image, cornerRadius = button.CornerRadius, width = button.Width, height = button.Height, font = button.Font, fontSize = button.FontSize,
+                layoutRow = button.LayoutRow, layoutColumn = button.LayoutColumn, columnSpan = button.ColumnSpan, rowSpan = button.RowSpan,
+                id = button.Id, parentId = button.Parent?.Id ?? string.Empty, siblingIndex = button.SiblingIndex,
+                onClick = button.OnClick, onDoubleClick = button.OnDoubleClickHandler, onRightClick = button.OnRightClickHandler,
+                onFocus = button.OnFocusHandler, onBlur = button.OnBlurHandler, onKeyDown = button.OnKeyDownHandler, onKeyUp = button.OnKeyUpHandler
             }).ToArray()
         };
 

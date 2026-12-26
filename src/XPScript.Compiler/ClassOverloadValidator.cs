@@ -643,7 +643,7 @@ internal sealed class ClassOverloadValidator
         };
     }
 
-    private static bool IsScalarBuiltIn(string type) => type.Equals("String", StringComparison.OrdinalIgnoreCase) || type.Equals("Date", StringComparison.OrdinalIgnoreCase) || type.Equals("Boolean", StringComparison.OrdinalIgnoreCase) || NumericRank.ContainsKey(type);
+    private static bool IsScalarBuiltIn(string type) => type.Equals("String", StringComparison.OrdinalIgnoreCase) || type.Equals("Date", StringComparison.OrdinalIgnoreCase) || type.Equals("DateTime", StringComparison.OrdinalIgnoreCase) || type.Equals("Boolean", StringComparison.OrdinalIgnoreCase) || NumericRank.ContainsKey(type);
     private static string EffectiveClrType(string type) => type.Equals("Variant", StringComparison.OrdinalIgnoreCase) || type.Equals("Object", StringComparison.OrdinalIgnoreCase) ? "Object" : NormalizeType(type);
     private static string NormalizeType(string type) => type.Trim() switch { var x when x.Equals("Int", StringComparison.OrdinalIgnoreCase) => "Integer", var x when x.Equals("Bool", StringComparison.OrdinalIgnoreCase) => "Boolean", _ => type.Trim() };
 

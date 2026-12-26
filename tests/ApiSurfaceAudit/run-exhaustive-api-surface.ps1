@@ -122,11 +122,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Combined Domino/Supabase fixture failed.' }
 Write-Host 'API_SURFACE_FIXTURE_COMBINED_COMPILE_OK=Domino+Supabase+XPJson'
 $uiCombined = Join-Path $Root 'tests/ApiSurfaceAudit/uiform-uijson-combined.xps'
 & dotnet $CompilerPath compile $uiCombined --security=off
-if ($LASTEXITCODE -ne 0) { throw 'Combined UIForm/UIListView/XPJson fixture failed.' }
-Write-Host 'API_SURFACE_FIXTURE_COMBINED_COMPILE_OK=UIForm+UIListView+XPJson'
+if ($LASTEXITCODE -ne 0) { throw 'UIForm component/XPJson fixture failed.' }
+Write-Host 'API_SURFACE_FIXTURE_COMBINED_COMPILE_OK=UIForm+XPJson'
 $uiCombinedRun = @(& dotnet $CompilerPath run $uiCombined --security=off 2>&1 | Out-String)
-if ($LASTEXITCODE -ne 0 -or ($uiCombinedRun -notmatch 'UIFORM_UILISTVIEW_XPJSON_COMBINED=OK')) { throw 'Combined UIForm/UIListView/XPJson runtime fixture failed.' }
-Write-Host 'API_SURFACE_FIXTURE_COMBINED_RUNTIME_OK=UIForm+UIListView+XPJson'
+if ($LASTEXITCODE -ne 0 -or ($uiCombinedRun -notmatch 'UIFORM_UILISTVIEW_XPJSON_COMBINED=OK rows=2 selection=1 removal=1 columns=2 fields=6 controls=5')) { throw 'UIForm component/XPJson runtime fixture failed.' }
+Write-Host 'API_SURFACE_FIXTURE_COMBINED_RUNTIME_OK=UIForm+XPJson'
+
 $unused = Join-Path $Root 'tests/ApiSurfaceAudit/unused-db-http-family.xps'
 $unusedOutput = @(& dotnet $CompilerPath compile $unused --security=off --info 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0) { throw 'Unused-family fixture failed.' }

@@ -26,7 +26,7 @@ Sub Main()
 
     Set listRows = db.QueryArray("SELECT id, name, city FROM customers ORDER BY name")
     Call list.BindData(listRows)
-    Call list.SetKeyField("id")
+    list.KeyField = "id"
     Call list.AddColumn("name", "Name")
     Call list.AddColumn("city", "City")
     Print "LIST-COUNT=" & CStr(listRows.Count)
@@ -36,15 +36,19 @@ Sub Main()
     Set customer = db.GetRow("customers", "id", 42)
 
     Call generalForm.BindData(customer)
-    Call generalForm.AddTextField("name", "Name")
+    Dim customerName As New UIText("name")
+    customerName.Label = "Name"
+    Call generalForm.Add(customerName)
 
     Call addressForm.BindData(customer)
-    Call addressForm.AddTextField("city", "City")
+    Dim customerCity As New UIText("city")
+    customerCity.Label = "City"
+    Call addressForm.Add(customerCity)
 
-    Call generalForm.SetFieldValue("name", "Anna Andersson")
+    generalForm.GetField("name").SelectedValue = "Anna Andersson"
     Print "SHARED-NAME=" & CStr(customer.Get("name"))
 
-    Call addressForm.SetFieldValue("city", "Goteborg")
+    addressForm.GetField("city").SelectedValue = "Goteborg"
     Print "SHARED-CITY=" & CStr(customer.Get("city"))
     Print "HIDDEN-BEFORE=" & CStr(customer.Get("internal_code"))
 

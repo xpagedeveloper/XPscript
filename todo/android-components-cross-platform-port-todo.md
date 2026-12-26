@@ -222,7 +222,9 @@ För varje komponent:
 
 - [x] `AddListView(name[, label])` och Android option-list rendering.
 - [x] `AddOption`-baserad selection/change transport.
-- [ ] XPJsonArray-/XPJsonObject-backed rows.
+- [x] XPJsonArray-/XPJsonObject-backed rows; columns render their configured
+  properties and initial single/multi selection indexes are restored with
+  bounds checks. Focused source contract probe is in Runtime FullTest.
 - [ ] Item template, item-click, selection och empty state.
 - [ ] Virtualization, memory limits och cross-platform adapters.
 
@@ -236,7 +238,8 @@ För varje komponent:
   Image/Audio/Video-källor stageas vid kompilering till programmets `assets/`;
   samma källa återanvänder asset-filen, medan en större eller nyare källfil
   ersätter den.
-- [ ] `XPImage` som runtime source.
+- [x] `UIImage.Source` accepts an in-memory XPImage and stores a PNG snapshot;
+  verified by `samples/ui-image-xpimage-source.xps` in Runtime FullTest.
 - [ ] `assets/...`, `data:image`, HTTP/HTTPS och lokala filer enligt platform policy.
 - [ ] Loaded lifecycle, decode errors och read-only packaged assets.
 

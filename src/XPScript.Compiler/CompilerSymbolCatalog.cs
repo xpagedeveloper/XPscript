@@ -22,6 +22,166 @@ public static class CompilerSymbolCatalog
     private static readonly IReadOnlyDictionary<string, CompilerSymbolDefinition> Definitions =
         new[]
         {
+            Define("UIEventObject", "class", "UIEventObject", [], null, "api.UIEventObject"),
+            Define("UIEventObject.EventId", "property", "UIEventObject.EventId As String", [], "String", "api.UIEventObject.EventId"),
+            Define("UIEventObject.EventType", "property", "UIEventObject.EventType As String", [], "String", "api.UIEventObject.EventType"),
+            Define("UIEventObject.EventValue", "property", "UIEventObject.EventValue As Variant", [], "Variant", "api.UIEventObject.EventValue"),
+            Define("UIEventObject.Values", "property", "UIEventObject.Values As Variant", [], "Variant", "api.UIEventObject.Values"),
+            Define("UIEventObject.ValueCount", "property", "UIEventObject.ValueCount As Integer", [], "Integer", "api.UIEventObject.ValueCount"),
+            Define("UIEventObject.GetValue", "function", "UIEventObject.GetValue(index As Integer) As String", [new("index", "Integer")], "String", "api.UIEventObject.GetValue"),
+            Define("UIComponent", "class", "UIComponent", [], null, "api.UIComponent"),
+            Define("UIComponent.Id", "property", "UIComponent.Id As String", [], "String", "api.UIComponent.Id"),
+            Define("UIComponent.Type", "property", "UIComponent.Type As String", [], "String", "api.UIComponent.Type"),
+            Define("UIComponent.Parent", "property", "UIComponent.Parent As UIComponent", [], "UIComponent", "api.UIComponent.Parent"),
+            Define("UIComponent.Position", "property", "UIComponent.Position As UIPosition", [], "UIPosition", "api.UIComponent.Position"),
+            Define("UIComponent.Label", "property", "UIComponent.Label As String", [], "String", "api.UIComponent.Label"),
+            Define("UIComponent.Enabled", "property", "UIComponent.Enabled As Boolean", [], "Boolean", "api.UIComponent.Enabled"),
+            Define("UIComponent.Visible", "property", "UIComponent.Visible As Boolean", [], "Boolean", "api.UIComponent.Visible"),
+            Define("UIComponent.Required", "property", "UIComponent.Required As Boolean", [], "Boolean", "api.UIComponent.Required"),
+            Define("UIComponent.RegexPattern", "property", "UIComponent.RegexPattern As String", [], "String", "api.UIComponent.RegexPattern"),
+            Define("UIComponent.MinLength", "property", "UIComponent.MinLength As Variant", [], "Variant", "api.UIComponent.MinLength"),
+            Define("UIComponent.MaxLength", "property", "UIComponent.MaxLength As Variant", [], "Variant", "api.UIComponent.MaxLength"),
+            Define("UIComponent.Minimum", "property", "UIComponent.Minimum As Decimal?", [], "Decimal?", "api.UIComponent.Minimum"),
+            Define("UIComponent.Maximum", "property", "UIComponent.Maximum As Decimal?", [], "Decimal?", "api.UIComponent.Maximum"),
+            Define("UIComponent.OnChange", "property", "UIComponent.OnChange As String", [], "String", "api.UIComponent.OnChange"),
+            Define("UIComponent.OnClick", "property", "UIComponent.OnClick As String", [], "String", "api.UIComponent.OnClick"),
+            Define("UIComponent.OnDoubleClick", "property", "UIComponent.OnDoubleClick As String", [], "String", "api.UIComponent.OnDoubleClick"),
+            Define("UIComponent.OnRightClick", "property", "UIComponent.OnRightClick As String", [], "String", "api.UIComponent.OnRightClick"),
+            Define("UIComponent.OnFocus", "property", "UIComponent.OnFocus As String", [], "String", "api.UIComponent.OnFocus"),
+            Define("UIComponent.OnBlur", "property", "UIComponent.OnBlur As String", [], "String", "api.UIComponent.OnBlur"),
+            Define("UIComponent.OnKeyDown", "property", "UIComponent.OnKeyDown As String", [], "String", "api.UIComponent.OnKeyDown"),
+            Define("UIComponent.OnKeyUp", "property", "UIComponent.OnKeyUp As String", [], "String", "api.UIComponent.OnKeyUp"),
+            Define("UIFile", "class", "UIFile(name As String)", [new("name", "String")], null, "api.UIFile"),
+            Define("UIFile.Accept", "property", "UIFile.Accept As String", [], "String", "api.UIFile.Accept"),
+            Define("UIFile.MaxFileBytes", "property", "UIFile.MaxFileBytes As Long", [], "Long", "api.UIFile.MaxFileBytes"),
+            Define("UIFile.Multiple", "property", "UIFile.Multiple As Boolean", [], "Boolean", "api.UIFile.Multiple"),
+            Define("UIFile.SetFileOptions", "method", "UIFile.SetFileOptions(accept As Variant, maxBytes As Variant, multiple As Variant)", [new("accept", "Variant"), new("maxBytes", "Variant"), new("multiple", "Variant")], null, "api.UIFile.SetFileOptions"),
+            Define("UILookup.Source", "property", "UILookup.Source As String", [], "String", "api.UILookup.Source"),
+            Define("UILookup.ValueMember", "property", "UILookup.ValueMember As String", [], "String", "api.UILookup.ValueMember"),
+            Define("UILookup.LabelMember", "property", "UILookup.LabelMember As String", [], "String", "api.UILookup.LabelMember"),
+            Define("UIAutoComplete.Source", "property", "UIAutoComplete.Source As String", [], "String", "api.UIAutoComplete.Source"),
+            Define("UIAutoComplete.ValueMember", "property", "UIAutoComplete.ValueMember As String", [], "String", "api.UIAutoComplete.ValueMember"),
+            Define("UIAutoComplete.LabelMember", "property", "UIAutoComplete.LabelMember As String", [], "String", "api.UIAutoComplete.LabelMember"),
+            Define("UILookup.OnSearch", "property", "UILookup.OnSearch As String", [], "String", "api.UILookup.OnSearch"),
+            Define("UIAutoComplete.OnSearch", "property", "UIAutoComplete.OnSearch As String", [], "String", "api.UIAutoComplete.OnSearch"),
+            Define("UIForm", "class", "UIForm(title As String)", [new("title", "String")], null, "api.UIForm"),
+            Define("UIForm.GetField", "method", "UIForm.GetField(name As Variant) As UIComponent", [new("name", "Variant")], "UIComponent", "api.UIForm.GetField"),
+            Define("UIForm.GetComponentById", "method", "UIForm.GetComponentById(id As Variant) As UIComponent", [new("id", "Variant")], "UIComponent", "api.UIForm.GetComponentById"),
+            Define("UIForm.GetComponentsByType", "method", "UIForm.GetComponentsByType(type As Variant) As Variant", [new("type", "Variant")], "Variant", "api.UIForm.GetComponentsByType"),
+            Define("UIForm.AddTabContainer", "method", "UIForm.AddTabContainer(name As Variant) As UITabContainer", [new("name", "Variant")], "UITabContainer", "api.UIForm.AddTabContainer"),
+            Define("UITabContainer", "class", "UITabContainer", [], null, "api.UITabContainer"),
+            Define("UITabContainer.TabPlacement", "property", "UITabContainer.TabPlacement As String", [], "String", "api.UITabContainer.TabPlacement"),
+            Define("UITabContainer.VisibleTab", "property", "UITabContainer.VisibleTab As String", [], "String", "api.UITabContainer.VisibleTab"),
+            Define("UITabContainer.SetVisibleTab", "method", "UITabContainer.SetVisibleTab(name As Variant)", [new("name", "Variant")], null, "api.UITabContainer.SetVisibleTab"),
+            Define("UITabContainer.AddTab", "method", "UITabContainer.AddTab(name As Variant, label As Variant) As UIFormTab", [new("name", "Variant"), new("label", "Variant")], "UIFormTab", "api.UITabContainer.AddTab"),
+            Define("UIFormTab", "class", "UIFormTab", [], null, "api.UIFormTab"),
+            Define("UIFormTab.Background", "property", "UIFormTab.Background As String", [], "String", "api.UIFormTab.Background"),
+            Define("UIFormTab.FontColor", "property", "UIFormTab.FontColor As String", [], "String", "api.UIFormTab.FontColor"),
+            Define("UIFormTab.Font", "property", "UIFormTab.Font As String", [], "String", "api.UIFormTab.Font"),
+            Define("UIFormTab.FontSize", "property", "UIFormTab.FontSize As Double", [], "Double", "api.UIFormTab.FontSize"),
+            Define("UIFormTab.Bold", "property", "UIFormTab.Bold As Boolean", [], "Boolean", "api.UIFormTab.Bold"),
+            Define("UIFormTab.SelectedBackground", "property", "UIFormTab.SelectedBackground As String", [], "String", "api.UIFormTab.SelectedBackground"),
+            Define("UIFormTab.SelectedFontColor", "property", "UIFormTab.SelectedFontColor As String", [], "String", "api.UIFormTab.SelectedFontColor"),
+            Define("UIFormTab.SelectedFont", "property", "UIFormTab.SelectedFont As String", [], "String", "api.UIFormTab.SelectedFont"),
+            Define("UIFormTab.SelectedFontSize", "property", "UIFormTab.SelectedFontSize As Double", [], "Double", "api.UIFormTab.SelectedFontSize"),
+            Define("UIFormTab.SelectedBold", "property", "UIFormTab.SelectedBold As Boolean", [], "Boolean", "api.UIFormTab.SelectedBold"),
+            Define("UIText", "class", "UIText(name As String)", [new("name", "String")], null, "api.UIText"),
+            Define("UITextArea", "class", "UITextArea(name As String)", [new("name", "String")], null, "api.UITextArea"),
+            Define("UINumber", "class", "UINumber(name As String)", [new("name", "String")], null, "api.UINumber"),
+            Define("UICheckBox", "class", "UICheckBox(name As String)", [new("name", "String")], null, "api.UICheckBox"),
+            Define("UIRadioButton", "class", "UIRadioButton(name As String)", [new("name", "String")], null, "api.UIRadioButton"),
+            Define("UISwitch", "class", "UISwitch(name As String)", [new("name", "String")], null, "api.UISwitch"),
+            Define("UIDate", "class", "UIDate(name As String)", [new("name", "String")], null, "api.UIDate"),
+            Define("UIDateTime", "class", "UIDateTime(name As String)", [new("name", "String")], null, "api.UIDateTime"),
+            Define("UITime", "class", "UITime(name As String)", [new("name", "String")], null, "api.UITime"),
+            Define("UIMonth", "class", "UIMonth(name As String)", [new("name", "String")], null, "api.UIMonth"),
+            Define("UIColor", "class", "UIColor(name As String)", [new("name", "String")], null, "api.UIColor"),
+            Define("UIEmail", "class", "UIEmail(name As String)", [new("name", "String")], null, "api.UIEmail"),
+            Define("UIUrl", "class", "UIUrl(name As String)", [new("name", "String")], null, "api.UIUrl"),
+            Define("UIPassword", "class", "UIPassword(name As String)", [new("name", "String")], null, "api.UIPassword"),
+            Define("UIComboBox", "class", "UIComboBox(name As String)", [new("name", "String")], null, "api.UIComboBox"),
+            Define("UIListBox", "class", "UIListBox(name As String)", [new("name", "String")], null, "api.UIListBox"),
+            Define("UIListView", "class", "UIListView(name As String)", [new("name", "String")], null, "api.UIListView"),
+            Define("UIListView.SetColumnLabel", "method", "UIListView.SetColumnLabel(name As Variant, label As Variant)", [new("name", "Variant"), new("label", "Variant")], null, "api.UIListView.SetColumnLabel"),
+            Define("UIListView.SetColumnWidth", "method", "UIListView.SetColumnWidth(name As Variant, width As Variant)", [new("name", "Variant"), new("width", "Variant")], null, "api.UIListView.SetColumnWidth"),
+            Define("UIListView.SetSortable", "method", "UIListView.SetSortable(value As Variant)", [new("value", "Variant")], null, "api.UIListView.SetSortable"),
+            Define("UIListView.SetFilterEnabled", "method", "UIListView.SetFilterEnabled(value As Variant)", [new("value", "Variant")], null, "api.UIListView.SetFilterEnabled"),
+            Define("UIListView.GetRowValueString", "method", "UIListView.GetRowValueString(index As Variant, fieldName As Variant) As String", [new("index", "Variant"), new("fieldName", "Variant")], "String", "api.UIListView.GetRowValueString"),
+            Define("UIListView.GetSelectedValueString", "method", "UIListView.GetSelectedValueString(fieldName As Variant) As String", [new("fieldName", "Variant")], "String", "api.UIListView.GetSelectedValueString"),
+            Define("UIListView.ClearSelection", "method", "UIListView.ClearSelection()", [], null, "api.UIListView.ClearSelection"),
+            Define("UIListView.RemoveSelectedRow", "method", "UIListView.RemoveSelectedRow()", [], null, "api.UIListView.RemoveSelectedRow"),
+            Define("UIListView.Data", "property", "UIListView.Data As Variant", [], "Variant", "api.UIListView.Data"),
+            Define("UIListView.MultiSelect", "property", "UIListView.MultiSelect As Boolean", [], "Boolean", "api.UIListView.MultiSelect"),
+            Define("UIListView.RowCount", "property", "UIListView.RowCount As Integer", [], "Integer", "api.UIListView.RowCount"),
+            Define("UIListView.ColumnCount", "property", "UIListView.ColumnCount As Integer", [], "Integer", "api.UIListView.ColumnCount"),
+            Define("UIListView.SelectedCount", "property", "UIListView.SelectedCount As Integer", [], "Integer", "api.UIListView.SelectedCount"),
+            Define("UIListView.OnClick", "property", "UIListView.OnClick As String", [], "String", "api.UIListView.OnClick"),
+            Define("UIListView.OnDoubleClick", "property", "UIListView.OnDoubleClick As String", [], "String", "api.UIListView.OnDoubleClick"),
+            Define("UIListView.OnRightClick", "property", "UIListView.OnRightClick As String", [], "String", "api.UIListView.OnRightClick"),
+            Define("UIListView.AddColumn", "method", "UIListView.AddColumn(name As Variant, label As Variant)", [new("name", "Variant"), new("label", "Variant")], null, "api.UIListView.AddColumn"),
+            Define("UIListView.AddColumn", "method", "UIListView.AddColumn(name As Variant, label As Variant, width As Variant)", [new("name", "Variant"), new("label", "Variant"), new("width", "Variant")], null, "api.UIListView.AddColumn"),
+            Define("UIListView.SelectRow", "method", "UIListView.SelectRow(index As Variant)", [new("index", "Variant")], null, "api.UIListView.SelectRow"),
+            Define("UIListView.GetSelectedKey", "method", "UIListView.GetSelectedKey() As String", [], "String", "api.UIListView.GetSelectedKey"),
+            Define("UIListView.Data", "property", "UIListView.Data As Variant", [], "Variant", "api.UIListView.Data"),
+            Define("UIListView.MultiSelect", "property", "UIListView.MultiSelect As Boolean", [], "Boolean", "api.UIListView.MultiSelect"),
+            Define("UIListView.RowCount", "property", "UIListView.RowCount As Integer", [], "Integer", "api.UIListView.RowCount"),
+            Define("UIListView.ColumnCount", "property", "UIListView.ColumnCount As Integer", [], "Integer", "api.UIListView.ColumnCount"),
+            Define("UIListView.SelectedCount", "property", "UIListView.SelectedCount As Integer", [], "Integer", "api.UIListView.SelectedCount"),
+            Define("UIListView.OnClick", "property", "UIListView.OnClick As String", [], "String", "api.UIListView.OnClick"),
+            Define("UIListView.OnDoubleClick", "property", "UIListView.OnDoubleClick As String", [], "String", "api.UIListView.OnDoubleClick"),
+            Define("UIListView.OnRightClick", "property", "UIListView.OnRightClick As String", [], "String", "api.UIListView.OnRightClick"),
+            Define("UIListView.AddColumn", "method", "UIListView.AddColumn(name As Variant, label As Variant)", [new("name", "Variant"), new("label", "Variant")], null, "api.UIListView.AddColumn"),
+            Define("UIListView.AddColumn", "method", "UIListView.AddColumn(name As Variant, label As Variant, width As Variant)", [new("name", "Variant"), new("label", "Variant"), new("width", "Variant")], null, "api.UIListView.AddColumn"),
+            Define("UIListView.SelectRow", "method", "UIListView.SelectRow(index As Variant)", [new("index", "Variant")], null, "api.UIListView.SelectRow"),
+            Define("UIListView.GetSelectedKey", "method", "UIListView.GetSelectedKey() As String", [], "String", "api.UIListView.GetSelectedKey"),
+            Define("UIImage", "class", "UIImage(name As String)", [new("name", "String")], null, "api.UIImage"),
+            Define("UIWebView", "class", "UIWebView(name As String)", [new("name", "String")], null, "api.UIWebView"),
+            Define("UIGrid", "class", "UIGrid(name As String)", [new("name", "String")], null, "api.UIGrid"),
+            Define("UIButton", "class", "UIButton(name As String)", [new("name", "String")], null, "api.UIButton"),
+            Define("UIComponent.Name", "property", "UIComponent.Name As String", [], "String", "api.UIComponent.Name"),
+            Define("UIText.Password", "property", "UIText.Password As Boolean", [], "Boolean", "api.UIText.Password"),
+            Define("UICheckBox.Checked", "property", "UICheckBox.Checked As Boolean", [], "Boolean", "api.UICheckBox.Checked"),
+            Define("UIComponent.OnChange", "property", "UIComponent.OnChange As String", [], "String", "api.UIComponent.OnChange"),
+            Define("UIComponent.OnClick", "property", "UIComponent.OnClick As String", [], "String", "api.UIComponent.OnClick"),
+            Define("UIComponent.OnDoubleClick", "property", "UIComponent.OnDoubleClick As String", [], "String", "api.UIComponent.OnDoubleClick"),
+            Define("UIComponent.OnRightClick", "property", "UIComponent.OnRightClick As String", [], "String", "api.UIComponent.OnRightClick"),
+            Define("UIComponent.OnFocus", "property", "UIComponent.OnFocus As String", [], "String", "api.UIComponent.OnFocus"),
+            Define("UIComponent.OnBlur", "property", "UIComponent.OnBlur As String", [], "String", "api.UIComponent.OnBlur"),
+            Define("UIComponent.OnKeyDown", "property", "UIComponent.OnKeyDown As String", [], "String", "api.UIComponent.OnKeyDown"),
+            Define("UIComponent.OnKeyUp", "property", "UIComponent.OnKeyUp As String", [], "String", "api.UIComponent.OnKeyUp"),
+            Define("UICheckBox.Checked", "property", "UICheckBox.Checked As Boolean", [], "Boolean", "api.UICheckBox.Checked"),
+            Define("UIButton.Label", "property", "UIButton.Label As String", [], "String", "api.UIButton.Label"),
+            Define("UIButton.Handler", "property", "UIButton.Handler As String", [], "String", "api.UIButton.Handler"),
+            Define("UIForm.Add", "method", "UIForm.Add(component As Variant) As Boolean", [new("component", "Variant")], "Boolean", "api.UIForm.Add"),
+            Define("UIForm.AddGrid", "method", "UIForm.AddGrid(name As Variant, columns As Variant) As UIGrid", [new("name", "Variant"), new("columns", "Variant")], "UIGrid", "api.UIForm.AddGrid"),
+            Define("UIForm.Insert", "method", "UIForm.Insert(existingId As Variant, component As Variant) As Boolean", [new("existingId", "Variant"), new("component", "Variant")], "Boolean", "api.UIForm.Insert"),
+            Define("UIGrid.Add", "method", "UIGrid.Add(component As Variant) As Boolean", [new("component", "Variant")], "Boolean", "api.UIGrid.Add"),
+            Define("UIForm.GetButton", "method", "UIForm.GetButton(name As Variant) As UIButton", [new("name", "Variant")], "UIButton", "api.UIForm.GetButton"),
+            Define("UIButton.OnClick", "property", "UIButton.OnClick As String", [], "String", "api.UIButton.OnClick"),
+            Define("UIButton.OnDoubleClick", "property", "UIButton.OnDoubleClick As String", [], "String", "api.UIButton.OnDoubleClick"),
+            Define("UIButton.OnRightClick", "property", "UIButton.OnRightClick As String", [], "String", "api.UIButton.OnRightClick"),
+            Define("UIButton.OnFocus", "property", "UIButton.OnFocus As String", [], "String", "api.UIButton.OnFocus"),
+            Define("UIButton.OnBlur", "property", "UIButton.OnBlur As String", [], "String", "api.UIButton.OnBlur"),
+            Define("UIButton.OnKeyDown", "property", "UIButton.OnKeyDown As String", [], "String", "api.UIButton.OnKeyDown"),
+            Define("UIButton.OnKeyUp", "property", "UIButton.OnKeyUp As String", [], "String", "api.UIButton.OnKeyUp"),
+            Define("UIText.OnClick", "property", "UIText.OnClick As String", [], "String", "api.UIText.OnClick"),
+            Define("UIText.OnDoubleClick", "property", "UIText.OnDoubleClick As String", [], "String", "api.UIText.OnDoubleClick"),
+            Define("UIText.OnRightClick", "property", "UIText.OnRightClick As String", [], "String", "api.UIText.OnRightClick"),
+            Define("UIText.OnFocus", "property", "UIText.OnFocus As String", [], "String", "api.UIText.OnFocus"),
+            Define("UIText.OnBlur", "property", "UIText.OnBlur As String", [], "String", "api.UIText.OnBlur"),
+            Define("UIText.OnChange", "property", "UIText.OnChange As String", [], "String", "api.UIText.OnChange"),
+            Define("UIText.OnKeyDown", "property", "UIText.OnKeyDown As String", [], "String", "api.UIText.OnKeyDown"),
+            Define("UIText.OnKeyUp", "property", "UIText.OnKeyUp As String", [], "String", "api.UIText.OnKeyUp"),
+            Define("UIPosition", "class", "UIPosition", [], null, "api.UIPosition"),
+            Define("UIPosition.Row", "property", "UIPosition.Row As Integer", [], "Integer", "api.UIPosition.Row"),
+            Define("UIPosition.Column", "property", "UIPosition.Column As Integer", [], "Integer", "api.UIPosition.Column"),
+            Define("UIPosition.ColumnSpan", "property", "UIPosition.ColumnSpan As Integer", [], "Integer", "api.UIPosition.ColumnSpan"),
+            Define("UIPosition.RowSpan", "property", "UIPosition.RowSpan As Integer", [], "Integer", "api.UIPosition.RowSpan"),
+            Define("UIButton.Position", "property", "UIButton.Position As UIPosition", [], "UIPosition", "api.UIButton.Position"),
+            Define("UIButton.Style", "property", "UIButton.Style As String", [], "String", "api.UIButton.Style"),
+            Define("UIButton.Icon", "property", "UIButton.Icon As String", [], "String", "api.UIButton.Icon"),
+            Define("UIButton.Image", "property", "UIButton.Image As String", [], "String", "api.UIButton.Image"),
+            Define("UIEventObject.Form", "property", "UIEventObject.Form As Variant", [], "Variant", "api.UIEventObject.Form"),
             Define("JsonParse", "function", "JsonParse(value As Variant) As Variant", [new("value", "Variant")], "Variant", "api.JsonParse"),
             Define("JsonStringify", "function", "JsonStringify(value As Variant) As String", [new("value", "Variant")], "String", "api.JsonStringify"),
             Define("JsonEncode", "function", "JsonEncode(value As Variant) As String", [new("value", "Variant")], "String", "api.JsonEncode"),
@@ -98,6 +258,7 @@ public static class CompilerSymbolCatalog
             Define("XPJsonDocument.Root", "method", "XPJsonDocument.Root As XPJsonElement", [], "XPJsonElement", "api.XPJsonDocument.Root"),
             Define("XPJsonElement.AsObject", "method", "XPJsonElement.AsObject() As XPJsonObject", [], "XPJsonObject", "api.XPJsonElement.AsObject"),
             Define("XPJsonElement.AsArray", "method", "XPJsonElement.AsArray() As XPJsonArray", [], "XPJsonArray", "api.XPJsonElement.AsArray"),
+            Define("XPJsonElement.Get", "method", "XPJsonElement.Get(name As String) As Variant", [new("name", "String")], "Variant", "api.XPJsonElement.Get"),
             Define("XPJsonObject.Stringify", "method", "XPJsonObject.Stringify() As String", [], "String", "api.XPJsonObject.Stringify"),
             Define("XPJsonArray.Stringify", "method", "XPJsonArray.Stringify() As String", [], "String", "api.XPJsonArray.Stringify"),
             Define("XPJsonDocument.ToObject", "method", "XPJsonDocument.ToObject(contract As Variant) As Variant", [new("contract", "Variant")], "Variant", "api.XPJsonDocument.ToObject"),
@@ -155,6 +316,7 @@ public static class CompilerSymbolCatalog
             Define("XPJsonNavigator.SizeBytes", "method", "XPJsonNavigator.SizeBytes() As Long", [], "Long", "api.XPJsonNavigator.SizeBytes"),
             Define("XPJsonNavigator.AppendObject", "method", "XPJsonNavigator.AppendObject(name As String) As XPJsonObject", [new("name", "String")], "XPJsonObject", "api.XPJsonNavigator.AppendObject"),
             Define("XPImage", "class", "XPImage", [], null, "api.XPImage"),
+            Define("UIImage.Source", "property", "UIImage.Source As Variant", [], "Variant", "api.UIImage.Source"),
             // Web-host globals are injected by XpsWebCompiler after AST binding.
             // Keep their documented members in the shared catalog so route
             // sources bind against the AST path instead of falling back to the
@@ -318,7 +480,7 @@ public static class CompilerSymbolCatalog
             ,Define("XPAIToolCall.CallId", "property", "XPAIToolCall.CallId As String", [], "String", "api.XPAIToolCall.CallId")
             ,Define("XPAIToolCall.Arguments", "property", "XPAIToolCall.Arguments As XPJsonObject", [], "XPJsonObject", "api.XPAIToolCall.Arguments")
             ,Define("XPAIToolCall.SessionId", "property", "XPAIToolCall.SessionId As String", [], "String", "api.XPAIToolCall.SessionId")
-        }.Where(x => !AstHttpSupport.OwnsSymbol(x.Name) && !AstHttpDatabaseSupport.OwnsSymbol(x.Name) && !AstJsonValidationSupport.OwnsSymbol(x.Name) && !XpsShellResultAstSupport.OwnsSymbol(x.Name) && !AstPathValueSupport.OwnsSymbol(x.Name) && !AstApplicationSupport.OwnsSymbol(x.Name) && !AstSqliteSupport.OwnsSymbol(x.Name) && !AstMySqlSupport.OwnsSymbol(x.Name) && !AstMsSqlSupport.OwnsSymbol(x.Name) && !AstSupabaseSupport.OwnsSymbol(x.Name)).Concat(AstApplicationSupport.Catalog).Concat(AstSpreadsheetSupport.Catalog).Concat(AstHttpSupport.Catalog).Concat(AstHttpDatabaseSupport.Catalog).Concat(AstJsonValidationSupport.Catalog).Concat(AstUiFormSupport.Catalog).Concat(AstUiListViewSupport.Catalog).Concat(XpsShellResultAstSupport.Catalog).Concat(AstPathValueSupport.Catalog).Concat(AstImageSupport.Catalog).Concat(AstCsvSupport.Catalog).Concat(AstXmlSupport.Catalog).Concat(AstSystemInventorySupport.Catalog).Concat(AstSqliteSupport.Catalog).Concat(AstMySqlSupport.Catalog).Concat(AstMsSqlSupport.Catalog).Concat(AstSupabaseSupport.Catalog).GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Select(group => group.Last()).ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
+        }.Where(x => !AstHttpSupport.OwnsSymbol(x.Name) && !AstHttpDatabaseSupport.OwnsSymbol(x.Name) && !AstJsonValidationSupport.OwnsSymbol(x.Name) && !XpsShellResultAstSupport.OwnsSymbol(x.Name) && !AstPathValueSupport.OwnsSymbol(x.Name) && !AstApplicationSupport.OwnsSymbol(x.Name) && !AstSqliteSupport.OwnsSymbol(x.Name) && !AstMySqlSupport.OwnsSymbol(x.Name) && !AstMsSqlSupport.OwnsSymbol(x.Name) && !AstSupabaseSupport.OwnsSymbol(x.Name)).Concat(AstApplicationSupport.Catalog).Concat(AstSpreadsheetSupport.Catalog).Concat(AstHttpSupport.Catalog).Concat(AstHttpDatabaseSupport.Catalog).Concat(AstJsonValidationSupport.Catalog).Concat(AstUiFormSupport.Catalog).Concat(ChoiceComponentSymbols()).Concat(XpsShellResultAstSupport.Catalog).Concat(AstPathValueSupport.Catalog).Concat(AstImageSupport.Catalog).Concat(AstCsvSupport.Catalog).Concat(AstXmlSupport.Catalog).Concat(AstSystemInventorySupport.Catalog).Concat(AstSqliteSupport.Catalog).Concat(AstMySqlSupport.Catalog).Concat(AstMsSqlSupport.Catalog).Concat(AstSupabaseSupport.Catalog).GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Select(group => group.Last()).ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
 
     public static CompilerSymbolDefinition? Find(string name)
     {
@@ -389,6 +551,37 @@ public static class CompilerSymbolCatalog
         return previous[right.Length];
     }
 
+    private static IEnumerable<CompilerSymbolDefinition> ChoiceComponentSymbols()
+    {
+        foreach (var type in new[] { "UIComboBox", "UIListBox", "UIMultiListBox", "UIRadioButton", "UICheckBoxGroup", "UIMultiSelect" })
+        {
+            yield return Define(type + ".SelectedValues", "property", type + ".SelectedValues As Variant", [], "Variant", "api." + type + ".SelectedValues");
+            yield return Define(type + ".Values", "property", type + ".Values As Variant", [], "Variant", "api." + type + ".Values");
+            yield return Define(type + ".Options", "property", type + ".Options As Variant", [], "Variant", "api." + type + ".Options");
+            yield return Define(type + ".AddOption", "method", type + ".AddOption(text As Variant)", [new("text", "Variant")], null, "api." + type + ".AddOption");
+            yield return Define(type + ".AddOption", "method", type + ".AddOption(text As Variant, value As Variant)", [new("text", "Variant"), new("value", "Variant")], null, "api." + type + ".AddOption");
+            yield return Define(type + ".SetSelectedValues", "method", type + ".SetSelectedValues(values As Variant)", [new("values", "Variant")], null, "api." + type + ".SetSelectedValues");
+            yield return Define(type + ".SetOptions", "method", type + ".SetOptions(values As Variant)", [new("values", "Variant")], null, "api." + type + ".SetOptions");
+            yield return Define(type + ".GetOptionsList", "method", type + ".GetOptionsList() As Variant", [], "Variant", "api." + type + ".GetOptionsList");
+            yield return Define(type + ".GetOptionsJson", "method", type + ".GetOptionsJson() As XPJsonArray", [], "XPJsonArray", "api." + type + ".GetOptionsJson");
+            yield return Define(type + ".ClearOptions", "method", type + ".ClearOptions()", [], null, "api." + type + ".ClearOptions");
+            if (type is "UIComboBox" or "UIListBox" or "UIMultiListBox" or "UIRadioButton" or "UICheckBoxGroup")
+                yield return Define(type + ".SelectedValue", "property", type + ".SelectedValue As Variant", [], "Variant", "api." + type + ".SelectedValue");
+            if (type is "UIListBox" or "UIMultiListBox" or "UIRadioButton" or "UICheckBoxGroup" or "UIComboBox")
+                yield return Define(type + ".SelectionMode", "property", type + ".SelectionMode As String", [], "String", "api." + type + ".SelectionMode");
+        }
+        foreach (var type in new[] { "UIAutoComplete", "UILookup" })
+        {
+            yield return Define(type + ".SelectedValue", "property", type + ".SelectedValue As Variant", [], "Variant", "api." + type + ".SelectedValue");
+            yield return Define(type + ".Options", "property", type + ".Options As Variant", [], "Variant", "api." + type + ".Options");
+            yield return Define(type + ".AddOption", "method", type + ".AddOption(text As Variant)", [new("text", "Variant")], null, "api." + type + ".AddOption");
+            yield return Define(type + ".AddOption", "method", type + ".AddOption(text As Variant, value As Variant)", [new("text", "Variant"), new("value", "Variant")], null, "api." + type + ".AddOption");
+            yield return Define(type + ".SetOptions", "method", type + ".SetOptions(values As Variant)", [new("values", "Variant")], null, "api." + type + ".SetOptions");
+            yield return Define(type + ".GetOptionsList", "method", type + ".GetOptionsList() As Variant", [], "Variant", "api." + type + ".GetOptionsList");
+            yield return Define(type + ".GetOptionsJson", "method", type + ".GetOptionsJson() As XPJsonArray", [], "XPJsonArray", "api." + type + ".GetOptionsJson");
+            yield return Define(type + ".ClearOptions", "method", type + ".ClearOptions()", [], null, "api." + type + ".ClearOptions");
+        }
+    }
     private static CompilerSymbolDefinition Define(
         string name,
         string kind,

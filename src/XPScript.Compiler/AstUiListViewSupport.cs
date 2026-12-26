@@ -28,13 +28,14 @@ internal static class AstUiListViewSupport
     internal static readonly IReadOnlyList<AstNativeObjectSurface.Member> Members =
         AstNativeObjectSurface.ReadMembers(Classes, ["XPScriptUIList", "XPScriptUIListView", "XPScriptUIListColumn"], LanguageType)
         .Concat([
-            new("UIListView", "SetOnSelect", "void", ["object?"], ["handlerName"], false, false, false),
-            new("UIListView", "SetOnDoubleClick", "void", ["object?"], ["handlerName"], false, false, false),
-            new("UIListView", "SetOnDoubleClickCallback", "void", ["object?", "object?", "object?"], ["handlerName", "callbackArgument", "callbackArgument2"], false, false, false),
-            new("UIListView", "AddRowButton", "void", ["object?", "object?", "object?"], ["name", "label", "handlerName"], false, false, false),
-            new("UIListView", "AddRowNavigationButton", "void", ["object?", "object?", "object?"], ["name", "label", "targetScript"], false, false, false),
-            new("UIListView", "ClearRowActions", "void", [], [], false, false, false),
-            new("UIListView", "RemoveSelectedRow", "void", [], [], false, false, false)
+            new("UIListView", "OnClick", "string", [], [], false, true, true),
+            new("UIListView", "OnDoubleClick", "string", [], [], false, true, true),
+            new("UIListView", "OnRightClick", "string", [], [], false, true, true),
+            new("UIListView", "SelectRow", "void", ["object?"], ["index"], false, false, false),
+            new("UIListView", "ClearSelection", "void", [], [], false, false, false),
+            new("UIListView", "GetSelectedRow", "object?", [], [], false, false, false),
+            new("UIListView", "GetSelectedValue", "object?", ["object?"], ["fieldName"], false, false, false),
+            new("UIListView", "GetSelectedValueString", "string", ["object?"], ["fieldName"], false, false, false)
         ]).ToArray();
 
     internal static IEnumerable<CompilerSymbolDefinition> Catalog => AstNativeObjectSurface.Catalog(

@@ -1,0 +1,7 @@
+Sub Main()
+    Dim button As New UIButton("save")
+    button.OnClick = InvalidHandler
+End Sub
+
+Sub InvalidHandler(evt As UIEventObject, value As String)
+End Sub

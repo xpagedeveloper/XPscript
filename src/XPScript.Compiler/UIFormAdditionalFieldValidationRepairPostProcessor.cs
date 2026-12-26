@@ -13,7 +13,11 @@ internal sealed class UIFormAdditionalFieldValidationRepairPostProcessor
 
         var start = generated.IndexOf(MethodMarker, StringComparison.Ordinal);
         if (start < 0) throw new CompilerException("Unable to locate UIForm submit validator for extended field types.");
-        var end = generated.IndexOf("\n    private ", start + MethodMarker.Length, StringComparison.Ordinal);
+        var methodBoundary = System.Text.RegularExpressions.Regex.Match(
+            generated[(start + MethodMarker.Length)..],
+            @"\r?\n    (?:private|internal|public|protected)\s+(?:static\s+)?(?:[\w?.<>\[\], ]+)\s+\w+\s*\(",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        var end = methodBoundary.Success ? start + MethodMarker.Length + methodBoundary.Index : -1;
         if (end < 0) throw new CompilerException("Unable to determine UIForm submit validator boundary.");
 
         var method = generated[start..end];
@@ -44,7 +48,7 @@ internal sealed class UIFormAdditionalFieldValidationRepairPostProcessor
             case "LookupField":
             case "AutoCompleteField":
                 if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }
-                if (!field.Options.Contains(submitted, StringComparer.Ordinal)) throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' contains an unsupported lookup value.");
+                if (!field.HasChoiceValue(submitted)) throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' contains an unsupported lookup value.");
                 _data.Set(field.Name, submitted);
                 return;
             case "Select":
@@ -92,7 +96,7 @@ internal sealed class UIFormAdditionalFieldValidationRepairPostProcessor
             case "LookupField":
             case "AutoCompleteField":
                 if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }
-                if (!field.Options.Contains(submitted, StringComparer.Ordinal))
+                if (!field.HasChoiceValue(submitted))
                     throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' contains an unsupported lookup value.");
                 _data.Set(field.Name, submitted);
                 return;

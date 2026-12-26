@@ -6,14 +6,27 @@ Sub Main()
     Dim form As New UIForm("Android UIForm Manual Test")
     Dim schema As XPJsonSchema
     Dim detailsGrid As Variant
-    Dim browser As Variant
     Dim result As String
-    Dim runtimeImage As XPImage
-    Dim nameField As UIFormField
-    Dim notesField As UIFormField
-    Dim passwordField As UIFormField
-    Dim emailField As UIFormField
-    Dim urlField As UIFormField
+    Dim nameField As UIText
+    Dim notesField As UITextArea
+    Dim passwordField As UIPassword
+    Dim emailField As UIEmail
+    Dim urlField As UIUrl
+    Dim enabledField As New UICheckBox("enabled")
+    Dim choiceField As New UIComboBox("choice")
+    Dim listChoiceField As New UIListBox("listChoice")
+    Dim multiChoiceField As New UIMultiListBox("multiChoice")
+    Dim radioChoiceField As New UIRadioButton("radioChoice")
+    Dim rangeField As New UIRange("rangeValue")
+    Dim numberField As New UINumber("numberValue")
+    Dim dateField As New UIDate("dateValue")
+    Dim timeField As New UITime("timeValue")
+    Dim dateTimeField As New UIDateTime("dateTimeValue")
+    Dim monthField As New UIMonth("monthValue")
+    Dim colorField As New UIColor("colorValue")
+    Dim lookupField As New UIAutoComplete("productLookup")
+    Dim browser As New UIWebView("webPreview")
+    Dim testImage As New UIImage("testImage")
     Dim verifyButton As UIButton
     Dim touchButton As UIButton
     Dim layoutButton As UIButton
@@ -40,83 +53,134 @@ Sub Main()
     Call data.Set("monthValue", "2026-10")
     Call data.Set("colorValue", "#336699")
     form.BootText = "Loading Android UIForm manual test"
-    Set runtimeImage = New XPImage(32, 32, "#336699")
-    form.BootImage = runtimeImage
     Call form.BindData(data)
-    Call form.AddTab("basic", "Basic")
-    Call form.AddTab("more", "More")
     detailsGrid = form.AddGrid("detailsGrid", 2)
-    Call detailsGrid.SetTab("more")
-    Set nameField = form.AddTextField("name", "1. Name - type MANUAL-ANDROID")
-    Set notesField = form.AddTextArea("notes", "2. Notes - type two lines")
-    Call form.AddCheckBox("enabled", "3. Enabled - toggle this")
+    detailsGrid.TabName = "more"
+    nameField.Label = "1. Name - type MANUAL-ANDROID"
+    notesField.Label = "2. Notes - type two lines"
+    enabledField.Label = "3. Enabled - toggle this"
+    Call form.Add(nameField)
+    Call form.Add(notesField)
+    Call form.Add(enabledField)
     nameField.CornerRadius = 12
     notesField.CornerRadius = 12
-    Call form.SetFieldTab("name", "basic")
-    Call form.SetFieldTab("notes", "basic")
-    Call form.SetFieldTab("enabled", "basic")
 
-    Call form.AddSeparator("section1")
-    Call form.AddSelect("choice", "4. Select - choose Beta")
-    Call form.AddOption("choice", "Alpha")
-    Call form.AddOption("choice", "Beta")
-    Call form.AddOption("choice", "Gamma")
-    Call form.AddListBox("listChoice", "5. ListBox - choose Two")
-    Call form.AddOption("listChoice", "One")
-    Call form.AddOption("listChoice", "Two")
-    Call form.AddOption("listChoice", "Three")
-    Call form.AddMultiListBox("multiChoice", "6. MultiListBox - choose Red and Blue")
-    Call form.AddOption("multiChoice", "Red")
-    Call form.AddOption("multiChoice", "Green")
-    Call form.AddOption("multiChoice", "Blue")
-    Call form.AddRadioGroup("radioChoice", "7. RadioGroup - choose Right")
-    Call form.AddOption("radioChoice", "Left")
-    Call form.AddOption("radioChoice", "Right")
-    Call form.AddRangeField("rangeValue", "8. Range - set to 75")
-    Call form.SetNumberRange("rangeValue", 0, 100)
-    Set passwordField = form.AddPasswordField("password", "9. Password - type android-secret")
-    Call form.AddNumberField("numberValue", "10. Number - keep 42")
-    Call form.SetNumberRange("numberValue", 0, 100)
-    Set emailField = form.AddEmailField("emailValue", "11. Email - keep android@example.com")
-    Set urlField = form.AddUrlField("urlValue", "12. URL - keep https://example.com")
-    Call form.AddDateField("dateValue", "13. Date - keep 2026-10-03")
-    Call form.AddTimeField("timeValue", "14. Time - keep 19:30")
-    Call form.AddDateTimeField("dateTimeValue", "15. DateTime - keep 2026-10-03 19:30")
-    Call form.AddMonthField("monthValue", "16. Month - keep 2026-10")
-    Call form.AddColorField("colorValue", "17. Color - keep #336699")
-    browser = form.AddWebView("webPreview", "18. WebView - example.com")
+    Dim sectionSeparator As New UISeparator("section1")
+    Call form.Add(sectionSeparator)
+    choiceField.Label = "4. Select - choose Beta"
+    choiceField.OnChange = ChoiceChanged
+    Call form.Add(choiceField)
+    Call choiceField.AddOption("Alpha")
+    Call choiceField.AddOption("Beta")
+    Call choiceField.AddOption("Gamma")
+    listChoiceField.Label = "5. ListBox - choose Two"
+    Call form.Add(listChoiceField)
+    Call listChoiceField.AddOption("One")
+    Call listChoiceField.AddOption("Two")
+    Call listChoiceField.AddOption("Three")
+    multiChoiceField.Label = "6. MultiListBox - choose Red and Blue"
+    Call form.Add(multiChoiceField)
+    Call multiChoiceField.AddOption("Red")
+    Call multiChoiceField.AddOption("Green")
+    Call multiChoiceField.AddOption("Blue")
+    radioChoiceField.Label = "7. RadioGroup - choose Right"
+    Call form.Add(radioChoiceField)
+    Call radioChoiceField.AddOption("Left")
+    Call radioChoiceField.AddOption("Right")
+    rangeField.Label = "8. Range - set to 75"
+    Call rangeField.SetNumberRange(0, 100)
+    Call form.Add(rangeField)
+    passwordField.Label = "9. Password - type android-secret"
+    Call form.Add(passwordField)
+    numberField.Label = "10. Number - keep 42"
+    Call numberField.SetNumberRange(0, 100)
+    Call form.Add(numberField)
+    emailField.Label = "11. Email - keep android@example.com"
+    Call form.Add(emailField)
+    urlField.Label = "12. URL - keep https://example.com"
+    Call form.Add(urlField)
+    dateField.Label = "13. Date - keep 2026-10-03"
+    timeField.Label = "14. Time - keep 19:30"
+    dateTimeField.Label = "15. DateTime - keep 2026-10-03 19:30"
+    monthField.Label = "16. Month - keep 2026-10"
+    colorField.Label = "17. Color - keep #336699"
+    lookupField.Label = "19. Autocomplete - type a product query"
+    lookupField.OnSearch = FindProducts
+    lookupField.OnChange = LookupChanged
+    lookupField.TabName = "more"
+    Call lookupField.AddOption("Manual test product")
+    Call form.Add(dateField)
+    Call form.Add(timeField)
+    Call form.Add(dateTimeField)
+    Call form.Add(monthField)
+    Call form.Add(colorField)
+    browser.Label = "18. WebView - example.com"
+    Call form.Add(browser)
     browser.Source = "https://example.com"
     passwordField.CornerRadius = 12
     emailField.CornerRadius = 12
     urlField.CornerRadius = 12
-    Call form.AddSpacer("space1")
-    Call form.AddImage("testImage", "Android/test-image.png", "Android UIForm asset image")
-    Call form.AddImage("xpImage", runtimeImage, "Android UIForm XPImage")
-    Call detailsGrid.SetFieldPosition("choice", 1)
-    Call detailsGrid.SetFieldPosition("listChoice", 1)
-    Call form.SetFieldTab("multiChoice", "more")
-    Call detailsGrid.SetFieldPosition("radioChoice", 1)
-    Call detailsGrid.SetFieldPosition("rangeValue", 1)
-    Call form.SetFieldTab("password", "more")
-    Call detailsGrid.SetFieldPosition("numberValue", 2)
-    Call detailsGrid.AddNewRow()
-    Call detailsGrid.SetFieldPosition("emailValue", 1)
-    Call detailsGrid.SetFieldPosition("urlValue", 1)
-    Call form.SetFieldTab("testImage", "more")
-    Call form.SetFieldTab("xpImage", "more")
-    Call form.SetFieldTab("dateValue", "more")
-    Call form.SetFieldTab("timeValue", "more")
-    Call form.SetFieldTab("dateTimeValue", "more")
-    Call form.SetFieldTab("monthValue", "more")
-    Call form.SetFieldTab("colorValue", "more")
-    Call form.SetFieldTab("webPreview", "more")
+    Dim imageSpacer As New UISpacer("space1")
+    Call form.Add(imageSpacer)
+    testImage.Label = "Android UIForm asset image"
+    testImage.Source = "Android/test-image.png"
+    Call form.Add(testImage)
+    Call detailsGrid.Add(choiceField)
+    choiceField.Position.Row = 1
+    choiceField.Position.Column = 1
+    choiceField.Position.ColumnSpan = 1
+    Call detailsGrid.Add(listChoiceField)
+    listChoiceField.Position.Row = 1
+    listChoiceField.Position.Column = 2
+    listChoiceField.Position.ColumnSpan = 1
+    multiChoiceField.TabName = "more"
+    Call detailsGrid.Add(radioChoiceField)
+    radioChoiceField.Position.Row = 2
+    radioChoiceField.Position.Column = 1
+    radioChoiceField.Position.ColumnSpan = 1
+    Call detailsGrid.Add(rangeField)
+    rangeField.Position.Row = 2
+    rangeField.Position.Column = 2
+    rangeField.Position.ColumnSpan = 1
+    passwordField.TabName = "more"
+    Call detailsGrid.Add(numberField)
+    numberField.Position.Row = 3
+    numberField.Position.Column = 1
+    numberField.Position.ColumnSpan = 2
+    Call detailsGrid.Add(emailField)
+    emailField.Position.Row = 4
+    emailField.Position.Column = 1
+    emailField.Position.ColumnSpan = 1
+    Call detailsGrid.Add(urlField)
+    urlField.Position.Row = 4
+    urlField.Position.Column = 2
+    urlField.Position.ColumnSpan = 1
+    testImage.TabName = "more"
+    dateField.TabName = "more"
+    timeField.TabName = "more"
+    dateTimeField.TabName = "more"
+    monthField.TabName = "more"
+    colorField.TabName = "more"
+    browser.TabName = "more"
     Set schema = XPJsonSchema.Parse("{""type"":""object"",""properties"":{""name"":{""type"":""string"",""minLength"":3,""x-errorMessages"":{""minLength"":""Name must contain at least 3 characters""}}},""required"":[""name""],""x-requiredMessages"":{""name"":""Please enter your name""}}")
     Call form.SetValidationSchema(schema)
 
-    Set verifyButton = form.AddButtonCallback("verify", "Verify Input", "VerifyInput", "manual")
-    Set touchButton = form.AddButtonCallback("touch", "Touch PASS", "TouchPass", "manual")
-    Set layoutButton = form.AddButtonCallback("layout", "Layout PASS", "LayoutPass", "manual")
-    Set keyboardButton = form.AddButtonCallback("keyboard", "Keyboard PASS", "KeyboardPass", "manual")
+    Set verifyButton = New UIButton("verify")
+    verifyButton.Label = "Verify Input"
+    verifyButton.OnClick = VerifyInput
+    Call form.Add(verifyButton)
+    Set touchButton = New UIButton("touch")
+    touchButton.Label = "Touch PASS"
+    touchButton.OnClick = TouchPass
+    Call form.Add(touchButton)
+    Set layoutButton = New UIButton("layout")
+    layoutButton.Label = "Layout PASS"
+    layoutButton.OnClick = LayoutPass
+    Call form.Add(layoutButton)
+    Set keyboardButton = New UIButton("keyboard")
+    keyboardButton.Label = "Keyboard PASS"
+    keyboardButton.OnClick = KeyboardPass
+    Call form.Add(keyboardButton)
     verifyButton.CornerRadius = 12
     touchButton.CornerRadius = 12
     layoutButton.CornerRadius = 12
@@ -169,7 +233,7 @@ Sub Main()
     Call Application.Debug.Info("TEST MANUAL COMPLETE: inspect all TEST and XPSCRIPT-LIFECYCLE lines in logcat")
 End Sub
 
-Sub VerifyInput(evt As Variant, contextName As String)
+Sub VerifyInput(evt As UIEventObject)
     Dim form As Variant
     Call Application.Debug.Info("TEST VERIFY CALLBACK ENTERED")
     form = evt.Form
@@ -256,32 +320,60 @@ Sub VerifyInput(evt As Variant, contextName As String)
         Call Application.Debug.Error("TEST LIVE COLOR: FAIL value=" & form.GetFieldValueString("colorValue"))
     End If
     Call Application.Debug.Info("TEST WEBVIEW: inspect example.com rendered inside form")
+    Call Application.Debug.Info("TEST AUTOCOMPLETE: type Manual and verify search plus independent change callbacks")
     Call Application.Debug.Info("TEST MULTILISTBOX: inspect Red and Blue selected")
     Call Application.Debug.Info("TEST GRID: inspect two-column layout and full-width Number row")
     Call Application.Debug.Info("TEST STRUCTURAL: inspect separator, spacer and image")
     If form.IsDataValid Then
-        form.ActiveTab = "more"
-        Call Application.Debug.Info("TEST ACTIVE TAB: PASS more")
-        Call form.SetActiveTab("basic")
-        Call Application.Debug.Info("TEST SET ACTIVE TAB: PASS basic")
-        form.ActiveTab = "more"
         Call Application.Debug.Info("TEST LIVE VALIDATION: PASS")
     Else
         Call Application.Debug.Error("TEST LIVE VALIDATION: FAIL " & form.GetValidationError("name"))
     End If
 End Sub
 
-Sub TouchPass(evt As Variant, contextName As String)
+Function FindProducts(query As String) As XPJsonArray
+    Dim options As New XPJsonArray
+    Dim item As New XPJsonObject
+    Call item.Set("text", query & " product")
+    Call item.Set("value", query & "-product")
+    Call options.Add(item)
+    Call Application.Debug.Info("TEST AUTOCOMPLETE SEARCH QUERY: " & query)
+    Set FindProducts = options
+End Function
+
+Sub LookupChanged(evt As UIEventObject)
+    Call Application.Debug.Info("TEST AUTOCOMPLETE CHANGE EVENT ID: " & evt.EventId)
+    Call Application.Debug.Info("TEST AUTOCOMPLETE CHANGE EVENT TYPE: " & evt.EventType)
+    Call Application.Debug.Info("TEST AUTOCOMPLETE CHANGE EVENT VALUE: " & CStr(evt.EventValue))
+    If evt.EventId = "productLookup" And evt.EventType = "onchange" Then
+        Call Application.Debug.Info("TEST AUTOCOMPLETE CHANGE CONTRACT: PASS")
+    Else
+        Call Application.Debug.Error("TEST AUTOCOMPLETE CHANGE CONTRACT: FAIL")
+    End If
+End Sub
+
+Sub TouchPass(evt As UIEventObject)
     Call Application.Debug.Info("TEST BUTTON CLICK: touch")
     Call Application.Debug.Info("TEST TOUCH: PASS confirmed by user")
 End Sub
 
-Sub LayoutPass(evt As Variant, contextName As String)
+Sub LayoutPass(evt As UIEventObject)
     Call Application.Debug.Info("TEST BUTTON CLICK: layout")
     Call Application.Debug.Info("TEST LAYOUT/SCROLL: PASS confirmed by user")
 End Sub
 
-Sub KeyboardPass(evt As Variant, contextName As String)
+Sub KeyboardPass(evt As UIEventObject)
     Call Application.Debug.Info("TEST BUTTON CLICK: keyboard")
     Call Application.Debug.Info("TEST FOCUS/KEYBOARD: PASS confirmed by user")
+End Sub
+
+Sub ChoiceChanged(evt As UIEventObject)
+    Call Application.Debug.Info("TEST CHOICE EVENT ID: " & evt.EventId)
+    Call Application.Debug.Info("TEST CHOICE EVENT TYPE: " & evt.EventType)
+    Call Application.Debug.Info("TEST CHOICE EVENT VALUE: " & CStr(evt.EventValue))
+    If evt.EventId = "choice" And evt.EventType = "onchange" Then
+        Call Application.Debug.Info("TEST CHOICE EVENT CONTRACT: PASS")
+    Else
+        Call Application.Debug.Error("TEST CHOICE EVENT CONTRACT: FAIL")
+    End If
 End Sub

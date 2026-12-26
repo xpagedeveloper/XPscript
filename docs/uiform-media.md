@@ -18,10 +18,14 @@ myapp/
 
 A UIForm compile or `xpscript run` automatically creates the sibling `assets/` directory when it does not already exist. UIForm compilation performed through the web and browser-WASM compiler paths does the same.
 
-Use portable forward-slash paths in XPscript:
+Use portable forward-slash paths in XPscript. Construct an `UIImage`, set its
+`Source` to an asset path or an `XPImage` object, set `ImageAltText`, then attach it:
 
 ```xpscript
-Call form.AddImage("logo", "assets/logo.png", "Company logo")
+Dim logo As New UIImage("logo")
+logo.Source = "assets/logo.png"
+logo.ImageAltText = "Company logo"
+Call form.Add(logo)
 ```
 
 Relative media paths may not escape the application asset root with `..`. Asset packaging also rejects symbolic links and reparse points.
@@ -61,28 +65,50 @@ Server-rendered UIForms can reference the same `assets/...` paths. Kestrel expos
 
 ## Image
 
-Use `AddImage(name, source)` or `AddImage(name, source, altText)`.
+Create an `UIImage` component, set its `Source` and `ImageAltText`, then add it
+to the form or a grid.
 
 ```xpscript
 Dim form As New UIForm("Media")
-Call form.AddImage("logo", "assets/logo.png", "Company logo")
+Dim logo As New UIImage("logo")
+logo.Source = "assets/logo.png"
+logo.ImageAltText = "Company logo"
+Call form.Add(logo)
 ```
 
-The image participates in the normal UIForm grid, so it can be positioned with `SetFieldPosition` or `AddGridColumns`.
+The image participates in the UIForm component tree. Add it to a grid and set its component-owned `Position` properties.
 
 ```xpscript
-Dim grid As Variant
-Set grid = form.AddGridColumns(12)
-Call grid.SetFieldPosition("logo", 4)
+Dim grid As UIGrid
+Set grid = form.AddGrid("media", 12)
+Dim logo As New UIImage("logo")
+logo.Source = "assets/logo.png"
+logo.ImageAltText = "Company logo"
+Call grid.Add(logo)
+logo.Position.Row = 1
+logo.Position.Column = 1
+logo.Position.ColumnSpan = 4
 ```
+
+An in-memory image can also be used as the source. It is encoded as a PNG data
+URL when assigned:
+
+```xpscript
+Dim logoImage As New XPImage(320, 120, "#336699")
+Dim logo As New UIImage("logo")
+logo.Source = logoImage
+Call form.Add(logo)
+```
+The assigned image is snapshotted as PNG. [ui-image-xpimage-source.xps](../samples/ui-image-xpimage-source.xps)
+is the executable regression for this behavior.
 
 Image fields are presentation-only. They are not written to bound JSON data.
 
 The image source and alternative text can be changed after creation:
 
 ```xpscript
-Call form.SetImageSource("logo", "assets/new-logo.png")
-Call form.SetImageAltText("logo", "Updated company logo")
+logo.Source = "assets/new-logo.png"
+logo.ImageAltText = "Updated company logo"
 ```
 
 Server-rendered web and browser WebAssembly render Image as an HTML `img` element. Desktop resolves local app assets from the executable directory first and the `xpscript run` working directory second. HTTP(S) and base64 `data:image/...` sources are also supported.
@@ -92,14 +118,19 @@ Server-rendered web and browser WebAssembly render Image as an HTML `img` elemen
 Desktop uses the native WebView backend. Server-rendered web and browser WebAssembly render the same UIForm WebView field as an HTML `iframe`.
 
 ```xpscript
-Dim browser As Variant
-browser = form.AddWebView("preview", "Preview")
+Dim browser As New UIWebView("preview")
+browser.Label = "Preview"
 browser.Source = "https://example.com"
+Call form.Add(browser)
 ```
 
 If `Html` is supplied, web backends render it through `iframe.srcdoc`. Otherwise `Source` is used as the iframe URL.
 
-Use `form.AddYouTube("video", "dQw4w9WgXcQ")` to create a WebView-backed YouTube player on desktop, web, WASM and mobile. The second argument is the YouTube video id, not a full URL. Set `video.RunOnLoad = True` to request autoplay; it defaults to `False` and browser/device autoplay policies still apply.
+Create a `UIVideo` component with a YouTube embed URL in `Source` to show a YouTube player on desktop, web, WASM and mobile. Set `RunOnLoad = True` to request autoplay; browser/device autoplay policies still apply.
+
+`PlaybackPosition` and `Duration` use milliseconds on every host. Media event
+`EventValue.position` and `EventValue.duration` use the same unit; unavailable
+durations are represented as `Null` where the host can report that state.
 
 ## Default OK and Cancel buttons
 

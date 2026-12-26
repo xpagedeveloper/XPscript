@@ -1,0 +1,223 @@
+Public CurrentForm As Variant
+Public EventResult As String
+Public MediaEventResult As String
+
+' Exercises unsuffixed, construct-then-add UI component type names.
+Sub Main()
+    Dim form As New UIForm("Components")
+    Call form.AddGridColumns(2)
+    Dim name As New UIText("name")
+    Dim meeting As New UIDateTime("meeting")
+    Dim amount As New UINumber("amount")
+    Dim grid As UIGrid
+    Dim archiveGrid As UIGrid
+    Dim nestedGrid As New UIGrid("nested-details")
+    Dim email As New UIEmail("email")
+    Dim password As New UIText("password")
+    Dim saveButton As New UIButton("save")
+    Dim audio As New UIAudio("audio")
+    Dim check As New UICheckBox("check")
+    Dim radio As New UIRadioButton("radio")
+    Dim switchControl As New UISwitch("switch")
+    Dim dateControl As New UIDate("date")
+    Dim timeControl As New UITime("time")
+    Dim listBox As New UIListBox("list")
+    Dim combo As New UIComboBox("combo")
+    Dim image As New UIImage("image")
+    Dim webView As New UIWebView("web")
+    Dim progress As New UIProgressBar("progress")
+    Dim separator As New UISeparator("separator")
+    Dim spacer As New UISpacer("spacer")
+    Dim detailsPanel As New UIPanel("summary-panel")
+    Dim detachedPanel As New UIPanel("detached-panel")
+    Dim detachedChild As New UIText("detached-child")
+    Dim conflictingPanel As New UIPanel("conflicting-panel")
+    Dim conflictingChild As New UIText("name")
+    Dim duplicateIdPanel As New UIPanel("duplicate-id-panel")
+    Dim duplicateIdChild As New UIText("duplicate-id-child")
+    Dim panelTitle As New UIText("summary-title")
+    Dim panelSubtitle As New UIText("summary-subtitle")
+
+    If Not form.Add(name) Then Error 5, "UIText should attach to the form"
+    If Not form.Add(meeting) Then Error 5, "UIDateTime should attach to the form"
+    If Not form.Add(amount) Then Error 5, "UINumber should attach to the form"
+    form.AddGridColumns(3)
+    If form.Add(name) Then Error 5, "A component should not attach twice"
+    name.Id = "name-control"
+    meeting.Id = "meeting-control"
+    amount.Id = "amount-control"
+    If Not form.Insert("name-control", email) Then Error 5, "Insert should place a component after its anchor"
+    If form.Insert("missing-control", password) Then Error 5, "Insert should fail when its anchor is missing"
+    Set grid = form.AddGrid("details", 3)
+    Set archiveGrid = form.AddGrid("archive", 3)
+    grid.Position.Row = 4
+    grid.Position.Column = 2
+    name.Enabled = False
+    amount.Enabled = True
+    grid.Enabled = False
+    If name.Enabled Then Error 5, "Component Enabled should be writable and remain false"
+    If Not name.Visible Then Error 5, "Disabling a component should not hide it"
+    If grid.Enabled Then Error 5, "Grid Enabled should be writable and remain false"
+    If grid.Parent.Type <> "UIForm" Then Error 5, "Grid should inherit the form parent component"
+    If grid.Position.Row <> 4 Or grid.Position.Column <> 2 Then Error 5, "Grid position should be writable on the component"
+    If form.GetComponentById("details").Type <> "Grid" Then Error 5, "Grid ID should be registered through UIComponent"
+    If Not grid.Add(amount) Then Error 5, "A component should move into an explicit grid"
+    If Not grid.Add(password) Then Error 5, "A component should attach to a grid"
+    If Not grid.Insert("amount-control", check) Then Error 5, "Grid.Insert should place a component after its anchor"
+    If grid.Children[1] <> check Or check.Parent <> grid Then Error 5, "Grid.Insert should preserve child order and parent"
+    If grid.Insert("missing-control", spacer) Then Error 5, "Grid.Insert should fail when its anchor is missing"
+    If Not grid.Add(nestedGrid) Then Error 5, "A nested grid should attach to its parent grid"
+    If Not nestedGrid.Add(email) Then Error 5, "A field should attach to a nested grid"
+    If Not nestedGrid.Add(saveButton) Then Error 5, "A button should attach to a nested grid"
+    If Not archiveGrid.Add(saveButton) Then Error 5, "A component should move from a nested grid to another form grid"
+    saveButton.Position.Row = 7
+    saveButton.Position.Column = 2
+    saveButton.Position.ColumnSpan = 2
+    saveButton.Position.RowSpan = 1
+    If saveButton.Parent <> archiveGrid Or archiveGrid.Children[0] <> saveButton Then Error 5, "A moved component should expose its new parent and child order"
+    If saveButton.Position.Row <> 7 Or saveButton.Position.Column <> 2 Or saveButton.Position.ColumnSpan <> 2 Or saveButton.Position.RowSpan <> 1 Then Error 5, "Moving a component should preserve its position"
+    If nestedGrid.Children[0] <> email Then Error 5, "A moved component should be removed from its former parent"
+    If form.GetComponentById(saveButton.Id) <> saveButton Then Error 5, "Moving a component should preserve registry identity"
+    Print "UI_COMPONENT_CROSS_PARENT_MOVE_OK"
+    If Not nestedGrid.Insert("email", saveButton) Then Error 5, "Insert should move a component from another parent"
+    If saveButton.Parent <> nestedGrid Or nestedGrid.Children[1] <> saveButton Then Error 5, "Cross-parent Insert should set the new parent and order"
+    If saveButton.Position.Row <> 7 Or saveButton.Position.Column <> 2 Or saveButton.Position.ColumnSpan <> 2 Or saveButton.Position.RowSpan <> 1 Then Error 5, "Cross-parent Insert should preserve component position"
+    If Not archiveGrid.Add(spacer) Then Error 5, "Archive grid should accept an anchor component"
+    If Not archiveGrid.Insert("spacer", saveButton) Then Error 5, "Insert should move a component after an anchor in another parent"
+    If saveButton.Parent <> archiveGrid Or archiveGrid.Children[0] <> spacer Or archiveGrid.Children[1] <> saveButton Then Error 5, "Cross-parent Insert should preserve target ordering"
+    If saveButton.Position.Row <> 7 Or saveButton.Position.Column <> 2 Or saveButton.Position.ColumnSpan <> 2 Or saveButton.Position.RowSpan <> 1 Then Error 5, "Cross-parent Insert should preserve position across repeated moves"
+    If nestedGrid.Children[0] <> email Then Error 5, "Cross-parent Insert should remove the component from its old parent"
+    If form.GetComponentById(saveButton.Id) <> saveButton Then Error 5, "Cross-parent Insert should preserve registry identity"
+    Print "UI_COMPONENT_CROSS_PARENT_INSERT_OK"
+    If Not nestedGrid.Add(saveButton) Then Error 5, "Button should return to nested grid for enabled-state checks"
+    If Not archiveGrid.Add(nestedGrid) Then Error 5, "A populated grid should move between form parents"
+    If nestedGrid.Parent <> archiveGrid Then Error 5, "Moving a populated grid should update its parent"
+    If form.GetComponentById(nestedGrid.Id) <> nestedGrid Then Error 5, "Moving a populated grid should preserve its registry identity"
+    If email.Parent <> nestedGrid Or nestedGrid.Children[0] <> email Then Error 5, "Moving a grid should preserve its child hierarchy"
+    If form.GetComponentById(nestedGrid.Id) <> nestedGrid Or form.GetComponentById(email.Id) <> email Then Error 5, "Moving a grid should preserve registry identity for its descendants"
+    If form.GetField("email") <> email Then Error 5, "Moving a grid should preserve field lookup for descendants"
+    Print "UI_COMPONENT_POPULATED_GRID_MOVE_OK"
+    If Not grid.Add(nestedGrid) Then Error 5, "A populated grid should move back under its original parent"
+    grid.Enabled = False
+    password.Enabled = False
+    saveButton.Enabled = False
+    nestedGrid.Enabled = True
+    If amount.Parent <> grid Or password.Parent <> grid Then Error 5, "Grid children should retain their parent during enabled changes"
+    If password.Enabled Then Error 5, "Disabling a grid should not overwrite a child's Enabled setting"
+    grid.Enabled = True
+    If Not amount.Enabled Then Error 5, "Re-enabling a grid should restore a child enabled before disable"
+    If password.Enabled Then Error 5, "Re-enabling a grid should preserve a child's disabled setting"
+    If Not email.Enabled Then Error 5, "Re-enabling a parent grid should restore descendants through nested grids"
+    If saveButton.Enabled Then Error 5, "Re-enabling a parent grid should preserve a button's own disabled setting"
+    saveButton.Enabled = True
+    password.Enabled = True
+    If Not form.Add(saveButton) Then Error 5, "UIButton should attach to the form"
+    If Not form.Add(audio) Then Error 5, "UIAudio should attach to the form"
+    If Not form.Add(check) Then Error 5, "UICheckBox should attach to the form"
+    If Not form.Add(radio) Then Error 5, "UIRadioButton should attach to the form"
+    If Not form.Add(switchControl) Then Error 5, "UISwitch should attach to the form"
+    If Not form.Add(dateControl) Then Error 5, "UIDate should attach to the form"
+    If Not form.Add(timeControl) Then Error 5, "UITime should attach to the form"
+    If Not form.Add(listBox) Then Error 5, "UIListBox should attach to the form"
+    If Not form.Add(combo) Then Error 5, "UIComboBox should attach to the form"
+    If Not form.Add(image) Then Error 5, "UIImage should attach to the form"
+    If Not form.Add(webView) Then Error 5, "UIWebView should attach to the form"
+    If Not form.Add(progress) Then Error 5, "UIProgressBar should attach to the form"
+    If Not form.Add(separator) Then Error 5, "UISeparator should attach to the form"
+    If Not form.Add(spacer) Then Error 5, "UISpacer should attach to the form"
+    detachedChild.Id = "detached-child-id"
+    If Not detachedPanel.Add(detachedChild) Then Error 5, "A detached panel should accept a component child"
+    If Not form.Add(detachedPanel) Then Error 5, "A detached panel with children should attach to the form"
+    If detachedPanel.Parent <> form Or detachedChild.Parent <> detachedPanel Then Error 5, "Attaching a detached panel should preserve its child hierarchy"
+    If form.GetComponentById("detached-child-id") <> detachedChild Or form.GetField("detached-child") <> detachedChild Then Error 5, "Attaching a detached panel should register its descendant field"
+    Print "UI_COMPONENT_DETACHED_CONTAINER_ATTACH_OK"
+    If Not conflictingPanel.Add(conflictingChild) Then Error 5, "Detached panel should accept a child before form validation"
+    If form.Add(conflictingPanel) Then Error 5, "Form should reject a detached subtree with a duplicate field name"
+    If conflictingPanel.Parent <> Nothing Or form.GetField("name") <> name Then Error 5, "Rejecting a conflicting detached subtree should leave the form and subtree unchanged"
+    If form.GetComponentById("conflicting-panel") <> Nothing Then Error 5, "Rejected detached subtree should not be partially registered"
+    Print "UI_COMPONENT_DETACHED_CONFLICT_REJECTED_OK"
+    duplicateIdPanel.Id = "detached-duplicate-id"
+    duplicateIdChild.Id = "detached-duplicate-id"
+    If Not duplicateIdPanel.Add(duplicateIdChild) Then Error 5, "Detached parent should allow composition before form ID validation"
+    If form.Add(duplicateIdPanel) Then Error 5, "Form should reject duplicate component IDs within a detached subtree"
+    If duplicateIdPanel.Parent <> Nothing Or form.GetComponentById("detached-duplicate-id") <> Nothing Then Error 5, "Rejecting duplicate subtree IDs should not partially register the tree"
+    Print "UI_COMPONENT_DETACHED_DUPLICATE_ID_REJECTED_OK"
+    Dim detachedTarget As New UIPanel("detached-target")
+    If detachedTarget.Add(name) Then Error 5, "Detached parent should reject a component already owned by a form"
+    If name.Parent <> form Or form.GetField("name") <> name Then Error 5, "Rejected cross-owner move should preserve the existing form attachment"
+    Print "UI_COMPONENT_DETACHED_OWNER_REJECTED_OK"
+    detailsPanel.Label = "Summary"
+    panelTitle.Label = "Nested title"
+    If Not form.Add(detailsPanel) Then Error 5, "UIPanel should attach to the form"
+    If Not form.Add(panelTitle) Then Error 5, "Panel child should initially attach to the form"
+    If Not detailsPanel.Add(panelTitle) Then Error 5, "UIPanel should accept a component child"
+    panelTitle.Id = "summary-title-id"
+    If Not detailsPanel.Add(panelSubtitle) Then Error 5, "UIPanel should accept a second component child"
+    If Not detailsPanel.Insert("summary-title-id", panelSubtitle) Then Error 5, "UIPanel.Insert should place a child after its anchor"
+    If detailsPanel.Insert("missing-panel-child", spacer) Then Error 5, "UIPanel.Insert should fail when its anchor is missing"
+    If panelTitle.Parent <> detailsPanel Or detailsPanel.Children[0] <> panelTitle Or detailsPanel.Children[1] <> panelSubtitle Then Error 5, "UIPanel should own and order its child components"
+    If Not detailsPanel.Insert("summary-subtitle", panelTitle) Then Error 5, "UIPanel.Insert should move an existing first child after the last child"
+    If detailsPanel.Children[0].Id <> "summary-subtitle" Or detailsPanel.Children[1].Id <> "summary-title-id" Then Error 5, "UIPanel.Insert did not reorder the first child after the last child"
+    If Not detailsPanel.Insert("summary-subtitle", panelTitle) Then Error 5, "UIPanel.Insert should treat insertion after itself as successful"
+    If detailsPanel.Children[0].Id <> "summary-subtitle" Or detailsPanel.Children[1].Id <> "summary-title-id" Then Error 5, "UIPanel.Insert after itself changed the child order"
+    If Not detailsPanel.Insert("summary-title-id", panelSubtitle) Then Error 5, "UIPanel.Insert should move the last child before the first child"
+    If detailsPanel.Children[0].Id <> "summary-title-id" Or detailsPanel.Children[1].Id <> "summary-subtitle" Then Error 5, "UIPanel.Insert did not reorder the last child before the first child"
+    Print "UI_COMPONENT_INSERT_REORDER_OK"
+    Print "UI_COMPONENT_PANEL_COMPOSITION_OK"
+    name.Position.Row = 1
+    name.Position.Column = 1
+    name.Placeholder = "Customer name"
+    name.Tooltip = "Enter the customer's full name"
+    saveButton.Position.Row = 2
+    saveButton.Position.Column = 1
+    name.OnClick = FieldClicked
+    name.OnDoubleClick = FieldClicked
+    name.OnRightClick = FieldClicked
+    name.OnFocus = FieldClicked
+    name.OnBlur = FieldClicked
+    name.OnChange = FieldChanged
+    name.OnKeyDown = KeyPressed
+    name.OnKeyUp = KeyPressed
+    saveButton.OnClick = ButtonClicked
+    saveButton.OnDoubleClick = ButtonDoubleClicked
+    saveButton.OnRightClick = ButtonClicked
+    saveButton.OnFocus = ButtonClicked
+    saveButton.OnBlur = ButtonClicked
+    saveButton.OnKeyDown = ButtonClicked
+    saveButton.OnKeyUp = ButtonClicked
+    audio.OnPlay = MediaPlayed
+    Set CurrentForm = form
+    If amount.Parent.Type <> "Grid" Then Error 5, "Moved component should point to its grid parent"
+    If form.GetComponentById("amount-control").Type <> "NumberField" Then Error 5, "Move should retain the component registry"
+    password.Password = True
+    password.Enabled = False
+    grid.Enabled = False
+    password.SelectedValue = "correct horse battery staple"
+    If password.SelectedValue <> "correct horse battery staple" Then Error 5, "Password field should retain the real value"
+    If name.Placeholder <> "Customer name" Or name.Tooltip <> "Enter the customer's full name" Then Error 5, "Component placeholder and tooltip should be configurable on the field"
+    Print "UI_COMPONENT_CONSTRUCT_ADD_OK"
+End Sub
+
+Sub FieldClicked(evt As UIEventObject)
+    EventResult = evt.EventType & ":" & evt.EventId
+End Sub
+
+Sub FieldChanged()
+    EventResult = "parameterless-change"
+End Sub
+
+Sub KeyPressed(evt As UIEventObject)
+    EventResult = evt.EventType & ":" & TypeName(evt.EventValue)
+End Sub
+
+Sub ButtonClicked(evt As UIEventObject)
+    EventResult = evt.EventType & ":" & evt.EventId
+End Sub
+
+Sub ButtonDoubleClicked()
+    EventResult = "parameterless-doubleclick"
+End Sub
+
+Sub MediaPlayed(evt As UIEventObject)
+    MediaEventResult = evt.EventType & ":" & evt.EventId
+End Sub

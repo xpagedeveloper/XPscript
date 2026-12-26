@@ -11,6 +11,22 @@ Sub Main()
     Dim inputValue As String
     Dim passwordValue As String
     Dim fileName As String
+    Dim nameField As New UIText("name")
+    Dim notesField As New UITextArea("notes")
+    Dim ageField As New UINumber("age")
+    Dim countryField As New UIComboBox("country")
+    Dim volumeField As New UIRange("volume")
+    Dim enabledField As New UICheckBox("enabled")
+    Dim birthdayField As New UIDate("birthday")
+    Dim timeField As New UITime("time")
+    Dim meetingField As New UIDateTime("meeting")
+    Dim monthField As New UIMonth("month")
+    Dim colorField As New UIColor("color")
+    Dim emailField As New UIEmail("email")
+    Dim websiteField As New UIUrl("website")
+    Dim passwordField As New UIPassword("password")
+    Dim modeField As New UIRadioButton("mode")
+    Dim tokenField As New UIHidden("token")
 
     Call data.Set("name", "Kalle")
     Call data.Set("notes", "This form demonstrates all current UIForm field types.")
@@ -30,43 +46,63 @@ Sub Main()
 
     Call form.BindData(data)
 
-    Call form.AddTextField("name", "Name")
-    Call form.AddTextArea("notes", "Notes")
-    Call form.AddNumberField("age", "Age")
-    Call form.AddRangeField("volume", "Volume")
-    Call form.AddCheckBox("enabled", "Enabled")
-    Call form.AddDateField("birthday", "Birthday")
-    Call form.AddTimeField("time", "Time")
-    Call form.AddDateTimeField("meeting", "Meeting")
-    Call form.AddMonthField("month", "Month")
-    Call form.AddColorField("color", "Color")
-    Call form.AddEmailField("email", "Email")
-    Call form.AddUrlField("website", "Website")
-    Call form.AddPasswordField("password", "Password")
+    nameField.Label = "Name"
+    notesField.Label = "Notes"
+    ageField.Label = "Age"
+    countryField.Label = "Country"
+    volumeField.Label = "Volume"
+    enabledField.Label = "Enabled"
+    birthdayField.Label = "Birthday"
+    timeField.Label = "Time"
+    meetingField.Label = "Meeting"
+    monthField.Label = "Month"
+    colorField.Label = "Color"
+    emailField.Label = "Email"
+    websiteField.Label = "Website"
+    passwordField.Label = "Password"
+    modeField.Label = "Mode"
+    nameField.Required = True
+    countryField.Required = True
+    nameField.MinLength = 2
+    nameField.MaxLength = 100
+    notesField.MinLength = 0
+    notesField.MaxLength = 2000
+    Call ageField.SetNumberRange(0, 150)
+    Call countryField.AddOption("SE")
+    Call countryField.AddOption("NO")
+    Call countryField.AddOption("DK")
+    Call form.Add(nameField)
+    Call form.Add(notesField)
+    Call form.Add(ageField)
+    Call form.Add(volumeField)
+    Call form.Add(enabledField)
+    Call form.Add(birthdayField)
+    Call form.Add(timeField)
+    Call form.Add(meetingField)
+    Call form.Add(monthField)
+    Call form.Add(colorField)
+    Call form.Add(emailField)
+    Call form.Add(websiteField)
+    Call form.Add(passwordField)
 
-    Call form.AddSelect("country", "Country")
-    Call form.AddOption("country", "SE")
-    Call form.AddOption("country", "NO")
-    Call form.AddOption("country", "DK")
+    Call form.Add(countryField)
 
-    Call form.AddRadioGroup("mode", "Mode")
-    Call form.AddOption("mode", "safe")
-    Call form.AddOption("mode", "fast")
-    Call form.AddOption("mode", "debug")
+    Call form.Add(modeField)
+    Call modeField.AddOption("safe")
+    Call modeField.AddOption("fast")
+    Call modeField.AddOption("debug")
 
-    Call form.AddHiddenField("token")
+    Call form.Add(tokenField)
 
-    Call form.SetRequired("name", True)
-    Call form.SetRequired("country", True)
-    Call form.SetRequired("mode", True)
-    Call form.SetLength("name", 2, 100)
-    Call form.SetLength("notes", 0, 2000)
-    Call form.SetLength("email", 3, 320)
-    Call form.SetLength("website", 8, 2048)
-    Call form.SetLength("password", 8, 128)
-    Call form.SetNumberRange("age", 0, 150)
-    Call form.SetNumberRange("volume", 0, 100)
-
+    modeField.Required = True
+    emailField.MinLength = 3
+    emailField.MaxLength = 320
+    websiteField.MinLength = 8
+    websiteField.MaxLength = 2048
+    passwordField.MinLength = 8
+    passwordField.MaxLength = 128
+    Call ageField.SetNumberRange(0, 150)
+    Call volumeField.SetNumberRange(0, 100)
     result = form.ShowDialog()
     Print "UIFORM_RESULT=" & result
     Print "UIFORM_JSON=" & data.Stringify()

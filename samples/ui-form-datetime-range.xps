@@ -4,22 +4,36 @@
 Sub Main()
     Dim form As New UIForm("DateTime and Range")
     Dim data As New XPJsonObject
+    Dim startDateTime As DateTime
+    Dim meeting As New UIDateTime("meeting")
+    Dim startTime As New UITime("start_time")
+    Dim billingMonth As New UIMonth("billing_month")
+    Dim volume As New UIRange("volume")
 
-    Call data.Set("meeting", "2026-08-18T18:30")
+    startDateTime = CDate("2026-08-18T18:30:00")
+    meeting.Label = "Meeting"
+    startTime.Label = "Start time"
+    billingMonth.Label = "Billing month"
+    volume.Label = "Volume"
+    Call form.Add(meeting)
+    Call form.Add(startTime)
+    Call form.Add(billingMonth)
+    Call form.Add(volume)
+
     Call data.Set("volume", 50)
-    Call data.Set("start_time", "09:30")
-    Call data.Set("billing_month", "2026-08")
     Call form.BindData(data)
+    meeting.SelectedValue = startDateTime
+    startTime.SelectedValue = CDate("2026-08-18T09:30:00")
+    billingMonth.SelectedValue = CDate("2026-08-01")
 
-    Call form.AddDateTimeField("meeting", "Meeting")
-    Call form.AddTimeField("start_time", "Start time")
-    Call form.AddMonthField("billing_month", "Billing month")
-    Call form.AddRangeField("volume", "Volume")
-    Call form.SetNumberRange("volume", 0, 100)
-    Call form.SetTimeRange("start_time", "08:00", "18:00")
-    Call form.SetDateTimeRange("meeting", "2026-01-01T00:00", "2026-12-31T23:59")
-    Call form.SetMonthRange("billing_month", "2026-01", "2026-12")
+    Call volume.SetNumberRange(0, 100)
+    Call startTime.SetTimeRange(CDate("2026-01-01T08:00:00"), CDate("2026-01-01T18:00:00"))
+    Call meeting.SetDateTimeRange(CDate("2026-01-01T00:00:00"), CDate("2026-12-31T23:59:00"))
+    Call billingMonth.SetMonthRange(CDate("2026-01-01"), CDate("2026-12-01"))
 
+    If TypeName(meeting.SelectedValue) <> "DATE" Then Error 5, "DateTimeField must return a Date value"
+    If TypeName(startTime.SelectedValue) <> "DATE" Then Error 5, "TimeField must return a Date value"
+    If TypeName(billingMonth.SelectedValue) <> "DATE" Then Error 5, "MonthField must return a Date value"
     Print "MEETING=" & form.GetFieldValueString("meeting")
     Print "START_TIME=" & form.GetFieldValueString("start_time")
     Print "BILLING_MONTH=" & form.GetFieldValueString("billing_month")

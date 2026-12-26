@@ -6,6 +6,8 @@ Sub Main()
     Dim data As New XPJsonObject
     Dim selected As New XPJsonArray
     Dim values As Variant
+    Dim country As New UIListBox("country")
+    Dim markets As New UIMultiListBox("markets")
 
     Call selected.Add("SE")
     Call selected.Add("DK")
@@ -13,18 +15,20 @@ Sub Main()
     Call data.Set("markets", selected)
     Call form.BindData(data)
 
-    Call form.AddListBox("country", "Country")
-    Call form.AddOption("country", "SE")
-    Call form.AddOption("country", "NO")
-    Call form.AddOption("country", "DK")
+    country.Label = "Country"
+    Call form.Add(country)
+    Call country.AddOption("SE")
+    Call country.AddOption("NO")
+    Call country.AddOption("DK")
 
-    Call form.AddMultiListBox("markets", "Markets")
-    Call form.AddOption("markets", "SE")
-    Call form.AddOption("markets", "NO")
-    Call form.AddOption("markets", "DK")
+    markets.Label = "Markets"
+    Call form.Add(markets)
+    Call markets.AddOption("SE")
+    Call markets.AddOption("NO")
+    Call markets.AddOption("DK")
 
-    values = form.GetFieldValues("markets")
-    Print "COUNTRY=" & form.GetFieldValueString("country")
+    values = markets.SelectedValues
+    Print "COUNTRY=" & CStr(country.SelectedValue)
     Print "MARKET_COUNT=" & CStr(values.Count)
     Print "MARKET0=" & CStr(values.Get(0))
     Print "MARKET1=" & CStr(values.Get(1))

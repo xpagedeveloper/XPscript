@@ -1,0 +1,6 @@
+Sub Main()
+    Dim form As New UIForm("Date range rejects strings")
+    Dim birthday As New UIDate("birthday")
+    Call form.Add(birthday)
+    Call birthday.SetDateRange("2020-01-01", "2030-12-31")
+End Sub

@@ -1,9 +1,11 @@
 Sub Main()
     Dim form As New UIForm("Android modal form regression")
     Dim data As New XPJsonObject
+    Dim entry As New UIText("entry")
     Call form.BindData(data)
-    Call form.AddTextField("entry", "Enter QA value")
-    Call form.SetRequired("entry", True)
+    entry.Label = "Enter QA value"
+    entry.Required = True
+    Call form.Add(entry)
     Dim schema As XPJsonSchema
     Set schema = XPJsonSchema.Parse("{""type"":""object"",""properties"":{""entry"":{""type"":""string"",""minLength"":1}},""required"":[""entry""]}")
     Call form.SetValidationSchema(schema)

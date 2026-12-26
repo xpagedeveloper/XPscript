@@ -5,10 +5,29 @@ Sub Main()
     Dim data As New XPJsonObject
     Dim form As New UIForm("Android UIForm Expanded Test")
     Dim result As String
-    Dim progress As Variant
-    Dim activity As Variant
-    Dim slider As Variant
-    Dim toggle As Variant
+    Dim name As New UIText("name")
+    Dim notes As New UITextArea("notes")
+    Dim enabled As New UICheckBox("enabled")
+    Dim choice As New UIComboBox("choice")
+    Dim rangeValue As New UIRange("rangeValue")
+    Dim progress As New UIProgressBar("progress")
+    Dim activity As New UIActivityIndicator("activity")
+    Dim slider As New UIRange("volume")
+    Dim toggle As New UISwitch("notifications")
+    Dim amountField As New UINumber("amount")
+    Dim decimalField As New UIDecimal("decimalValue")
+    Dim currencyField As New UICurrency("currencyValue")
+    Dim email As New UIEmail("email")
+    Dim website As New UIUrl("website")
+    Dim phone As New UITel("phone")
+    Dim week As New UIWeek("week")
+    Dim richText As New UIRichText("richText")
+    Dim tags As New UIMultiSelect("tags")
+    Dim flags As New UICheckBoxGroup("flags")
+    Dim status As New UIIcon("status")
+    Dim summary As New UICard("summary")
+    Dim details As New UIPanel("details")
+    Dim fileImage As New UIImage("fileImage")
 
     Call data.Set("name", "")
     Call data.Set("notes", "")
@@ -25,38 +44,65 @@ Sub Main()
     form.DefaultControlHeight = 48
     form.DefaultFontSize = 16
 
-    Call form.AddTextField("name", "Name")
-    Call form.AddTextArea("notes", "Notes")
-    Call form.AddCheckBox("enabled", "Enabled")
-    Call form.AddSelect("choice", "Choice")
-    Call form.AddOption("choice", "Alpha")
-    Call form.AddOption("choice", "Beta")
-    Call form.AddOption("choice", "Gamma")
-    Call form.AddRangeField("rangeValue", "Range")
-    Call form.SetNumberRange("rangeValue", 0, 100)
-    Call form.AddProgressBar("progress", "Progress")
-    Call form.AddActivityIndicator("activity", "Activity")
-    Call form.AddSlider("volume", "Volume")
-    Call form.AddSwitch("notifications", "Notifications")
-    Call form.AddImage("fileImage", "assets/android-ui-file.png", "File image")
-    Call form.AddNumberField("amount", "Amount")
-    Call form.AddDecimalField("decimalValue", "Decimal")
-    Call form.AddCurrencyField("currencyValue", "Currency", "SEK")
-    Call form.AddEmailField("email", "Email")
-    Call form.AddUrlField("website", "Website")
-    Call form.AddTelField("phone", "Phone")
-    Call form.AddWeekField("week", "Week")
-    Call form.AddRichTextField("richText", "Rich text")
-    Call form.AddMultiSelect("tags", "Tags")
-    Call form.AddOption("tags", "One")
-    Call form.AddOption("tags", "Two")
-    Call form.AddCheckBoxGroup("flags", "Flags")
-    Call form.AddOption("flags", "A")
-    Call form.AddOption("flags", "B")
-    Call form.AddIcon("status", "check", "Status")
-    Call form.AddCard("summary", "Summary")
-    Call form.AddPanel("details", "Details")
-    Call form.AddSeparator("separator")
+    name.Label = "Name"
+    notes.Label = "Notes"
+    enabled.Label = "Enabled"
+    choice.Label = "Choice"
+    rangeValue.Label = "Range"
+    progress.Label = "Progress"
+    activity.Label = "Activity"
+    slider.Label = "Volume"
+    toggle.Label = "Notifications"
+    amountField.Label = "Amount"
+    decimalField.Label = "Decimal"
+    currencyField.Label = "Currency"
+    currencyField.CurrencyCode = "SEK"
+    email.Label = "Email"
+    website.Label = "Website"
+    phone.Label = "Phone"
+    week.Label = "Week"
+    richText.Label = "Rich text"
+    tags.Label = "Tags"
+    flags.Label = "Flags"
+    status.Label = "Status"
+    status.IconName = "check"
+    summary.Label = "Summary"
+    details.Label = "Details"
+    Call form.Add(name)
+    Call form.Add(notes)
+    Call form.Add(enabled)
+    Call form.Add(choice)
+    Call choice.AddOption("Alpha")
+    Call choice.AddOption("Beta")
+    Call choice.AddOption("Gamma")
+    Call form.Add(rangeValue)
+    Call rangeValue.SetNumberRange(0, 100)
+    Call form.Add(progress)
+    Call form.Add(activity)
+    Call form.Add(slider)
+    Call form.Add(toggle)
+    fileImage.Source = "assets/android-ui-file.png"
+    fileImage.ImageAltText = "File image"
+    Call form.Add(fileImage)
+    Call form.Add(amountField)
+    Call form.Add(decimalField)
+    Call form.Add(currencyField)
+    Call form.Add(email)
+    Call form.Add(website)
+    Call form.Add(phone)
+    Call form.Add(week)
+    Call form.Add(richText)
+    Call form.Add(tags)
+    Call tags.AddOption("One")
+    Call tags.AddOption("Two")
+    Call form.Add(flags)
+    Call flags.AddOption("A")
+    Call flags.AddOption("B")
+    Call form.Add(status)
+    Call form.Add(summary)
+    Call form.Add(details)
+    Dim separator As New UISeparator("separator")
+    Call form.Add(separator)
 
     Call Application.Debug.Info("ANDROID-UIFORM-EXPANDED=start")
     result = form.ShowDialog()

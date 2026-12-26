@@ -1,21 +1,281 @@
+Public CurrentForm As Variant
 Public CurrentList As Variant
-Public CallbackEvent As String
-Public CallbackContext As String
+Public ButtonEventType As String
+Public ButtonEventId As String
+Public ButtonKeyEventType As String
+Public ButtonKeyEventId As String
+Public ButtonKey As String
+Public ButtonKeyCode As String
+Public ButtonKeyCtrl As Boolean
+Public ButtonKeyAlt As Boolean
+Public ButtonKeyShift As Boolean
+Public ButtonKeyMeta As Boolean
+Public CallbackType As String
+Public CallbackId As String
+Public CallbackValue As String
+Public DoubleClickValue As String
+Public RightClickValue As String
+Public SelectedRowCount As Integer
+Public SelectedNames As String
+Public OptionValue As String
+Public OptionText As String
+Public OptionJsonValue As String
+Public OptionsCleared As Boolean
+Public OptionsBeforeAddCleared As Boolean
+Public OptionsAfterAddCleared As Boolean
+Public SelectedValuesResult As String
+Public RefreshTarget As String
+Public RefreshHandlerName As String
+Public CityRegion As String
+Public CountryField As Variant
+Public ChoiceChangeEventType As String
+Public ChoiceChangeEventId As String
+Public ChoiceChangeEventValue As String
+Public ChoiceGroupEventValue As String
+Public ChoiceGroupEventObject As Variant
+Public ChoiceGroupValueCount As Integer
+Public ChoiceGroupFirstValue As String
+Public ChoiceGroupSecondValue As String
+Public MediaEventType As String
+Public MediaEventId As String
+Public MediaEventValue As String
+Public ListBoxEventType As String
+Public ListBoxEventId As String
+Public ListBoxEventValue As String
+Public RadioEventType As String
+Public RadioEventId As String
+Public RadioEventValue As String
+Public ListSelectionSyncOk As Boolean
+Public ListFocusEventType As String
+Public ListFocusEventId As String
+Public ListKeyEventType As String
+Public ListKeyEventId As String
+Public ListKeyEventValue As String
 
 Sub Main()
+    Dim form As New UIForm("List events")
+    Dim grid As New UIGrid("results")
     Dim rows As New XPJsonArray
-    Dim row As New XPJsonObject
-    Dim list As New UIListView("Events")
-    Call row.Set("id", "42")
-    Call rows.Add(row)
-    Call list.BindData(rows)
-    Call list.AddColumn("id", "Id")
-    Set CurrentList = list
-    Call list.SetOnSelectCallback("OnSelected", "probe-context")
+    Dim first As New XPJsonObject
+    Dim second As New XPJsonObject
+    Dim list As New UIListView("customers")
+    Dim syncList As New UIListView("selectionSync")
+    Dim saveButton As New UIButton("save")
+    Dim audio As New UIAudio("audio")
+    Dim eventListBox As New UIListBox("eventArea")
+    Dim eventRadio As New UIRadioButton("eventRadio")
+    Dim eventChoices As New UICheckBoxGroup("eventChoices")
+
+    Call first.Set("id", "42")
+    Call first.Set("name", "Ada")
+    Call rows.Add(first)
+    Call second.Set("id", "43")
+    Call second.Set("name", "Grace")
+    Call rows.Add(second)
+
+    list.Label = "Customers"
+    list.Data = rows
     Call list.SelectRow(0)
+    Call list.BindData(rows)
+    If list.RowCount <> 2 Or list.SelectedCount <> 0 Then Error 5, "List rebind must reset selection"
+    list.MultiSelect = True
+    list.Sortable = True
+    list.FilterEnabled = True
+    Call list.AddColumn("id", "ID")
+    Call list.AddColumn("name", "Name")
+    list.OnClick = OnListClick
+    list.OnDoubleClick = OnListDoubleClick
+    list.OnRightClick = OnListRightClick
+    list.OnFocus = OnListFocus
+    list.OnKeyDown = OnListKeyDown
+    saveButton.Label = "Save"
+    saveButton.OnClick = OnSaveClick
+    saveButton.OnKeyDown = OnSaveKeyDown
+    audio.OnPlay = OnMediaEvent
+    audio.OnPause = OnMediaEvent
+    audio.OnEnded = OnMediaEvent
+    audio.OnError = OnMediaEvent
+    eventListBox.SetOptions(Array("North", "South"))
+    eventListBox.OnChange = OnListBoxChanged
+    eventRadio.SetOptions(Array("Small", "Large"))
+    eventRadio.OnChange = OnRadioChanged
+    eventChoices.SetOptions(Array("SCI", "ART"))
+    eventChoices.ReadOnly = True
+    eventChoices.OnChange = OnChoiceGroupChanged
+    If Not form.Add(grid) Then Error 5
+    If Not grid.Add(list) Then Error 5
+    syncList.Data = rows
+    If Not form.Add(syncList) Then Error 5
+    If Not form.Data.Contains("selectionSync") Then Error 5, "Attached UIListView should initialize its form data entry"
+    If form.Data.Get("selectionSync").Count <> 0 Then Error 5, "New UIListView selection should start empty in form data"
+    syncList.MultiSelect = True
+    Call syncList.SelectRow(0)
+    If form.Data.Get("selectionSync").Count <> 1 Then Error 5, "First selection should update form data"
+    syncList.MultiSelect = False
+    If syncList.SelectedCount <> 1 Or form.Data.Get("selectionSync").Count <> 1 Then Error 5, "Single-select normalization should preserve and persist its remaining row"
+    Call syncList.ClearSelection()
+    If syncList.SelectedCount <> 0 Then Error 5, "ClearSelection should clear selected rows"
+    If form.Data.Get("selectionSync").Count <> 0 Then Error 5, "ClearSelection should clear form data immediately"
+    Call syncList.SelectRow(1)
+    If form.Data.Get("selectionSync").Count <> 1 Then Error 5, "Selecting after clear should update form data"
+    Dim replacementRows As New XPJsonArray
+    Dim replacementRow As New XPJsonObject
+    Call replacementRow.Set("id", "99")
+    Call replacementRow.Set("name", "Replacement")
+    Call replacementRows.Add(replacementRow)
+    syncList.Data = replacementRows
+    If syncList.SelectedCount <> 0 Then Error 5, "Replacing list data should clear selection"
+    If form.Data.Get("selectionSync").Count <> 0 Then Error 5, "Replacing list data should clear form selection immediately"
+    ListSelectionSyncOk = True
+    If Not form.Add(saveButton) Then Error 5
+    If Not form.Add(audio) Then Error 5
+    If Not form.Add(eventListBox) Then Error 5
+    If Not form.Add(eventRadio) Then Error 5
+    If Not form.Add(eventChoices) Then Error 5
+    Dim country As New UIComboBox("countryForRefresh")
+    Dim city As New UIComboBox("cityForRefresh")
+    country.SetRefreshOnChange("cityRegion", "RefreshCities")
+    city.RegionId = "cityRegion"
+    If Not form.Add(country) Then Error 5
+    If Not form.Add(city) Then Error 5
+    RefreshTarget = country.RefreshTargetRegion
+    RefreshHandlerName = country.RefreshHandler
+    CityRegion = city.RegionId
+    Set CurrentForm = form
+    Set CurrentList = list
+    Set CountryField = country
+
+    Dim options As New XPJsonArray
+    Dim optionObject As New XPJsonObject
+    Dim combo As New UIComboBox("country")
+    Dim countries(1) As String
+    countries(0) = "Sweden"
+    countries(1) = "Norway"
+    Call optionObject.Set("tag", "Sweden label")
+    Call optionObject.Set("value", "SE")
+    Call options.Add(optionObject)
+    Call options.Add("NO")
+    combo.SetOptions(options)
+    combo.OnChange = OnChoiceChanged
+    Call combo.AddOption("Denmark label", "DK")
+    combo.ClearOptions()
+    OptionsBeforeAddCleared = combo.GetOptionsList().Length = 0 And combo.GetOptionsJson().Count = 0
+    combo.SetOptions(options)
+    Call combo.AddOption("Denmark label", "DK")
+    form.Add(combo)
+    combo.SelectedValue = "SE"
+    OptionValue = combo.GetOptionsList()[0]
+    OptionText = combo.GetOptionsJson().GetNthElement(1).Get("text")
+    OptionJsonValue = combo.GetOptionsJson().GetNthElement(1).Get("value")
+    OptionText = OptionText & "," & combo.GetOptionsList()[1] & "," & combo.GetOptionsList()[2]
+
+    Dim listBox As New UIListBox("area")
+    listBox.SetOptions(countries)
+    form.Add(listBox)
+    listBox.SelectedValue = "Norway"
+    listBox.ClearOptions()
+    OptionsAfterAddCleared = listBox.GetOptionsList().Length = 0 And listBox.GetOptionsJson().Count = 0
+    OptionsCleared = CStr(listBox.SelectedValue) = ""
+
+    Dim multi As New UIMultiSelect("regions")
+    multi.AddOption("Sweden label", "SE")
+    multi.AddOption("Norway label", "NO")
+    If Not form.Add(multi) Then Error 5
+    Dim selectedRegions(1) As String
+    selectedRegions(0) = "Sweden label"
+    selectedRegions(1) = "NO"
+    multi.SelectedValues = selectedRegions
+    SelectedValuesResult = CStr(multi.SelectedValues.Get(0)) & "," & CStr(multi.SelectedValues.Get(1))
+
 End Sub
 
-Sub OnSelected(evt As Variant, context As String)
-    CallbackEvent = evt.EventType
-    CallbackContext = context
+Sub RefreshCities()
+End Sub
+
+Sub OnSaveClick(evt As UIEventObject)
+    ButtonEventType = evt.EventType
+    ButtonEventId = evt.EventId
+End Sub
+
+Sub OnSaveKeyDown(evt As UIEventObject)
+    ButtonKeyEventType = evt.EventType
+    ButtonKeyEventId = evt.EventId
+    ButtonKey = evt.EventValue.Get("key")
+    ButtonKeyCode = evt.EventValue.Get("code")
+    ButtonKeyCtrl = evt.EventValue.Get("ctrlKey")
+    ButtonKeyAlt = evt.EventValue.Get("altKey")
+    ButtonKeyShift = evt.EventValue.Get("shiftKey")
+    ButtonKeyMeta = evt.EventValue.Get("metaKey")
+End Sub
+
+Sub OnChoiceChanged(evt As UIEventObject)
+    ChoiceChangeEventType = evt.EventType
+    ChoiceChangeEventId = evt.EventId
+    ChoiceChangeEventValue = CStr(evt.EventValue)
+End Sub
+
+Sub OnChoiceGroupChanged(evt As UIEventObject)
+    ChoiceGroupEventValue = TypeName(evt.EventValue)
+    Set ChoiceGroupEventObject = evt.EventValue
+    ChoiceGroupValueCount = evt.ValueCount
+    ChoiceGroupFirstValue = evt.GetValue(0)
+    ChoiceGroupSecondValue = evt.GetValue(1)
+End Sub
+
+Sub OnMediaEvent(evt As UIEventObject)
+    MediaEventType = evt.EventType
+    MediaEventId = evt.EventId
+    MediaEventValue = CStr(evt.EventValue)
+End Sub
+
+Sub OnListBoxChanged(evt As UIEventObject)
+    ListBoxEventType = evt.EventType
+    ListBoxEventId = evt.EventId
+    ListBoxEventValue = CStr(evt.EventValue)
+End Sub
+
+Sub OnRadioChanged(evt As UIEventObject)
+    RadioEventType = evt.EventType
+    RadioEventId = evt.EventId
+    RadioEventValue = CStr(evt.EventValue)
+End Sub
+
+Sub OnListClick(evt As UIEventObject)
+    CallbackType = evt.EventType
+    CallbackId = evt.EventId
+    CallbackValue = evt.EventValue.Get("name")
+    SelectedRowCount = CurrentList.SelectedCount
+    Dim selectedRows As Variant
+    selectedRows = CurrentList.GetSelectedRows()
+    SelectedNames = ""
+    Dim index As Integer
+    For index = 0 To CurrentList.SelectedCount - 1
+        If index > 0 Then SelectedNames = SelectedNames & ","
+        SelectedNames = SelectedNames & CStr(selectedRows(index).Get("name"))
+    Next
+End Sub
+
+Sub OnListDoubleClick(evt As UIEventObject)
+    CallbackType = evt.EventType
+    CallbackId = evt.EventId
+    DoubleClickValue = evt.Item.Get("name")
+    SelectedRowCount = CurrentList.SelectedCount
+End Sub
+
+Sub OnListRightClick(evt As UIEventObject)
+    CallbackType = evt.EventType
+    CallbackId = evt.EventId
+    RightClickValue = evt.SelectedItem.Get("name")
+    SelectedRowCount = CurrentList.SelectedCount
+End Sub
+
+Sub OnListFocus(evt As UIEventObject)
+    ListFocusEventType = evt.EventType
+    ListFocusEventId = evt.EventId
+End Sub
+
+Sub OnListKeyDown(evt As UIEventObject)
+    ListKeyEventType = evt.EventType
+    ListKeyEventId = evt.EventId
+    ListKeyEventValue = evt.EventValue.Get("key") & "|" & evt.EventValue.Get("code") & "|" & CStr(evt.EventValue.Get("ctrlKey"))
 End Sub

@@ -7,7 +7,7 @@ Sub Main()
     Call rows.Add(first)
     Call list.BindData(rows)
     Call list.AddColumn("name", "Name")
-    Call list.SetKeyField("id")
+    list.KeyField = "id"
     Call list.SelectRow(0)
     Print list.Title & "|" & CStr(list.RowCount) & "|" & CStr(list.ColumnCount) & "|" & list.GetSelectedKey()
 End Sub

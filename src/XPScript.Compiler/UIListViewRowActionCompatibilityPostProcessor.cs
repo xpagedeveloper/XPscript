@@ -26,13 +26,17 @@ internal sealed class UIListViewRowActionCompatibilityPostProcessor
     private void EnsureUniqueRowAction(string name)
 """);
 
-        generated = ReplaceRequired(generated,
-            "if (_onSelectHandler.Length > 0 || _onDoubleClickHandler.Length > 0 || _rowActionTarget.Length > 0)",
-            "if (_onSelectHandler.Length > 0 || _onDoubleClickHandler.Length > 0 || _rowActionTarget.Length > 0 || _rowActions.Any(action => action.Kind.Equals(\"Handler\", StringComparison.OrdinalIgnoreCase)))");
+        const string callbackCondition = "if (_onSelectHandler.Length > 0 || _onDoubleClickHandler.Length > 0 || _rowActionTarget.Length > 0)";
+        if (generated.Contains(callbackCondition, StringComparison.Ordinal))
+            generated = generated.Replace(callbackCondition,
+                "if (_onSelectHandler.Length > 0 || _onClickHandler.Length > 0 || _onDoubleClickHandler.Length > 0 || _onRightClickHandler.Length > 0 || _rowActionTarget.Length > 0 || _rowActions.Any(action => action.Kind.Equals(\"Handler\", StringComparison.OrdinalIgnoreCase)))",
+                StringComparison.Ordinal);
 
-        generated = ReplaceRequired(generated,
-            "e.stopPropagation();const r=a.closest('tr[data-row-index]');",
-            "e.stopImmediatePropagation();const r=a.closest('tr[data-row-index]');");
+        const string actionPropagation = "e.stopPropagation();const r=a.closest('tr[data-row-index]');";
+        if (generated.Contains(actionPropagation, StringComparison.Ordinal))
+            generated = generated.Replace(actionPropagation,
+                "e.stopImmediatePropagation();const r=a.closest('tr[data-row-index]');",
+                StringComparison.Ordinal);
 
         return generated;
     }

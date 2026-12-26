@@ -372,78 +372,72 @@ See [UIForm](uiform.md) and [extended fields](uiform-fields.md).
 | Member | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
 | `UIForm` | `New UIForm(title)` | form title. | Creates shared desktop/web/browser form. | [customer-form.xps](../demo/desktop-ui/customer-form.xps) |
+| `UIForm.AddTabContainer` / `UITabContainer` | `Set tabs = form.AddTabContainer(name)`; `tabs.VisibleTab`; `tabs.SetVisibleTab(name)` | container name and tab name. | Creates a tab container and reads/selects its active tab. `TabPlacement` configures the container. | [ui-container-layout-properties.xps](../samples/ui-container-layout-properties.xps) |
+| `UITabContainer.AddTab` / `UIFormTab` | `Set tab = tabs.AddTab(name, label)` | tab ID and label. | Adds a tab; its appearance properties configure normal and selected header appearance. | [ui-container-layout-properties.xps](../samples/ui-container-layout-properties.xps) |
+| `UICarousel.Source` | `slides.Source = Array(cover, detail)` | One-dimensional XPImage array. | Replaces the images and resets the index to zero. | [android-carousel-api.xps](../samples/android-carousel-api.xps) |
+| `UIImage.Source` | `image.Source = picture` | `XPImage` or supported media source string. | Uses the image snapshot as the component source. | [uiform-media.md](uiform-media.md) |
 | `BindData` | `form.BindData(data)` | `XPJsonObject` or object-root `XPJsonDocument`. | Binds form values to JSON data. | [ui-form-core.xps](../samples/ui-form-core.xps) |
 | `SetValidationSchema` | `form.SetValidationSchema(schema)` | `XPJsonSchema` or `Nothing`. | Sets or clears JSON Schema validation for the bound form data. Without a schema, form JSON data is valid by default. | [ui-form-core.xps](../samples/ui-form-core.xps) |
 | `HasValidationSchema` | `form.HasValidationSchema` | none. | True when an `XPJsonSchema` is attached to the form. | [ui-form-core.xps](../samples/ui-form-core.xps) |
 | `ValidateData` | `form.ValidateData()` | none. | Returns `XPJsonValidationResult` for the bound JSON data. Returns a valid result when no schema is attached. | [ui-form-core.xps](../samples/ui-form-core.xps) |
 | `IsDataValid` | `form.IsDataValid` | none. | Boolean convenience property for form JSON Schema validation; True when no schema is attached. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `AddTextField` | `form.AddTextField(name, label)` | binding name and display label. | Adds text input. | [customer-form.xps](../demo/desktop-ui/customer-form.xps) |
-| `AddTextArea` | `form.AddTextArea(name, label)` | name and label. | Adds multiline text input. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `AddNumberField` | `form.AddNumberField(name, label)` | name and label. | Adds numeric field. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `AddCheckBox` | `form.AddCheckBox(name, label)` | name and label. | Adds Boolean checkbox. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `AddDateField` | `form.AddDateField(name, label)` | name and label. | Adds date field. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `AddMap` | `form.AddMap(name, label)` | name and label. | Adds a WebView-backed OpenStreetMap control. | [android-uiform-controls-api.xps](../samples/android-uiform-controls-api.xps) |
-| `AddDocumentViewer` | `form.AddDocumentViewer(name, label, source)` | name, label and document URL. | Adds a WebView-backed document/PDF viewer. | [android-uiform-controls-api.xps](../samples/android-uiform-controls-api.xps) |
-| `AddYouTube` | `form.AddYouTube(name, videoId)` | control name and YouTube video id. | Adds a WebView-backed YouTube player; set the returned field's `RunOnLoad` property to request autoplay. | [android-uiform-controls-api.xps](../samples/android-uiform-controls-api.xps) |
-| `AddSelect` | `form.AddSelect(name, label)` | name and label. | Adds single-select control. | [ui-form-listboxes.xps](../samples/ui-form-listboxes.xps) |
-| `AddRadioGroup` | `form.AddRadioGroup(name, label)` | name and label. | Adds radio group. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `AddListBox` | `form.AddListBox(name, label)` | name and label. | Adds single-selection list box. | [ui-form-listboxes.xps](../samples/ui-form-listboxes.xps) |
-| `AddMultiListBox` | `form.AddMultiListBox(name, label)` | name and label. | Adds multi-selection list box. | [ui-form-listboxes.xps](../samples/ui-form-listboxes.xps) |
-| `AddOption` | `form.AddOption(field, value [, label])` | field name, option value, optional label. | Adds option to selectable control. | [ui-form-listboxes.xps](../samples/ui-form-listboxes.xps) |
-| `ClearOptions` | `form.ClearOptions(field)` | field name. | Removes configured options. | [ui-form-listboxes.xps](../samples/ui-form-listboxes.xps) |
+| `Add` | `form.Add(component)` | A concrete UI component object. | Attaches the component to the form's default grid. Construct controls with types such as `UIText`, `UIEmail`, `UIDate`, `UIAudio`, or `UIImage`. | [ui-component-construct-add.xps](../samples/ui-component-construct-add.xps) |
+| `GetField` | `form.GetField(name)` | field binding name. | Compatibility lookup for an existing field component. Construct and configure controls with their concrete types such as `UIText`, `UIEmail`, and `UIDate`. | [ui-form-actions.xps](../samples/ui-form-actions.xps) |
+| `GetButton` | `form.GetButton(name)` | button name. | Returns the button component so its own properties can be configured. | [ui-form-actions.xps](../samples/ui-form-actions.xps) |
+| `UITabContainer.VisibleTab` / `SetVisibleTab` | `tabs.VisibleTab`; `tabs.SetVisibleTab(name)` | tab name. | Reads or selects the active tab on that tab container. | [ui-container-layout-properties.xps](../samples/ui-container-layout-properties.xps) |
+| `UIComponent.Enabled` / `Visible` | `component.Enabled = False`; `component.Visible = False` | Boolean. | Shared read/write component properties. Disabled controls stay visible. A disabled grid disables its descendants in the rendered UI; their own `Enabled` settings are preserved when the grid is re-enabled. | [ui-component-construct-add.xps](../samples/ui-component-construct-add.xps) |
+| Field component `ReadOnly` / `Placeholder` / `Tooltip` | `field.ReadOnly = True`; `field.Placeholder = text`; `field.Tooltip = text` | Component property values. | Configure a field directly. | [ui-form-controls-next.xps](../tests/ast-compile-probe/ui-form-controls-next.xps) |
+| Field component `Position` | `field.Position.Row = row` (also `Column`, `ColumnSpan`, `RowSpan`) | Positive grid coordinates/spans; zero row and column request automatic placement. | Positions a field using the shared component layout model. Media playback uses `PlaybackPosition`. | [ui-form-actions.xps](../samples/ui-form-actions.xps) |
+| `UIButton.Style` / `Icon` / `Image` | `button.Style = "Primary"` | Component property values. | Configure a button directly. | [ui-form-actions.xps](../samples/ui-form-actions.xps) |
+| `UIButton.Position` | `button.Position.Row = row` (also `Column`, `ColumnSpan`, `RowSpan`) | Positive grid coordinates/spans. | Positions a button directly. | [ui-form-actions.xps](../samples/ui-form-actions.xps) |
+| `AddOption` | `field.AddOption(text)` or `field.AddOption(text, value)` | Display text and optional stored value. | Adds a choice to that component; when value is omitted, text is stored. An existing value is ignored and keeps its original display text. | [ui-form-password-select.xps](../samples/ui-form-password-select.xps) |
+| `SetOptions` | `field.SetOptions(values)` or `field.Options = values` | XPJson array or XPscript array/list of strings and `{tag, value}` objects. | Replaces the component's available choices. | [ui-list-view-event-dispatch.xps](../tests/ast-compile-probe/ui-list-view-event-dispatch.xps) |
+| `GetOptionsList` / `GetOptionsJson` | `field.GetOptionsList()` / `field.GetOptionsJson()` | none. | Returns configured values, or `{text, value}` option objects. | [ui-list-view-event-dispatch.xps](../tests/ast-compile-probe/ui-list-view-event-dispatch.xps) |
+| `ClearOptions` | `field.ClearOptions()` | none. | Removes configured choices and clears the component's selected value. | [ui-list-view-event-dispatch.xps](../tests/ast-compile-probe/ui-list-view-event-dispatch.xps) |
+| `SelectedValue` / `SelectedValues` / `Values` / `SetSelectedValues` | `field.SelectedValue = value`; `field.Values = values`; `field.SetSelectedValues(values)` | One value or an array/XPJson array of values. | Reads or restores the current selection. `Values` aliases `SelectedValues`; multi-select controls accept an array of values. | [ui-form-listboxes.xps](../samples/ui-form-listboxes.xps) |
 | `GetFieldValues` | `form.GetFieldValues(field)` | field name. | Returns selected values as `XPJsonArray`. | [ui-form-listboxes.xps](../samples/ui-form-listboxes.xps) |
-| `SetRequired` | `form.SetRequired(field, required)` | field name and Boolean. | Sets required validation. | [customer-form.xps](../demo/desktop-ui/customer-form.xps) |
-| `SetFieldPlaceholder` | `form.SetFieldPlaceholder(field, text)` | field and hint text. | Sets/clears placeholder. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `SetFieldTooltip` | `form.SetFieldTooltip(field, text)` | field and tooltip text. | Sets/clears tooltip. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `SetDateRange` | `form.SetDateRange(field, min, max)` | date field, min/max ISO date. | Configures date bounds. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `SetTimeRange` | `form.SetTimeRange(field, min, max)` | time field, min/max time. | Configures time bounds. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `SetDateTimeRange` | `form.SetDateTimeRange(field, min, max)` | datetime field, min/max local datetime. | Configures datetime bounds. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `SetMonthRange` | `form.SetMonthRange(field, min, max)` | month field, `yyyy-MM` bounds. | Configures month bounds. | [ui-form-core.xps](../samples/ui-form-core.xps) |
-| `AddSeparator` | `form.AddSeparator(name)` | structural field name. | Adds visual separator. | [ui-form-structural-elements.xps](../samples/ui-form-structural-elements.xps) |
-| `AddSpacer` | `form.AddSpacer(name)` | structural field name. | Adds spacing block. | [ui-form-structural-elements.xps](../samples/ui-form-structural-elements.xps) |
+| Field component `Required` | `field.Required = True` | Component and Boolean. | Marks that field as mandatory. | [customer-form.xps](../demo/desktop-ui/customer-form.xps) |
+| Text component `RegexPattern` | `field.RegexPattern = pattern` | text component and regex pattern. | Validates and assigns the component's regex rule. An empty string clears the rule. | [ui-form-core.xps](../samples/ui-form-core.xps) |
+| Text component `MinLength` / `MaxLength` | `field.MinLength = min`; `field.MaxLength = max` | Non-negative integer bounds; assign `Nothing` to clear one bound. | Configures text length validation on text, email, URL, telephone and rich-text components. Values must remain in ascending order. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
+| Numeric component `SetNumberRange` | `field.SetNumberRange(min, max)` | component and numeric bounds. | Configures limits on number, range, decimal and currency components. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
+| Field component `Placeholder` | `field.Placeholder = text` | component and hint text. | Sets/clears placeholder. | [ui-form-controls-next.xps](../tests/ast-compile-probe/ui-form-controls-next.xps) |
+| Field component `Tooltip` | `field.Tooltip = text` | component and tooltip text. | Sets/clears tooltip. | [ui-form-controls-next.xps](../tests/ast-compile-probe/ui-form-controls-next.xps) |
+| Date component `SetDateRange` | `field.SetDateRange(minDate, maxDate)` | date component and XPscript `Date` values. | Configures typed date bounds on that component. | [ui-form-core.xps](../samples/ui-form-core.xps) |
+| Time component `SetTimeRange` | `field.SetTimeRange(min, max)` | time component and XPscript `Date`/`DateTime` values. | Configures typed time-of-day bounds on that component. | [ui-form-datetime-range.xps](../samples/ui-form-datetime-range.xps) |
+| DateTime component `SetDateTimeRange` | `field.SetDateTimeRange(min, max)` | datetime component and XPscript `Date`/`DateTime` values. | Configures typed datetime bounds on that component. | [ui-form-datetime-range.xps](../samples/ui-form-datetime-range.xps) |
+| Month component `SetMonthRange` | `field.SetMonthRange(min, max)` | month component and XPscript `Date`/`DateTime` values. | Configures typed month bounds on that component. | [ui-form-datetime-range.xps](../samples/ui-form-datetime-range.xps) |
+| Field component `SetValidationError` | `field.SetValidationError(message)` | component and message. | Sets that component's manual validation error. | [uiform-accessibility.md](uiform-accessibility.md) |
+| Field component `ClearValidationError` | `field.ClearValidationError()` | component. | Clears that component's manual validation error. | [uiform-accessibility.md](uiform-accessibility.md) |
 | `AddGridColumns` | `form.AddGridColumns(columns)` | total grid column count. | Creates shared layout grid. | [customer-form.xps](../demo/browser-wasm/customer-form.xps) |
-| `Grid.SetFieldPosition` | `grid.SetFieldPosition(field, columns)` | field name and span. | Sets field width/span in current row. | [customer-form.xps](../demo/browser-wasm/customer-form.xps) |
-| `Grid.AddNewRow` | `grid.AddNewRow()` | none | Forces next field to a new row. | [browser-wasm-uiform.xps](../samples/browser-wasm-uiform.xps) |
+| Form factories | `form.AddTextField(...)`, `form.AddImage(...)` | — | Retired from the AST API. Construct a concrete UI component and attach it with `form.Add(component)` or `grid.Add(component)`. | [ui-component-construct-add.xps](../samples/ui-component-construct-add.xps) |
+| `UIComponent.Add` / `Insert` / `Position` | `panel.Add(child)`; `panel.Insert("title", child)`; `child.Position.ColumnSpan = 6` | component instance, anchor component ID and row/column/span values. | All component containers return `True` on successful `Add`/`Insert`, and `False` when attachment or anchor lookup fails. | [ui-component-construct-add.xps](../samples/ui-component-construct-add.xps) |
 | `ShowDialog` | `form.ShowDialog()` | none | Renders/shows the active UI backend and returns its state/result. | [customer-form.xps](../demo/desktop-ui/customer-form.xps) |
-| `AddFileField` | `form.AddFileField(name, label)` | name and label. | Adds file-upload/path field. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
-| `SetFileOptions` | `form.SetFileOptions(field, accept, maxBytes, multiple)` | field, accept list, per-file limit, multiple flag. | Configures file input. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
-| `AddMultiSelect` | `form.AddMultiSelect(name, label)` | name and label. | Adds multi-select field. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
-| `AddCheckBoxGroup` | `form.AddCheckBoxGroup(name, label)` | name and label. | Adds checkbox group. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
-| `AddTelField` | `form.AddTelField(name, label)` | name and label. | Adds telephone field. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
-| `AddWeekField` | `form.AddWeekField(name, label)` | name and label. | Adds ISO week field. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
-| `AddDecimalField` | `form.AddDecimalField(name, label)` | name and label. | Adds decimal numeric field. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
-| `AddCurrencyField` | `form.AddCurrencyField(name, label, currency)` | name, label, 3-letter currency code. | Adds currency field. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
-| `AddRichTextField` | `form.AddRichTextField(name, label)` | name and label. | Adds rich-text field. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
-| `SetLength` | `form.SetLength(field, min, max)` | field and length bounds. | Configures text length validation. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
-| `SetNumberRange` | `form.SetNumberRange(field, min, max)` | numeric field and bounds. | Configures numeric bounds. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
-| `AddLookupField` | `form.AddLookupField(name, label, url [, valueField, labelField, remote])` | field metadata, endpoint, optional property names and remote-search flag. | Adds endpoint-backed lookup field. | [ui-form-lookup-fields.xps](../samples/ui-form-lookup-fields.xps) |
-| `AddAutoCompleteField` | `form.AddAutoCompleteField(name, label, url [, valueField, labelField, remote])` | field metadata and endpoint configuration. | Adds endpoint-backed autocomplete. | [ui-form-lookup-fields.xps](../samples/ui-form-lookup-fields.xps) |
-| `SetRemoteSearchOptions` | `form.SetRemoteSearchOptions(field, searchParam, valueParam, minChars, maxResults)` | lookup field and remote-search settings. | Configures server-side lookup/autocomplete search. | [ui-form-lookup-fields.xps](../samples/ui-form-lookup-fields.xps) |
-| `SetAutoCompleteProvider` | `form.SetAutoCompleteProvider(field, handler)` | an `AutoCompleteField`/`LookupField` and a function returning `XPJsonArray`. | Calls a local provider with the current type-ahead text and replaces the field options. | [android-uiform-controls-api.xps](../samples/android-uiform-controls-api.xps) |
 | `IsDirty` | `form.IsDirty` | none | Reports whether bound field data differs from clean baseline. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
 | `DirtyFields` | `form.DirtyFields` | none | Returns names of currently dirty fields. | [ui-form-additional-fields.xps](../samples/ui-form-additional-fields.xps) |
 
 ## UIListView
 
+`UIListView` currently has one strict AST usage route: construct it as a UIForm
+component and attach it with `form.Add(list)` or `grid.Add(list)`. Configure
+events with direct procedure assignment to `OnClick`, `OnDoubleClick`,
+`OnRightClick`, `OnFocus`, `OnBlur`, `OnKeyDown` and `OnKeyUp`; the form owns rendering and lifecycle. The legacy runtime has a
+standalone `ShowDialog()` path, but it is not exposed by the current strict AST
+surface and its old callback API is not supported there.
+
 | Member | Syntax | Parameters | Description | Example |
 |---|---|---|---|---|
-| `UIListView` | `New UIListView(title)` | list title. | Creates list/table UI model. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
+| `UIListView` component | `New UIListView(name)` | component name. | Creates a form/grid list component. Configure supported pointer, focus and keyboard events with direct procedure assignment, then attach it with `form.Add(list)` or `grid.Add(list)`. | [ui-list-view-events.xps](../samples/ui-list-view-events.xps) |
 | `BindData` | `list.BindData(rows)` | `XPJsonArray` rows. | Binds list data. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
 | `AddColumn` | `list.AddColumn(name, label)` | row property name and display label. | Adds visible column. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
 | `SetColumnWidth` | `list.SetColumnWidth(name, width)` | column name and pixel width. | Configures column width. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
 | `SetColumnLabel` | `list.SetColumnLabel(name, label)` | column name and new label. | Changes label, including from callbacks. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
-| `SetKeyField` | `list.SetKeyField(name)` | row property used as key. | Configures selected key. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
+| `KeyField` | `list.KeyField = "id"` | row property used as key. | Configures the key returned by `GetSelectedKey()`. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
 | `SetSortable` | `list.SetSortable(value)` | Boolean. | Enables/disables sorting. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
 | `SetFilterEnabled` | `list.SetFilterEnabled(value)` | Boolean. | Enables/disables filtering UI. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
-| `SetOnSelect` | `list.SetOnSelect(callback)` | registered module callback name. | Invokes callback when selection changes. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
-| `SetOnDoubleClick` | `list.SetOnDoubleClick(callback)` | registered callback name. | Invokes callback on double-click/open. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
-| `AddRowButton` | `list.AddRowButton(name, label, callback)` | action name, label, callback. | Adds handler action per row. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
-| `AddRowNavigationButton` | `list.AddRowNavigationButton(name, label, target)` | action name, label, target script. | Adds navigation action per row. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
-| `SetRowAction` | `list.SetRowAction(target)` | target script. | Configures default row navigation target. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
+| Component pointer, focus and keyboard events | `list.OnKeyDown = ListKeyPressed` | module `Sub`/`Function` with no parameter or one `UIEventObject` parameter. | `OnClick`, `OnDoubleClick`, and `OnRightClick` receive the clicked row in `EventValue` plus current selected rows; focus and keyboard events report the list component ID, and keyboard `EventValue` carries key, physical code and modifier flags. | [ui-list-view-events.xps](../samples/ui-list-view-events.xps) |
+| `MultiSelect`, `GetSelectedRows`, `GetSelectedValues` | `list.MultiSelect = True` | Boolean; optional field name for values. | Enables multiple selection and reads all selected rows or values. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
 | `GetSelectedRow` | `list.GetSelectedRow()` | none | Returns selected row object. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
 | `GetSelectedKey` | `list.GetSelectedKey()` | none | Returns selected row key. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
-| `RemoveSelectedRow` | `list.RemoveSelectedRow()` | none | Removes selected bound row. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
-| `ShowDialog` | `list.ShowDialog()` | none | Renders/shows list UI. | [ui-list-view-web.xps](../samples/ui-list-view-web.xps) |
 
 ## REST routes and binding
 

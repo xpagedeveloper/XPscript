@@ -8,6 +8,9 @@ Sub Main()
     Dim data As New XPJsonObject
     Dim form As New UIForm("Customer", 720, 420, True)
     Dim grid As Variant
+    Dim nameField As New UIText("name")
+    Dim statusField As New UIText("status")
+    Dim idField As New UIHidden("id")
     Dim customerId As String
     Dim result As String
 
@@ -21,15 +24,20 @@ Sub Main()
     Call data.Set("status", "Loaded from UIListView")
 
     Call form.BindData(data)
-    Call form.AddHiddenField("id")
-    Call form.AddTextField("name", "Name")
-    Call form.AddTextField("status", "Status")
-    Call form.SetFieldReadOnly("status", True)
-
-    grid = form.AddGridColumns(12)
-    Call grid.SetFieldPosition("name", 6)
-    Call grid.AddNewRow()
-    Call grid.SetFieldPosition("status", 12)
+    Call form.Add(idField)
+    form.GetField("id").SelectedValue = customerId
+    nameField.Label = "Name"
+    statusField.Label = "Status"
+    statusField.ReadOnly = True
+    Set grid = form.AddGrid("customerFields", 12)
+    If Not grid.Add(nameField) Then Error 5, "Could not add name field"
+    If Not grid.Add(statusField) Then Error 5, "Could not add status field"
+    nameField.Position.Row = 1
+    nameField.Position.Column = 1
+    nameField.Position.ColumnSpan = 6
+    statusField.Position.Row = 2
+    statusField.Position.Column = 1
+    statusField.Position.ColumnSpan = 12
 
     result = form.ShowDialog()
     If result = "OK" Then

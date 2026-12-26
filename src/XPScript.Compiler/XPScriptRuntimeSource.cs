@@ -144,6 +144,7 @@ internal static class XPScriptRuntime
         float => "SINGLE",
         double => "DOUBLE",
         decimal => "CURRENCY",
+        var date when date.GetType().Name == "XpDate" => "DATE",
         DateTime => "DATE",
         string => "STRING",
         bool => "BOOLEAN",

@@ -1,0 +1,6 @@
+Option Declare
+
+Sub Main()
+    Dim form As New UIForm("Legacy factory must not bind")
+    Call form.AddTextField("name", "Name")
+End Sub

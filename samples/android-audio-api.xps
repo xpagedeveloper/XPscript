@@ -1,6 +1,8 @@
 Sub Main()
     Dim form As New UIForm("Android Audio API")
-    Dim audio = form.AddAudio("intro", "Intro audio")
+    Dim audio As New UIAudio("intro")
+    audio.Label = "Intro audio"
+    Call form.Add(audio)
     audio.Source = "assets/intro.mp3"
     audio.Volume = 0.75
     audio.AutoPlay = False

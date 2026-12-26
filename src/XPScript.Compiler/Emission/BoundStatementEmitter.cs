@@ -172,10 +172,28 @@ public sealed class BoundStatementEmitter
                 }
                 var targetText = _expressions.Emit(assignment.Target);
                 var expressionText = ImageStorageValue(assignment);
+                if (assignment.Target is BoundMemberAccessExpression imageSource &&
+                    imageSource.Receiver.SemanticType.Name.Equals("UIImage", StringComparison.OrdinalIgnoreCase) &&
+                    imageSource.Name.Equals("Source", StringComparison.OrdinalIgnoreCase))
+                {
+                    Line($"((XPScriptUIField)({_expressions.Emit(imageSource.Receiver)})).ImageSource = (object)({expressionText});");
+                    break;
+                }
                 if (assignment.Expression is BoundCallExpression { Function.Name: "XPTypeArrayRuntime.CloneValue" })
                     expressionText = $"({BoundMethodEmitter.CSharpType(assignment.Target.SemanticType)})({expressionText})";
                 if (assignment.Target is BoundMemberAccessExpression property)
                 {
+                    if (AstUiFormSupport.IsEventProperty(property.Receiver.SemanticType.Name, property.Name))
+                    {
+                        var backingProperty = property.Name + "Handler";
+                        var isButton = property.Receiver.SemanticType.Name.Equals("UIButton", StringComparison.OrdinalIgnoreCase);
+                        var isListView = property.Receiver.SemanticType.Name.Equals("UIListView", StringComparison.OrdinalIgnoreCase);
+                        targetText = isButton
+                            ? property.Name.Equals("OnClick", StringComparison.OrdinalIgnoreCase)
+                                ? $"((XPScriptUIButton)({_expressions.Emit(property.Receiver)})).Handler"
+                                : $"((XPScriptUIButton)({_expressions.Emit(property.Receiver)})).{backingProperty}"
+                            : $"((XPScriptUIField)({_expressions.Emit(property.Receiver)})).{(isListView ? property.Name : backingProperty)}";
+                    }
                     expressionText = AstApplicationSupport.ConvertPropertyValue(property.Receiver.SemanticType.Name, property.Name, expressionText);
                     expressionText = AstUiFormSupport.ConvertPropertyValue(property.Receiver.SemanticType.Name, property.Name, expressionText);
                     if (property.AssignmentType == typeof(int))

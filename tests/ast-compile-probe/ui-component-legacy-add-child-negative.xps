@@ -1,0 +1,8 @@
+Sub Main()
+    Dim form As New UIForm("Retired UI component child method")
+    Dim panel As New UIPanel("panel")
+    Dim child As New UIText("child")
+    Call form.Add(panel)
+    Call form.Add(child)
+    Call panel.AddChild(child)
+End Sub

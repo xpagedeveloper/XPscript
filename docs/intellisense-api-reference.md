@@ -1,4 +1,46 @@
 # Machine-readable IntelliSense API reference
+
+## Component event properties
+
+| Member | Syntax | Parameters | Description | Example |
+|---|---|---|---|---|
+| `UIComponent.OnClick` / `OnDoubleClick` / `OnRightClick` | `component.OnClick = Handler` (also `OnDoubleClick`, `OnRightClick`) | Sub or Function name with zero parameters or one `UIEventObject` parameter. | Pointer handlers for supported interactive components. `EventValue` is the new field value for ordinary fields and the clicked row for UIListView. | [ui-component-construct-add.xps](../samples/ui-component-construct-add.xps) |
+| `UIComponent.OnFocus` / `OnBlur` / `OnKeyDown` / `OnKeyUp` | `component.OnKeyDown = Handler` (also `OnFocus`, `OnBlur`, `OnKeyUp`) | Sub or Function name with zero parameters or one `UIEventObject` parameter. | Focus and keyboard handlers for supported interactive components. Keyboard `EventValue` includes `key`, physical `code` and modifier flags. | [ui-list-view-events.xps](../samples/ui-list-view-events.xps) |
+| `UIComponent.OnChange` | `field.OnChange = Handler` | Sub or Function name with zero parameters or one `UIEventObject` parameter. | Value-change handler for supported data-entry fields and choice controls; unavailable on UIListView and UIFile. | [ui-form-listboxes.xps](../samples/ui-form-listboxes.xps) |
+| `UIAudio.OnPlay` / `OnPause` / `OnEnded` / `OnError` | `audio.OnPlay = Handler` (also `OnPause`, `OnEnded`, `OnError`) | Sub or Function name with zero parameters or one `UIEventObject` parameter. | Media playback event handlers. | [uiform-media-default-buttons.xps](../samples/uiform-media-default-buttons.xps) |
+
+## UIEventObject
+
+| Member | Syntax | Parameters | Description | Example |
+|---|---|---|---|---|
+| `UIEventObject.EventId` / `EventType` / `EventValue` | `evt.EventType`; `evt.EventValue` | none. | Component ID, normalized event name and event payload. | [ui-event-type-normalization.xps](../samples/ui-list-view-events.xps) |
+| `UIEventObject.Values` / `ValueCount` / `GetValue` | `evt.GetValue(index)` | zero-based selected-value index for `GetValue`. | Reads multi-select `OnChange` values. | [ui-list-view-event-dispatch.xps](../samples/ui-form-listboxes.xps) |
+
+## UIListView component
+
+| Member | Syntax | Parameters | Description | Example |
+|---|---|---|---|---|
+| `UIListView component` | `New UIListView(name)`; `form.Add(list)` or `grid.Add(list)` | component name. | Creates a list component owned by a UIForm. Use `OnClick`, `OnDoubleClick` and `OnRightClick` direct procedure handlers; render it through the form. | [ui-list-view-events.xps](../samples/ui-list-view-events.xps) |
+| `UIListView.OnClick` | `list.OnClick = Handler` | Sub or Function name with zero parameters or one `UIEventObject` parameter. | Component row click handler. | [ui-list-view-events.xps](../samples/ui-list-view-events.xps) |
+| `UIListView.OnDoubleClick` | `list.OnDoubleClick = Handler` | Sub or Function name with zero parameters or one `UIEventObject` parameter. | Component row double-click handler. | [ui-list-view-events.xps](../samples/ui-list-view-events.xps) |
+| `UIListView.OnRightClick` | `list.OnRightClick = Handler` | Sub or Function name with zero parameters or one `UIEventObject` parameter. | Component row right-click handler. | [ui-list-view-events.xps](../samples/ui-list-view-events.xps) |
+| `UIListView.BindData` | `list.BindData(rows)` | XPJsonArray rows. | Replaces rows and clears selection. | [ui-list-view-events.xps](../samples/ui-list-view-events.xps) |
+| `UIListView.AddColumn` | `list.AddColumn(name, label)` | row property and display label. | Adds a visible column. | [ui-list-view-events.xps](../samples/ui-list-view-events.xps) |
+| `UIListView.Data` | `list.Data = rows` | XPJsonArray rows. | Gets or replaces list rows; replacement clears selection. | [ui-list-view-core.xps](../samples/ui-list-view-core.xps) |
+| `UIListView.SelectRow` | `list.SelectRow(index)` | zero-based row index. | Selects one row. | [ui-list-view-core.xps](../samples/ui-list-view-core.xps) |
+| `UIListView.ClearSelection` | `list.ClearSelection()` | none. | Clears the selected row. | [ui-list-view-core.xps](../samples/ui-list-view-core.xps) |
+| `UIListView.GetRowValueString` | `list.GetRowValueString(index, fieldName)` | row index and field name. | Reads a row value as a string. | [ui-list-view-core.xps](../samples/ui-list-view-core.xps) |
+| `UIListView.GetSelectedRow` | `list.GetSelectedRow()` | none. | Returns the selected row or Nothing. | [ui-list-view-core.xps](../samples/ui-list-view-core.xps) |
+| `UIListView.GetSelectedValueString` | `list.GetSelectedValueString(fieldName)` | field name. | Reads a selected row value as a string. | [ui-list-view-core.xps](../samples/ui-list-view-core.xps) |
+| `UIListView.GetSelectedKey` | `list.GetSelectedKey()` | none. | Returns the selected row's configured key. | [ui-list-view-core.xps](../samples/ui-list-view-core.xps) |
+
+## Choice components
+
+| Member | Syntax | Parameters | Description | Example |
+|---|---|---|---|---|
+| `UIComboBox` / `UIListBox` / `UIMultiListBox` / `UIRadioButton` / `UICheckBoxGroup` / `UIMultiSelect` selection API | `choice.Values = values`; `choice.SetSelectedValues(values)` | Single value or XPscript/XPJson array, according to selection mode. | `Values` aliases `SelectedValues`; assignment normalizes labels to stored values and synchronizes form JSON data. | [ui-component-construct-add.xps](../samples/ui-component-construct-add.xps) |
+| `SetOptions` / `AddOption` / `GetOptionsList` / `GetOptionsJson` / `ClearOptions` | `choice.SetOptions(values)`; `choice.AddOption(text, value)` | String array/list, XPJsonArray, or option objects. | Replaces, adds, lists, serializes, or clears choices and selection state. | [ui-form-listboxes.xps](../samples/ui-form-listboxes.xps) |
+
 ## Notes DXL import and result logs
 
 | Member | Syntax | Parameters | Description | Example |

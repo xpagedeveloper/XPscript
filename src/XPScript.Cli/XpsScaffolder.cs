@@ -102,11 +102,13 @@ End Sub
 Sub Main()
     Dim data As New XPJsonObject
     Dim form As New UIForm("XPscript desktop application", 480, 240, True)
+    Dim message As New UIText("message")
     Dim result As String
 
     Call data.Set("message", "Hello from XPscript")
     Call form.BindData(data)
-    Call form.AddTextField("message", "Message")
+    message.Label = "Message"
+    Call form.Add(message)
 
     result = form.ShowDialog()
     Print "RESULT=" & result

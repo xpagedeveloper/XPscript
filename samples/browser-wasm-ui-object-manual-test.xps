@@ -7,25 +7,29 @@ End Function
 
 Sub Main()
     Dim form As New UIForm("WASM UI object hierarchy test")
-    Dim first As Variant
-    Dim second As Variant
-    Dim moved As Variant
+    Dim first As New UIPanel("firstPanel")
+    Dim second As New UIPanel("secondPanel")
+    Dim moved As New UIComboBox("moved")
+    Dim notes As New UIText("notes")
 
-    first = form.AddPanel("firstPanel", "First container")
+    first.Label = "First container"
+    Call form.Add(first)
     first.Id = "firstPanel"
-    second = form.AddPanel("secondPanel", "Second container")
+    second.Label = "Second container"
+    Call form.Add(second)
     second.Id = "secondPanel"
-    moved = form.NewSelect("moved", "Moved control")
+    moved.Label = "Moved control"
     moved.Id = "moved"
     Call moved.AddOption("Initial")
     Call moved.AddOption("Moved")
 
-    Call first.AddUIElement(moved)
-    Call second.AddUIElement(moved)
-    Call form.AddUIElement(first)
-    Call form.AddUIElement(second)
+    If Not first.Add(moved) Then Error 5, "Could not add component to first panel"
+    If Not second.Add(moved) Then Error 5, "Could not move component to second panel"
+    If Not form.Add(first) Then Error 5, "Could not attach first panel"
+    If Not form.Add(second) Then Error 5, "Could not attach second panel"
 
-    Call form.AddTextField("notes", "Notes")
-    Call form.SetFieldValue("notes", ServerStatus())
+    notes.Label = "Notes"
+    Call form.Add(notes)
+    form.GetField("notes").SelectedValue = ServerStatus()
     Call form.Show(False)
 End Sub

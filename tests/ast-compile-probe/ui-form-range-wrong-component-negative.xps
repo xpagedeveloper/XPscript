@@ -1,0 +1,4 @@
+Sub Main()
+    Dim field As New UIText("name")
+    Call field.SetDateRange(CDate("2020-01-01"), CDate("2030-01-01"))
+End Sub

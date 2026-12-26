@@ -1,0 +1,7 @@
+Sub Main()
+    Dim web As New UIWebView("embedded")
+    web.OnFocus = HandleWebFocus
+End Sub
+
+Sub HandleWebFocus()
+End Sub

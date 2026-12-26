@@ -21,19 +21,6 @@ internal sealed class UIFormMediaButtonsPostProcessor
             generated = StageLiteralMediaSources(generated, sourcePath);
         }
 
-        if (!generated.Contains("public string ImageSource { get; set; } = string.Empty;", StringComparison.Ordinal))
-        {
-            generated = ReplaceOnce(generated,
-                "    public List<string> Options { get; } = [];\n",
-                """
-    public List<string> Options { get; } = [];
-    public string ImageSource { get; set; } = string.Empty;
-    public string ImageAltText { get; set; } = string.Empty;
-    public string ImageCertificateValidation { get; set; } = "Strict";
-""",
-                "image-field-state");
-        }
-
         if (!generated.Contains("public bool ShowDefaultButtons { get; set; } = true;", StringComparison.Ordinal))
         {
             generated = ReplaceOnce(generated,
@@ -59,57 +46,11 @@ internal sealed class UIFormMediaButtonsPostProcessor
                 "default-buttons-property");
         }
 
-        if (!generated.Contains("public XPScriptUIField AddImage(object? name, object? source)", StringComparison.Ordinal))
-        {
-            generated = ReplaceOnce(generated,
-                "    public XPScriptUIField AddWebView(object? name) => AddField(name, string.Empty, \"WebView\");\n",
-                """
-    public XPScriptUIField AddImage(object? name, object? source)
-    {
-        var field = AddField(name, string.Empty, "Image");
-        field.ImageSource = NormalizeMediaSource(source, "image");
-        field.Focusable = false;
-        field.IsTabStop = false;
-        return field;
-    }
-    public XPScriptUIField AddImage(object? name, object? source, object? altText)
-    {
-        var field = AddImage(name, source);
-        field.ImageAltText = NormalizeMediaText(altText, "image alt text", 1024);
-        return field;
-    }
-    public void SetImageSource(object? name, object? source)
-    {
-        var field = FindField(name);
-        if (field.Type != "Image") throw new XPScriptRuntimeException(5, "UIForm.SetImageSource requires an Image field.");
-        field.ImageSource = NormalizeMediaSource(source, "image");
-    }
-    public void SetImageAltText(object? name, object? altText)
-    {
-        var field = FindField(name);
-        if (field.Type != "Image") throw new XPScriptRuntimeException(5, "UIForm.SetImageAltText requires an Image field.");
-        field.ImageAltText = NormalizeMediaText(altText, "image alt text", 1024);
-    }
-    public void SetImageCertificateValidation(object? name, object? mode)
-    {
-        var field = FindField(name);
-        if (field.Type != "Image") throw new XPScriptRuntimeException(5, "UIForm.SetImageCertificateValidation requires an Image field.");
-        var value = XPScriptRuntime.CStr(mode).Trim();
-        if (!(value.Equals("Strict", StringComparison.OrdinalIgnoreCase) || value.Equals("AllowSelfSigned", StringComparison.OrdinalIgnoreCase) || value.Equals("Insecure", StringComparison.OrdinalIgnoreCase)))
-            throw new XPScriptRuntimeException(5, "Image certificate validation must be Strict, AllowSelfSigned, or Insecure.");
-        field.ImageCertificateValidation = value;
-    }
-
-    public XPScriptUIField AddWebView(object? name) => AddField(name, string.Empty, "WebView");
-""",
-                "image-api");
-        }
-
         if (!generated.Contains("private static string NormalizeMediaSource(object? value, string kind)", StringComparison.Ordinal))
         {
             var allowLocalFileUris = !_runtimeIdentifier.Equals("browser-wasm", StringComparison.OrdinalIgnoreCase);
             generated = ReplaceOnce(generated,
-                "    private static string NormalizeFieldName(object? value)\n    {\n",
+                "    private static string NormalizeFieldName(object? value)",
                 $$"""
     private static string NormalizeMediaSource(object? value, string kind)
     {
@@ -211,7 +152,7 @@ internal sealed class UIFormMediaButtonsPostProcessor
             {
                 case "Image":
                     html.Append("<img id=\"xps_").Append(name).Append("\" class=\"img-fluid xpscript-uiform-image\" src=\"")
-                        .Append(System.Net.WebUtility.HtmlEncode(EnsureWebSafeMediaSource(field.ImageSource, "image"))).Append("\" alt=\"")
+                        .Append(System.Net.WebUtility.HtmlEncode(EnsureWebSafeMediaSource(Convert.ToString(field.ImageSource, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty, "image"))).Append("\" alt=\"")
                         .Append(System.Net.WebUtility.HtmlEncode(field.ImageAltText)).Append("\"").Append(required).Append(">");
                     break;
                 case "Video":

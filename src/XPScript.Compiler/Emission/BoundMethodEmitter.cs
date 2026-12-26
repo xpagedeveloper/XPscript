@@ -102,6 +102,7 @@ public sealed class BoundMethodEmitter
 
     internal static string SemanticStorageType(LocalSymbol local, string fallback)
     {
+        if (local.SemanticType is { } dateType && dateType.Name.Equals("DateTime", StringComparison.OrdinalIgnoreCase)) return "XpDate";
         if (local.SemanticType?.IsReferenceCell == true) return CSharpType(local.SemanticType);
         if (local.IsDynamicArray) return "System.Array";
         if (local.Type == typeof(Array)) return "System.Array";
@@ -112,7 +113,7 @@ public sealed class BoundMethodEmitter
         if (BoundExpressionEmitter.RuntimeObjectType(local.SemanticType?.Name ?? "") is { } native) return native;
         return local.SemanticType is { RuntimeType: not null } semantic && semantic.RuntimeType == typeof(object) &&
             !semantic.IsVariant && !semantic.IsObject && !semantic.IsNothing && !semantic.IsNull && !semantic.IsEmpty && !semantic.IsList
-            ? "Xp" + semantic.Name : fallback;
+            ? UserStorageType(semantic) : fallback;
     }
 
     internal static string CSharpType(Type type) => type == typeof(void) ? "void"
@@ -131,10 +132,14 @@ public sealed class BoundMethodEmitter
         "CURRENCY" => "decimal",
         "BOOLEAN" => "bool",
         "STRING" => "string",
+        "DATE" or "DATETIME" => "XpDate",
         "VARIANT" => "object",
         "VOID" => "void",
         _ => CSharpNativeType(type)
     };
+
+    internal static string UserStorageType(XpTypeSymbol type) =>
+        type.Name.Equals("DateTime", StringComparison.OrdinalIgnoreCase) ? "XpDate" : "Xp" + type.Name;
 
     private static string CSharpNativeType(XpTypeSymbol type) => type.IsReferenceCell
         ? $"System.Runtime.CompilerServices.StrongBox<{CSharpType(type.ElementType!)}>"
@@ -144,5 +149,5 @@ public sealed class BoundMethodEmitter
         ? "System.Array"
         : BoundExpressionEmitter.RuntimeObjectType(type.Name) ??
           (type.RuntimeType == typeof(object) && !type.IsVariant && !type.IsObject && !type.IsNothing && !type.IsNull && !type.IsEmpty
-              ? AstObjectSupportRegistry.NotesRuntimeType(type.Name) ?? "Xp" + type.Name : CSharpType(type.RuntimeType));
+              ? AstObjectSupportRegistry.NotesRuntimeType(type.Name) ?? UserStorageType(type) : CSharpType(type.RuntimeType));
 }

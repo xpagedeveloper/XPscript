@@ -9,5 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/XPScript.Compiler.Core/XPScript.Compiler.Core.csproj" />
+    <ProjectReference Include="../../src/XPScript.UI.Desktop/XPScript.UI.Desktop.csproj" />
+    <ProjectReference Include="../../src/XPScript.Web.Compiler/XPScript.Web.Compiler.csproj" />
   </ItemGroup>
 </Project>

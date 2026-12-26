@@ -1,0 +1,4 @@
+Sub Main()
+    Dim lookup As New UIAutoComplete("product")
+    Call lookup.SetAutoCompleteProvider("FindProducts")
+End Sub

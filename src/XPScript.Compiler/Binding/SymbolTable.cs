@@ -54,6 +54,8 @@ public sealed class SymbolTable
     public static SymbolTable CreateWithCompilerCatalog()
     {
         var table = new SymbolTable();
+        foreach (var typeName in AstUiFormSupport.ComponentKinds.Keys.Concat(["UIGrid", "UIButton"]))
+            table.Declare(new TypeSymbol(typeName, typeof(object), XpTypeSymbol.User(typeName)));
         table.ImportCompilerCatalog();
         return table;
     }
@@ -69,7 +71,7 @@ public sealed class SymbolTable
         foreach (var definition in CompilerSymbolCatalog.All)
         {
             if (AstApplicationSupport.OwnsSymbol(definition.Name)) continue;
-            if (AstSpreadsheetSupport.Names.Any(n => definition.Name.Equals(n, StringComparison.OrdinalIgnoreCase) || definition.Name.StartsWith(n + ".", StringComparison.OrdinalIgnoreCase)) || AstHttpSupport.OwnsSymbol(definition.Name) || AstSystemInventorySupport.Names.Any(n => definition.Name.Equals(n, StringComparison.OrdinalIgnoreCase) || definition.Name.StartsWith(n + ".", StringComparison.OrdinalIgnoreCase)) || AstSqliteSupport.OwnsSymbol(definition.Name) || AstMySqlSupport.OwnsSymbol(definition.Name) || AstMsSqlSupport.OwnsSymbol(definition.Name) || AstSupabaseSupport.OwnsSymbol(definition.Name) || AstUiFormSupport.Members.Any(m => (m.Owner + "." + m.Name).Equals(definition.Name, StringComparison.OrdinalIgnoreCase)) || AstUiListViewSupport.Members.Any(m => (m.Owner + "." + m.Name).Equals(definition.Name, StringComparison.OrdinalIgnoreCase)) || definition.Name.StartsWith("XPCsv", StringComparison.OrdinalIgnoreCase) || definition.Name.StartsWith("Csv", StringComparison.OrdinalIgnoreCase) ||
+            if (AstSpreadsheetSupport.Names.Any(n => definition.Name.Equals(n, StringComparison.OrdinalIgnoreCase) || definition.Name.StartsWith(n + ".", StringComparison.OrdinalIgnoreCase)) || AstHttpSupport.OwnsSymbol(definition.Name) || AstSystemInventorySupport.Names.Any(n => definition.Name.Equals(n, StringComparison.OrdinalIgnoreCase) || definition.Name.StartsWith(n + ".", StringComparison.OrdinalIgnoreCase)) || AstSqliteSupport.OwnsSymbol(definition.Name) || AstMySqlSupport.OwnsSymbol(definition.Name) || AstMsSqlSupport.OwnsSymbol(definition.Name) || AstSupabaseSupport.OwnsSymbol(definition.Name) || AstUiFormSupport.Members.Any(m => (m.Owner + "." + m.Name).Equals(definition.Name, StringComparison.OrdinalIgnoreCase)) || definition.Name.StartsWith("XPCsv", StringComparison.OrdinalIgnoreCase) || definition.Name.StartsWith("Csv", StringComparison.OrdinalIgnoreCase) ||
                 definition.Name.StartsWith("XPXml", StringComparison.OrdinalIgnoreCase) || definition.Name.StartsWith("Xml", StringComparison.OrdinalIgnoreCase) || AstHttpDatabaseSupport.OwnsSymbol(definition.Name) || AstJsonValidationSupport.OwnsSymbol(definition.Name) || XpsShellResultAstSupport.OwnsSymbol(definition.Name) || AstPathValueSupport.OwnsSymbol(definition.Name))
             {
                 if (definition.Kind == "class") Declare(new TypeSymbol(definition.Name, typeof(object), XpTypeSymbol.User(definition.Name)));
@@ -139,7 +141,6 @@ public sealed class SymbolTable
         AstHttpSupport.Import(this);
         AstSpreadsheetSupport.Import(this);
         AstUiFormSupport.Import(this);
-        AstUiListViewSupport.Import(this);
         AstApplicationSupport.Import(this);
         AstNotesJsonSupport.Import(this);
         AstSystemInventorySupport.Import(this);
@@ -233,11 +234,16 @@ public sealed class SymbolTable
         "INTEGER" or "LONG" => typeof(long),
         "SINGLE" or "DOUBLE" => typeof(double),
         "CURRENCY" => typeof(decimal),
+        "DATE" or "DATETIME" => typeof(DateTime),
         _ => typeof(object)
     };
 
     private static XpTypeSymbol ResolveSemanticType(string name)
     {
+        if (name.Equals("DateTime", StringComparison.OrdinalIgnoreCase))
+            return XpTypeSymbol.User("Date");
+        if (name.Equals("UIEventObject", StringComparison.OrdinalIgnoreCase))
+            return XpTypeSymbol.User("UIEventObject");
         var runtimeType = ResolveRuntimeType(name);
         return runtimeType == typeof(object) ? XpTypeSymbol.User(name) : XpTypeSymbol.FromClr(runtimeType);
     }

@@ -1,0 +1,24 @@
+Dim SearchFixtureForm As UIForm
+Dim ChangeEventValue As String
+
+Sub Main()
+    Dim form As New UIForm("Autocomplete")
+    Dim lookup As New UIAutoComplete("product")
+    lookup.OnSearch = FindProducts
+    lookup.OnChange = RecordChange
+    Call form.Add(lookup)
+    Set SearchFixtureForm = form
+End Sub
+
+Sub RecordChange(evt As UIEventObject)
+    ChangeEventValue = CStr(evt.EventValue)
+End Sub
+
+Function FindProducts(query As String) As XPJsonArray
+    Dim result As New XPJsonArray
+    Dim item As New XPJsonObject
+    Call item.Set("text", query & " display")
+    Call item.Set("value", query & "-value")
+    Call result.Add(item)
+    Set FindProducts = result
+End Function

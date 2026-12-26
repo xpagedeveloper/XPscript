@@ -1,8 +1,9 @@
 Sub Main()
     Dim form As New UIForm("AST form")
-    Dim field As UIFormField
-    Set field = form.AddTextField("name", "Name")
-    If field.Name = "name" And form.FieldCount = 1 Then
+    Dim field As New UIText("name")
+    field.Label = "Name"
+    Call form.Add(field)
+    If form.FieldCount = 1 Then
         Print "AST_UIFORM_ROUTE_OK"
     End If
 End Sub

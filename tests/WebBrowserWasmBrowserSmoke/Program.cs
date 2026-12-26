@@ -29,9 +29,42 @@ Sub Main()
     Dim form As New UIForm("Browser interaction")
     form.Background = "#e8f0ff"
     Call ShowToast("WASM form ready", "Normal", "TopLeft", 30)
-    Call form.AddTextField("name", "Name")
-    Call form.AddButton("save", "Save", "SaveForm")
+    Dim nameField As New UIText("name")
+    nameField.Label = "Name"
+    Call form.Add(nameField)
+    Dim markets As New UIMultiListBox("markets")
+    markets.Label = "Markets"
+    Call markets.AddOption("Sweden")
+    Call markets.AddOption("Norway")
+    Call markets.AddOption("Denmark")
+    markets.OnChange = MarketsChanged
+    Call form.Add(markets)
+    Dim product As New UIAutoComplete("product")
+    product.OnSearch = FindProducts
+    product.OnChange = RecordChange
+    Call form.Add(product)
+    Dim saveButton As New UIButton("save")
+    saveButton.Label = "Save"
+    saveButton.OnClick = SaveForm
+    Call form.Add(saveButton)
     Call form.Show(False)
+End Sub
+
+Function FindProducts(query As String) As XPJsonArray
+    Dim options As New XPJsonArray
+    Dim option As New XPJsonObject
+    Call option.Set("text", query & " Display")
+    Call option.Set("value", query & "-value")
+    Call options.Add(option)
+    Set FindProducts = options
+End Function
+
+Sub RecordChange(evt As UIEventObject)
+    Print "WASM_BROWSER_AUTOCOMPLETE_ON_CHANGE_OK|" & evt.EventType & "|" & CStr(evt.EventValue)
+End Sub
+
+Sub MarketsChanged(evt As UIEventObject)
+    Print "WASM_BROWSER_MULTISELECT_CHANGE_OK|" & CStr(evt.ValueCount) & "|" & evt.GetValue(0) & "|" & evt.GetValue(1)
 End Sub
 
 Sub SaveForm()
@@ -86,9 +119,13 @@ End Sub
     });
     var page = await browser.NewPageAsync();
     var spreadsheetBoundaryPassed = false;
+    var autocompleteChangePayload = string.Empty;
+    var multiSelectChangePayload = string.Empty;
     page.Console += (_, message) =>
     {
         if (message.Text == "WASM_SPREADSHEET_BOUNDARY_OK") spreadsheetBoundaryPassed = true;
+        if (message.Text.StartsWith("WASM_BROWSER_AUTOCOMPLETE_ON_CHANGE_OK|", StringComparison.Ordinal)) autocompleteChangePayload = message.Text;
+        if (message.Text.StartsWith("WASM_BROWSER_MULTISELECT_CHANGE_OK|", StringComparison.Ordinal)) multiSelectChangePayload = message.Text;
         if (message.Type is "error" or "warning") Console.WriteLine($"BROWSER_CONSOLE_{message.Type.ToUpperInvariant()}: {message.Text}");
     };
     page.PageError += (_, error) =>
@@ -125,6 +162,36 @@ End Sub
         throw new InvalidOperationException($"WASM UIForm did not render input[name='name']. Page errors: {string.Join(" | ", browserErrors)}. DOM:\n{preview}", exception);
     }
     await name.FillAsync("Alice");
+    var product = page.Locator("input[name='product']");
+    await product.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+    await product.FillAsync("needle");
+    var productOptions = page.Locator("datalist option");
+    try
+    {
+        await productOptions.Filter(new LocatorFilterOptions { HasTextString = "Needle Display" }).WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Attached, Timeout = 15000 });
+    }
+    catch (TimeoutException exception)
+    {
+        var html = await page.Locator("body").InnerHTMLAsync();
+        throw new InvalidOperationException($"Autocomplete search did not render options. Browser errors: {string.Join(" | ", browserErrors)}. DOM:\n{html}", exception);
+    }
+    if (await productOptions.CountAsync() != 1 || await productOptions.First.GetAttributeAsync("value") != "needle-value")
+        throw new InvalidOperationException($"Browser-WASM UIAutoComplete.OnSearch did not render the returned text/value option. Options={await productOptions.AllInnerTextsAsync()}; value={(await productOptions.First.GetAttributeAsync("value") ?? "<null>")}; DOM={await page.Locator("body").InnerHTMLAsync()}");
+    Console.WriteLine("WASM_BROWSER_AUTOCOMPLETE_ON_SEARCH_OK");
+    await product.FillAsync("selected-value");
+    await product.DispatchEventAsync("change");
+    if (autocompleteChangePayload != "WASM_BROWSER_AUTOCOMPLETE_ON_CHANGE_OK|onchange|selected-value")
+        throw new InvalidOperationException($"Browser-WASM UIAutoComplete.OnChange did not run independently after OnSearch: {autocompleteChangePayload}");
+    var markets = page.Locator("select[name='markets']");
+    await markets.SelectOptionAsync(new[] { "Sweden", "Denmark" });
+    await page.WaitForFunctionAsync("() => document.querySelectorAll('select[name=markets] option:checked').length === 2");
+    if (multiSelectChangePayload != "WASM_BROWSER_MULTISELECT_CHANGE_OK|2|Sweden|Denmark")
+        throw new InvalidOperationException($"Browser-WASM UIMultiListBox.OnChange lost its selected values: {multiSelectChangePayload}");
+    if (await markets.Locator("option:checked").CountAsync() != 2)
+        throw new InvalidOperationException("Browser-WASM multi-select values were not preserved after OnChange rerender.");
+    Console.WriteLine("WASM_BROWSER_MULTISELECT_ON_CHANGE_VALUES_OK");
+    Console.WriteLine("WASM_BROWSER_CALLBACK_PRESERVES_MULTISELECT_OK");
+    Console.WriteLine("WASM_BROWSER_AUTOCOMPLETE_ON_CHANGE_VERIFIED");
     if (!spreadsheetBoundaryPassed) throw new InvalidOperationException($"{source}: spreadsheet browser boundary marker missing.");
     if (await name.InputValueAsync() != "Alice") throw new InvalidOperationException("WASM text input failed.");
     await page.GetByRole(AriaRole.Button, new() { Name = "Save" }).ClickAsync();
