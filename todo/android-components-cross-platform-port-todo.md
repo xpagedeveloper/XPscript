@@ -291,13 +291,18 @@ För varje komponent:
   the component construction fixture, including missing-anchor failure and
   child parent identity; Desktop and web host container wiring is required by
   the Runtime FullTest source guard.
-- [ ] Rules against unbounded/nested scrolling and runtime layout verification.
+- [>] Android, server web and Browser-WASM have explicit 320px ScrollView
+  bounds; the Runtime FullTest source probe checks those host definitions. The
+  Browser-WASM generated-module probe verifies nested parent attachment and
+  bounds, and the desktop lifecycle probe verifies nested component attachment.
+  Desktop, Android device-level runtime layout and keyboard/touch/focus/
+  accessibility behavior remain open.
 - [>] Desktop modal UIForms use a bounded form ScrollViewer; modeless desktop
   UIForms now attach nested ScrollView and positioned grid children inside a
   bounded ScrollViewer. Its lifecycle regression also covers inherited
   enabled state and parent visibility.
-  Web explicit ScrollView and keyboard/touch/focus/accessibility behavior remain
-  open.
+  Web explicit ScrollView bounds are covered by the focused cross-host source
+  probe. Keyboard/touch/focus/accessibility behavior remains open.
 
 ### Tab, Grid, Button och bildinnehåll
 

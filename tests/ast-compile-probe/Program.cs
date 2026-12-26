@@ -176,11 +176,12 @@ if (args.Contains("--browser-wasm-carousel-event-only") || args.Contains("--brow
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException) { try { process.Kill(true); } catch { } throw new InvalidOperationException("Browser-WASM generated-module Node probe timed out: " + await stderr); }
         var output = await stdout + await stderr;
-        if (process.ExitCode != 0 || !output.Contains("BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_UI_CONTAINER_APPEARANCE_OK", StringComparison.Ordinal) || (args.Contains("--browser-wasm-button-result-only") && (!output.Contains("BROWSER_WASM_CUSTOM_BUTTON_RESULT_AND_VALUES_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_EVENT_BUTTON_DOES_NOT_COMPLETE_OK", StringComparison.Ordinal))))
+        if (process.ExitCode != 0 || !output.Contains("BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_UI_CONTAINER_APPEARANCE_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_NESTED_SCROLLVIEW_BOUNDS_OK", StringComparison.Ordinal) || (args.Contains("--browser-wasm-button-result-only") && (!output.Contains("BROWSER_WASM_CUSTOM_BUTTON_RESULT_AND_VALUES_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_EVENT_BUTTON_DOES_NOT_COMPLETE_OK", StringComparison.Ordinal))))
             throw new InvalidOperationException("Browser-WASM generated-module probe failed: " + output);
         Console.Write(output);
         Console.WriteLine("AST_BROWSER_WASM_CAROUSEL_CHANGE_RUNTIME_OK");
         Console.WriteLine("AST_BROWSER_WASM_UI_CONTAINER_APPEARANCE_OK");
+        Console.WriteLine("AST_BROWSER_WASM_NESTED_SCROLLVIEW_BOUNDS_OK");
         if (args.Contains("--browser-wasm-button-result-only")) Console.WriteLine("AST_BROWSER_WASM_BUTTON_RESULT_RUNTIME_OK");
     }
     finally { try { Directory.Delete(temporaryRoot, true); } catch { } }
@@ -2685,6 +2686,11 @@ if (args.Contains("--uiform-component-construction-only"))
         !browserCompilerHost.Contains("if(field.background)e.style.backgroundColor=String(field.background)", StringComparison.Ordinal))
         throw new InvalidOperationException("UIComponent Padding/Background must be exposed and rendered by desktop, Android, server-web and Browser-WASM UIForm containers.");
     Console.WriteLine("AST_UI_COMPONENT_CONTAINER_APPEARANCE_HOSTS_OK");
+    if (!androidContainerHost.Contains("MaxHeight = 320", StringComparison.Ordinal) ||
+        !sharedUiRuntimeSource.Contains("max-height:320px;overflow:auto;", StringComparison.Ordinal) ||
+        !browserCompilerHost.Contains("e.style.maxHeight='20rem';e.style.overflow='auto';", StringComparison.Ordinal))
+        throw new InvalidOperationException("Explicit ScrollView bounds must be 320px (20rem) on Android, server web and Browser-WASM.");
+    Console.WriteLine("AST_UI_SCROLLVIEW_CROSS_HOST_BOUNDS_OK");
     if (!uiCatalog.Contains("\"XPScriptUIComponent[]\" => \"UIComponent()\"", StringComparison.Ordinal))
         throw new InvalidOperationException("UIComponent.Children is not mapped to an indexable public XPscript component array.");
     Console.WriteLine("AST_UI_COMPONENT_CHILDREN_ARRAY_TYPE_OK");

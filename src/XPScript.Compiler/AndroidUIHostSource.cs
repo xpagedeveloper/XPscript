@@ -2236,7 +2236,7 @@ public static class AndroidFormHost
         if (label.Length > 0) content.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap });
         return new ScrollViewer
         {
-            MaxHeight = 240,
+            MaxHeight = 320,
             Background = TryParseBrush(field.TryGetProperty("background", out var backgroundValue) ? backgroundValue.GetString() : null),
             Content = content
         };

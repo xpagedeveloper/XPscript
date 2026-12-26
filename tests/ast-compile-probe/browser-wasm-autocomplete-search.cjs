@@ -36,7 +36,7 @@ const carouselDocument = {
 };
 const root = { children: [], querySelector() { return input; }, querySelectorAll() { return []; }, appendChild(child) { this.children.push(child); child.parentElement = this; }, replaceChildren(...children) { this.children = children; }, dispatchEvent() { formErrorEvents++; }, dataset: {} };
 globalThis.CSS = { escape: value => value };
-globalThis.document = { body: { appendChild() {} }, querySelector: () => input, getElementById: id => id === 'xpscript-app' ? root : null, createElement: tag => tag === 'div' ? { ...carouselDocument.createElement(tag), closest() { return null; } } : carouselDocument.createElement(tag) };
+globalThis.document = { body: { appendChild() {} }, querySelector: () => input, getElementById: id => id === 'xpscript-app' ? root : null, createElement: tag => { const element = carouselDocument.createElement(tag); element.closest = () => null; return element; } };
 
 let moduleSource = fs.readFileSync(modulePath, 'utf8')
     .replaceAll('export function ', 'function ')
@@ -93,6 +93,29 @@ async function main() {
     if (!styledCard || styledCard.style.padding !== '18px' || styledCard.style.borderRadius !== '10px' || styledCard.style.backgroundColor !== '#E8F0FF')
         throw new Error('Browser-WASM Card appearance mismatch: ' + JSON.stringify(styledCard?.style));
     console.log('BROWSER_WASM_UI_CONTAINER_APPEARANCE_OK');
+    root.children = [];
+    renderForm(JSON.stringify({ fields: [
+        { name: 'outerScroll', id: 'outerScroll', type: 'ScrollView', label: 'Outer', padding: 8 },
+        { name: 'innerScroll', id: 'innerScroll', type: 'ScrollView', parentId: 'outerScroll', label: 'Inner', padding: 4 },
+        { name: 'nestedText', id: 'nestedText', type: 'TextField', parentId: 'innerScroll', label: 'Nested' }
+    ] }));
+    const scrollForm = root.children.find(child => child.className === 'xpscript-uiform');
+    const scrollNodes = [];
+    const collectDescendants = node => {
+        for (const child of node?.children ?? []) {
+            if (child.className === 'xpscript-uiform-container xpscript-uiform-scrollview') scrollNodes.push(child);
+            collectDescendants(child);
+        }
+    };
+    collectDescendants(scrollForm);
+    const outerScroll = scrollNodes.find(node => node.dataset?.componentId === 'outerScroll');
+    const innerScroll = scrollNodes.find(node => node.dataset?.componentId === 'innerScroll');
+    const hasDescendant = (parent, predicate) => (parent?.children ?? []).some(child => predicate(child) || hasDescendant(child, predicate));
+    let innerAncestor = innerScroll?.parentElement;
+    while (innerAncestor && innerAncestor !== outerScroll) innerAncestor = innerAncestor.parentElement;
+    if (scrollNodes.length !== 2 || scrollNodes.some(node => node.style.maxHeight !== '20rem' || node.style.overflow !== 'auto') || innerAncestor !== outerScroll)
+        throw new Error('Browser-WASM nested ScrollView bounds or parent attachment mismatch: ' + JSON.stringify({ count: scrollNodes.length, outerId: outerScroll?.dataset?.componentId, innerId: innerScroll?.dataset?.componentId, innerParent: innerScroll?.parentElement?.className, innerParentId: innerScroll?.parentElement?.dataset?.componentId, bounds: scrollNodes.map(node => ({ maxHeight: node.style.maxHeight, overflow: node.style.overflow })) }));
+    console.log('BROWSER_WASM_NESTED_SCROLLVIEW_BOUNDS_OK');
     if (process.argv.includes('--button-result-only')) {
     const resultRoot = { children: [], dataset: {}, replaceChildren(...children) { this.children = children; }, appendChild(child) { this.children.push(child); child.parentElement = this; }, dispatchEvent(event) { this.lastEvent = event; } };
     globalThis.document.getElementById = id => id === 'xpscript-app' ? resultRoot : null;
