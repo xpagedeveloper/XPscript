@@ -339,6 +339,9 @@ För varje komponent:
   count, honor patched selected indexes (otherwise retain valid selections),
   and update the empty-state message; covered by the Runtime FullTest Android
   ListView source probe.
+- [x] Browser-WASM ListView click, double-click and right-click callbacks send
+  the clicked row index and current selected indexes. The generated-module
+  Runtime FullTest probe also verifies multi-select click toggling.
 - [ ] Custom item templates, virtualization, memory limits and cross-platform adapters.
 
 ## Media och rich content

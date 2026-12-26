@@ -36,12 +36,20 @@ const carouselDocument = {
 };
 const root = { children: [], querySelector() { return input; }, querySelectorAll() { return []; }, appendChild(child) { this.children.push(child); child.parentElement = this; }, replaceChildren(...children) { this.children = children; }, dispatchEvent() { formErrorEvents++; }, dataset: {} };
 globalThis.CSS = { escape: value => value };
-globalThis.document = { body: { appendChild() {} }, querySelector: () => input, getElementById: id => id === 'xpscript-app' ? root : null, createElement: tag => { const element = carouselDocument.createElement(tag); element.closest = () => null; return element; } };
+globalThis.document = { body: { appendChild() {} }, querySelector: () => input, getElementById: id => id === 'xpscript-app' ? root : null, createElement: tag => {
+    const element = carouselDocument.createElement(tag);
+    element.closest = () => null;
+    if (tag === 'table') {
+        element.createTHead = () => ({ insertRow() { const row = { children: [], appendChild(child) { this.children.push(child); child.parentElement = this; } }; (element.children ??= []).push(row); return row; } });
+        element.createTBody = () => { const body = { rows: [], insertRow() { const row = { cells: [], handlers: {}, sectionRowIndex: this.rows.length, setAttribute() {}, classList: { toggle() {} }, addEventListener(name, handler) { this.handlers[name] = handler; }, insertCell() { const cell = { textContent: '' }; this.cells.push(cell); return cell; } }; this.rows.push(row); return row; } }; element.tBodies = [body]; return body; };
+    }
+    return element;
+} };
 
 let moduleSource = fs.readFileSync(modulePath, 'utf8')
     .replaceAll('export function ', 'function ')
     .replaceAll('applyLookupOptions(request,root);', 'globalThis.__xpsLastSearchRequest=request;applyLookupOptions(request,root);');
-moduleSource += '\nglobalThis.setEventDispatcher = setEventDispatcher; globalThis.enableRemoteLookups = enableRemoteLookups; globalThis.createCarousel = createCarousel; globalThis.renderForm = renderForm;';
+moduleSource += '\nglobalThis.setEventDispatcher = setEventDispatcher; globalThis.enableRemoteLookups = enableRemoteLookups; globalThis.createCarousel = createCarousel; globalThis.createListView = createListView; globalThis.renderForm = renderForm;';
 eval(moduleSource);
 
 setEventDispatcher(async (token, value) => {
@@ -86,6 +94,23 @@ async function main() {
     if (carouselCalls.length !== 1 || carouselCalls[0][0] !== 'change:slides' || carouselCalls[0][1] !== '1')
         throw new Error('UICarousel.OnChange dispatch mismatch: ' + JSON.stringify(carouselCalls));
     console.log('BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK');
+    calls.length = 0;
+    const listView = createListView({
+        name: 'people', type: 'ListView', multiSelect: true,
+        onClick: 'PersonClicked', onDoubleClick: 'PersonOpened', onRightClick: 'PersonMenu',
+        listViewColumns: ['name|Name'],
+        listViewRows: [{ name: 'Ada' }, { name: 'Grace' }], selectedIndexes: []
+    }, async (token, value) => { calls.push([token, value]); return ''; });
+    const rows = listView.tBodies?.[0]?.rows ?? [];
+    if (rows.length !== 2) throw new Error('Browser-WASM UIListView did not render both rows: ' + JSON.stringify({ children: listView.children?.length, tBodies: listView.tBodies?.length, rows: rows.length }));
+    await rows[1].handlers.click({ ctrlKey: false, metaKey: false, preventDefault() {} });
+    await rows[0].handlers.click({ ctrlKey: true, metaKey: false, preventDefault() {} });
+    await rows[1].handlers.dblclick({ ctrlKey: false, metaKey: false, preventDefault() {} });
+    await rows[0].handlers.contextmenu({ ctrlKey: false, metaKey: false, preventDefault() {} });
+    const listPayloads = calls.map(([token, payload]) => [token, JSON.parse(payload)]);
+    if (listPayloads.length !== 4 || listPayloads[0][0] !== 'click:people' || listPayloads[0][1].clickedIndex !== 1 || JSON.stringify(listPayloads[0][1].selectedIndexes) !== '[1]' || listPayloads[1][0] !== 'click:people' || listPayloads[1][1].clickedIndex !== 0 || JSON.stringify(listPayloads[1][1].selectedIndexes) !== '[1,0]' || listPayloads[2][0] !== 'doubleclick:people' || listPayloads[2][1].clickedIndex !== 1 || listPayloads[3][0] !== 'rightclick:people' || listPayloads[3][1].clickedIndex !== 0)
+        throw new Error('Browser-WASM UIListView click/double-click/right-click payload mismatch: ' + JSON.stringify(listPayloads));
+    console.log('BROWSER_WASM_LISTVIEW_POINTER_EVENTS_OK');
     root.children = [];
     renderForm(JSON.stringify({ fields: [{ name: 'styledCard', id: 'styledCard', type: 'Card', label: 'Styled', padding: 18, cornerRadius: 10, background: '#E8F0FF' }] }));
     const styledForm = root.children.find(child => child.className === 'xpscript-uiform');

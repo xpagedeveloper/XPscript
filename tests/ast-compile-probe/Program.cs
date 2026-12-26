@@ -176,10 +176,11 @@ if (args.Contains("--browser-wasm-carousel-event-only") || args.Contains("--brow
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException) { try { process.Kill(true); } catch { } throw new InvalidOperationException("Browser-WASM generated-module Node probe timed out: " + await stderr); }
         var output = await stdout + await stderr;
-        if (process.ExitCode != 0 || !output.Contains("BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_UI_CONTAINER_APPEARANCE_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_NESTED_SCROLLVIEW_BOUNDS_OK", StringComparison.Ordinal) || (args.Contains("--browser-wasm-button-result-only") && (!output.Contains("BROWSER_WASM_CUSTOM_BUTTON_RESULT_AND_VALUES_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_EVENT_BUTTON_DOES_NOT_COMPLETE_OK", StringComparison.Ordinal))))
+        if (process.ExitCode != 0 || !output.Contains("BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_LISTVIEW_POINTER_EVENTS_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_UI_CONTAINER_APPEARANCE_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_NESTED_SCROLLVIEW_BOUNDS_OK", StringComparison.Ordinal) || (args.Contains("--browser-wasm-button-result-only") && (!output.Contains("BROWSER_WASM_CUSTOM_BUTTON_RESULT_AND_VALUES_OK", StringComparison.Ordinal) || !output.Contains("BROWSER_WASM_EVENT_BUTTON_DOES_NOT_COMPLETE_OK", StringComparison.Ordinal))))
             throw new InvalidOperationException("Browser-WASM generated-module probe failed: " + output);
         Console.Write(output);
         Console.WriteLine("AST_BROWSER_WASM_CAROUSEL_CHANGE_RUNTIME_OK");
+        Console.WriteLine("AST_BROWSER_WASM_LISTVIEW_POINTER_EVENTS_OK");
         Console.WriteLine("AST_BROWSER_WASM_UI_CONTAINER_APPEARANCE_OK");
         Console.WriteLine("AST_BROWSER_WASM_NESTED_SCROLLVIEW_BOUNDS_OK");
         if (args.Contains("--browser-wasm-button-result-only")) Console.WriteLine("AST_BROWSER_WASM_BUTTON_RESULT_RUNTIME_OK");
