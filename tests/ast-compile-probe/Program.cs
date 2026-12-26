@@ -186,6 +186,30 @@ if (args.Contains("--android-temporal-picker-bounds-source-only"))
     Console.WriteLine("AST_ANDROID_TEMPORAL_PICKER_BOUNDS_OK");
     return;
 }
+if (args.Contains("--android-color-picker-palette-source-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var root = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for Android color picker palette check.");
+    var androidHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
+    var xpImageSource = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "XPImageRuntimeSource.cs"));
+    if (!androidHost.Contains("XPImage.ColorMapColorAt(18, 8, x, y)", StringComparison.Ordinal) ||
+        androidHost.Contains("private static string ColorMapColorAt(int width, int height, int x, int y)", StringComparison.Ordinal) ||
+        !androidHost.Contains("button.Click += (_, _) => ValueEditor.Text = color;", StringComparison.Ordinal) ||
+        !androidHost.Contains("colorField.ValueEditor.TextChanged += (_, _) => DispatchFieldChange(name, colorField.ValueEditor.Text ?? string.Empty);", StringComparison.Ordinal))
+        throw new InvalidOperationException("Android ColorField must use the shared XPImage palette and dispatch the selected #RRGGBB value.");
+    foreach (var contract in new[]
+    {
+        "public static string ColorMapColorAt(int width, int height, int x, int y)",
+        "if (x < 0 || x >= width || y < 0 || y >= height)",
+        "return HsvToRgb(hue, saturation, 1d);",
+        "return $\"#{(int)System.Math.Round((red + match) * 255d):X2}{(int)System.Math.Round((green + match) * 255d):X2}{(int)System.Math.Round((blue + match) * 255d):X2}\";"
+    })
+        if (!xpImageSource.Contains(contract, StringComparison.Ordinal))
+            throw new InvalidOperationException("XPImage shared color palette implementation is missing: " + contract);
+    Console.WriteLine("AST_ANDROID_COLOR_PICKER_SHARED_PALETTE_OK");
+    return;
+}
 if (args.Contains("--ui-textarea-contract-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);

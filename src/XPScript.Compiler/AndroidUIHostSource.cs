@@ -2922,7 +2922,7 @@ public static class AndroidFormHost
             for (var y = 0; y < 8; y++)
             for (var x = 0; x < 18; x++)
             {
-                var color = ColorMapColorAt(18, 8, x, y);
+                var color = XPImage.ColorMapColorAt(18, 8, x, y);
                 var button = new Avalonia.Controls.Button { Width = 24, Height = 24, Padding = new Thickness(0), Background = new SolidColorBrush(Color.Parse(color)) };
                 button.Click += (_, _) => ValueEditor.Text = color;
                 grid.Children.Add(button);
@@ -2931,21 +2931,6 @@ public static class AndroidFormHost
             flyout.ShowAt(Preview);
         }
 
-        private static string ColorMapColorAt(int width, int height, int x, int y)
-        {
-            var hue = width <= 1 ? 0d : (double)x / (width - 1) * 360d;
-            var saturation = height <= 1 ? 1d : (double)y / (height - 1);
-            var chroma = saturation;
-            var segment = hue / 60d;
-            var intermediate = chroma * (1d - Math.Abs(segment % 2d - 1d));
-            var (red, green, blue) = segment switch
-            {
-                < 1d => (chroma, intermediate, 0d), < 2d => (intermediate, chroma, 0d),
-                < 3d => (0d, chroma, intermediate), < 4d => (0d, intermediate, chroma),
-                < 5d => (intermediate, 0d, chroma), _ => (chroma, 0d, intermediate)
-            };
-            return $"#{(int)Math.Round(red * 255d):X2}{(int)Math.Round(green * 255d):X2}{(int)Math.Round(blue * 255d):X2}";
-        }
     }
 
     private static bool SetTemporalEditorValue(Control editor, string text)
