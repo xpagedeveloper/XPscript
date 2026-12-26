@@ -234,7 +234,10 @@ För varje komponent:
   with placeholder, max length, and value round-trip coverage in
   `DESKTOP_UIFORM_LIFECYCLE_SPECIAL_TEXT_OK`; desktop keyboard hints and
   end-to-end format validation remain open.
-- [x] `AddPasswordField` is masked in the Android generated host. Common label, focus, required-state, and accessibility properties are applied; reveal policy remains open.
+- [>] `AddPasswordField` is masked in Android and both desktop UIForm hosts;
+  desktop modeless coverage verifies that the editor is masked while its real
+  value round-trips. Reveal policy and platform-specific keyboard/accessibility
+  behavior remain open.
 - [x] `AddHiddenField` saknar editor och värdet bevaras vid submit i Android hosten.
 - [x] Android AST-host renderar WeekField som ISO-år/vecka-editor och bevarar HiddenField vid submit.
 

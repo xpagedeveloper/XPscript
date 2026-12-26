@@ -828,7 +828,7 @@ async Task RunHeadlessUIFormLifecycleSpecialTextProbe()
 {
     DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
     const string instanceId = "headless-uiform-lifecycle-special-text";
-    const string request = """{"instanceId":"headless-uiform-lifecycle-special-text","title":"Contact","fields":[{"name":"email","label":"Email","type":"EmailField","value":"ada@example.com","placeholder":"Email address","maxLength":48},{"name":"site","label":"Website","type":"UrlField","value":"https://example.com","placeholder":"Website URL","maxLength":96}]}""";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-special-text","title":"Contact","fields":[{"name":"email","label":"Email","type":"EmailField","value":"ada@example.com","placeholder":"Email address","maxLength":48},{"name":"site","label":"Website","type":"UrlField","value":"https://example.com","placeholder":"Website URL","maxLength":96},{"name":"secret","label":"Secret","type":"PasswordField","value":"s3cret","placeholder":"Password","maxLength":32}]}""";
     DesktopApplicationHost.EnsureStarted();
     DesktopFormLifecycleHost.Show(request, (_, _) => "{}");
     Window? window = null;
@@ -843,15 +843,18 @@ async Task RunHeadlessUIFormLifecycleSpecialTextProbe()
         var editors = window.GetVisualDescendants().OfType<TextBox>().ToArray();
         var email = editors.SingleOrDefault(editor => editor.Text == "ada@example.com");
         var site = editors.SingleOrDefault(editor => editor.Text == "https://example.com");
-        if (email is null || site is null || email.PlaceholderText != "Email address" || site.PlaceholderText != "Website URL" || email.MaxLength != 48 || site.MaxLength != 96)
+        var password = editors.SingleOrDefault(editor => editor.PasswordChar == '•');
+        if (email is null || site is null || password is null || email.PlaceholderText != "Email address" || site.PlaceholderText != "Website URL" || email.MaxLength != 48 || site.MaxLength != 96)
             throw new InvalidOperationException("Desktop EmailField/UrlField lost initial values, placeholder or maximum length.");
+        if (password.Text != "s3cret" || password.PlaceholderText != "Password" || password.MaxLength != 32)
+            throw new InvalidOperationException("Desktop PasswordField did not retain its actual value and configured input properties.");
         email.Text = "new@example.net";
         site.Focus();
         site.Text = "https://new.example.net";
         window.Focus();
         var readEditor = typeof(DesktopFormLifecycleHost).GetMethod("ReadEditor", BindingFlags.NonPublic | BindingFlags.Static)
             ?? throw new InvalidOperationException("Modeless editor value reader missing.");
-        if ((string?)readEditor.Invoke(null, [email]) != "new@example.net" || (string?)readEditor.Invoke(null, [site]) != "https://new.example.net")
+        if ((string?)readEditor.Invoke(null, [email]) != "new@example.net" || (string?)readEditor.Invoke(null, [site]) != "https://new.example.net" || (string?)readEditor.Invoke(null, [password]) != "s3cret")
             throw new InvalidOperationException("Desktop EmailField/UrlField values did not round-trip.");
         window.Close();
     });

@@ -391,6 +391,16 @@ public static class DesktopFormLifecycleHost
                 PlaceholderText = Read(field, "placeholder", string.Empty),
                 MaxLength = ReadInt(field, "maxLength", 0)
             };
+        if (type.Equals("PasswordField", StringComparison.OrdinalIgnoreCase))
+            return new TextBox
+            {
+                Text = value,
+                IsEnabled = enabled,
+                IsReadOnly = ReadBool(field, "readOnly", false),
+                PlaceholderText = Read(field, "placeholder", string.Empty),
+                MaxLength = ReadInt(field, "maxLength", 0),
+                PasswordChar = '•'
+            };
         if (type.Equals("DateField", StringComparison.OrdinalIgnoreCase))
         {
             var picker = new CalendarDatePicker { IsEnabled = enabled };
