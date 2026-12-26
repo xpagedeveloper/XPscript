@@ -35,6 +35,18 @@ if (args.Contains("--ui-component-sizing-only"))
     foreach (var dimension in new[] { "240", "36", "96", "64", "180", "42", "520", "360" })
         if (!sizingGenerated.Contains(dimension, StringComparison.Ordinal))
             throw new InvalidOperationException("UI component sizing did not generate the expected dimension: " + dimension);
+    var browserSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
+    foreach (var sizingContract in new[]
+    {
+        "if(Number(grid.width)>0)node.style.width=String(grid.width)+'px'",
+        "if(Number(grid.height)>0)node.style.height=String(grid.height)+'px'",
+        "if(Number(field.width)>0)e.style.width=String(field.width)+'px'",
+        "if(Number(field.height)>0)e.style.height=String(field.height)+'px'",
+        "if(Number(field.width)>0)wrap.style.width=String(field.width)+'px'",
+        "if(Number(field.height)>0)wrap.style.height=String(field.height)+'px'"
+    })
+        if (!browserSource.Contains(sizingContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Browser-WASM UI component sizing renderer is missing: " + sizingContract);
     Console.WriteLine("AST_UI_COMPONENT_SIZING_COMPILE_OK");
     return;
 }

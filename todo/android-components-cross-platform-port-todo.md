@@ -268,8 +268,10 @@ För varje komponent:
   name or component label and hide glyph text from assistive technology.
 - [x] Shared `Width` and `Height` are exposed to every constructible typed UI
   component through the strict AST catalog. A focused strict-generation fixture
-  checks text, image, button and grid sizing. Desktop/Android focus semantics
-  and high-contrast rendering still need platform verification.
+  checks text, image, button and grid sizing. Browser-WASM now applies those
+  dimensions to field wrappers, containers and grid nodes; the focused source
+  contract guards these renderer paths. Desktop/Android focus semantics and
+  high-contrast rendering still need platform verification.
 
 ### Card / Panel
 
