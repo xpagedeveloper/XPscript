@@ -1715,11 +1715,15 @@ public static class AndroidFormHost
                 if (editor is ListBox && field.TryGetProperty("listViewRows", out var updatedRows) && updatedRows.ValueKind == JsonValueKind.Array &&
                     fieldContainers.TryGetValue(name, out var listViewContainer))
                 {
+                    var updatedRowSnapshot = updatedRows.EnumerateArray().Select(row => row.Clone()).ToArray();
                     var listView = listViewContainer.Children.OfType<ListBox>().FirstOrDefault();
                     if (listView is not null)
                     {
-                        var selectedIndexes = listView.SelectedItems?.Cast<int>().ToArray() ?? Array.Empty<int>();
-                        var rowCount = updatedRows.GetArrayLength();
+                        var selectedIndexes = field.TryGetProperty("selectedIndexes", out var patchedIndexes) && patchedIndexes.ValueKind == JsonValueKind.Array
+                            ? patchedIndexes.EnumerateArray().Where(index => index.TryGetInt32(out _)).Select(index => index.GetInt32()).ToArray()
+                            : listView.SelectedItems?.Cast<int>().ToArray() ?? Array.Empty<int>();
+                        var rowCount = updatedRowSnapshot.Length;
+                        listView.Tag = updatedRowSnapshot;
                         listView.ItemsSource = Enumerable.Range(0, rowCount).ToArray();
                         listView.SelectedItems?.Clear();
                         foreach (var selectedIndex in selectedIndexes.Where(index => index >= 0 && index < rowCount))
@@ -1966,6 +1970,7 @@ public static class AndroidFormHost
             SelectionMode = multiSelect ? SelectionMode.Multiple | SelectionMode.Toggle : SelectionMode.Single,
             MinHeight = 112
         };
+        list.Tag = rows.ToArray();
         list.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<int>((index, _) =>
         {
             var rowPanel = new Grid { ColumnSpacing = 8 };
@@ -1975,7 +1980,8 @@ public static class AndroidFormHost
                 var column = columns[columnIndex];
                 var separator = column.IndexOf('|');
                 var columnName = separator >= 0 ? column[..separator] : column;
-                if (rows[index].ValueKind == JsonValueKind.Object && rows[index].TryGetProperty(columnName, out var value))
+                var currentRows = list.Tag as IReadOnlyList<JsonElement> ?? Array.Empty<JsonElement>();
+                if (index >= 0 && index < currentRows.Count && currentRows[index].ValueKind == JsonValueKind.Object && currentRows[index].TryGetProperty(columnName, out var value))
                     rowPanel.Children.Add(new TextBlock { Text = value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString(), Margin = new Thickness(6) });
                 else
                     rowPanel.Children.Add(new TextBlock { Text = string.Empty, Margin = new Thickness(6) });

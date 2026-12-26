@@ -282,9 +282,10 @@ För varje komponent:
   properties and initial single/multi selection indexes are restored with
   bounds checks. Focused source contract probe is in Runtime FullTest.
 - [x] Item click, selection and reactive empty state are implemented and covered by source probes.
-- [x] Android UIForm ListView callback updates replace the displayed row count,
-  retain only valid selected indexes, and update the empty-state message;
-  covered by the Runtime FullTest Android ListView source probe.
+- [x] Android UIForm ListView callback updates replace rendered row data and
+  count, honor patched selected indexes (otherwise retain valid selections),
+  and update the empty-state message; covered by the Runtime FullTest Android
+  ListView source probe.
 - [ ] Custom item templates, virtualization, memory limits and cross-platform adapters.
 
 ## Media och rich content
