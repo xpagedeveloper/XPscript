@@ -126,16 +126,47 @@ internal static class DesktopImageHost
 
     private static string ResolveLocalPath(string value)
     {
-        if (Path.IsPathRooted(value)) return Path.GetFullPath(value);
+        if (Path.IsPathRooted(value))
+        {
+            var rootedPath = Path.GetFullPath(value);
+            EnsureNoLinkedPathSegment(Path.GetPathRoot(rootedPath)!, rootedPath);
+            return rootedPath;
+        }
         if (value.Contains("..", StringComparison.Ordinal))
             throw new InvalidOperationException("UIForm image relative path may not contain '..'.");
 
         var normalized = value.Replace('/', Path.DirectorySeparatorChar);
         var appCandidate = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, normalized));
-        if (File.Exists(appCandidate)) return appCandidate;
+        if (File.Exists(appCandidate))
+        {
+            EnsureNoLinkedPathSegment(AppContext.BaseDirectory, appCandidate);
+            return appCandidate;
+        }
 
         var workingCandidate = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, normalized));
+        EnsureNoLinkedPathSegment(Environment.CurrentDirectory, workingCandidate);
         return workingCandidate;
+    }
+
+    private static void EnsureNoLinkedPathSegment(string rootPath, string fullPath)
+    {
+        var root = Path.GetFullPath(rootPath);
+        var full = Path.GetFullPath(fullPath);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var rootWithSeparator = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(rootWithSeparator, comparison))
+            throw new InvalidOperationException("UIForm image path escapes its allowed root.");
+
+        var relative = Path.GetRelativePath(root, full);
+        var current = root;
+        foreach (var segment in relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            FileSystemInfo? info = Directory.Exists(current) ? new DirectoryInfo(current) : File.Exists(current) ? new FileInfo(current) : null;
+            if (info is null || (info.LinkTarget is null && (info.Attributes & FileAttributes.ReparsePoint) == 0)) continue;
+
+            throw new InvalidOperationException("UIForm image paths may not traverse symbolic links or reparse points.");
+        }
     }
 
     private static void ValidateSize(long length)

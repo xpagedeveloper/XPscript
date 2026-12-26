@@ -362,6 +362,11 @@ För varje komponent:
   and HTTP/HTTPS through the bounded image loader. Modeless desktop UIForm now
   renders data-image sources with accessible names, covered by
   `DESKTOP_UIFORM_LIFECYCLE_IMAGE_OK`; full source-policy parity remains open.
+- [>] Desktop local image source resolution now rejects symbolic-link and
+  reparse-point components for rooted, app-relative and working-directory paths.
+  The focused headless probe includes a nested-link escape assertion, but this
+  Windows session lacks permission to create the link, so that assertion was
+  skipped locally.
 - [x] Gemensam kompilatorregel för alla plattformar: literal lokala
   Image/Audio/Video-källor stageas vid kompilering till programmets `assets/`;
   samma källa återanvänder asset-filen, medan en större eller nyare källfil

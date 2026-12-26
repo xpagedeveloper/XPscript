@@ -979,6 +979,42 @@ async Task RunHeadlessUIFormLifecycleImageProbe()
     DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
     const string instanceId = "headless-uiform-lifecycle-image";
     const string onePixelPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII=";
+    var linkedRoot = Path.Combine(Path.GetTempPath(), "xpscript-image-link-root-" + Guid.NewGuid().ToString("N"));
+    var outsideRoot = Path.Combine(Path.GetTempPath(), "xpscript-image-link-outside-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(linkedRoot);
+    Directory.CreateDirectory(outsideRoot);
+    await File.WriteAllBytesAsync(Path.Combine(outsideRoot, "outside.png"), Convert.FromBase64String(onePixelPng[(onePixelPng.IndexOf(',') + 1)..]));
+    var linkCreated = false;
+    try
+    {
+        Directory.CreateSymbolicLink(Path.Combine(linkedRoot, "linked"), outsideRoot);
+        linkCreated = true;
+    }
+    catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
+    {
+        Console.WriteLine("DESKTOP_IMAGE_SYMLINK_CHECK_SKIPPED: " + ex.Message);
+    }
+
+    try
+    {
+        if (linkCreated)
+        {
+            try
+            {
+                _ = DesktopImageHost.Create(Path.Combine(linkedRoot, "linked", "outside.png"), "Linked image");
+                throw new InvalidOperationException("Desktop image host followed a symlinked parent directory outside the allowed root.");
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("symbolic links", StringComparison.Ordinal))
+            {
+            }
+        }
+    }
+    finally
+    {
+        Directory.Delete(linkedRoot, recursive: true);
+        Directory.Delete(outsideRoot, recursive: true);
+    }
+
     var request = JsonSerializer.Serialize(new
     {
         instanceId,
