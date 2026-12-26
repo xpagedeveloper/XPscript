@@ -203,8 +203,10 @@ För varje komponent:
 - [x] Android date/time/datetime/month/week/color editor mapping, invariant values and change events covered by source probe.
 - [>] Desktop DateField now uses `CalendarDatePicker` and applies configured
   minimum/maximum dates and selected value; this is covered by the local
-  `DESKTOP_UIFORM_DATE_PICKER_BOUNDS_OK` regression. Other native picker/editor
-  behavior across platforms remains open.
+  `DESKTOP_UIFORM_DATE_PICKER_BOUNDS_OK` regression. The modeless desktop UIForm
+  now renders native date/time controls; its DateField bounds and DateField/
+  TimeField values are covered by `DESKTOP_UIFORM_LIFECYCLE_DATE_TIME_PICKERS_OK`.
+  Modeless DateTimeField/MonthField behavior and other platforms remain open.
 - [ ] Definiera locale, timezone, format, keyboard och accessibility.
 
 ### ColorField picker-strategi

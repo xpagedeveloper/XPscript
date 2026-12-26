@@ -348,6 +348,44 @@ public static class DesktopFormLifecycleHost
         if (type.Equals("WebView", StringComparison.OrdinalIgnoreCase)) return DesktopWebViewHost.Create(instanceId, name, Read(field, "webViewSource", "about:blank"), Read(field, "webViewHtml", string.Empty), Read(field, "webViewUserAgent", string.Empty), Read(field, "webViewBackground", string.Empty));
         if (type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase))
             return new CheckBox { Content = label, IsChecked = value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1", IsEnabled = enabled };
+        if (type.Equals("DateField", StringComparison.OrdinalIgnoreCase))
+        {
+            var picker = new CalendarDatePicker { IsEnabled = enabled };
+            if (DateTime.TryParseExact(Read(field, "dateMinimum", string.Empty), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var minimum)) picker.DisplayDateStart = minimum.Date;
+            if (DateTime.TryParseExact(Read(field, "dateMaximum", string.Empty), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var maximum)) picker.DisplayDateEnd = maximum.Date;
+            if (DateTime.TryParseExact(value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date)) picker.SelectedDate = date.Date;
+            return picker;
+        }
+        if (type.Equals("TimeField", StringComparison.OrdinalIgnoreCase))
+        {
+            var picker = new TimePicker { IsEnabled = enabled, UseSeconds = value.Contains(':', StringComparison.Ordinal) && value.Count(character => character == ':') > 1 };
+            if (TimeSpan.TryParseExact(value, new[] { "hh\\:mm", "hh\\:mm\\:ss" }, System.Globalization.CultureInfo.InvariantCulture, out var time)) picker.SelectedTime = time;
+            return picker;
+        }
+        if (type.Equals("DateTimeField", StringComparison.OrdinalIgnoreCase))
+        {
+            var editor = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, IsEnabled = enabled };
+            var datePicker = new CalendarDatePicker();
+            var timePicker = new TimePicker { UseSeconds = value.Count(character => character == ':') > 1 };
+            if (DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var dateTime))
+            {
+                datePicker.SelectedDate = dateTime.Date;
+                timePicker.SelectedTime = dateTime.TimeOfDay;
+            }
+            editor.Children.Add(datePicker);
+            editor.Children.Add(timePicker);
+            return editor;
+        }
+        if (type.Equals("MonthField", StringComparison.OrdinalIgnoreCase))
+        {
+            var editor = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, IsEnabled = enabled };
+            var year = new NumericUpDown { Minimum = 1, Maximum = 9999, Width = 120 };
+            var month = new ComboBox { ItemsSource = Enumerable.Range(1, 12).Select(number => number.ToString("00", System.Globalization.CultureInfo.InvariantCulture)).ToArray(), Width = 100 };
+            if (DateTime.TryParseExact(value, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date)) { year.Value = date.Year; month.SelectedIndex = date.Month - 1; }
+            editor.Children.Add(year);
+            editor.Children.Add(month);
+            return editor;
+        }
         if (type is "Select" or "ListBox" or "MultiListBox")
         {
             var options = field.TryGetProperty("options", out var values) && values.ValueKind == JsonValueKind.Array
@@ -390,6 +428,14 @@ public static class DesktopFormLifecycleHost
     private static string ReadEditor(Control editor) => editor switch
     {
         TextBox text => text.Text ?? string.Empty,
+        CalendarDatePicker date => date.SelectedDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+        TimePicker time => time.SelectedTime?.ToString("hh\\:mm\\:ss", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+        StackPanel { Children.Count: 2 } dateTime when dateTime.Children[0] is CalendarDatePicker date && dateTime.Children[1] is TimePicker time
+            => date.SelectedDate is { } selectedDate && time.SelectedTime is { } selectedTime
+                ? selectedDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "T" + selectedTime.ToString("hh\\:mm\\:ss", System.Globalization.CultureInfo.InvariantCulture)
+                : string.Empty,
+        StackPanel { Children.Count: 2 } month when month.Children[0] is NumericUpDown year && month.Children[1] is ComboBox monthValue && year.Value is { } selectedYear && monthValue.SelectedIndex >= 0
+            => ((int)selectedYear).ToString("0000", System.Globalization.CultureInfo.InvariantCulture) + "-" + (monthValue.SelectedIndex + 1).ToString("00", System.Globalization.CultureInfo.InvariantCulture),
         CheckBox check => check.IsChecked == true ? "true" : "false",
         ComboBox combo => combo.SelectedItem?.ToString() ?? string.Empty,
         ListBox list => list.SelectedItem?.ToString() ?? string.Empty,
