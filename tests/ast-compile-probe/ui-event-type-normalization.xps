@@ -11,6 +11,9 @@ Public KeyEventMeta As String
 Public ListEventType As String
 Public ListEventId As String
 Public MediaEventType As String
+Public CarouselEventType As String
+Public CarouselEventId As String
+Public CarouselEventIndex As Integer
 Public NoArgEventCount As Integer
 
 Sub Main()
@@ -19,6 +22,7 @@ Sub Main()
     Dim button As New UIButton("button")
     Dim list As New UIListView("list")
     Dim audio As New UIAudio("audio")
+    Dim carousel As New UICarousel("carousel")
     Call choice.AddOption("One")
     choice.OnChange = ChoiceChanged
     button.OnClick = ButtonClicked
@@ -26,10 +30,14 @@ Sub Main()
     button.OnKeyDown = KeyPressed
     list.OnClick = ListClicked
     audio.OnError = MediaFailed
+    carousel.OnChange = CarouselChanged
+    Call carousel.AddSource("data:image/png;base64,AA==")
+    Call carousel.AddSource("data:image/png;base64,AQ==")
     Call form.Add(choice)
     Call form.Add(button)
     Call form.Add(list)
     Call form.Add(audio)
+    Call form.Add(carousel)
     Set CurrentForm = form
 End Sub
 
@@ -61,4 +69,9 @@ Sub NoArgumentHandler()
 End Sub
 Sub MediaFailed(evt As UIEventObject)
     MediaEventType = evt.EventType
+End Sub
+Sub CarouselChanged(evt As UIEventObject)
+    CarouselEventType = evt.EventType
+    CarouselEventId = evt.EventId
+    CarouselEventIndex = evt.EventValue
 End Sub

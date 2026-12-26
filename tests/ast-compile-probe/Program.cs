@@ -35,6 +35,19 @@ if (args.Contains("--ui-event-dispatch-only"))
     _ = dispatch.Invoke(form, ["click:list", "{\"clickedIndex\":0,\"selectedIndexes\":[0]}"]);
     _ = dispatch.Invoke(form, ["keydown:button", "{\"key\":\"k\",\"code\":\"KeyK\",\"altKey\":true,\"ctrlKey\":true,\"shiftKey\":false,\"metaKey\":false}"]);
     _ = dispatch.Invoke(form, ["error:audio", ""]);
+    var carouselResponse = dispatch.Invoke(form, ["change:carousel", "1"])?.ToString() ?? "{}";
+    using var carouselState = System.Text.Json.JsonDocument.Parse(carouselResponse);
+    var carouselIndex = carouselState.RootElement.GetProperty("fields").EnumerateArray()
+        .Single(field => field.GetProperty("name").GetString() == "carousel").GetProperty("carouselIndex").GetInt32();
+    if (Value("CarouselEventType") != "onchange" || Value("CarouselEventId") != "carousel" ||
+        Convert.ToInt32(eventProgram.GetField("CarouselEventIndex", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)) != 1 || carouselIndex != 1)
+        throw new InvalidOperationException("UICarousel.OnChange did not dispatch the selected slide index and component ID or return its updated index.");
+    try
+    {
+        _ = dispatch.Invoke(form, ["change:carousel", "2"]);
+        throw new InvalidOperationException("UICarousel accepted an out-of-range slide index.");
+    }
+    catch (TargetInvocationException ex) when (ex.InnerException?.GetType().Name == "XPScriptRuntimeException") { }
     var androidHostPath = Path.Combine(repo.FullName, "src", "XPScript.UI.Android", "AndroidFormHost.cs");
     var androidHostSource = File.ReadAllText(androidHostPath);
     if (!androidHostSource.Contains("value is Array ? JsonSerializer.Serialize(value)", StringComparison.Ordinal))
@@ -53,6 +66,7 @@ if (args.Contains("--ui-event-dispatch-only"))
     Console.WriteLine("AST_UI_EVENT_NOARG_HANDLER_OK");
     Console.WriteLine("AST_UI_EVENT_TYPE_NORMALIZATION_OK");
     Console.WriteLine("AST_UI_KEYBOARD_MODIFIER_PAYLOAD_OK");
+    Console.WriteLine("AST_UI_CAROUSEL_ONCHANGE_OK");
     return;
 }
 if (args.Contains("--ui-listview-catalog-only"))

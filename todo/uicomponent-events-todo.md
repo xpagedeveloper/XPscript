@@ -208,6 +208,11 @@ methods after migrating their callers.
   calculation, so a child's `Enabled` patch cannot bypass a disabled ancestor
   grid. A second rendered fixture verifies this and Runtime FullTest requires
   `DESKTOP_GRID_FIELD_PATCH_INHERITANCE_OK`.
+  The shared UI event dispatcher now accepts `UICarousel.OnChange`, updates the
+  selected zero-based `CarouselIndex` before invoking the component handler,
+  returns the index in action-state JSON, and rejects out-of-range values. The
+  focused event fixture passes `AST_UI_CAROUSEL_ONCHANGE_OK`; Runtime FullTest
+  requires it. Host controls still need to send carousel navigation changes.
   Android source checks pass, but rendered Android interaction remains open
   until a supported emulator/device is available.
   The Android compiler probe now guards callback option replacement before

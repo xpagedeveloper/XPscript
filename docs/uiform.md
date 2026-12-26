@@ -148,7 +148,9 @@ verification.
 
 Direct procedure assignment supports `OnClick`, `OnDoubleClick`, `OnRightClick`,
 `OnFocus`, `OnBlur`, `OnChange`, `OnKeyDown`, and `OnKeyUp` on fields and
-buttons. `UIListView` supports pointer, focus and keyboard events; it does not
+buttons. `UICarousel.OnChange` runs after the selected slide changes and passes
+the zero-based slide index in `UIEventObject.EventValue`; `CarouselIndex` is
+updated before the handler runs. `UIListView` supports pointer, focus and keyboard events; it does not
 support `OnChange`. `UIAutoComplete` and `UILookup` also support `OnSearch`. Assign the
 name of a `Sub` or `Function`; handlers may have no parameters or one
 `UIEventObject` parameter. `EventType` is lowercase and prefixed with `on`:

@@ -78,6 +78,21 @@ internal sealed class UIFormEventDispatcherPostProcessor
         if (kind.Equals("change", StringComparison.OrdinalIgnoreCase))
         {
             var field = FindField(controlName);
+            if (field.Type == "Carousel")
+            {
+                if (!int.TryParse(submittedValue, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var selectedIndex) ||
+                    selectedIndex < 0 || selectedIndex >= field.CarouselSources.Count)
+                    throw new XPScriptRuntimeException(5, $"UIForm carousel '{field.Name}' submitted an invalid slide index.");
+                field.CarouselIndex = selectedIndex;
+                handlerName = field.OnChangeHandler;
+                if (handlerName.Length == 0)
+                    throw new XPScriptRuntimeException(5, $"UIForm carousel '{field.Name}' has no registered change handler.");
+                callbackEvent = new XPScriptUIFormEvent(this, "onchange", field.Id, selectedIndex, Array.Empty<string>());
+                useEventCallback = true;
+                callbackArguments = field.EventCallbackArguments;
+            }
+            else
+            {
             if (IsMultiValueType(field.Type))
             {
                 var submittedValues = ReadSubmittedValues(submittedValue);
@@ -103,6 +118,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 field.Id,
                 IsMultiValueType(field.Type) ? values.ToArray() : GetFieldValue(field.Name),
                 values);
+            }
         }
         else if (kind.Equals("selection", StringComparison.OrdinalIgnoreCase) ||
                  kind.Equals("click", StringComparison.OrdinalIgnoreCase) ||
@@ -396,6 +412,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 value = field.Password || field.Type is "PasswordField" or "MultiListBox" or "MultiSelect" or "CheckBoxGroup" or "Separator" or "Spacer" ? null : GetFieldValueString(field.Name),
                 values = IsMultiValueType(field.Type) ? ReadSelectedValues(field.Name) : Array.Empty<string>(),
                 progressValue = field.Type == "ProgressBar" ? (double?)field.Value : null,
+                carouselIndex = field.Type == "Carousel" ? field.CarouselIndex : (int?)null,
                 progressIndeterminate = field.Type == "ProgressBar" ? (bool?)field.IsIndeterminate : null,
                 activityRunning = field.Type == "ActivityIndicator" ? (bool?)field.IsRunning : null,
                 options = field.ChoiceOptions.Select(option => new { tag = option.Text, value = option.Value }).ToArray(),

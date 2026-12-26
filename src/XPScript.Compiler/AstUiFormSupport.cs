@@ -34,6 +34,9 @@ internal static class AstUiFormSupport
         "ListView", "FileField", "MultiSelect", "CheckBoxGroup", "TelField", "RichTextField", "MultiListBox",
         "AutoCompleteField", "LookupField", "WeekField", "DecimalField", "CurrencyField", "Button"
     };
+    private static bool SupportsOnChange(string componentType) =>
+        componentType is not ("UIListView" or "UIFile") &&
+        (GenericEventComponentKinds.Contains(ComponentKinds.GetValueOrDefault(componentType, string.Empty)) || componentType.Equals("UICarousel", StringComparison.OrdinalIgnoreCase));
     private static readonly HashSet<string> LegacyFormFactoryNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "AddTextField", "AddTextArea", "AddNumberField", "AddRangeField", "AddSlider", "AddCheckBox", "AddSwitch",
@@ -58,10 +61,11 @@ internal static class AstUiFormSupport
         (owner.Equals("UIButton", StringComparison.OrdinalIgnoreCase) || owner.Equals("UIComponent", StringComparison.OrdinalIgnoreCase) ||
          owner.Equals("UIAudio", StringComparison.OrdinalIgnoreCase) || owner.Equals("UIVideo", StringComparison.OrdinalIgnoreCase) ||
          owner.Equals("UIAutoComplete", StringComparison.OrdinalIgnoreCase) || owner.Equals("UILookup", StringComparison.OrdinalIgnoreCase) ||
-         ComponentKinds.TryGetValue(owner, out var kind) && GenericEventComponentKinds.Contains(kind)) &&
+         ComponentKinds.ContainsKey(owner)) &&
         (EventNames.Take(8).Contains(property, StringComparer.OrdinalIgnoreCase) &&
          (owner.Equals("UIButton", StringComparison.OrdinalIgnoreCase) || owner.Equals("UIComponent", StringComparison.OrdinalIgnoreCase) ||
-          ComponentKinds.TryGetValue(owner, out var eventKind) && GenericEventComponentKinds.Contains(eventKind)) ||
+          ComponentKinds.TryGetValue(owner, out var eventKind) && GenericEventComponentKinds.Contains(eventKind) ||
+          property.Equals("OnChange", StringComparison.OrdinalIgnoreCase) && SupportsOnChange(owner)) ||
          EventNames.Skip(8).Contains(property, StringComparer.OrdinalIgnoreCase) &&
          (owner.Equals("UIAudio", StringComparison.OrdinalIgnoreCase) || owner.Equals("UIVideo", StringComparison.OrdinalIgnoreCase)) ||
          property.Equals("OnSearch", StringComparison.OrdinalIgnoreCase) &&
@@ -355,7 +359,7 @@ internal static class AstUiFormSupport
             new AstNativeObjectSurface.Member("UIGrid", "Columns", "int", [], [], false, true, false),
             new AstNativeObjectSurface.Member("UIGrid", "TabName", "string", [], [], false, true, true)
         })
-        .Concat(ComponentKinds.Keys.Where(componentType => GenericEventComponentKinds.Contains(ComponentKinds[componentType])).SelectMany(componentType => EventNames.Take(8).Where(name => name != "OnChange" || componentType is not ("UIListView" or "UIFile")).Select(name => new AstNativeObjectSurface.Member(componentType, name, "string", [], [], false, true, true))))
+        .Concat(ComponentKinds.Keys.Where(componentType => GenericEventComponentKinds.Contains(ComponentKinds[componentType]) || componentType.Equals("UICarousel", StringComparison.OrdinalIgnoreCase)).SelectMany(componentType => EventNames.Take(8).Where(name => name != "OnChange" || SupportsOnChange(componentType)).Select(name => new AstNativeObjectSurface.Member(componentType, name, "string", [], [], false, true, true))))
         .Concat(new[] { "UIAudio", "UIVideo" }.SelectMany(componentType => EventNames.Skip(8).Select(name => new AstNativeObjectSurface.Member(componentType, name, "string", [], [], false, true, true))))
         .Append(new AstNativeObjectSurface.Member("UIForm", "Show", "void",
             ["object?"], ["modalValue"], false, false, false))
