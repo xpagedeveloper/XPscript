@@ -63,6 +63,11 @@ if (args.Contains("--headless-uiform-decimal", StringComparer.Ordinal))
     await RunHeadlessUIFormDecimalProbe();
     return;
 }
+if (args.Contains("--headless-uiform-date-picker", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormDatePickerProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -682,6 +687,24 @@ async Task RunHeadlessUIFormDecimalProbe()
             throw new InvalidOperationException($"Desktop {type} did not serialize exact decimal JSON number {value}.");
     }
     Console.WriteLine("DESKTOP_UIFORM_DECIMAL_CURRENCY_EXACT_JSON_OK");
+}
+
+async Task RunHeadlessUIFormDatePickerProbe()
+{
+    var createPicker = typeof(DesktopFormHost).GetMethod("CreateDatePicker", BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("Desktop UIForm date picker factory missing.");
+    var definition = new DesktopFormField("visit", "Visit", "DateField", true, "2026-06-15", null, null,
+        null, null, Array.Empty<DesktopFormOption>())
+    {
+        DateMinimum = "2026-01-01",
+        DateMaximum = "2026-12-31"
+    };
+    var picker = createPicker.Invoke(null, [definition]) as CalendarDatePicker
+        ?? throw new InvalidOperationException("Desktop DateField did not create a CalendarDatePicker.");
+    if (picker.DisplayDateStart != new DateTime(2026, 1, 1) || picker.DisplayDateEnd != new DateTime(2026, 12, 31) ||
+        picker.SelectedDate != new DateTime(2026, 6, 15))
+        throw new InvalidOperationException("Desktop DateField picker did not apply minimum, maximum and selected date.");
+    Console.WriteLine("DESKTOP_UIFORM_DATE_PICKER_BOUNDS_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()

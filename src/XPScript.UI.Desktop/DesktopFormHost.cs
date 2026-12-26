@@ -556,6 +556,7 @@ public static class DesktopFormHost
                         break;
                     case CheckBox checkBox: checkBox.Click += (_, _) => TriggerEvent(eventKind + sourceField.Name, sourceField, checkBox); break;
                     case ToggleSwitch toggleSwitch: toggleSwitch.IsCheckedChanged += (_, _) => TriggerEvent(eventKind + sourceField.Name, sourceField, toggleSwitch); break;
+                    case CalendarDatePicker calendarDatePicker: calendarDatePicker.SelectedDateChanged += (_, _) => TriggerEvent(eventKind + sourceField.Name, sourceField, calendarDatePicker); break;
                     case DatePicker datePicker: datePicker.SelectedDateChanged += (_, _) => TriggerEvent(eventKind + sourceField.Name, sourceField, datePicker); break;
                     case TimePicker timePicker: timePicker.SelectedTimeChanged += (_, _) => TriggerEvent(eventKind + sourceField.Name, sourceField, timePicker); break;
                     case DesktopDateTimeFieldEditor dateTimeEditor:
@@ -1110,11 +1111,15 @@ public static class DesktopFormHost
         };
     }
 
-    private static DatePicker CreateDatePicker(DesktopFormField field)
+    private static CalendarDatePicker CreateDatePicker(DesktopFormField field)
     {
-        var picker = new DatePicker { HorizontalAlignment = HorizontalAlignment.Stretch };
+        var picker = new CalendarDatePicker { HorizontalAlignment = HorizontalAlignment.Stretch };
+        if (DateTime.TryParseExact(field.DateMinimum, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var minimum))
+            picker.DisplayDateStart = minimum.Date;
+        if (DateTime.TryParseExact(field.DateMaximum, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var maximum))
+            picker.DisplayDateEnd = maximum.Date;
         if (DateTime.TryParseExact(field.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
-            picker.SelectedDate = new DateTimeOffset(date.Date);
+            picker.SelectedDate = date.Date;
         return picker;
     }
 
@@ -1353,6 +1358,7 @@ public static class DesktopFormHost
         if (editor is Slider slider) return slider.Value.ToString(CultureInfo.InvariantCulture);
         if (editor is CheckBox checkBox) return checkBox.IsChecked == true ? "true" : string.Empty;
         if (editor is ToggleSwitch toggleSwitch) return toggleSwitch.IsChecked == true ? "true" : string.Empty;
+        if (editor is CalendarDatePicker calendarDatePicker) return calendarDatePicker.SelectedDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
         if (editor is DatePicker datePicker) return datePicker.SelectedDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
         if (editor is TimePicker timePicker) return timePicker.SelectedTime?.ToString("hh\\:mm\\:ss", CultureInfo.InvariantCulture) ?? string.Empty;
         if (editor is DesktopDateTimeFieldEditor dateTimeEditor)
@@ -1389,6 +1395,7 @@ public static class DesktopFormHost
         if (editor is Slider slider) return JsonSerializer.SerializeToElement(slider.Value);
         if (editor is CheckBox checkBox) return JsonSerializer.SerializeToElement(checkBox.IsChecked == true);
         if (editor is ToggleSwitch toggleSwitch) return JsonSerializer.SerializeToElement(toggleSwitch.IsChecked == true);
+        if (editor is CalendarDatePicker calendarDatePicker) return JsonSerializer.SerializeToElement(calendarDatePicker.SelectedDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty);
         if (editor is DatePicker datePicker) return JsonSerializer.SerializeToElement(datePicker.SelectedDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty);
         if (editor is TimePicker timePicker) return JsonSerializer.SerializeToElement(timePicker.SelectedTime?.ToString("hh\\:mm\\:ss", CultureInfo.InvariantCulture) ?? string.Empty);
         if (editor is DesktopDateTimeFieldEditor dateTimeEditor) return JsonSerializer.SerializeToElement(ReadEditorText(field, dateTimeEditor));

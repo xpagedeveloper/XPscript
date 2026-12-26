@@ -201,7 +201,10 @@ För varje komponent:
 - [x] `AddMonthField`.
 - [x] `AddColorField`.
 - [x] Android date/time/datetime/month/week/color editor mapping, invariant values and change events covered by source probe.
-- [ ] Portera native picker-/editor-semantik till övriga plattformar.
+- [>] Desktop DateField now uses `CalendarDatePicker` and applies configured
+  minimum/maximum dates and selected value; this is covered by the local
+  `DESKTOP_UIFORM_DATE_PICKER_BOUNDS_OK` regression. Other native picker/editor
+  behavior across platforms remains open.
 - [ ] Definiera locale, timezone, format, keyboard och accessibility.
 
 ### ColorField picker-strategi
