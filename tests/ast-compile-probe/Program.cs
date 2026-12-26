@@ -189,6 +189,8 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidFieldHintContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android UIForm placeholder/tooltip contract is missing: " + androidFieldHintContract);
     Console.WriteLine("AST_ANDROID_FIELD_HINTS_OK");
+    if (sharedRuntime.Contains("CapturePhoto(object? outputPath)", StringComparison.Ordinal))
+        throw new InvalidOperationException("Camera capture was added to UIForm before the public field/event contract was completed.");
     foreach (var androidScalarFieldContract in new[]
     {
         "\"CheckBox\" => new Avalonia.Controls.CheckBox()",

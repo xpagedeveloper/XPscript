@@ -287,6 +287,8 @@ support `OnPlay`, `OnPause`, `OnEnded` and `OnError`. A handler can take no
 parameters or one `UIEventObject` parameter. Cross-host interaction parity is
 still in progress.
 
+`UICameraPreview` has platform-specific capture behavior. Android provides CameraX preview and a sandboxed photo capture method through its native host. The generated `UICameraPreview` API does not expose a capture method yet. Desktop and web use their file input fallbacks.
+
 Construct each control with its concrete component class, configure it, then
 attach it using `form.Add(component)` or `grid.Add(component)`. For example:
 
