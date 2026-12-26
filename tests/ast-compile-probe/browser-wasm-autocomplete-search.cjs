@@ -27,6 +27,7 @@ const carouselDocument = {
             style: { cssText: '' },
             querySelectorAll() { return []; },
             setAttribute(name, value) { this.attributes ??= {}; this.attributes[name] = value; },
+            removeAttribute(name) { if (this.attributes) delete this.attributes[name]; if (name === 'value') delete this.value; },
             addEventListener(name, handler) { this.handlers ??= {}; this.handlers[name] = handler; },
             appendChild(child) { (this.children ??= []).push(child); child.parentElement = this; }
         };
@@ -92,6 +93,24 @@ async function main() {
     if (capabilities.length !== 2 || capabilities.some(capability => capability?.className !== 'xpscript-uiform-capability-error' || capability.attributes?.role !== 'status') || capabilities[0].textContent !== 'Document viewing is not available in the Browser-WASM UIForm host.' || capabilities[1].textContent !== 'Map is not available in the Browser-WASM UIForm host.')
         throw new Error('Browser-WASM Map and DocumentViewer must expose clear status capability messages.');
     console.log('BROWSER_WASM_MAP_DOCUMENT_VIEWER_CAPABILITY_OK');
+
+    root.children = [];
+    renderForm(JSON.stringify({ fields: [
+        { name: 'progress', type: 'ProgressBar', label: 'Progress', progressValue: 0.65, progressIndeterminate: false },
+        { name: 'indeterminate', type: 'ProgressBar', label: 'Loading', progressValue: 0, progressIndeterminate: true },
+        { name: 'activity', type: 'ActivityIndicator', label: 'Activity', activityRunning: false },
+        { name: 'runningActivity', type: 'ActivityIndicator', label: 'Saving', activityRunning: true }
+    ] }));
+    const renderedForm = root.children.find(child => child.className === 'xpscript-uiform');
+    const rendered = renderedForm?.children?.map(wrapper => wrapper.children?.[1] ?? wrapper.children?.[0]) ?? [];
+    const [progress, indeterminate, activity, runningActivity] = rendered;
+    if (progress?.tagName !== 'progress' || progress.value !== 0.65 || progress.attributes?.['aria-label'] !== 'Progress' ||
+        indeterminate?.tagName !== 'progress' || Object.prototype.hasOwnProperty.call(indeterminate, 'value') ||
+        activity?.attributes?.['aria-busy'] !== 'false' || activity.attributes?.['aria-valuetext'] !== 'Not running' || activity.className.includes('is-running') ||
+        runningActivity?.attributes?.['aria-busy'] !== 'true' || runningActivity.attributes?.['aria-valuetext'] !== 'In progress' || !runningActivity.className.includes('is-running') ||
+        !root.children.some(child => child.tagName === 'style' && child.textContent.includes('prefers-reduced-motion:reduce')))
+        throw new Error('Browser-WASM ProgressBar or ActivityIndicator render state mismatch: ' + JSON.stringify({ rendered, rootChildren: root.children }));
+    console.log('BROWSER_WASM_PROGRESS_ACTIVITY_RENDER_OK');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

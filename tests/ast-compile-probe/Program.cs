@@ -2514,6 +2514,18 @@ if (args.Contains("--uiform-component-construction-only"))
     var desktopUiBridgeSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
     var desktopFormHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
     var browserUiSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
+    if (!validSource.Contains("progress.Value = 0.65", StringComparison.Ordinal) ||
+        !validSource.Contains("indeterminate.IsIndeterminate = True", StringComparison.Ordinal) ||
+        !validSource.Contains("activity.IsRunning = False", StringComparison.Ordinal) ||
+        !validSource.Contains("runningActivity.IsRunning = True", StringComparison.Ordinal) ||
+        !desktopUiBridgeSource.Contains("progressValue = field.Type == \"ProgressBar\" ? (double?)field.Value : null", StringComparison.Ordinal) ||
+        !desktopUiBridgeSource.Contains("progressIndeterminate = field.Type == \"ProgressBar\" ? (bool?)field.IsIndeterminate : null", StringComparison.Ordinal) ||
+        !desktopUiBridgeSource.Contains("activityRunning = field.Type == \"ActivityIndicator\" ? (bool?)field.IsRunning : null", StringComparison.Ordinal) ||
+        !browserUiSource.Contains("if(type==='progressbar'){const e=document.createElement('progress')", StringComparison.Ordinal) ||
+        !browserUiSource.Contains("if(type==='activityindicator'){const e=document.createElement('span')", StringComparison.Ordinal) ||
+        !browserUiSource.Contains("prefers-reduced-motion:reduce", StringComparison.Ordinal))
+        throw new InvalidOperationException("ProgressBar and ActivityIndicator initial state is not represented in desktop and Browser-WASM hosts.");
+    Console.WriteLine("AST_UI_PROGRESS_ACTIVITY_HOST_STATE_OK");
     if (!desktopUiBridgeSource.Contains("parentId = field.Parent?.Id ?? string.Empty", StringComparison.Ordinal) ||
         !desktopFormHostSource.Contains("if (field.ParentId.Length > 0 && containerContents.TryGetValue(field.ParentId, out var parentContent))", StringComparison.Ordinal) ||
         !desktopFormHostSource.Contains("private static ScrollViewer CreateScrollContainer()", StringComparison.Ordinal) ||
@@ -3312,6 +3324,16 @@ try
         var webForm = Current("CurrentForm");
         var render = webForm.GetType().GetMethod("RenderWebForm", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null)!;
         var html = (string)render.Invoke(webForm, null)!;
+        if (!html.Contains("<progress id=\"xps_progress\"", StringComparison.Ordinal) ||
+            !html.Contains("aria-label=\"Progress\"", StringComparison.Ordinal) ||
+            !html.Contains("value=\"0.65\"", StringComparison.Ordinal) ||
+            !html.Contains("<progress id=\"xps_indeterminate\"", StringComparison.Ordinal) ||
+            html.Contains("<progress id=\"xps_indeterminate\" class=\"xpscript-uiform-progress\" max=\"1\" aria-label=\"Loading\" aria-valuetext=\"0%\" value=", StringComparison.Ordinal) ||
+            !html.Contains("role=\"progressbar\" aria-label=\"Activity\" aria-valuetext=\"Not running\" aria-busy=\"false\"", StringComparison.Ordinal) ||
+            !html.Contains("role=\"progressbar\" aria-label=\"Saving\" aria-valuetext=\"In progress\" aria-busy=\"true\"", StringComparison.Ordinal) ||
+            !html.Contains("prefers-reduced-motion:reduce", StringComparison.Ordinal))
+            throw new InvalidOperationException("Server-web ProgressBar or ActivityIndicator did not render initial value, accessible state, or reduced-motion styling.");
+        Console.WriteLine("AST_UI_SERVER_PROGRESS_ACTIVITY_RENDER_OK");
         var registeredGrid = webForm.GetType().GetMethod("GetComponentById")!.Invoke(webForm, ["nested"]);
         if (!ReferenceEquals(registeredGrid, nestedGrid)) throw new InvalidOperationException("A nested grid moved into a parent grid disappeared from the component registry.");
         if (!html.Contains("data-component-id=\"nested\" data-parent-id=\"details\"", StringComparison.Ordinal) ||

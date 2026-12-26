@@ -2727,6 +2727,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     private string RenderWebForm()
     {
         var html = new System.Text.StringBuilder();
+        html.Append("<style>.xpscript-uiform-activity{display:inline-block;width:1rem;height:1rem;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:middle}.xpscript-uiform-activity.is-running{animation:xpscript-uiform-spin .8s linear infinite}@keyframes xpscript-uiform-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.xpscript-uiform-activity.is-running{animation:none;border-right-color:currentColor}}</style>");
         html.Append("<form method=\"post\" class=\"xpscript-uiform\"");
         if (!string.IsNullOrWhiteSpace(Background))
             html.Append(" style=\"background-color:").Append(System.Net.WebUtility.HtmlEncode(Background)).Append("\"");
@@ -2845,6 +2846,14 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
                 case "TextArea": html.Append("<textarea id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(disabled).Append(controlStyle).Append(required).Append(length).Append(">").Append(value).Append("</textarea>"); break;
                 case "NumberField": html.Append("<input type=\"number\" step=\"any\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(range).Append(">"); break;
                 case "RangeField": html.Append("<input type=\"range\" step=\"any\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(range).Append(">"); break;
+                case "ProgressBar":
+                    html.Append("<progress id=\"xps_").Append(name).Append("\" class=\"xpscript-uiform-progress\" max=\"1\" aria-label=\"").Append(label).Append("\" aria-valuetext=\"").Append((field.Value * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)).Append("%\"");
+                    if (!field.IsIndeterminate) html.Append(" value=\"").Append(field.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\"");
+                    html.Append(disabled).Append("></progress>");
+                    break;
+                case "ActivityIndicator":
+                    html.Append("<span id=\"xps_").Append(name).Append("\" class=\"xpscript-uiform-activity").Append(field.IsRunning ? " is-running" : "").Append("\" role=\"progressbar\" aria-label=\"").Append(label).Append("\" aria-valuetext=\"").Append(field.IsRunning ? "In progress" : "Not running").Append("\" aria-busy=\"").Append(field.IsRunning ? "true" : "false").Append("\"").Append(disabled).Append("></span>");
+                    break;
                 case "CheckBox":
                 case "Switch":
                     var checkedValue = GetFieldValue(field.Name) is bool b && b;

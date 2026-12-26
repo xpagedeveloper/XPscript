@@ -95,7 +95,17 @@ Sub Main()
     audio.Label = "Audio": Call form.Add(audio)
     carousel.Label = "Carousel": Call form.Add(carousel)
     progress.Label = "Progress": Call form.Add(progress)
+    progress.Value = 0.65
+    Dim indeterminate As New UIProgressBar("indeterminate")
+    indeterminate.Label = "Loading"
+    indeterminate.IsIndeterminate = True
+    Call form.Add(indeterminate)
     activity.Label = "Activity": Call form.Add(activity)
+    activity.IsRunning = False
+    Dim runningActivity As New UIActivityIndicator("runningActivity")
+    runningActivity.Label = "Saving"
+    runningActivity.IsRunning = True
+    Call form.Add(runningActivity)
     camera.Label = "Camera": Call form.Add(camera)
     Dim separator As New UISeparator("separator")
     Dim spacer As New UISpacer("spacer")

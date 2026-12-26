@@ -388,7 +388,7 @@ För varje komponent:
 
 - [x] `AddProgressBar` med `Value` och `IsIndeterminate`.
 - [x] `AddActivityIndicator` med `IsRunning`.
-- [ ] Native rendering på övriga plattformar.
+- [x] Desktop DTO carries progress value, indeterminate mode and activity running state; server-web and Browser-WASM render native progress indicators with accessible labels and reduced-motion-aware activity animation.
 - [x] Android progress/activity accessible name follows the field label and reactive updates.
 - [ ] Animation policy, reduced motion and cross-platform runtime regression.
 
