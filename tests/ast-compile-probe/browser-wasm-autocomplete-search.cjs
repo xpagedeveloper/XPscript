@@ -86,12 +86,12 @@ async function main() {
     console.log('BROWSER_WASM_CAROUSEL_CHANGE_INDEX_OK');
 
     root.children = [];
-    renderForm(JSON.stringify({ fields: [{ name: 'document', type: 'DocumentViewer', source: 'manual.pdf' }] }));
+    renderForm(JSON.stringify({ fields: [{ name: 'document', type: 'DocumentViewer', source: 'manual.pdf' }, { name: 'map', type: 'Map' }] }));
     const viewer = root.children.find(child => child.className === 'xpscript-uiform');
-    const capability = viewer?.children?.[0]?.children?.[0];
-    if (capability?.className !== 'xpscript-uiform-capability-error' || capability.attributes?.role !== 'status' || capability.textContent !== 'Document viewing is not available in the Browser-WASM UIForm host.')
-        throw new Error('Browser-WASM DocumentViewer must expose a clear status capability message.');
-    console.log('BROWSER_WASM_DOCUMENT_VIEWER_CAPABILITY_OK');
+    const capabilities = viewer?.children?.map(wrapper => wrapper.children?.[0]) ?? [];
+    if (capabilities.length !== 2 || capabilities.some(capability => capability?.className !== 'xpscript-uiform-capability-error' || capability.attributes?.role !== 'status') || capabilities[0].textContent !== 'Document viewing is not available in the Browser-WASM UIForm host.' || capabilities[1].textContent !== 'Map is not available in the Browser-WASM UIForm host.')
+        throw new Error('Browser-WASM Map and DocumentViewer must expose clear status capability messages.');
+    console.log('BROWSER_WASM_MAP_DOCUMENT_VIEWER_CAPABILITY_OK');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

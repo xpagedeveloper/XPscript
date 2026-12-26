@@ -411,6 +411,9 @@ För varje komponent:
 - [x] `AddMap` creates a `Map` component type instead of a `WebView`.
 - [x] Android, desktop and server-web UIForms display explicit capability
   messages instead of silently rendering a WebView or text input.
+- [x] Browser-WASM displays an accessible status capability message instead
+  of treating `Map` as a text field; the generated-module Windows regression
+  requires `BROWSER_WASM_MAP_DOCUMENT_VIEWER_CAPABILITY_OK`.
 
 ### DocumentViewer / PDF
 
