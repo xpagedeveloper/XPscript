@@ -304,7 +304,10 @@ För varje komponent:
   are streamed with a 32 MiB cap before they can exhaust memory, and image or
   failure content is applied on the UI thread. Covered by the focused source
   probe.
-- [ ] Loaded lifecycle, broader decode errors och read-only packaged assets.
+- [x] Android UIForm image bitmaps are disposed when the control detaches;
+  a later attach starts a fresh load. Covered by the Runtime FullTest source
+  probe.
+- [ ] Broader decode errors och read-only packaged assets.
 
 ### Audio
 

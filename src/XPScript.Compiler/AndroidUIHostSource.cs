@@ -2401,6 +2401,11 @@ public static class AndroidFormHost
             Interlocked.Exchange(ref started, 0);
             var cancellation = Interlocked.Exchange(ref activeLoad, null);
             cancellation?.Cancel();
+            if (image.Source is IDisposable disposableImage)
+            {
+                image.Source = null;
+                disposableImage.Dispose();
+            }
         };
         if (container.IsAttachedToVisualTree()) StartLoad();
     }
