@@ -169,7 +169,10 @@ För varje komponent:
 - [x] `AddCheckBox(name, label)` / checkbox type mapping och bool state.
 - [x] `AddSwitch(name, label)` med bool-värde och Android-rendering.
 - [x] Shared callback state, change event och disabled state hanteras av Android hosten.
-- [ ] Keyboard/touch, focus och accessibility.
+- [x] Generated Android checkbox/switch controls use the shared focusable,
+  tab-stop and accessible-name/hidden-view contract; covered by the focused
+  Runtime FullTest source probe. Keyboard/touch and device-level semantics
+  remain unverified.
 - [ ] Cross-platform runtime-regression; Android sample/regression finns.
 
 ### Select / ListBox / MultiListBox / RadioGroup

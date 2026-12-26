@@ -174,6 +174,19 @@ if (args.Contains("--android-component-events-source-only"))
         throw new InvalidOperationException("Android change-handler suppression truth table failed.");
     Console.WriteLine("AST_ANDROID_CHANGE_HANDLER_SUPPRESSION_TRUTH_TABLE_OK");
     var androidHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
+    foreach (var androidCheckControlAccessibilityContract in new[]
+    {
+        "\"CheckBox\" => new Avalonia.Controls.CheckBox(),",
+        "\"Switch\" => new Avalonia.Controls.ToggleSwitch(),",
+        "editor.Focusable = !accessibilityHidden && (!field.TryGetProperty(\"focusable\", out var focusableValue) || focusableValue.ValueKind != JsonValueKind.False);",
+        "editor.IsTabStop = !accessibilityHidden && (!field.TryGetProperty(\"isTabStop\", out var tabStopValue) || tabStopValue.ValueKind != JsonValueKind.False);",
+        "if (!string.IsNullOrWhiteSpace(label)) AutomationProperties.SetName(editor, label);",
+        "if (field.TryGetProperty(\"accessibleName\", out var accessibleNameValue)",
+        "if (accessibilityHidden) AutomationProperties.SetAccessibilityView(editor, AccessibilityView.Raw);"
+    })
+        if (!androidHost.Contains(androidCheckControlAccessibilityContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android checkbox/switch focus and accessibility contract is missing: " + androidCheckControlAccessibilityContract);
+    Console.WriteLine("AST_ANDROID_CHECK_SWITCH_FOCUS_ACCESSIBILITY_OK");
     var sharedRuntime = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
     var desktopBridge = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
     var androidRuntimeHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.UI.Android", "AndroidFormHost.cs"));
