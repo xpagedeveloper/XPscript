@@ -2856,7 +2856,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
                 case "NumberField":
                 case "DecimalField":
                 case "CurrencyField": html.Append("<input type=\"number\" inputmode=\"decimal\" step=\"any\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(range).Append(">"); break;
-                case "RangeField": html.Append("<input type=\"range\" step=\"any\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(range).Append(">"); break;
+                case "RangeField": html.Append("<input type=\"range\" step=\"").Append(field.Step.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(range).Append(">"); break;
                 case "ProgressBar":
                     html.Append("<progress id=\"xps_").Append(name).Append("\" class=\"xpscript-uiform-progress\" max=\"1\" aria-label=\"").Append(label).Append("\" aria-valuetext=\"").Append((field.Value * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)).Append("%\"");
                     if (!field.IsIndeterminate) html.Append(" value=\"").Append(field.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("\"");

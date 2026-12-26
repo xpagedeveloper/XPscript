@@ -1,0 +1,15 @@
+Public CurrentForm As Variant
+Public CurrentRange As Variant
+
+Sub Main()
+    Dim form As New UIForm("Range step")
+    Dim range As New UIRange("volume")
+    range.Label = "Volume"
+    range.Minimum = 0
+    range.Maximum = 1
+    range.Step = 0.25
+    range.Value = 0.75
+    If Not form.Add(range) Then Error 5, "RangeField could not be added"
+    Set CurrentForm = form
+    Set CurrentRange = range
+End Sub

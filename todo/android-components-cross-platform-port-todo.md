@@ -165,7 +165,7 @@ För varje komponent:
 - [x] `AddRangeField(name, label)` / `AddSlider(name, label)` type mapping.
 - [x] `AddSlider(name, label)` med `Value` och validerad `Step`.
 - [x] Minimum, maximum, step, initialt clampat värde och change event täcks av source probe.
-- [ ] Keyboard/touch, tick/snap, focus och accessibility.
+- [>] Server-web now renders configured `Step`; a focused runtime fixture verifies `step="0.25"`. Desktop/Android native sliders apply tick/snap. Headless keyboard interaction and screen-reader announcements remain to verify.
 - [x] Cross-platform runtime-regression; Android sample/regression finns och
   desktop/Browser-WASM renderar Slider/RangeField.
 

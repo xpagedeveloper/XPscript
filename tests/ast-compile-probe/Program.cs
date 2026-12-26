@@ -70,6 +70,36 @@ if (args.Contains("--ui-decimal-web-contract-only"))
     Console.WriteLine("AST_UI_DECIMAL_CURRENCY_WEB_INPUTMODE_OK");
     return;
 }
+if (args.Contains("--ui-range-step-web-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var fixturePath = Path.Combine(probeRoot!.FullName, "ui-range-step.xps");
+    var outputPath = Path.Combine(Path.GetTempPath(), "xps-ui-range-step-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(outputPath);
+    try
+    {
+        var generatedRangeSource = await AstCompiler.GenerateSourceAsync(fixturePath, outputPath, RuntimeInformation.RuntimeIdentifier);
+        await RunRoslynCompiler.CompileAsync(generatedRangeSource, outputPath, true);
+        var assembly = Assembly.LoadFile(Path.Combine(outputPath, "Generated.dll"));
+        var rangeProgram = assembly.GetType("Program") ?? throw new InvalidOperationException("UI range step fixture Program type missing.");
+        rangeProgram.GetMethod("Main")!.Invoke(null, null);
+        var form = rangeProgram.GetField("CurrentForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException("UI range step form was not created.");
+        var range = rangeProgram.GetField("CurrentRange", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException("UI range component was not created.");
+        if (Convert.ToDouble(range.GetType().GetProperty("Step")!.GetValue(range), System.Globalization.CultureInfo.InvariantCulture) != 0.25 ||
+            Convert.ToDouble(range.GetType().GetProperty("Value")!.GetValue(range), System.Globalization.CultureInfo.InvariantCulture) != 0.75)
+            throw new InvalidOperationException("UI RangeField did not retain its snapped value and step.");
+        var render = form.GetType().GetMethod("RenderWebForm", BindingFlags.NonPublic | BindingFlags.Instance, null, Type.EmptyTypes, null)!;
+        var html = render.Invoke(form, null)?.ToString() ?? string.Empty;
+        if (!html.Contains("type=\"range\" step=\"0.25\"", StringComparison.Ordinal) || html.Contains("type=\"range\" step=\"any\"", StringComparison.Ordinal))
+            throw new InvalidOperationException("Server-web RangeField did not render its configured snap step.");
+        Console.WriteLine("AST_UI_RANGEFIELD_WEB_STEP_OK");
+    }
+    finally { try { Directory.Delete(outputPath, true); } catch { } }
+    return;
+}
 if (args.Contains("--ui-icon-server-render-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
