@@ -234,6 +234,9 @@ För varje komponent:
 - [x] `AddCard(name[, label])`.
 - [x] `AddPanel(name[, label])`.
 - [x] Android nested panel/scroll children and nested grids attach by parent ID; grid attach order is covered by source probe.
+- [x] Generated Android grids parented to Card, Panel or ScrollView now attach
+  to the corresponding component content instead of the form root; covered by
+  the Runtime FullTest Android component source probe.
 - [ ] Runtime composition and nested-grid layout still need device verification; cross-platform parity remains open.
 - [ ] Padding, border, background, theme, visibility/enabled och responsive layout.
 

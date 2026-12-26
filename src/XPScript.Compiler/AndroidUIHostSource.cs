@@ -1002,7 +1002,9 @@ public static class AndroidFormHost
                     if (grid is null) continue;
                     var gridTabName = gridDefinition.TryGetProperty("tabName", out var gridTabValue) ? gridTabValue.GetString() ?? string.Empty : string.Empty;
                     var gridParentId = gridDefinition.TryGetProperty("parentId", out var gridParentValue) ? gridParentValue.GetString() ?? string.Empty : string.Empty;
-                    if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))
+                    if (gridParentId.Length > 0 && componentPanels.TryGetValue(gridParentId, out var parentComponentPanel))
+                        parentComponentPanel.Children.Add(grid);
+                    else if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))
                     {
                         var parentColumns = gridColumnCounts.GetValueOrDefault(gridParentId, 1);
                         var row = gridDefinition.TryGetProperty("layoutRow", out var nestedRowValue) && nestedRowValue.TryGetInt32(out var configuredNestedRow) ? Math.Max(0, configuredNestedRow - 1) : parentComponentGrid.RowDefinitions.Count;

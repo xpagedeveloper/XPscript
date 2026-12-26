@@ -250,9 +250,11 @@ if (args.Contains("--android-component-events-source-only"))
     var gridColumnCountUse = gridRegistrationStart < 0 ? -1 : androidHost.IndexOf("gridColumnCounts[gridId] = gridColumns;", gridRegistrationStart, StringComparison.Ordinal);
     var nestedGridPositionStart = gridAttachmentStart < 0 ? -1 : androidHost.IndexOf("var parentColumns = gridColumnCounts.GetValueOrDefault(gridParentId, 1);", gridAttachmentStart, StringComparison.Ordinal);
     var nestedGridAttach = gridAttachmentStart < 0 ? -1 : androidHost.IndexOf("parentComponentGrid.Children.Add(grid);", gridAttachmentStart, StringComparison.Ordinal);
+    var panelGridAttach = gridAttachmentStart < 0 ? -1 : androidHost.IndexOf("parentComponentPanel.Children.Add(grid);", gridAttachmentStart, StringComparison.Ordinal);
+    var parentGridBranch = gridAttachmentStart < 0 ? -1 : androidHost.IndexOf("else if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))", gridAttachmentStart, StringComparison.Ordinal);
     if (gridRegistrationStart < 0 || gridAttachmentStart <= gridRegistrationStart || gridFieldStart <= gridAttachmentStart ||
         gridColumnCountDeclaration < gridRegistrationStart || gridColumnCountUse <= gridColumnCountDeclaration ||
-        nestedGridPositionStart <= gridAttachmentStart || nestedGridAttach <= nestedGridPositionStart ||
+        nestedGridPositionStart <= gridAttachmentStart || nestedGridAttach <= nestedGridPositionStart || panelGridAttach <= gridAttachmentStart || parentGridBranch <= panelGridAttach ||
         !androidHost.Contains("var grid = gridId.Length > 0 && componentGrids.TryGetValue(gridId, out var registeredGrid) ? registeredGrid : null;", StringComparison.Ordinal) ||
         !androidHost.Contains("if (gridParentId.Length > 0 && componentGrids.TryGetValue(gridParentId, out var parentComponentGrid))", StringComparison.Ordinal) ||
         !androidHost.Contains("while (parentComponentGrid.RowDefinitions.Count < row + rowSpan) parentComponentGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));", StringComparison.Ordinal) ||
