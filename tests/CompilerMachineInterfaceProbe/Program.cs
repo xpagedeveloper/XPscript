@@ -266,6 +266,13 @@ Require(minLengthSymbol is not null && minLengthSymbol.Kind == "property" && str
     "UIComponent.MinLength property definition");
 Require(CompilerSymbolCatalog.Find("UIComponent.SetLength") is null,
     "retired UIComponent.SetLength method is absent");
+var setFilesSymbol = CompilerSymbolCatalog.Find("UIFile.SetFiles");
+Require(setFilesSymbol is not null && setFilesSymbol.Kind == "method" && setFilesSymbol.ReturnType is null,
+    "UIFile.SetFiles method definition");
+Require(setFilesSymbol!.Parameters.SequenceEqual([new CompilerSymbolParameter("files", "Variant")]),
+    "UIFile.SetFiles parameter definition");
+Require(setFilesSymbol.DocumentationId == "api.UIFile.SetFiles" && CompilerDocumentationCatalog.Find(setFilesSymbol.DocumentationId) is not null,
+    "UIFile.SetFiles documentation id resolves");
 foreach (var choiceType in new[] { "UIComboBox", "UIListBox", "UIMultiListBox", "UIRadioButton", "UICheckBoxGroup", "UIMultiSelect", "UIAutoComplete", "UILookup" })
 {
     Require(CompilerSymbolCatalog.Find(choiceType + ".GetOptionsList")?.Kind == "method", $"{choiceType}.GetOptionsList symbol definition");

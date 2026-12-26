@@ -1,0 +1,60 @@
+Public FileFixtureSingleOk As Boolean
+Public FileFixtureMultipleOk As Boolean
+Public FileFixtureRejectsType As Boolean
+Public FileFixtureRejectsSize As Boolean
+
+Sub Main()
+    Dim form As New UIForm("File values")
+    Dim singleFile As New UIFile("single")
+    singleFile.Accept = ".txt,text/plain"
+    singleFile.MaxFileBytes = 3
+    If Not form.Add(singleFile) Then Error 5, "Single UIFile attach failed"
+    Dim one As New XPJsonObject()
+    one.Set("fileName", "note.txt")
+    one.Set("contentType", "text/plain")
+    one.Set("base64", "YWJj")
+    singleFile.SetFiles(Array(one))
+    Dim stored As XPJsonObject
+    Set stored = singleFile.SelectedValue
+    FileFixtureSingleOk = stored.Get("fileName") = "note.txt" And stored.Get("contentType") = "text/plain" And stored.Get("length") = 3 And stored.Get("base64") = "YWJj"
+    If Not FileFixtureSingleOk Then Error 5, "Single file metadata or decoded length was not stored"
+
+    Dim many As New UIFile("many")
+    many.Multiple = True
+    many.MaxFileBytes = 3
+    Call form.Add(many)
+    Dim second As New XPJsonObject()
+    second.Set("fileName", "two.bin")
+    second.Set("contentType", "application/octet-stream")
+    second.Set("base64", "eHg=")
+    many.SetFiles(Array(one, second))
+    Dim storedMany As XPJsonArray
+    Set storedMany = many.SelectedValue
+    FileFixtureMultipleOk = storedMany.Count = 2 And storedMany.Get(1).Get("fileName") = "two.bin" And storedMany.Get(1).Get("length") = 2
+    If Not FileFixtureMultipleOk Then Error 5, "Multiple file values were not stored as file objects"
+
+    On Error GoTo rejectedType
+    singleFile.SetFiles(Array(second))
+    Error 5, "UIFile accepted a file outside Accept"
+rejectedType:
+    FileFixtureRejectsType = Err = 5
+    Resume afterType
+afterType:
+    On Error GoTo rejectedSize
+    singleFile.SetFiles(Array(NewFile("large.txt", "text/plain", "YWJjZA==")))
+    Error 5, "UIFile accepted a file above MaxFileBytes"
+rejectedSize:
+    FileFixtureRejectsSize = Err = 5
+    Resume afterSize
+afterSize:
+    If Not FileFixtureRejectsType Or Not FileFixtureRejectsSize Then Error 5, "UIFile validation rejection fixture failed"
+    Print "AST_UIFILE_SET_FILES_OK"
+End Sub
+
+Function NewFile(fileName As String, contentType As String, base64 As String) As XPJsonObject
+    Dim value As New XPJsonObject()
+    value.Set("fileName", fileName)
+    value.Set("contentType", contentType)
+    value.Set("base64", base64)
+    Set NewFile = value
+End Function

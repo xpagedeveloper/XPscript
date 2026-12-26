@@ -41,6 +41,13 @@
 | `UIComboBox` / `UIListBox` / `UIMultiListBox` / `UIRadioButton` / `UICheckBoxGroup` / `UIMultiSelect` selection API | `choice.Values = values`; `choice.SetSelectedValues(values)` | Single value or XPscript/XPJson array, according to selection mode. | `Values` aliases `SelectedValues`; assignment normalizes labels to stored values and synchronizes form JSON data. | [ui-component-construct-add.xps](../samples/ui-component-construct-add.xps) |
 | `SetOptions` / `AddOption` / `GetOptionsList` / `GetOptionsJson` / `ClearOptions` | `choice.SetOptions(values)`; `choice.AddOption(text, value)` | String array/list, XPJsonArray, or option objects. | Replaces, adds, lists, serializes, or clears choices and selection state. | [ui-form-listboxes.xps](../samples/ui-form-listboxes.xps) |
 
+## UIFile
+
+| Member | Syntax | Parameters | Description | Example |
+|---|---|---|---|---|
+| `UIFile.Accept` / `MaxFileBytes` / `Multiple` | `file.Accept = ".pdf"`; `file.MaxFileBytes = 1048576`; `file.Multiple = True` | Accepted MIME types/extensions, byte limit, and multiple-selection flag. | Constrains file selection. File content is stored as Base64 JSON data, not a local path. | [ui-file-set-files.xps](../tests/ast-compile-probe/ui-file-set-files.xps) |
+| `UIFile.SetFiles` | `file.SetFiles(files)` | XPscript array or XPJsonArray of `{fileName, contentType, base64}` objects. | Validates and stores uploaded file data; computes `length` from decoded bytes. | [ui-file-set-files.xps](../tests/ast-compile-probe/ui-file-set-files.xps) |
+
 ## Notes DXL import and result logs
 
 | Member | Syntax | Parameters | Description | Example |

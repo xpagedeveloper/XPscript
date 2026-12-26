@@ -51,6 +51,12 @@ Assign an XPImage object to `UIImage.Source` to use an in-memory image; the
 component stores a PNG snapshot. File paths and supported media URLs remain
 valid string values for `UIImage.Source`.
 
+`UIFile.SetFiles(files)` accepts an XPscript array or `XPJsonArray` of objects
+with `fileName`, `contentType` and `base64`. The component validates the
+decoded byte length against `MaxFileBytes`, and validates `Accept` and
+`Multiple`; it stores `length` from the decoded bytes. `SelectedValue` is one
+file object when `Multiple = False` and an array when `Multiple = True`.
+
 `UIListView` is supported by strict AST as a component attached to a UIForm.
 Use `list.BindData(rows)` or assign the array to
 `list.Data`; both reset selection. Add columns with `AddColumn(name, label)`,

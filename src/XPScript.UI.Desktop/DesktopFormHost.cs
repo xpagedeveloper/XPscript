@@ -568,10 +568,34 @@ public static class DesktopFormHost
                             var path = DesktopDialogHost.ShowOpenFileDialog(JsonSerializer.Serialize(new
                             {
                                 title = sourceField.Label.Length == 0 ? (isImage ? "Choose image" : "Choose file") : sourceField.Label,
-                                filter = isImage ? "Images|*.png;*.jpg;*.jpeg;*.webp" : "All files|*.*"
+                                filter = isImage ? "Images|*.png;*.jpg;*.jpeg;*.webp" : string.IsNullOrWhiteSpace(sourceField.Accept) ? "All files|*.*" : "Accepted files|" + string.Join(';', sourceField.Accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(value => value.StartsWith('.')).Select(value => "*" + value))
                             }));
-                            fileButton.Tag = path;
-                            fileButton.Content = path.Length == 0 ? (isImage ? "Choose image" : "Choose file") : path;
+                            if (path.Length == 0) return;
+                            if (sourceField.Type == "FileField")
+                            {
+                                var info = new FileInfo(path);
+                                if (info.Length > sourceField.MaxFileBytes)
+                                {
+                                    fileButton.Content = $"File exceeds {sourceField.MaxFileBytes} bytes";
+                                    return;
+                                }
+                                var bytes = File.ReadAllBytes(path);
+                                var contentType = Path.GetExtension(path).ToLowerInvariant() switch
+                                {
+                                    ".txt" => "text/plain", ".pdf" => "application/pdf", ".json" => "application/json",
+                                    ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif",
+                                    ".webp" => "image/webp", ".csv" => "text/csv", ".xml" => "application/xml",
+                                    _ => "application/octet-stream"
+                                };
+                                var fileValue = JsonSerializer.SerializeToElement(new { fileName = Path.GetFileName(path), contentType, length = bytes.LongLength, base64 = Convert.ToBase64String(bytes) });
+                                fileButton.Tag = fileValue;
+                                fileButton.Content = Path.GetFileName(path);
+                            }
+                            else
+                            {
+                                fileButton.Tag = path;
+                                fileButton.Content = path;
+                            }
                             TriggerEvent(eventKind + sourceField.Name, sourceField, fileButton);
                         };
                         break;
@@ -1257,6 +1281,7 @@ public static class DesktopFormHost
         if (editor is TimePicker timePicker) return JsonSerializer.SerializeToElement(timePicker.SelectedTime?.ToString("hh\\:mm\\:ss", CultureInfo.InvariantCulture) ?? string.Empty);
         if (editor is DesktopDateTimeFieldEditor dateTimeEditor) return JsonSerializer.SerializeToElement(ReadEditorText(field, dateTimeEditor));
         if (editor is DesktopMonthFieldEditor monthEditor) return JsonSerializer.SerializeToElement(ReadEditorText(field, monthEditor));
+        if (editor is Button fileButton && field.Type == "FileField" && fileButton.Tag is JsonElement fileValue) return fileValue;
         if (editor is Button button && field.Type is "CameraPreview" or "FileField") return JsonSerializer.SerializeToElement(button.Tag?.ToString() ?? string.Empty);
         if (editor is ComboBox comboBox) return JsonSerializer.SerializeToElement(comboBox.IsEditable && comboBox.SelectedItem is not DesktopFormOption ? comboBox.Text ?? string.Empty : (comboBox.SelectedItem as DesktopFormOption)?.Value ?? string.Empty);
         if (editor is ListBox listBox)

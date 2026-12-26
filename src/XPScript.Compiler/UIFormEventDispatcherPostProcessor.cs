@@ -312,6 +312,20 @@ internal sealed class UIFormEventDispatcherPostProcessor
         {
             var field = _fields.FirstOrDefault(candidate => candidate.Name.Equals(property.Name, StringComparison.OrdinalIgnoreCase));
             if (field is null || field.Type is "Separator" or "Spacer") continue;
+            if (field.Type == "FileField")
+            {
+                if (property.Value.ValueKind == System.Text.Json.JsonValueKind.Null)
+                {
+                    ApplySubmittedValue(field, string.Empty);
+                    continue;
+                }
+                if (property.Value.ValueKind is not (System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array))
+                    throw new XPScriptRuntimeException(13, $"UIFile field '{field.Name}' submitted an unsupported file value type.");
+                var fileDocument = XPScriptNativeJson.Parse(property.Value.GetRawText());
+                var fileValue = fileDocument.Root.AsObject() as object ?? fileDocument.Root.AsArray();
+                SetFieldValue(field.Name, fileValue);
+                continue;
+            }
             if (field.Type == "MultiListBox")
             {
                 if (property.Value.ValueKind == System.Text.Json.JsonValueKind.Null)

@@ -146,6 +146,7 @@ internal static class AstUiFormSupport
         .Append(new AstNativeObjectSurface.Member("UIFile", "Accept", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIFile", "MaxFileBytes", "long", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIFile", "Multiple", "bool", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIFile", "SetFiles", "void", ["object?"], ["files"], false, false, false))
         .Append(new AstNativeObjectSurface.Member("UILookup", "Source", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIAutoComplete", "Source", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UILookup", "ValueMember", "string", [], [], false, true, true))

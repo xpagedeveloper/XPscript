@@ -179,6 +179,7 @@ internal static class XPScriptUIDesktopAdapter
             {
                 name = field.Name, id = field.Id, label = field.Label, type = field.Type, parentId = field.Parent?.Id ?? string.Empty, siblingIndex = field.SiblingIndex, required = field.Required, enabled = field.Enabled && IsEnabledByAncestors(field), ownEnabled = field.Enabled, ownVisible = field.Visible, layoutRow = field.LayoutRow, layoutColumn = field.LayoutColumn, columnSpan = field.ColumnSpan, rowSpan = field.RowSpan,
                 placeholder = field.Placeholder, tooltip = field.Tooltip, imageSource = field.ImageSource, imageAltText = field.ImageAltText, imageCertificateValidation = field.ImageCertificateValidation,
+                accept = field.Type == "FileField" ? field.Accept : string.Empty, maxFileBytes = field.Type == "FileField" ? field.MaxFileBytes : 0L, multiple = field.Type == "FileField" && field.Multiple,
                 visible = field.Visible && IsVisibleByAncestors(field),
                 accessibleName = field.AccessibleName,
                 accessibleDescription = field.AccessibleDescription,

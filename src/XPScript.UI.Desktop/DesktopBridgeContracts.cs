@@ -53,6 +53,9 @@ public sealed record DesktopFormField(
     public double? FontSize { get; init; }
     public string Placeholder { get; init; } = string.Empty;
     public string Tooltip { get; init; } = string.Empty;
+    public string Accept { get; init; } = string.Empty;
+    public long MaxFileBytes { get; init; } = 8L * 1024 * 1024;
+    public bool Multiple { get; init; }
     public bool Password { get; init; }
     public IReadOnlyList<string> ListViewColumns { get; init; } = Array.Empty<string>();
     public IReadOnlyList<JsonElement> ListViewRows { get; init; } = Array.Empty<JsonElement>();

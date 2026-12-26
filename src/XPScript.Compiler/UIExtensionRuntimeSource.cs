@@ -409,6 +409,59 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
         MaxFileBytes = XPScriptRuntime.CLng(maxBytes);
         Multiple = Convert.ToBoolean(multiple, System.Globalization.CultureInfo.CurrentCulture);
     }
+    public void SetFiles(object? files)
+    {
+        EnsureFileField();
+        var source = files switch
+        {
+            XPScriptJsonArray array => Enumerable.Range(0, array.Count).Select(index => array.Get(index)).ToArray(),
+            System.Collections.IEnumerable sequence when files is not string => sequence.Cast<object?>().ToArray(),
+            _ => [files]
+        };
+        if (source.Length == 1 && (source[0] is null || source[0] is string text && text.Length == 0)) source = [];
+        if (source.Length > (Multiple ? 64 : 1))
+            throw new XPScriptRuntimeException(5, "UIFile accepts at most 64 files when Multiple is enabled and one file otherwise.");
+        var result = XPScriptNativeJson.CreateArray();
+        foreach (var item in source)
+        {
+            if (item is not XPScriptJsonObject file)
+                throw new XPScriptRuntimeException(13, "UIFile.SetFiles requires objects with fileName, contentType and base64 properties.");
+            var fileName = XPScriptRuntime.CStr(file.Get("fileName")).Trim();
+            var contentType = XPScriptRuntime.CStr(file.Get("contentType")).Trim();
+            var base64 = XPScriptRuntime.CStr(file.Get("base64"));
+            if (fileName.Length == 0 || fileName.Length > 255 || fileName.Any(char.IsControl) || fileName.Contains('/') || fileName.Contains('\\'))
+                throw new XPScriptRuntimeException(5, "UIFile fileName must be a plain file name up to 255 characters.");
+            byte[] bytes;
+            try { bytes = Convert.FromBase64String(base64); }
+            catch (FormatException) { throw new XPScriptRuntimeException(5, "UIFile base64 content is invalid."); }
+            if (bytes.LongLength > MaxFileBytes)
+                throw new XPScriptRuntimeException(5, $"UIFile '{fileName}' exceeds the configured {MaxFileBytes} byte limit.");
+            if (!AcceptsFile(fileName, contentType))
+                throw new XPScriptRuntimeException(5, $"UIFile '{fileName}' does not match the configured Accept types.");
+            var target = result.AppendObject();
+            target.Set("fileName", fileName);
+            target.Set("contentType", contentType);
+            target.Set("length", bytes.LongLength);
+            target.Set("base64", base64);
+        }
+        if (result.Count == 0)
+            OwnerOrThrow().SetFieldValue(Name, string.Empty);
+        else if (!Multiple && result.Count == 1)
+            OwnerOrThrow().SetFieldValue(Name, result.Get(0));
+        else
+            OwnerOrThrow().SetFieldValue(Name, result);
+    }
+    private bool AcceptsFile(string fileName, string contentType)
+    {
+        if (_accept.Length == 0) return true;
+        foreach (var raw in _accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (raw.Length > 0 && raw[0] == '.' && fileName.EndsWith(raw, StringComparison.OrdinalIgnoreCase)) return true;
+            if (raw.EndsWith("/*", StringComparison.Ordinal) && contentType.StartsWith(raw[..^1], StringComparison.OrdinalIgnoreCase)) return true;
+            if (contentType.Equals(raw, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
     private void EnsureFileField()
     {
         if (_controlType != "FileField") throw new XPScriptRuntimeException(5, "File options are only supported for UIFile components.");
@@ -2270,6 +2323,20 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
             foreach (var item in selected) jsonValues.Add(item);
             _data.Set(fieldName, jsonValues);
             return;
+        }
+        if (field.Type == "FileField")
+        {
+            if (value is XPScriptJsonObject or XPScriptJsonArray)
+            {
+                _data.Set(fieldName, value);
+                return;
+            }
+            if (isEmptyText)
+            {
+                _data.Set(fieldName, string.Empty);
+                return;
+            }
+            throw new XPScriptRuntimeException(13, "UIFile value must be a file object or an array of file objects.");
         }
         _data.Set(fieldName, value ?? string.Empty);
         if (field.Type is "DateField" or "TimeField" or "DateTimeField" or "MonthField")

@@ -1178,6 +1178,8 @@ if (Should-RunRuntimeSection 'objects') {
   if ($uiChoiceComponents.Output -notmatch 'COUNTRY=SE' -or $uiChoiceComponents.Output -notmatch 'FIELD_COUNT=2') { throw "UI component-owned choice options regression failed (samples/ui-form-password-select.xps).`n$($uiChoiceComponents.Output)" }
   $uiFileComponent = Run-Xps ./samples/ui-form-additional-fields.xps ui-form-file-component
   if ($uiFileComponent.Output -notmatch 'UIFORM_ADDITIONAL_FIELDS=OK') { throw "UIFile component options regression failed (samples/ui-form-additional-fields.xps).`n$($uiFileComponent.Output)" }
+  $uiFileSetFiles = Run-Xps ./tests/ast-compile-probe/ui-file-set-files.xps ui-file-set-files
+  if ($uiFileSetFiles.Output -notmatch 'AST_UIFILE_SET_FILES_OK') { throw "UIFile SetFiles JSON, size or option validation regression failed (tests/ast-compile-probe/ui-file-set-files.xps).`n$($uiFileSetFiles.Output)" }
   $uiLookupComponents = Run-Xps ./samples/ui-form-lookup-fields.xps ui-form-lookup-components
   if ($uiLookupComponents.Output -notmatch 'UIFORM_LOOKUP_FIELDS=OK') { throw "UILookup/UIAutoComplete component source and members regression failed (samples/ui-form-lookup-fields.xps).`n$($uiLookupComponents.Output)" }
   $uiComponentEventOutput = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--ui-component-events-only') $compileTimeoutMilliseconds 'UI component event dispatch probe'

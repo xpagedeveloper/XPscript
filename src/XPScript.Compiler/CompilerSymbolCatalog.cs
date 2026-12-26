@@ -56,6 +56,7 @@ public static class CompilerSymbolCatalog
             Define("UIFile.MaxFileBytes", "property", "UIFile.MaxFileBytes As Long", [], "Long", "api.UIFile.MaxFileBytes"),
             Define("UIFile.Multiple", "property", "UIFile.Multiple As Boolean", [], "Boolean", "api.UIFile.Multiple"),
             Define("UIFile.SetFileOptions", "method", "UIFile.SetFileOptions(accept As Variant, maxBytes As Variant, multiple As Variant)", [new("accept", "Variant"), new("maxBytes", "Variant"), new("multiple", "Variant")], null, "api.UIFile.SetFileOptions"),
+            Define("UIFile.SetFiles", "method", "UIFile.SetFiles(files As Variant)", [new("files", "Variant")], null, "api.UIFile.SetFiles"),
             Define("UILookup.Source", "property", "UILookup.Source As String", [], "String", "api.UILookup.Source"),
             Define("UILookup.ValueMember", "property", "UILookup.ValueMember As String", [], "String", "api.UILookup.ValueMember"),
             Define("UILookup.LabelMember", "property", "UILookup.LabelMember As String", [], "String", "api.UILookup.LabelMember"),
