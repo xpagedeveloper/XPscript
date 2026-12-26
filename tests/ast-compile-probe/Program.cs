@@ -517,14 +517,21 @@ if (args.Contains("--android-component-events-source-only"))
         "Text = failureText, TextWrapping = TextWrapping.Wrap",
         "container.MinHeight = 96;",
         "private static async Task LoadAndroidImageAsync(",
+        "CancellationTokenSource? activeLoad = null;",
+        "async Task LoadAsync(CancellationToken cancellationToken)",
+        "container.AttachedToVisualTree += (_, _) => StartLoad();",
+        "Interlocked.Exchange(ref activeLoad, null)?.Cancel();",
+        "ReadAndroidImageBytesAsync(source, certificateValidation, cancellationToken)",
+        "ReadAndroidImageStreamAsync(remoteStream, cancellationToken)",
+        "source.ReadAsync(chunk, cancellationToken)",
         "_ = LoadAndroidImageAsync(container, image, bootImage, \"Strict\", string.Empty);",
         "_ = LoadAndroidImageAsync(container, image, imageSource, \"Strict\", label);",
-        "var bytes = await ReadAndroidImageBytesAsync(source, certificateValidation).ConfigureAwait(false);",
+        "var bytes = await ReadAndroidImageBytesAsync(source, certificateValidation, cancellationToken).ConfigureAwait(false);",
         "await Dispatcher.UIThread.InvokeAsync(() =>",
-        "using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);",
-        "return await ReadAndroidImageStreamAsync(remoteStream).ConfigureAwait(false);",
+        "using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);",
+        "return await ReadAndroidImageStreamAsync(remoteStream, cancellationToken).ConfigureAwait(false);",
         "if (buffer.Length + count > MaximumAndroidImageBytes)",
-        "private static async Task<byte[]> ReadAndroidImageStreamAsync(Stream source)"
+        "private static async Task<byte[]> ReadAndroidImageStreamAsync(Stream source, CancellationToken cancellationToken = default)"
     })
         if (!androidHost.Contains(androidImageFailureContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android image failure fallback is missing: " + androidImageFailureContract);

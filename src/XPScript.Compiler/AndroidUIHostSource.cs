@@ -2329,33 +2329,76 @@ public static class AndroidFormHost
 
     private static async Task LoadAndroidImageAsync(Border container, Avalonia.Controls.Image image, string source, string certificateValidation, string altText)
     {
-        try
+        CancellationTokenSource? activeLoad = null;
+        var started = 0;
+        async Task LoadAsync(CancellationToken cancellationToken)
         {
-            var bytes = await ReadAndroidImageBytesAsync(source, certificateValidation).ConfigureAwait(false);
-            using var stream = new MemoryStream(bytes, writable: false);
-            var bitmap = new Bitmap(stream);
-            await Dispatcher.UIThread.InvokeAsync(() =>
+            try
             {
-                image.Source = bitmap;
-                container.Child = image;
-            });
+                var bytes = await ReadAndroidImageBytesAsync(source, certificateValidation, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                using var stream = new MemoryStream(bytes, writable: false);
+                var bitmap = new Bitmap(stream);
+                try
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        image.Source = bitmap;
+                        container.Child = image;
+                    });
+                }
+                catch
+                {
+                    bitmap.Dispose();
+                    throw;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+            catch (Exception exception)
+            {
+                if (cancellationToken.IsCancellationRequested) return;
+                Log.Error("XPScript", "UIForm image failed: " + exception.Message);
+                var failureText = string.IsNullOrWhiteSpace(altText) ? "Image unavailable." : altText + " (image unavailable)";
+                try
+                {
+                    await Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        AutomationProperties.SetName(container, failureText);
+                        container.Child = new TextBlock { Text = failureText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8) };
+                        container.MinHeight = 96;
+                        container.BorderThickness = new Thickness(1);
+                        container.BorderBrush = Brushes.Gray;
+                    });
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                }
+            }
         }
-        catch (Exception exception)
+
+        void StartLoad()
         {
-            Log.Error("XPScript", "UIForm image failed: " + exception.Message);
-            var failureText = string.IsNullOrWhiteSpace(altText) ? "Image unavailable." : altText + " (image unavailable)";
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                AutomationProperties.SetName(container, failureText);
-                container.Child = new TextBlock { Text = failureText, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8) };
-                container.MinHeight = 96;
-                container.BorderThickness = new Thickness(1);
-                container.BorderBrush = Brushes.Gray;
-            });
+            if (Interlocked.Exchange(ref started, 1) != 0) return;
+            var cancellation = new CancellationTokenSource();
+            Interlocked.Exchange(ref activeLoad, cancellation)?.Cancel();
+            _ = LoadAsync(cancellation.Token).ContinueWith(_ => cancellation.Dispose(), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
+
+        container.AttachedToVisualTree += (_, _) => StartLoad();
+        container.DetachedFromVisualTree += (_, _) =>
+        {
+            Interlocked.Exchange(ref started, 0);
+            Interlocked.Exchange(ref activeLoad, null)?.Cancel();
+        };
+        if (container.IsAttachedToVisualTree()) StartLoad();
     }
 
-    private static async Task<byte[]> ReadAndroidImageBytesAsync(string source, string certificateValidation)
+    private static async Task<byte[]> ReadAndroidImageBytesAsync(string source, string certificateValidation, CancellationToken cancellationToken = default)
     {
         var value = (source ?? string.Empty).Trim();
         if (value.Length == 0) throw new InvalidOperationException("UIForm image source is empty.");
@@ -2374,26 +2417,26 @@ public static class AndroidFormHost
         if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
         {
             using var http = CreateAndroidImageHttpClient(certificateValidation);
-            using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is long contentLength && contentLength > MaximumAndroidImageBytes)
                 throw new InvalidOperationException("UIForm image exceeds the 32 MiB limit.");
-            await using var remoteStream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
-            return await ReadAndroidImageStreamAsync(remoteStream).ConfigureAwait(false);
+            await using var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            return await ReadAndroidImageStreamAsync(remoteStream, cancellationToken).ConfigureAwait(false);
         }
 
         var path = ResolveAndroidImagePath(value);
         await using var localStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-        return await ReadAndroidImageStreamAsync(localStream).ConfigureAwait(false);
+        return await ReadAndroidImageStreamAsync(localStream, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<byte[]> ReadAndroidImageStreamAsync(Stream source)
+    private static async Task<byte[]> ReadAndroidImageStreamAsync(Stream source, CancellationToken cancellationToken = default)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[81920];
         while (true)
         {
-            var count = await source.ReadAsync(chunk).ConfigureAwait(false);
+            var count = await source.ReadAsync(chunk, cancellationToken).ConfigureAwait(false);
             if (count == 0) break;
             if (buffer.Length + count > MaximumAndroidImageBytes)
                 throw new InvalidOperationException("UIForm image exceeds the 32 MiB limit.");
