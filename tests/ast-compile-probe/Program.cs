@@ -346,6 +346,20 @@ if (args.Contains("--android-component-events-source-only"))
         if (!UIExtensionDesktopRuntimeSource.Code.Contains(desktopAccessibilityRequestContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Desktop UIForm request accessibility contract is missing: " + desktopAccessibilityRequestContract);
     Console.WriteLine("AST_UIFORM_ACCESSIBILITY_REQUEST_OPTIONS_OK");
+    foreach (var temporalRangeRequestContract in new[]
+    {
+        "dateMinimum = field.DateMinimum?.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture),",
+        "dateMaximum = field.DateMaximum?.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture),",
+        "timeMinimum = field.TimeMinimum?.ToString(\"HH:mm:ss\", System.Globalization.CultureInfo.InvariantCulture),",
+        "timeMaximum = field.TimeMaximum?.ToString(\"HH:mm:ss\", System.Globalization.CultureInfo.InvariantCulture),",
+        "dateTimeMinimum = field.DateTimeMinimum?.ToString(\"yyyy-MM-dd'T'HH:mm:ss\", System.Globalization.CultureInfo.InvariantCulture),",
+        "dateTimeMaximum = field.DateTimeMaximum?.ToString(\"yyyy-MM-dd'T'HH:mm:ss\", System.Globalization.CultureInfo.InvariantCulture),",
+        "monthMinimum = field.MonthMinimum?.ToString(\"yyyy-MM\", System.Globalization.CultureInfo.InvariantCulture),",
+        "monthMaximum = field.MonthMaximum?.ToString(\"yyyy-MM\", System.Globalization.CultureInfo.InvariantCulture),"
+    })
+        if (!UIExtensionDesktopRuntimeSource.Code.Contains(temporalRangeRequestContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Desktop UIForm request temporal range contract is missing: " + temporalRangeRequestContract);
+    Console.WriteLine("AST_UIFORM_TEMPORAL_RANGE_REQUEST_OK");
     foreach (var actionAccessibilityContract in new[]
     {
         "focusable = field.Focusable,",
@@ -362,6 +376,20 @@ if (args.Contains("--android-component-events-source-only"))
         if (!File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs")).Contains(actionAccessibilityContract, StringComparison.Ordinal))
             throw new InvalidOperationException("UIForm action accessibility state is missing: " + actionAccessibilityContract);
     Console.WriteLine("AST_UIFORM_ACTION_ACCESSIBILITY_STATE_OK");
+    foreach (var actionTemporalRangeContract in new[]
+    {
+        "dateMinimum = field.DateMinimum?.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture),",
+        "dateMaximum = field.DateMaximum?.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture),",
+        "timeMinimum = field.TimeMinimum?.ToString(\"HH:mm:ss\", System.Globalization.CultureInfo.InvariantCulture),",
+        "timeMaximum = field.TimeMaximum?.ToString(\"HH:mm:ss\", System.Globalization.CultureInfo.InvariantCulture),",
+        "dateTimeMinimum = field.DateTimeMinimum?.ToString(\"yyyy-MM-dd'T'HH:mm:ss\", System.Globalization.CultureInfo.InvariantCulture),",
+        "dateTimeMaximum = field.DateTimeMaximum?.ToString(\"yyyy-MM-dd'T'HH:mm:ss\", System.Globalization.CultureInfo.InvariantCulture),",
+        "monthMinimum = field.MonthMinimum?.ToString(\"yyyy-MM\", System.Globalization.CultureInfo.InvariantCulture),",
+        "monthMaximum = field.MonthMaximum?.ToString(\"yyyy-MM\", System.Globalization.CultureInfo.InvariantCulture),"
+    })
+        if (!File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs")).Contains(actionTemporalRangeContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("UIForm action temporal range state is missing: " + actionTemporalRangeContract);
+    Console.WriteLine("AST_UIFORM_ACTION_TEMPORAL_RANGE_STATE_OK");
     foreach (var androidReactiveAccessibilityContract in new[]
     {
         "if (field.TryGetProperty(\"accessibilityHidden\", out var accessibilityHiddenValue))",

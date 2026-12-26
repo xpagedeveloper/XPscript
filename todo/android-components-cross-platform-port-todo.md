@@ -143,6 +143,15 @@ För varje komponent:
 - [ ] Precision, invalid input, locale och typed JSON binding.
 - [ ] Locale, keyboard/input mode och binding.
 
+### Date / Time / DateTime ranges
+
+- [>] The desktop and reactive UIForm request paths now serialize date, time,
+  datetime and month bounds; the focused source probe covers all eight bounds.
+- [ ] Shared submit validation must enforce the same temporal bounds on desktop,
+  Android and web. The desktop host has local temporal checks, but the shared
+  event dispatcher does not yet reject out-of-range values consistently.
+- [ ] Picker-level min/max behavior where the platform control supports it.
+
 ### RangeField / Slider
 
 - [x] `AddRangeField(name, label)` / `AddSlider(name, label)` type mapping.
