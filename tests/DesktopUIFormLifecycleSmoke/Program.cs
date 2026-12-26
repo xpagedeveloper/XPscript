@@ -103,6 +103,11 @@ if (args.Contains("--headless-uiform-lifecycle-progress", StringComparer.Ordinal
     await RunHeadlessUIFormLifecycleProgressProbe();
     return;
 }
+if (args.Contains("--headless-uiform-lifecycle-media", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormLifecycleMediaProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -1002,6 +1007,41 @@ async Task RunHeadlessUIFormLifecycleProgressProbe()
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_PROGRESS_OK");
+}
+
+async Task RunHeadlessUIFormLifecycleMediaProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string instanceId = "headless-uiform-lifecycle-media";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-media","title":"Media","fields":[{"name":"sound","label":"Audio label","type":"Audio","source":"https://example.com/sound.mp3","onPlay":"HandlePlay","onPause":"HandlePause","onEnded":"HandleEnded","onError":"HandleError"},{"name":"movie","label":"Video label","type":"Video","source":"https://example.com/movie.mp4"}]}""";
+    DesktopApplicationHost.EnsureStarted();
+    DesktopFormLifecycleHost.Show(request, (_, _) => "{}");
+    Window? window = null;
+    for (var attempt = 0; attempt < 50 && window is null; attempt++)
+    {
+        await Task.Delay(20);
+        window = DesktopFormLifecycleHost.GetWindowForTests(instanceId);
+    }
+    if (window is null) throw new InvalidOperationException("Desktop modeless media window was not created.");
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var audio = DesktopWebViewHost.GetForTests(instanceId, "sound")
+            ?? throw new InvalidOperationException("Desktop modeless Audio did not create its media WebView.");
+        var video = DesktopWebViewHost.GetForTests(instanceId, "movie")
+            ?? throw new InvalidOperationException("Desktop modeless Video did not create its media WebView.");
+        if (!window.GetVisualDescendants().OfType<NativeWebView>().Contains(audio) || !window.GetVisualDescendants().OfType<NativeWebView>().Contains(video) || audio.MinHeight != 240 || video.MinHeight != 240)
+            throw new InvalidOperationException("Desktop modeless Audio/Video controls were not attached to the form.");
+        var resolve = typeof(DesktopMediaHost).GetMethod("ResolveMediaSource", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("Desktop media source resolver missing.");
+        var local = (string?)resolve.Invoke(null, [Path.Combine(Directory.GetCurrentDirectory(), "samples", "android-audio-api.xps")]);
+        var data = (string?)resolve.Invoke(null, ["data:audio/mpeg;base64,AA=="]);
+        var remote = (string?)resolve.Invoke(null, ["https://example.com/media.mp3"]);
+        if (local is null || !local.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || data != "data:audio/mpeg;base64,AA==" || remote != "https://example.com/media.mp3")
+            throw new InvalidOperationException("Desktop media source resolver did not preserve local, data and HTTPS source forms.");
+        window.Close();
+    });
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_MEDIA_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()

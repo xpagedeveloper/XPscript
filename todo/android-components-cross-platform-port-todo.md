@@ -353,6 +353,10 @@ För varje komponent:
   a later attach starts a fresh load. Covered by the Runtime FullTest source
   probe.
 - [ ] Broader decode errors och read-only packaged assets.
+- [>] Desktop modeless Audio/Video now use the shared media controls and handle
+  local, data and HTTP(S) source forms with path traversal/symlink checks;
+  covered by `DESKTOP_UIFORM_LIFECYCLE_MEDIA_OK`. Native playback and media
+  callback runtime behavior remain to be verified on supported desktops.
 
 ### Audio
 

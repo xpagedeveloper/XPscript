@@ -350,6 +350,21 @@ public static class DesktopFormLifecycleHost
         ApplyPosition(window, root);
         Windows[instanceId] = window;
         close.Click += (_, _) => window.Close();
+        if (eventCallback is not null)
+        {
+            foreach (var field in fields.Where(field => Read(field, "type", string.Empty) is "Audio" or "Video"))
+            {
+                var name = Read(field, "name", string.Empty);
+                if (!editors.TryGetValue(name, out var editor) || editor is not NativeWebView mediaView) continue;
+                mediaView.WebMessageReceived += (_, args) =>
+                {
+                    if (DesktopMediaHost.TryReadEvent(args.Body, name, out var eventName, out var eventValue))
+                    {
+                        try { _ = eventCallback(eventName + ":" + name, eventValue); } catch { }
+                    }
+                };
+            }
+        }
         window.Closed += (_, _) =>
         {
             Windows.TryRemove(instanceId, out _);
@@ -451,6 +466,12 @@ public static class DesktopFormLifecycleHost
         }
         if (type.Equals("WebView", StringComparison.OrdinalIgnoreCase)) return DesktopWebViewHost.Create(instanceId, name, Read(field, "webViewSource", "about:blank"), Read(field, "webViewHtml", string.Empty), Read(field, "webViewUserAgent", string.Empty), Read(field, "webViewBackground", string.Empty));
         if (type.Equals("Image", StringComparison.OrdinalIgnoreCase)) return DesktopImageHost.Create(Read(field, "imageSource", value), Read(field, "imageAltText", label));
+        if (type.Equals("Audio", StringComparison.OrdinalIgnoreCase) || type.Equals("Video", StringComparison.OrdinalIgnoreCase))
+        {
+            var source = Read(field, "source", value);
+            var media = new DesktopFormField(name, label, type, false, value, null, null, null, null, Array.Empty<DesktopFormOption>()) { Source = source };
+            return DesktopMediaHost.Create(instanceId, media);
+        }
         if (type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase))
             return new CheckBox { Content = label, IsChecked = value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1", IsEnabled = enabled };
         if (type.Equals("ColorField", StringComparison.OrdinalIgnoreCase))

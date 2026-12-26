@@ -58,7 +58,29 @@ internal static class DesktopMediaHost
 
     internal static NativeWebView Create(string instanceId, DesktopFormField field)
     {
-        var html = BuildHtmlWithSource(field.Type, DesktopImageHost.ToWebSource(field.Source), field.Label, field.Name);
+        var source = ResolveMediaSource(field.Source);
+        var html = BuildHtmlWithSource(field.Type, source, field.Label, field.Name);
         return DesktopWebViewHost.Create(instanceId, field.Name, "about:blank", html, string.Empty, string.Empty);
+    }
+
+    private static string ResolveMediaSource(string source)
+    {
+        var value = (source ?? string.Empty).Trim();
+        if (value.Length == 0) throw new InvalidOperationException("UIForm media source is empty.");
+        if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https") return uri.AbsoluteUri;
+        if (Uri.TryCreate(value, UriKind.Absolute, out uri) && uri.Scheme == "data" &&
+            (uri.AbsolutePath.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) || uri.AbsolutePath.StartsWith("video/", StringComparison.OrdinalIgnoreCase))) return value;
+        var path = value.StartsWith("assets/", StringComparison.OrdinalIgnoreCase) ? value : value;
+        if (!Path.IsPathRooted(path))
+        {
+            if (path.Contains("..", StringComparison.Ordinal)) throw new InvalidOperationException("UIForm media relative path may not contain '..'.");
+            path = Path.Combine(AppContext.BaseDirectory, path.Replace('/', Path.DirectorySeparatorChar));
+        }
+        path = Path.GetFullPath(path);
+        var info = new FileInfo(path);
+        if (!info.Exists) throw new FileNotFoundException("UIForm media asset was not found.", path);
+        if (info.LinkTarget is not null || (info.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidOperationException("UIForm media assets may not resolve through symbolic links or reparse points.");
+        return new Uri(path).AbsoluteUri;
     }
 }
