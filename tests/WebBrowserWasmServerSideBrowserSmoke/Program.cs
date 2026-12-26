@@ -13,6 +13,7 @@ var readOnlyOnly = args.Contains("--readonly-only", StringComparer.OrdinalIgnore
 var searchOnly = args.Contains("--search-only", StringComparer.OrdinalIgnoreCase);
 var gridOnly = args.Contains("--grid-only", StringComparer.OrdinalIgnoreCase);
 var carouselOnly = args.Contains("--carousel-only", StringComparer.OrdinalIgnoreCase);
+var accessibilityOnly = args.Contains("--accessibility-only", StringComparer.OrdinalIgnoreCase);
 try
 {
     Environment.SetEnvironmentVariable("XPSCRIPT_WEB_CONSOLE_ERRORS", "1");
@@ -459,6 +460,24 @@ Sub EnableGrid(evt As UIEventObject)
     grid.Visible = True
 End Sub
 """);
+    await File.WriteAllTextAsync(Path.Combine(root, "server-accessibility-ui.xps"), """
+[Anonymous]
+[Get]
+[Post]
+Sub Index()
+    Dim form As New UIForm("Validation focus")
+    Dim hidden As New UIText("hiddenInvalid")
+    Dim validFocusTarget As New UIText("focusTarget")
+    hidden.Label = "Hidden invalid field"
+    hidden.Focusable = False
+    validFocusTarget.Label = "Focus target"
+    Call hidden.SetValidationError("Hidden field error")
+    Call validFocusTarget.SetValidationError("Focus target error")
+    Call form.Add(hidden)
+    Call form.Add(validFocusTarget)
+    Call form.ShowDialog()
+End Sub
+""");
     if (readOnlyOnly)
         File.Copy(Path.Combine(root, "server-readonly-ui.xps"), Path.Combine(root, "index.xps"), overwrite: true);
     else if (searchOnly)
@@ -467,6 +486,8 @@ End Sub
         File.Copy(Path.Combine(root, "server-grid-ui.xps"), Path.Combine(root, "index.xps"), overwrite: true);
     else if (carouselOnly)
         File.Copy(Path.Combine(root, "server-ui.xps"), Path.Combine(root, "index.xps"), overwrite: true);
+    else if (accessibilityOnly)
+        File.Copy(Path.Combine(root, "server-accessibility-ui.xps"), Path.Combine(root, "index.xps"), overwrite: true);
     else if (serverOnly)
         File.Copy(Path.Combine(root, "server-ui.xps"), Path.Combine(root, "index.xps"), overwrite: true);
     await using var dispatcher = new XpsWebDispatcher(root, new XpsWebCompilationCacheOptions { EnablePersistentCache = false, ConfigurationIdentity = "wasm-serverside-browser" });
@@ -494,7 +515,7 @@ End Sub
     page.PageError += (_, error) => errors.Add(error);
     page.Response += (_, response) => { if (response.Status >= 400) Console.WriteLine($"HTTP_ERROR {response.Status} {response.Url}"); };
     await page.RouteAsync("**/favicon.ico", route => route.FulfillAsync(new() { Status = 204 }));
-    if (!serverOnly && !readOnlyOnly && !searchOnly && !gridOnly && !carouselOnly)
+    if (!serverOnly && !readOnlyOnly && !searchOnly && !gridOnly && !carouselOnly && !accessibilityOnly)
     {
     await page.GotoAsync(address + "/", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 30000 });
     var gridAction = page.Locator("button[data-component-id='gridAction']");
@@ -628,7 +649,19 @@ End Sub
     Console.WriteLine("WASM_SERVERSIDE_EVENT_OK");
     }
 
-    await page.GotoAsync(address + (serverOnly || readOnlyOnly || searchOnly || gridOnly || carouselOnly ? "/" : "/server-ui.xps"), new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 30000 });
+    await page.GotoAsync(address + (serverOnly || readOnlyOnly || searchOnly || gridOnly || carouselOnly || accessibilityOnly ? "/" : "/server-ui.xps"), new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 30000 });
+    if (accessibilityOnly)
+    {
+        var hiddenInvalid = page.Locator("input[name='hiddenInvalid']");
+        var focusTarget = page.Locator("input[name='focusTarget']");
+        await focusTarget.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 30000 });
+        if (await hiddenInvalid.GetAttributeAsync("autofocus") is not null)
+            throw new Exception("A non-focusable invalid field received autofocus.");
+        if (await focusTarget.GetAttributeAsync("autofocus") is null)
+            throw new Exception("The first eligible invalid field did not receive autofocus.");
+        Console.WriteLine("SERVER_WEB_ACCESSIBILITY_FIRST_INVALID_FOCUS_OK");
+        return;
+    }
     if (gridOnly)
     {
         var childAction = page.Locator("button[data-xps-button='childAction']");
