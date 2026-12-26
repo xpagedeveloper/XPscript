@@ -2077,14 +2077,13 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     public XPScriptUIField AddMap(object? name) => AddMap(name, name);
     public XPScriptUIField AddMap(object? name, object? label)
     {
-        var field = AddField(name, label, "WebView");
-        field.Source = "https://www.openstreetmap.org/";
+        var field = AddField(name, label, "Map");
         return field;
     }
     public XPScriptUIField AddDocumentViewer(object? name, object? source) => AddDocumentViewer(name, name, source);
     public XPScriptUIField AddDocumentViewer(object? name, object? label, object? source)
     {
-        var field = AddField(name, label, "WebView");
+        var field = AddField(name, label, "DocumentViewer");
         field.Source = XPScriptRuntime.CStr(source);
         return field;
     }
@@ -2760,6 +2759,12 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
                         html.Append("</tr>");
                     }
                     html.Append("</tbody></table>");
+                    break;
+                case "Map":
+                    html.Append("<div class=\"xpscript-uiform-capability-error\" role=\"status\">Map is not available in the server-web UIForm host.</div>");
+                    break;
+                case "DocumentViewer":
+                    html.Append("<div class=\"xpscript-uiform-capability-error\" role=\"status\">Document viewing is not available in the server-web UIForm host.</div>");
                     break;
                 case "MultiListBox":
                 case "MultiSelect":

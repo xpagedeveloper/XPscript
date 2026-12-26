@@ -909,10 +909,20 @@ public static class DesktopFormHost
             "ScrollView" => CreateScrollContainer(),
             "CameraPreview" => new Button { Content = field.Label.Length == 0 ? "Choose image" : field.Label, HorizontalAlignment = HorizontalAlignment.Left },
             "FileField" => new Button { Content = field.Label.Length == 0 ? "Choose file" : field.Label, HorizontalAlignment = HorizontalAlignment.Left },
+            "Map" => CreateCapabilityMessage("Map is not available in the desktop UIForm host."),
+            "DocumentViewer" => CreateCapabilityMessage("Document viewing is not available in the desktop UIForm host."),
             "WebView" => DesktopWebViewHost.Create(instanceId, field.Name, field.WebViewSource, field.WebViewHtml, field.WebViewUserAgent, field.WebViewBackground),
             "Audio" or "Video" => DesktopMediaHost.Create(instanceId, field),
             _ => field.Password ? new TextBox { Text = string.Empty, PasswordChar = '•' } : new TextBox { Text = value }
         };
+    }
+
+    private static Control CreateCapabilityMessage(string message)
+    {
+        var text = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8) };
+        AutomationProperties.SetName(text, message);
+        AutomationProperties.SetHelpText(text, "UIForm component capability unavailable");
+        return text;
     }
 
     private static ProgressBar CreateProgressBar(DesktopFormField field)

@@ -421,6 +421,32 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidUnsupportedComponentContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android unsupported component fallback is missing: " + androidUnsupportedComponentContract);
     Console.WriteLine("AST_ANDROID_UNSUPPORTED_COMPONENTS_EXPLICIT_OK");
+    foreach (var componentTypeContract in new[]
+    {
+        "var field = AddField(name, label, \"Map\");",
+        "var field = AddField(name, label, \"DocumentViewer\");"
+    })
+        if (!File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs")).Contains(componentTypeContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("UIForm component type mapping is missing: " + componentTypeContract);
+    foreach (var desktopCapabilityContract in new[]
+    {
+        "\"Map\" => CreateCapabilityMessage(\"Map is not available in the desktop UIForm host.\"),",
+        "\"DocumentViewer\" => CreateCapabilityMessage(\"Document viewing is not available in the desktop UIForm host.\"),",
+        "AutomationProperties.SetHelpText(text, \"UIForm component capability unavailable\");"
+    })
+        if (!File.ReadAllText(Path.Combine(root, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs")).Contains(desktopCapabilityContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Desktop UIForm capability fallback is missing: " + desktopCapabilityContract);
+    foreach (var webCapabilityContract in new[]
+    {
+        "case \"Map\":",
+        "Map is not available in the server-web UIForm host.",
+        "case \"DocumentViewer\":",
+        "Document viewing is not available in the server-web UIForm host.",
+        "role=\\\"status\\\""
+    })
+        if (!File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs")).Contains(webCapabilityContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Server-web UIForm capability fallback is missing: " + webCapabilityContract);
+    Console.WriteLine("AST_UIFORM_MAP_DOCUMENT_CAPABILITY_FALLBACKS_OK");
     foreach (var androidImageFailureContract in new[]
     {
         "var failureText = string.IsNullOrWhiteSpace(altText) ? \"Image unavailable.\" : altText + \" (image unavailable)\";",
