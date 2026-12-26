@@ -736,6 +736,17 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidImageFailureContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android image failure fallback is missing: " + androidImageFailureContract);
     Console.WriteLine("AST_ANDROID_IMAGE_FAILURE_FALLBACK_OK");
+    foreach (var androidPackagedImagePathContract in new[]
+    {
+        "var isPackagedAsset = normalized.StartsWith(assetsPrefix, StringComparison.OrdinalIgnoreCase);",
+        "if (isPackagedAsset) EnsureAndroidPackagedAssetPath(candidate, localAssets, baseDirectory);",
+        "private static void EnsureAndroidPackagedAssetPath(string candidate, string localAssets, string baseDirectory)",
+        "UIForm packaged image path must remain inside an application assets directory.",
+        "UIForm packaged image assets may not resolve through symbolic links or reparse points."
+    })
+        if (!androidHost.Contains(androidPackagedImagePathContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android packaged image path safety is missing: " + androidPackagedImagePathContract);
+    Console.WriteLine("AST_ANDROID_PACKAGED_IMAGE_PATH_SAFETY_OK");
     foreach (var androidCameraLifecycleContract in new[]
     {
         "\"CameraPreview\" => CreateCameraPreview(),",

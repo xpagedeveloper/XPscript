@@ -366,6 +366,10 @@ För varje komponent:
 - [x] Android UIForm image bitmaps are disposed when the control detaches;
   a later attach starts a fresh load. Covered by the Runtime FullTest source
   probe.
+- [x] Android packaged `assets/...` image paths stay inside an app assets root
+  and reject symbolic links/reparse points in every existing path segment.
+  The Runtime FullTest source probe checks this guard. Local Android host build
+  remains blocked because Android API 36 is not installed (`XA5207`).
 - [ ] Broader decode errors och read-only packaged assets.
 - [>] Desktop modeless Audio/Video now use the shared media controls and handle
   local, data and HTTP(S) source forms with path traversal/symlink checks;

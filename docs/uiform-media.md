@@ -29,6 +29,9 @@ Call form.Add(logo)
 ```
 
 Relative media paths may not escape the application asset root with `..`. Asset packaging also rejects symbolic links and reparse points.
+Android UIForm reads of `assets/...` also stay inside the app assets directory
+and reject symbolic links/reparse points in the path. Explicit absolute local
+image paths remain available to the Android host.
 
 ### Desktop compile
 
