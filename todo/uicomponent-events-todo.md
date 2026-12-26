@@ -197,6 +197,13 @@ methods after migrating their callers.
   values while effective state follows the current parent. Rendered desktop
   behavior passed `DESKTOP_GRID_RESTORE_OK` in
   that run, and browser behavior has its own Playwright grid interaction probe.
+  Desktop callback patches now recompute each field and custom button's
+  effective enabled state from its own setting and the current enabled state
+  of every parent grid. The rendered desktop probe starts with a disabled grid,
+  invokes a child button callback that enables the grid, then verifies that the
+  enabled child and button restore while the child configured disabled remains
+  disabled. Local `--desktop-grid-only --debug` passes
+  `DESKTOP_GRID_CALLBACK_STATE_OK`; Runtime FullTest requires that marker.
   Android source checks pass, but rendered Android interaction remains open
   until a supported emulator/device is available.
   The Android compiler probe now guards callback option replacement before

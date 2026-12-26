@@ -73,6 +73,8 @@ public static class DesktopFormHost
         var currentValidationErrors = request.Fields.ToDictionary(field => field.Name, field => field.ValidationError.Length > 0 ? field.ValidationError : field.SchemaValidationError, StringComparer.OrdinalIgnoreCase);
         var optionOverrides = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         var customButtons = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+        var fieldEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var buttonEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var footerButtons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
         var panel = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
         if (!string.IsNullOrWhiteSpace(request.BootImage)) panel.Children.Add(DesktopImageHost.Create(request.BootImage, string.Empty));
@@ -91,6 +93,30 @@ public static class DesktopFormHost
             var gridPanel = new StackPanel { Spacing = 4, Margin = new Thickness(4), IsEnabled = definition.Enabled, IsVisible = definition.Visible };
             gridPanels[gridId] = gridPanel;
             gridPanel.Children.Add(explicitGrid);
+        }
+
+        bool AncestorsEnabled(string parentId)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (parentId.Length > 0 && seen.Add(parentId))
+            {
+                var definition = request.Grids.FirstOrDefault(candidate =>
+                    (candidate.Id.Length > 0 ? candidate.Id : candidate.Name).Equals(parentId, StringComparison.OrdinalIgnoreCase));
+                if (definition is null) break;
+                if (!gridPanels.TryGetValue(parentId, out var gridPanel) || !gridPanel.IsEnabled) return false;
+                parentId = definition.ParentId;
+            }
+            return true;
+        }
+
+        void ApplyInheritedEnabledState()
+        {
+            foreach (var field in request.Fields)
+                if (editors.TryGetValue(field.Name, out var editor))
+                    editor.IsEnabled = fieldEnabled.GetValueOrDefault(field.Name, field.Enabled) && AncestorsEnabled(field.ParentId);
+            foreach (var button in request.Buttons)
+                if (customButtons.TryGetValue(button.Name, out var control))
+                    control.IsEnabled = buttonEnabled.GetValueOrDefault(button.Name, button.Enabled) && AncestorsEnabled(button.ParentId);
         }
 
         var rootComponents = new List<(int Order, Control Control, int Row, int Column, int ColumnSpan, int RowSpan)>();
@@ -114,6 +140,7 @@ public static class DesktopFormHost
             ApplyControlStyle(field, editor);
             DesktopAccessibilityHost.ApplyField(field, editor);
             editors[field.Name] = editor;
+            fieldEnabled[field.Name] = field.Enabled;
             fieldPanel.Children.Add(editor);
 
             var fieldValidation = new TextBlock
@@ -294,6 +321,7 @@ public static class DesktopFormHost
                     if (definition is null) continue;
                     if (fieldPanels.TryGetValue(name, out var fieldPanel) && state.TryGetProperty("visible", out var visible)) fieldPanel.IsVisible = visible.ValueKind != JsonValueKind.False;
                     if (state.TryGetProperty("enabled", out var enabled)) editor.IsEnabled = enabled.ValueKind != JsonValueKind.False;
+                    if (state.TryGetProperty("enabled", out var changedEnabled)) fieldEnabled[name] = changedEnabled.ValueKind != JsonValueKind.False;
                     if (editor is TextBox textBox && state.TryGetProperty("readOnly", out var readOnly)) textBox.IsReadOnly = readOnly.ValueKind == JsonValueKind.True;
                     if (editor is TextBox hintBox && state.TryGetProperty("placeholder", out var placeholder)) hintBox.PlaceholderText = placeholder.GetString() ?? string.Empty;
                     if (state.TryGetProperty("tooltip", out var tooltip))
@@ -337,6 +365,7 @@ public static class DesktopFormHost
                     if (state.TryGetProperty("label", out var label)) button.Content = label.GetString() ?? string.Empty;
                     if (state.TryGetProperty("visible", out var visible)) button.IsVisible = visible.ValueKind != JsonValueKind.False;
                     if (state.TryGetProperty("enabled", out var enabled)) button.IsEnabled = enabled.ValueKind != JsonValueKind.False;
+                    if (state.TryGetProperty("enabled", out var changedEnabled)) buttonEnabled[name] = changedEnabled.ValueKind != JsonValueKind.False;
                 }
             }
 
@@ -350,6 +379,7 @@ public static class DesktopFormHost
                     if (state.TryGetProperty("enabled", out var enabled)) panel.IsEnabled = enabled.ValueKind != JsonValueKind.False;
                     if (state.TryGetProperty("visible", out var visible)) panel.IsVisible = visible.ValueKind != JsonValueKind.False;
                 }
+                ApplyInheritedEnabledState();
             }
 
             if (root.TryGetProperty("navigation", out var navigation) && navigation.ValueKind == JsonValueKind.Object)
@@ -551,6 +581,7 @@ public static class DesktopFormHost
                 var button = new Button { Content = definition.Label, MinWidth = 80, IsVisible = definition.Visible, IsEnabled = definition.Enabled };
                 ApplyButtonStyle(definition, button);
                 customButtons[definition.Name] = button;
+                buttonEnabled[definition.Name] = definition.Enabled;
                 WireEvents(button, definition.Name, name => name switch { "click" => definition.OnClick.Length > 0, "doubleclick" => definition.OnDoubleClick.Length > 0, "rightclick" => definition.OnRightClick.Length > 0, "focus" => definition.OnFocus.Length > 0, "blur" => definition.OnBlur.Length > 0, "keydown" => definition.OnKeyDown.Length > 0, "keyup" => definition.OnKeyUp.Length > 0, _ => false });
                 button.Click += (_, _) =>
                 {

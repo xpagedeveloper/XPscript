@@ -15,6 +15,7 @@ internal static class DesktopGridProbe
         await VerifyMultiChoiceEventAsync();
         await VerifyAutocompleteProviderAsync();
         await VerifyPanelCompositionAsync();
+        await VerifyGridCallbackStateAsync();
         const string request = """
         {"title":"Grid regression","width":400,"height":320,
          "grids":[{"name":"outer","columns":1,"enabled":false},{"name":"inner","columns":1,"parentId":"outer"}],
@@ -63,6 +64,52 @@ internal static class DesktopGridProbe
         }
         await run;
         throw new Exception("Grid window closed before inspection.");
+    }
+
+    private static async Task VerifyGridCallbackStateAsync()
+    {
+        const string request = """
+        {"title":"Grid callback state","width":400,"height":240,
+         "grids":[{"name":"outer","columns":1,"enabled":false}],
+         "fields":[{"name":"enabledChild","label":"Enabled child","type":"TextField","parentId":"outer","options":[]},
+                   {"name":"disabledChild","label":"Disabled child","type":"TextField","parentId":"outer","enabled":false,"options":[]}],
+         "buttons":[{"name":"toggle","label":"Toggle","style":"Default","parentId":"outer","enabled":true,"visible":true,"onClick":"Toggle"}]}
+        """;
+        var host = typeof(DesktopFormHost);
+        var windowGetter = host.GetMethod("GetWindowForTests", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var run = Task.Run(() => DesktopFormHost.ShowDialog(request, (token, _) =>
+            token == "click:toggle" ? """{"grids":[{"id":"outer","enabled":true}]}""" : "{}"));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while (!run.IsCompleted)
+        {
+            await Task.Delay(100, timeout.Token);
+            if (Avalonia.Application.Current is null) continue;
+            var checkedWindow = await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (windowGetter.Invoke(null, null) is not Window window) return false;
+                try
+                {
+                    var fields = window.GetVisualDescendants().OfType<StackPanel>()
+                        .Where(panel => panel.Children.OfType<TextBlock>().Any(label => label.Text is "Enabled child" or "Disabled child"))
+                        .ToDictionary(panel => panel.Children.OfType<TextBlock>().First(label => label.Text is "Enabled child" or "Disabled child").Text == "Enabled child" ? "enabledChild" : "disabledChild",
+                            panel => panel.Children.OfType<TextBox>().Single(), StringComparer.Ordinal);
+                    var toggle = window.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "Toggle");
+                    if (fields.Count != 2 || fields.Values.Any(field => field.IsEffectivelyEnabled) || toggle.IsEffectivelyEnabled)
+                        throw new Exception("Desktop callback grid regression did not start disabled.");
+                    toggle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    if (!fields["enabledChild"].IsEffectivelyEnabled || fields["disabledChild"].IsEffectivelyEnabled || !toggle.IsEffectivelyEnabled)
+                        throw new Exception("Desktop grid callback did not restore child-owned enabled state.");
+                    return true;
+                }
+                finally { window.Close(); }
+            });
+            if (!checkedWindow) continue;
+            await run.WaitAsync(timeout.Token);
+            Console.WriteLine("DESKTOP_GRID_CALLBACK_STATE_OK");
+            return;
+        }
+        await run;
+        throw new Exception("Grid callback window closed before inspection.");
     }
 
     private static void VerifyDesktopMediaEventDocument()
