@@ -143,6 +143,9 @@ if (args.Contains("--android-listview-source-only"))
         !androidHost.Contains("list.SelectedIndex = validIndexes[0]", StringComparison.Ordinal) ||
         !androidHost.Contains("var label = separator >= 0 ? columns[index][(separator + 1)..] : columns[index];", StringComparison.Ordinal) ||
         !androidHost.Contains("header.Children.Add(new TextBlock { Text = label, FontWeight = FontWeight.Bold, Margin = new Thickness(6) });", StringComparison.Ordinal) ||
+        !androidHost.Contains("var rowPanel = new Grid { ColumnSpacing = 8 };", StringComparison.Ordinal) ||
+        !androidHost.Contains("rowPanel.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));", StringComparison.Ordinal) ||
+        !androidHost.Contains("Grid.SetColumn(rowPanel.Children[^1], columnIndex);", StringComparison.Ordinal) ||
         !androidHost.Contains("panel.Children.Add(header);", StringComparison.Ordinal) ||
         !androidHost.Contains("panel.Children.Add(list);", StringComparison.Ordinal) ||
         !androidHost.Contains("ancestorEnabled", StringComparison.Ordinal) ||

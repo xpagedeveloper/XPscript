@@ -1905,15 +1905,18 @@ public static class AndroidFormHost
         };
         list.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<int>((index, _) =>
         {
-            var rowPanel = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 12 };
-            foreach (var column in columns)
+            var rowPanel = new Grid { ColumnSpacing = 8 };
+            for (var columnIndex = 0; columnIndex < columns.Count; columnIndex++)
             {
+                rowPanel.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+                var column = columns[columnIndex];
                 var separator = column.IndexOf('|');
                 var columnName = separator >= 0 ? column[..separator] : column;
                 if (rows[index].ValueKind == JsonValueKind.Object && rows[index].TryGetProperty(columnName, out var value))
-                    rowPanel.Children.Add(new TextBlock { Text = value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString() });
+                    rowPanel.Children.Add(new TextBlock { Text = value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString(), Margin = new Thickness(6) });
                 else
-                    rowPanel.Children.Add(new TextBlock { Text = string.Empty });
+                    rowPanel.Children.Add(new TextBlock { Text = string.Empty, Margin = new Thickness(6) });
+                Grid.SetColumn(rowPanel.Children[^1], columnIndex);
             }
             return rowPanel;
         }, true);
