@@ -98,6 +98,11 @@ if (args.Contains("--headless-uiform-lifecycle-image", StringComparer.Ordinal))
     await RunHeadlessUIFormLifecycleImageProbe();
     return;
 }
+if (args.Contains("--headless-uiform-lifecycle-progress", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormLifecycleProgressProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -969,6 +974,34 @@ async Task RunHeadlessUIFormLifecycleImageProbe()
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_IMAGE_OK");
+}
+
+async Task RunHeadlessUIFormLifecycleProgressProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string instanceId = "headless-uiform-lifecycle-progress";
+    const string request = """{"instanceId":"headless-uiform-lifecycle-progress","title":"Progress","fields":[{"name":"download","label":"Download","type":"ProgressBar","progressValue":42.5,"progressIndeterminate":false},{"name":"busy","label":"Busy","type":"ActivityIndicator","activityRunning":false}]}""";
+    DesktopApplicationHost.EnsureStarted();
+    DesktopFormLifecycleHost.Show(request);
+    Window? window = null;
+    for (var attempt = 0; attempt < 50 && window is null; attempt++)
+    {
+        await Task.Delay(20);
+        window = DesktopFormLifecycleHost.GetWindowForTests(instanceId);
+    }
+    if (window is null) throw new InvalidOperationException("Desktop modeless progress fields window was not created.");
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var bars = window.GetVisualDescendants().OfType<ProgressBar>().ToArray();
+        var progress = bars.FirstOrDefault(bar => bar.Value == 42.5 && !bar.IsIndeterminate)
+            ?? throw new InvalidOperationException("Desktop modeless ProgressBar did not apply its value/state.");
+        var activity = bars.FirstOrDefault(bar => !bar.IsIndeterminate && !bar.IsVisible);
+        if (activity is null || !progress.IsVisible)
+            throw new InvalidOperationException($"Desktop modeless ActivityIndicator running state was not applied: {string.Join(';', bars.Select(bar => $"value={bar.Value},indeterminate={bar.IsIndeterminate},visible={bar.IsVisible}"))}.");
+        window.Close();
+    });
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_PROGRESS_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()

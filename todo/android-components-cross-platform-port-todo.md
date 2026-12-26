@@ -243,6 +243,11 @@ För varje komponent:
   `DESKTOP_UIFORM_LIFECYCLE_HIDDEN_VALUE_OK`. Other hosts remain open.
 - [x] Android AST-host renderar WeekField som ISO-år/vecka-editor och bevarar HiddenField vid submit.
 
+- [>] Desktop modeless UIForm now renders ProgressBar values/indeterminate state
+  and ActivityIndicator running state, covered by
+  `DESKTOP_UIFORM_LIFECYCLE_PROGRESS_OK`; equivalent Android/web behavior remains
+  open.
+
 ## Layout-, visual- och container-komponenter
 
 ### Icon

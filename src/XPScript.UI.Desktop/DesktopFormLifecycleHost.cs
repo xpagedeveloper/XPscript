@@ -177,6 +177,8 @@ public static class DesktopFormLifecycleHost
             if (label.Length > 0 && !type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase) && !type.Equals("Icon", StringComparison.OrdinalIgnoreCase)) wrap.Children.Add(new TextBlock { Text = label });
             var editor = CreateEditor(instanceId, field, type, name, label);
             ApplyLifecycleFieldProperties(field, editor);
+            if (type.Equals("ActivityIndicator", StringComparison.OrdinalIgnoreCase))
+                editor.IsVisible = ReadBool(field, "activityRunning", true);
             editors[name] = editor;
             wrap.Children.Add(editor);
             var parentId = Read(field, "parentId", string.Empty);
@@ -472,6 +474,17 @@ public static class DesktopFormLifecycleHost
                 MaxLength = ReadInt(field, "maxLength", 0),
                 PasswordChar = '•'
             };
+        if (type.Equals("ProgressBar", StringComparison.OrdinalIgnoreCase))
+        {
+            var progress = new ProgressBar { IsEnabled = enabled, Minimum = 0, Maximum = 100, IsIndeterminate = ReadBool(field, "progressIndeterminate", false) };
+            if (field.TryGetProperty("progressValue", out var progressValue) && progressValue.TryGetDouble(out var number)) progress.Value = Math.Clamp(number, 0, 100);
+            return progress;
+        }
+        if (type.Equals("ActivityIndicator", StringComparison.OrdinalIgnoreCase))
+        {
+            var running = ReadBool(field, "activityRunning", true);
+            return new ProgressBar { IsIndeterminate = running, IsVisible = running, IsEnabled = enabled };
+        }
         if (type.Equals("DateField", StringComparison.OrdinalIgnoreCase))
         {
             var picker = new CalendarDatePicker { IsEnabled = enabled };
