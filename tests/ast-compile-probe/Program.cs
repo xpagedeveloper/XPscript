@@ -147,6 +147,34 @@ if (args.Contains("--uiform-temporal-picker-source-only"))
     Console.WriteLine("AST_UIFORM_TEMPORAL_PICKER_BOUNDS_OK");
     return;
 }
+if (args.Contains("--android-temporal-picker-bounds-source-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var root = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for Android temporal picker bounds contract check.");
+    var androidHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
+    foreach (var contract in new[]
+    {
+        "\"DateField\" => new Avalonia.Controls.CalendarDatePicker(),",
+        "private sealed class AndroidTemporalBounds",
+        "private static void SetTemporalBounds(Control editor, JsonElement field)",
+        "datePicker.DisplayDateStart = bounds.DateMinimum?.Date;",
+        "dateTimeEditor.DateEditor.DisplayDateStart = bounds.DateTimeMinimum?.Date;",
+        "var minimumYear = bounds.MonthMinimum?.Year ?? 1;",
+        "monthEditor.YearEditor.Minimum = minimumYear;",
+        "private static bool ClampTemporalEditorToBounds(Control editor)",
+        "if (bounds.IsApplying) return true;",
+        "SetTemporalBounds(editor, field);",
+        "ClampTemporalEditorToBounds(editor);",
+        "if (bounds.TimeMinimum is { } minimum && value < minimum) value = minimum;",
+        "monthEditor.MonthEditor.ItemsSource = Enumerable.Range(minimumMonth, maximumMonth - minimumMonth + 1)",
+        "if (bounds.TimeMinimum is { } minimum && value < minimum) value = minimum"
+    })
+        if (!androidHost.Contains(contract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android temporal picker bound behavior is missing: " + contract);
+    Console.WriteLine("AST_ANDROID_TEMPORAL_PICKER_BOUNDS_OK");
+    return;
+}
 if (args.Contains("--ui-textarea-contract-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);

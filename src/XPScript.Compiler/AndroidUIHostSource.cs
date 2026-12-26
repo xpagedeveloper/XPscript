@@ -1190,9 +1190,13 @@ public static class AndroidFormHost
                     "DocumentViewer" => CreateUnsupportedComponent("Document viewing is not available in the Android UIForm host."),
                     "FileField" => new Avalonia.Controls.Button { Content = label.Length == 0 ? "Choose file" : label, HorizontalAlignment = HorizontalAlignment.Left },
                     "Carousel" => CreateCarousel(field),
-                    "DateField" => new Avalonia.Controls.DatePicker(),
-                    "TimeField" => new Avalonia.Controls.TimePicker(),
-                    "DateTimeField" => new AndroidDateTimeFieldEditor(),
+                    "DateField" => new Avalonia.Controls.CalendarDatePicker(),
+                    "TimeField" => new Avalonia.Controls.TimePicker
+                    {
+                        UseSeconds = HasTemporalSecondPrecision(field, "timeMinimum", "timeMaximum")
+                    },
+                    "DateTimeField" => new AndroidDateTimeFieldEditor(
+                        HasTemporalSecondPrecision(field, "dateTimeMinimum", "dateTimeMaximum")),
                     "MonthField" => new AndroidMonthFieldEditor(),
                     "WeekField" => new AndroidWeekFieldEditor(),
                     "ColorField" => new AndroidColorFieldEditor(),
@@ -1261,6 +1265,8 @@ public static class AndroidFormHost
                 // Keep the automation id as the resource id; exposing the id as the name makes Android report it as field text.
                 if (field.TryGetProperty("value", out var value) && value.ValueKind != JsonValueKind.Null)
                     SetEditorValue(editor, value);
+                SetTemporalBounds(editor, field);
+                ClampTemporalEditorToBounds(editor);
 
                 editor.IsEnabled = (!field.TryGetProperty("enabled", out var enabled) || enabled.ValueKind != JsonValueKind.False) && ancestorEnabled;
                 ApplyEditorReadOnly(editor, field.TryGetProperty("readOnly", out var readOnly) && readOnly.ValueKind == JsonValueKind.True);
@@ -1356,19 +1362,59 @@ public static class AndroidFormHost
                     checkBox.IsCheckedChanged += (_, _) => DispatchFieldChange(name, checkBox.IsChecked == true ? "true" : "false");
                 if (editor is Avalonia.Controls.ToggleSwitch toggleSwitch)
                     toggleSwitch.IsCheckedChanged += (_, _) => DispatchFieldChange(name, toggleSwitch.IsChecked == true ? "true" : "false");
-                if (editor is Avalonia.Controls.DatePicker datePicker)
+                if (editor is Avalonia.Controls.CalendarDatePicker datePicker)
                     datePicker.SelectedDateChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(datePicker) ?? string.Empty);
                 if (editor is Avalonia.Controls.TimePicker timePicker)
-                    timePicker.SelectedTimeChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(timePicker) ?? string.Empty);
+                    timePicker.SelectedTimeChanged += (_, _) =>
+                    {
+                        if (ClampTemporalEditorToBounds(timePicker))
+                        {
+                            DispatchFieldChange(name, GetTemporalEditorValue(timePicker) ?? string.Empty);
+                            return;
+                        }
+                        DispatchFieldChange(name, GetTemporalEditorValue(timePicker) ?? string.Empty);
+                    };
                 if (editor is AndroidDateTimeFieldEditor dateTimeEditor)
                 {
-                    dateTimeEditor.DateEditor.SelectedDateChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(dateTimeEditor) ?? string.Empty);
-                    dateTimeEditor.TimeEditor.SelectedTimeChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(dateTimeEditor) ?? string.Empty);
+                    dateTimeEditor.DateEditor.SelectedDateChanged += (_, _) =>
+                    {
+                        if (ClampTemporalEditorToBounds(dateTimeEditor))
+                        {
+                            DispatchFieldChange(name, GetTemporalEditorValue(dateTimeEditor) ?? string.Empty);
+                            return;
+                        }
+                        DispatchFieldChange(name, GetTemporalEditorValue(dateTimeEditor) ?? string.Empty);
+                    };
+                    dateTimeEditor.TimeEditor.SelectedTimeChanged += (_, _) =>
+                    {
+                        if (ClampTemporalEditorToBounds(dateTimeEditor))
+                        {
+                            DispatchFieldChange(name, GetTemporalEditorValue(dateTimeEditor) ?? string.Empty);
+                            return;
+                        }
+                        DispatchFieldChange(name, GetTemporalEditorValue(dateTimeEditor) ?? string.Empty);
+                    };
                 }
                 if (editor is AndroidMonthFieldEditor monthEditor)
                 {
-                    monthEditor.YearEditor.ValueChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(monthEditor) ?? string.Empty);
-                    monthEditor.MonthEditor.SelectionChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(monthEditor) ?? string.Empty);
+                    monthEditor.YearEditor.ValueChanged += (_, _) =>
+                    {
+                        if (ClampTemporalEditorToBounds(monthEditor))
+                        {
+                            DispatchFieldChange(name, GetTemporalEditorValue(monthEditor) ?? string.Empty);
+                            return;
+                        }
+                        DispatchFieldChange(name, GetTemporalEditorValue(monthEditor) ?? string.Empty);
+                    };
+                    monthEditor.MonthEditor.SelectionChanged += (_, _) =>
+                    {
+                        if (ClampTemporalEditorToBounds(monthEditor))
+                        {
+                            DispatchFieldChange(name, GetTemporalEditorValue(monthEditor) ?? string.Empty);
+                            return;
+                        }
+                        DispatchFieldChange(name, GetTemporalEditorValue(monthEditor) ?? string.Empty);
+                    };
                 }
                 if (editor is AndroidWeekFieldEditor weekEditor)
                 {
@@ -1822,6 +1868,7 @@ public static class AndroidFormHost
                 }
                 if (field.TryGetProperty("placeholder", out var placeholderValue) && placeholderValue.ValueKind == JsonValueKind.String && editor is TextBox textEditor)
                     textEditor.PlaceholderText = placeholderValue.GetString() ?? string.Empty;
+                SetTemporalBounds(editor, field);
                 if (editor is ListBox && field.TryGetProperty("listViewRows", out var updatedRows) && updatedRows.ValueKind == JsonValueKind.Array &&
                     fieldContainers.TryGetValue(name, out var listViewContainer))
                 {
@@ -1859,11 +1906,12 @@ public static class AndroidFormHost
                         : new ChoiceItem(option.GetString() ?? string.Empty, option.GetString() ?? string.Empty)).ToArray());
                 if (validationError.Length == 0)
                 {
-                    if (field.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array)
+                if (field.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array)
                         SetEditorValues(editor, values);
                     else if (field.TryGetProperty("value", out var value) && value.ValueKind != JsonValueKind.Null)
                         SetEditorValue(editor, value);
                 }
+                ClampTemporalEditorToBounds(editor);
                 if (validationErrors.TryGetValue(name, out var validationBlock))
                 {
                     validationBlock.Text = validationError;
@@ -2688,18 +2736,133 @@ public static class AndroidFormHost
             throw new InvalidOperationException("UIForm image must contain between 1 byte and 32 MiB.");
     }
 
+    private sealed class AndroidTemporalBounds
+    {
+        public bool IsApplying { get; set; }
+        public DateTime? DateMinimum { get; init; }
+        public DateTime? DateMaximum { get; init; }
+        public TimeSpan? TimeMinimum { get; init; }
+        public TimeSpan? TimeMaximum { get; init; }
+        public DateTime? DateTimeMinimum { get; init; }
+        public DateTime? DateTimeMaximum { get; init; }
+        public DateTime? MonthMinimum { get; init; }
+        public DateTime? MonthMaximum { get; init; }
+    }
+
     private sealed class AndroidDateTimeFieldEditor : StackPanel
     {
-        public Avalonia.Controls.DatePicker DateEditor { get; } = new Avalonia.Controls.DatePicker();
-        public Avalonia.Controls.TimePicker TimeEditor { get; } = new Avalonia.Controls.TimePicker();
+        public Avalonia.Controls.CalendarDatePicker DateEditor { get; } = new Avalonia.Controls.CalendarDatePicker();
+        public Avalonia.Controls.TimePicker TimeEditor { get; }
 
-        public AndroidDateTimeFieldEditor()
+        public AndroidDateTimeFieldEditor(bool useSeconds)
         {
+            TimeEditor = new Avalonia.Controls.TimePicker { UseSeconds = useSeconds };
             Spacing = 8;
             Orientation = Avalonia.Layout.Orientation.Horizontal;
             Children.Add(DateEditor);
             Children.Add(TimeEditor);
         }
+    }
+
+    private static bool HasTemporalSecondPrecision(JsonElement field, params string[] propertyNames)
+    {
+        foreach (var propertyName in propertyNames)
+        {
+            if (!field.TryGetProperty(propertyName, out var value) || value.ValueKind != JsonValueKind.String) continue;
+            var text = value.GetString() ?? string.Empty;
+            var timeText = text.Contains('T', StringComparison.Ordinal) ? text[(text.IndexOf('T') + 1)..] : text;
+            if (TimeSpan.TryParse(timeText, System.Globalization.CultureInfo.InvariantCulture, out var time) && text.Contains(':', StringComparison.Ordinal) && time.Seconds != 0)
+                return true;
+        }
+        return false;
+    }
+
+    private static void SetTemporalBounds(Control editor, JsonElement field)
+    {
+        if (editor is not (Avalonia.Controls.CalendarDatePicker or Avalonia.Controls.TimePicker or AndroidDateTimeFieldEditor or AndroidMonthFieldEditor)) return;
+        static DateTime? ReadDate(JsonElement element, string propertyName, string format)
+            => element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String &&
+               DateTime.TryParseExact(value.GetString(), format, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date)
+                ? date : null;
+        static TimeSpan? ReadTime(JsonElement element, string propertyName)
+            => element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String &&
+               TimeSpan.TryParseExact(value.GetString(), new[] { "hh\\:mm", "hh\\:mm\\:ss" }, System.Globalization.CultureInfo.InvariantCulture, out var time)
+                ? time : null;
+        var bounds = new AndroidTemporalBounds
+        {
+            DateMinimum = ReadDate(field, "dateMinimum", "yyyy-MM-dd"),
+            DateMaximum = ReadDate(field, "dateMaximum", "yyyy-MM-dd"),
+            TimeMinimum = ReadTime(field, "timeMinimum"),
+            TimeMaximum = ReadTime(field, "timeMaximum"),
+            DateTimeMinimum = ReadDate(field, "dateTimeMinimum", "yyyy-MM-dd'T'HH:mm:ss"),
+            DateTimeMaximum = ReadDate(field, "dateTimeMaximum", "yyyy-MM-dd'T'HH:mm:ss"),
+            MonthMinimum = ReadDate(field, "monthMinimum", "yyyy-MM"),
+            MonthMaximum = ReadDate(field, "monthMaximum", "yyyy-MM")
+        };
+        editor.Tag = bounds;
+        if (editor is Avalonia.Controls.CalendarDatePicker datePicker)
+        {
+            datePicker.DisplayDateStart = bounds.DateMinimum?.Date;
+            datePicker.DisplayDateEnd = bounds.DateMaximum?.Date;
+        }
+        else if (editor is AndroidDateTimeFieldEditor dateTimeEditor)
+        {
+            dateTimeEditor.DateEditor.DisplayDateStart = bounds.DateTimeMinimum?.Date;
+            dateTimeEditor.DateEditor.DisplayDateEnd = bounds.DateTimeMaximum?.Date;
+            if (bounds.DateTimeMinimum is { } minimum && dateTimeEditor.DateEditor.SelectedDate?.Date == minimum.Date && minimum.TimeOfDay.Seconds != 0)
+                dateTimeEditor.TimeEditor.UseSeconds = true;
+            if (bounds.DateTimeMaximum is { } maximum && dateTimeEditor.DateEditor.SelectedDate?.Date == maximum.Date && maximum.TimeOfDay.Seconds != 0)
+                dateTimeEditor.TimeEditor.UseSeconds = true;
+        }
+        else if (editor is AndroidMonthFieldEditor monthEditor)
+        {
+            var wasApplying = bounds.IsApplying;
+            bounds.IsApplying = true;
+            try
+            {
+            var currentYear = Convert.ToInt32(monthEditor.YearEditor.Value ?? DateTime.Now.Year, System.Globalization.CultureInfo.InvariantCulture);
+            var minimumYear = bounds.MonthMinimum?.Year ?? 1;
+            var maximumYear = bounds.MonthMaximum?.Year ?? 9999;
+            monthEditor.YearEditor.Minimum = minimumYear;
+            monthEditor.YearEditor.Maximum = maximumYear;
+            if (currentYear < minimumYear) monthEditor.YearEditor.Value = minimumYear;
+            else if (currentYear > maximumYear) monthEditor.YearEditor.Value = maximumYear;
+            var minimumMonth = currentYear == minimumYear ? bounds.MonthMinimum?.Month ?? 1 : 1;
+            var maximumMonth = currentYear == maximumYear ? bounds.MonthMaximum?.Month ?? 12 : 12;
+            if (minimumMonth > maximumMonth) minimumMonth = maximumMonth;
+            monthEditor.MonthEditor.ItemsSource = Enumerable.Range(minimumMonth, maximumMonth - minimumMonth + 1)
+                .Select(month => month.ToString("00", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            if (monthEditor.MonthEditor.SelectedIndex < 0 || monthEditor.MonthEditor.SelectedIndex >= monthEditor.MonthEditor.ItemCount)
+                monthEditor.MonthEditor.SelectedIndex = 0;
+            }
+            finally { bounds.IsApplying = wasApplying; }
+        }
+        else if (editor is Avalonia.Controls.TimePicker timePicker)
+        {
+            if (bounds.TimeMinimum is { } minimum && minimum.Seconds != 0 || bounds.TimeMaximum is { } maximum && maximum.Seconds != 0)
+                timePicker.UseSeconds = true;
+        }
+    }
+
+    private static bool ClampTemporalEditorToBounds(Control editor)
+    {
+        if (editor.Tag is not AndroidTemporalBounds bounds) return false;
+        if (bounds.IsApplying) return true;
+        var current = GetTemporalEditorValue(editor);
+        if (string.IsNullOrEmpty(current)) return false;
+        string? clamped = null;
+        if (editor is Avalonia.Controls.TimePicker && TimeSpan.TryParse(current, System.Globalization.CultureInfo.InvariantCulture, out var time))
+        {
+            var value = time;
+            if (bounds.TimeMinimum is { } minimum && value < minimum) value = minimum;
+            if (bounds.TimeMaximum is { } maximum && value > maximum) value = maximum;
+            if (value != time) clamped = value.ToString(@"hh\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        if (clamped is null) return false;
+        bounds.IsApplying = true;
+        try { SetTemporalEditorValue(editor, clamped); }
+        finally { bounds.IsApplying = false; }
+        return true;
     }
 
     private sealed class AndroidMonthFieldEditor : StackPanel
@@ -2787,7 +2950,7 @@ public static class AndroidFormHost
 
     private static bool SetTemporalEditorValue(Control editor, string text)
     {
-        if (editor is Avalonia.Controls.DatePicker datePicker)
+        if (editor is Avalonia.Controls.CalendarDatePicker datePicker)
         {
             if (DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var date))
                 datePicker.SelectedDate = date;
@@ -2857,16 +3020,23 @@ public static class AndroidFormHost
 
     private static string? GetTemporalEditorValue(Control editor)
     {
-        if (editor is Avalonia.Controls.DatePicker datePicker)
+        if (editor is Avalonia.Controls.CalendarDatePicker datePicker)
             return datePicker.SelectedDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
         if (editor is Avalonia.Controls.TimePicker timePicker)
-            return timePicker.SelectedTime?.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+        {
+            var time = timePicker.SelectedTime;
+            return time is null ? string.Empty : timePicker.UseSeconds
+                ? time.Value.ToString(@"hh\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture)
+                : time.Value.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture);
+        }
         if (editor is AndroidDateTimeFieldEditor dateTimeEditor)
         {
             if (dateTimeEditor.DateEditor.SelectedDate is not DateTimeOffset date) return string.Empty;
             var time = dateTimeEditor.TimeEditor.SelectedTime ?? TimeSpan.Zero;
             return date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "T" +
-                   time.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture);
+                   (dateTimeEditor.TimeEditor.UseSeconds
+                       ? time.ToString(@"hh\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture)
+                       : time.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture));
         }
         if (editor is AndroidMonthFieldEditor monthEditor)
         {
@@ -2936,7 +3106,7 @@ public static class AndroidFormHost
 
     private static object? GetEditorValue(Control editor)
     {
-        if (editor is Avalonia.Controls.DatePicker or Avalonia.Controls.TimePicker or AndroidDateTimeFieldEditor or AndroidMonthFieldEditor or AndroidWeekFieldEditor or AndroidColorFieldEditor)
+        if (editor is Avalonia.Controls.CalendarDatePicker or Avalonia.Controls.TimePicker or AndroidDateTimeFieldEditor or AndroidMonthFieldEditor or AndroidWeekFieldEditor or AndroidColorFieldEditor)
             return GetTemporalEditorValue(editor);
 
                 if (editor is Avalonia.Controls.Button fileButton)

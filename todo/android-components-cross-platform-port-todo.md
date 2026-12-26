@@ -171,7 +171,13 @@ För varje komponent:
 - [x] Server-web and Browser-WASM temporal pickers apply configured minimum
   and maximum values as native HTML `min`/`max` bounds for date, time,
   datetime and month inputs; permanent Runtime FullTest source probe covers
-  both renderers. Android native picker bounds remain open.
+  both renderers.
+- [x] Android generated UIForm host applies native calendar bounds for
+  date/datetime and clamps time/month selections to configured limits,
+  including after callback state updates. Platform FullTest checks the
+  generated host source contract. Device interaction remains unverified; the
+  Avalonia time picker has no range properties, so shared submit validation
+  remains authoritative for time input.
 
 ### RangeField / Slider
 
