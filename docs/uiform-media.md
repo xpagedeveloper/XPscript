@@ -126,6 +126,10 @@ Call form.Add(browser)
 
 If `Html` is supplied, web backends render it through `iframe.srcdoc`. Otherwise `Source` is used as the iframe URL.
 
+On Android, `Source` accepts HTTP/HTTPS URLs, app asset paths, and `about:blank`.
+Other URI schemes and arbitrary local file paths are rejected. `Html` is
+caller-supplied content and should be treated as trusted application input.
+
 Create a `UIVideo` component with a YouTube embed URL in `Source` to show a YouTube player on desktop, web, WASM and mobile. Set `RunOnLoad = True` to request autoplay; browser/device autoplay policies still apply.
 
 `PlaybackPosition` and `Duration` use milliseconds on every host. Media event

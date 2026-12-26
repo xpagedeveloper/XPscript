@@ -2002,7 +2002,14 @@ public static class AndroidFormHost
     private static Uri ResolveAndroidWebViewUri(string? value)
     {
         var source = string.IsNullOrWhiteSpace(value) ? "about:blank" : value.Trim();
-        if (Uri.TryCreate(source, UriKind.Absolute, out var absolute)) return absolute;
+        if (Uri.TryCreate(source, UriKind.Absolute, out var absolute))
+        {
+            if (absolute.Scheme is "http" or "https" ||
+                absolute.IsFile && absolute.AbsolutePath.StartsWith("/android_asset/", StringComparison.OrdinalIgnoreCase) ||
+                absolute.Scheme.Equals("about", StringComparison.OrdinalIgnoreCase) && absolute.AbsoluteUri.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
+                return absolute;
+            throw new InvalidOperationException("UIForm WebView source must use HTTP, HTTPS, an app-local file, or about:blank.");
+        }
         return new Uri(ResolveAndroidImagePath(source));
     }
 

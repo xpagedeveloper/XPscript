@@ -240,6 +240,18 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidSpecialFieldContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android special field contract is missing: " + androidSpecialFieldContract);
     Console.WriteLine("AST_ANDROID_SPECIAL_FIELDS_OK");
+    foreach (var androidWebViewPolicyContract in new[]
+    {
+        "if (Uri.TryCreate(source, UriKind.Absolute, out var absolute))",
+        "absolute.Scheme is \"http\" or \"https\"",
+        "absolute.IsFile && absolute.AbsolutePath.StartsWith(\"/android_asset/\", StringComparison.OrdinalIgnoreCase)",
+        "absolute.Scheme.Equals(\"about\", StringComparison.OrdinalIgnoreCase) && absolute.AbsoluteUri.Equals(\"about:blank\", StringComparison.OrdinalIgnoreCase)",
+        "return new Uri(ResolveAndroidImagePath(source));",
+        "UIForm WebView source must use HTTP, HTTPS, an app-local file, or about:blank."
+    })
+        if (!androidHost.Contains(androidWebViewPolicyContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Generated Android WebView source policy is missing: " + androidWebViewPolicyContract);
+    Console.WriteLine("AST_ANDROID_WEBVIEW_SOURCE_POLICY_OK");
     foreach (var standaloneStateContract in new[]
     {
         "void ApplyCallbackState(string? stateJson)",

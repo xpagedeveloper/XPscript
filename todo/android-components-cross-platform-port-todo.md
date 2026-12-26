@@ -309,8 +309,9 @@ För varje komponent:
 
 ### WebView
 
-- [ ] `AddWebView(name[, label])` på desktop, Android, server-web och WASM.
-- [ ] URL/navigation policy, sandbox, permissions, lifecycle och unsupported behavior.
+- [x] `AddWebView(name[, label])` finns i desktop, Android, server-web och WASM renderers.
+- [x] Android navigation allows HTTP(S), app asset paths, and `about:blank`; rejects other absolute URI schemes including `javascript:` and arbitrary local files.
+- [ ] Navigation policy parity, HTML/script trust model, permissions, lifecycle and unsupported behavior across hosts.
 
 ## Status- och aktivitetskontroller
 
