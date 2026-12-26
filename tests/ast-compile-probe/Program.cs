@@ -304,6 +304,20 @@ if (args.Contains("--android-component-events-source-only"))
         if (!androidHost.Contains(androidFocusFirstErrorContract, StringComparison.Ordinal))
             throw new InvalidOperationException("Generated Android first-validation-error focus contract is missing: " + androidFocusFirstErrorContract);
     Console.WriteLine("AST_ANDROID_FOCUS_FIRST_VALIDATION_ERROR_OK");
+    foreach (var desktopAccessibilityRequestContract in new[]
+    {
+        "initialFocus = form.InitialFocus,",
+        "validationSummary = form.ValidationSummary,",
+        "focusFirstError = form.FocusFirstError,",
+        "announceValidationErrors = form.AnnounceValidationErrors,",
+        "accessibilityHidden = field.AccessibilityHidden,",
+        "focusable = field.Focusable,",
+        "isTabStop = field.IsTabStop,",
+        "tabIndex = field.TabIndex,"
+    })
+        if (!UIExtensionDesktopRuntimeSource.Code.Contains(desktopAccessibilityRequestContract, StringComparison.Ordinal))
+            throw new InvalidOperationException("Desktop UIForm request accessibility contract is missing: " + desktopAccessibilityRequestContract);
+    Console.WriteLine("AST_UIFORM_ACCESSIBILITY_REQUEST_OPTIONS_OK");
     foreach (var androidUnsupportedComponentContract in new[]
     {
         "\"Map\" => CreateUnsupportedComponent(\"Map is not available in the Android UIForm host.\")",
