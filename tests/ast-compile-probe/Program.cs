@@ -57,6 +57,19 @@ if (args.Contains("--ui-textarea-contract-only"))
     Console.WriteLine("AST_UI_TEXTAREA_CROSS_HOST_CONTRACT_OK");
     return;
 }
+if (args.Contains("--ui-decimal-web-contract-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var root = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for UI decimal web contract check.");
+    var decimalRuntimeText = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    if (!decimalRuntimeText.Contains("case \"DecimalField\":", StringComparison.Ordinal) ||
+        !decimalRuntimeText.Contains("case \"CurrencyField\": html.Append(\"<input type=\\\"number\\\" inputmode=\\\"decimal\\\" step=\\\"any\\\"", StringComparison.Ordinal) ||
+        !decimalRuntimeText.Contains("case \"CurrencyField\":", StringComparison.Ordinal))
+        throw new InvalidOperationException("Decimal/Currency web inputs must use decimal input mode and arbitrary precision step.");
+    Console.WriteLine("AST_UI_DECIMAL_CURRENCY_WEB_INPUTMODE_OK");
+    return;
+}
 if (args.Contains("--ui-icon-server-render-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);

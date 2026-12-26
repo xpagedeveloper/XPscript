@@ -2853,7 +2853,9 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
             switch (field.Type)
             {
                 case "TextArea": html.Append("<textarea id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\"").Append(disabled).Append(controlStyle).Append(required).Append(length).Append(">").Append(value).Append("</textarea>"); break;
-                case "NumberField": html.Append("<input type=\"number\" step=\"any\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(range).Append(">"); break;
+                case "NumberField":
+                case "DecimalField":
+                case "CurrencyField": html.Append("<input type=\"number\" inputmode=\"decimal\" step=\"any\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(range).Append(">"); break;
                 case "RangeField": html.Append("<input type=\"range\" step=\"any\" id=\"xps_").Append(name).Append("\" name=\"").Append(name).Append("\" value=\"").Append(value).Append("\"").Append(disabled).Append(required).Append(range).Append(">"); break;
                 case "ProgressBar":
                     html.Append("<progress id=\"xps_").Append(name).Append("\" class=\"xpscript-uiform-progress\" max=\"1\" aria-label=\"").Append(label).Append("\" aria-valuetext=\"").Append((field.Value * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)).Append("%\"");

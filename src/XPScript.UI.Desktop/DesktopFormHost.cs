@@ -1274,6 +1274,8 @@ public static class DesktopFormHost
         {
             case "NumberField":
             case "RangeField":
+            case "DecimalField":
+            case "CurrencyField":
                 if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var number)) return $"{field.LabelOrName()} must contain a valid number.";
                 if (field.Minimum.HasValue && number < field.Minimum.Value) return $"{field.LabelOrName()} must be at least {field.Minimum.Value.ToString(CultureInfo.InvariantCulture)}.";
                 if (field.Maximum.HasValue && number > field.Maximum.Value) return $"{field.LabelOrName()} must be at most {field.Maximum.Value.ToString(CultureInfo.InvariantCulture)}.";
@@ -1380,7 +1382,7 @@ public static class DesktopFormHost
         if (editor is TextBox textBox)
         {
             var text = textBox.Text ?? string.Empty;
-            if (field.Type is "NumberField" or "RangeField" && decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var number)) return JsonSerializer.SerializeToElement(number);
+            if (field.Type is "NumberField" or "RangeField" or "DecimalField" or "CurrencyField" && decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var number)) return JsonSerializer.SerializeToElement(number);
             if (field.Type == "ColorField" && text.Length > 0) return JsonSerializer.SerializeToElement(text.ToLowerInvariant());
             return JsonSerializer.SerializeToElement(text);
         }

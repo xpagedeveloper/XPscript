@@ -147,7 +147,7 @@ För varje komponent:
 - [x] Numeriskt startvärde clampas till min/max; min/max/step och invariant eventvärde täcks av source probe.
 - [x] Android reads decimal limits and starting values as `decimal` directly,
   avoiding overflow and precision loss from an intermediate `double`.
-- [ ] Precision, invalid input, locale and typed JSON binding across all hosts.
+- [>] Decimal/Currency now have focused desktop exact-decimal JSON and invalid-input coverage, plus locale-independent browser input-mode coverage. Android source has decimal typed bound/value checks. Full desktop/server/WASM precision, empty optional values and locale behavior still need end-to-end coverage.
 - [ ] Locale, keyboard/input mode och binding.
 
 ### Date / Time / DateTime ranges

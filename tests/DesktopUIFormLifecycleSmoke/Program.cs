@@ -58,6 +58,11 @@ if (args.Contains("--headless-uiform-textarea-modal", StringComparer.Ordinal))
     await RunHeadlessUIFormTextAreaModalProbe();
     return;
 }
+if (args.Contains("--headless-uiform-decimal", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormDecimalProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -652,6 +657,31 @@ async Task RunHeadlessUIFormTextAreaModalProbe()
         throw new InvalidOperationException("Desktop modal TextArea value was not submitted.");
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_TEXTAREA_MODAL_OK");
+}
+
+async Task RunHeadlessUIFormDecimalProbe()
+{
+    var validator = typeof(DesktopFormHost).GetMethod("ValidateEditorValue", BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("Desktop UIForm validator missing.");
+    var serializer = typeof(DesktopFormHost).GetMethod("ReadEditorValue", BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("Desktop UIForm value serializer missing.");
+    foreach (var (name, type, value) in new[]
+    {
+        ("amount", "DecimalField", "123456789012345.6789"),
+        ("price", "CurrencyField", "0.0000000000000000001234")
+    })
+    {
+        var definition = new DesktopFormField(name, name, type, true, null, null, null, null, null, Array.Empty<DesktopFormOption>());
+        var invalid = validator.Invoke(null, [definition, new TextBox { Text = "12x" }, null])?.ToString();
+        if (string.IsNullOrWhiteSpace(invalid)) throw new InvalidOperationException($"Desktop {type} accepted invalid numeric input.");
+        var editor = new TextBox { Text = value };
+        if (validator.Invoke(null, [definition, editor, null]) is not null)
+            throw new InvalidOperationException($"Desktop {type} rejected invariant decimal input.");
+        var raw = (JsonElement?)serializer.Invoke(null, [definition, editor]);
+        if (raw is null || raw.Value.ValueKind != JsonValueKind.Number || raw.Value.GetDecimal().ToString(System.Globalization.CultureInfo.InvariantCulture) != value)
+            throw new InvalidOperationException($"Desktop {type} did not serialize exact decimal JSON number {value}.");
+    }
+    Console.WriteLine("DESKTOP_UIFORM_DECIMAL_CURRENCY_EXACT_JSON_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()
