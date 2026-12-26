@@ -299,6 +299,16 @@ public static class DesktopFormLifecycleHost
                     case ComboBox combo: combo.SelectionChanged += (_, _) => Fire(); break;
                     case ListBox list: list.SelectionChanged += (_, _) => Fire(); break;
                     case CheckBox check: check.Click += (_, _) => Fire(); break;
+                    case CalendarDatePicker date: date.PropertyChanged += (_, args) => { if (args.Property == CalendarDatePicker.SelectedDateProperty) Fire(); }; break;
+                    case TimePicker time: time.SelectedTimeChanged += (_, _) => Fire(); break;
+                    case StackPanel { Children.Count: 2 } dateTime when dateTime.Children[0] is CalendarDatePicker date && dateTime.Children[1] is TimePicker time:
+                        date.SelectedDateChanged += (_, _) => Fire();
+                        time.SelectedTimeChanged += (_, _) => Fire();
+                        break;
+                    case StackPanel { Children.Count: 2 } month when month.Children[0] is NumericUpDown year && month.Children[1] is ComboBox monthValue:
+                        year.ValueChanged += (_, _) => Fire();
+                        monthValue.SelectionChanged += (_, _) => Fire();
+                        break;
                     case TextBox text: text.LostFocus += (_, _) => Fire(); break;
                 }
             }
