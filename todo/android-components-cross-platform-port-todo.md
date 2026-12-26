@@ -326,8 +326,10 @@ För varje komponent:
 
 ### Image / XPImage
 
-- [>] Desktop UIForm Image stöder lokala filer, `assets/...`, `data:image` och
-  HTTP/HTTPS; Android/web har befintliga adapters och övriga plattformar återstår.
+- [>] Desktop modal UIForm Image stöder lokala filer, `assets/...`, `data:image`
+  and HTTP/HTTPS through the bounded image loader. Modeless desktop UIForm now
+  renders data-image sources with accessible names, covered by
+  `DESKTOP_UIFORM_LIFECYCLE_IMAGE_OK`; full source-policy parity remains open.
 - [x] Gemensam kompilatorregel för alla plattformar: literal lokala
   Image/Audio/Video-källor stageas vid kompilering till programmets `assets/`;
   samma källa återanvänder asset-filen, medan en större eller nyare källfil

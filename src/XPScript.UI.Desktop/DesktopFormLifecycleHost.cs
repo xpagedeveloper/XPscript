@@ -448,6 +448,7 @@ public static class DesktopFormLifecycleHost
             return icon;
         }
         if (type.Equals("WebView", StringComparison.OrdinalIgnoreCase)) return DesktopWebViewHost.Create(instanceId, name, Read(field, "webViewSource", "about:blank"), Read(field, "webViewHtml", string.Empty), Read(field, "webViewUserAgent", string.Empty), Read(field, "webViewBackground", string.Empty));
+        if (type.Equals("Image", StringComparison.OrdinalIgnoreCase)) return DesktopImageHost.Create(Read(field, "imageSource", value), Read(field, "imageAltText", label));
         if (type.Equals("CheckBox", StringComparison.OrdinalIgnoreCase))
             return new CheckBox { Content = label, IsChecked = value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1", IsEnabled = enabled };
         if (type.Equals("ColorField", StringComparison.OrdinalIgnoreCase))

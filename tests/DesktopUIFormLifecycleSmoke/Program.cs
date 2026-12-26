@@ -93,6 +93,11 @@ if (args.Contains("--headless-uiform-lifecycle-scrollview", StringComparer.Ordin
     await RunHeadlessUIFormLifecycleScrollViewProbe();
     return;
 }
+if (args.Contains("--headless-uiform-lifecycle-image", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormLifecycleImageProbe();
+    return;
+}
 
 var parseDetachedRequest = typeof(DesktopFormLifecycleHost).GetMethod(
     "ParseDetachedRequest",
@@ -932,6 +937,38 @@ async Task RunHeadlessUIFormLifecycleScrollViewProbe()
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_SCROLLVIEW_OK");
+}
+
+async Task RunHeadlessUIFormLifecycleImageProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string instanceId = "headless-uiform-lifecycle-image";
+    const string onePixelPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII=";
+    var request = JsonSerializer.Serialize(new
+    {
+        instanceId,
+        title = "Image",
+        fields = new[] { new { name = "logo", label = "Logo", type = "Image", value = onePixelPng, imageSource = onePixelPng, imageAltText = "Company logo", accessibleName = "Company logo" } }
+    });
+    DesktopApplicationHost.EnsureStarted();
+    DesktopFormLifecycleHost.Show(request);
+    Window? window = null;
+    for (var attempt = 0; attempt < 50 && window is null; attempt++)
+    {
+        await Task.Delay(20);
+        window = DesktopFormLifecycleHost.GetWindowForTests(instanceId);
+    }
+    if (window is null) throw new InvalidOperationException("Desktop modeless Image window was not created.");
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var image = window.GetVisualDescendants().OfType<Image>().SingleOrDefault()
+            ?? throw new InvalidOperationException("Desktop modeless Image field did not render an image control.");
+        if (image.Source is null || AutomationProperties.GetName(image) != "Company logo")
+            throw new InvalidOperationException($"Desktop modeless Image source or accessible alternative text was not applied: source={image.Source is not null}; name={AutomationProperties.GetName(image)}.");
+        window.Close();
+    });
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_IMAGE_OK");
 }
 
 async Task RunHeadlessUIListViewProbe()
