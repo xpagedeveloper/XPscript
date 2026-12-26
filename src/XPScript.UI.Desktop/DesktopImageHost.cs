@@ -66,8 +66,7 @@ internal static class DesktopImageHost
             using var http = CreateHttpClient(certificateValidation);
             try
             {
-                var remoteBytes = http.GetByteArrayAsync(uri).GetAwaiter().GetResult();
-                ValidateSize(remoteBytes.LongLength);
+                var remoteBytes = ReadBoundedResponse(http, uri);
                 var remoteMime = Path.GetExtension(uri.AbsolutePath).ToLowerInvariant() switch
                 {
                     ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif", ".webp" => "image/webp", ".bmp" => "image/bmp", ".svg" => "image/svg+xml", _ => "application/octet-stream"
@@ -110,9 +109,7 @@ internal static class DesktopImageHost
         if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
         {
             using var http = CreateHttpClient("Strict");
-            var bytes = http.GetByteArrayAsync(uri).GetAwaiter().GetResult();
-            ValidateSize(bytes.LongLength);
-            return bytes;
+            return ReadBoundedResponse(http, uri);
         }
 
         var path = ResolveLocalPath(value);
@@ -173,5 +170,28 @@ internal static class DesktopImageHost
     {
         if (length <= 0 || length > MaximumImageBytes)
             throw new InvalidOperationException("UIForm image must contain between 1 byte and 32 MiB.");
+    }
+
+    private static byte[] ReadBoundedResponse(HttpClient http, Uri uri)
+    {
+        using var response = http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength is > MaximumImageBytes)
+            throw new InvalidOperationException("UIForm image must contain between 1 byte and 32 MiB.");
+
+        using var input = response.Content.ReadAsStream();
+        using var output = new MemoryStream();
+        var buffer = new byte[81920];
+        while (true)
+        {
+            var read = input.Read(buffer, 0, Math.Min(buffer.Length, MaximumImageBytes + 1 - (int)output.Length));
+            if (read == 0) break;
+            if (output.Length + read > MaximumImageBytes)
+                throw new InvalidOperationException("UIForm image must contain between 1 byte and 32 MiB.");
+            output.Write(buffer, 0, read);
+        }
+
+        ValidateSize(output.Length);
+        return output.ToArray();
     }
 }

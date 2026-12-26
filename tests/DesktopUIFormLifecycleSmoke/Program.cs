@@ -99,6 +99,11 @@ if (args.Contains("--headless-uiform-lifecycle-image", StringComparer.Ordinal))
     await RunHeadlessUIFormLifecycleImageProbe();
     return;
 }
+if (args.Contains("--desktop-image-bounded-download", StringComparer.Ordinal))
+{
+    await RunDesktopImageBoundedDownloadProbe();
+    return;
+}
 if (args.Contains("--headless-uiform-lifecycle-progress", StringComparer.Ordinal))
 {
     await RunHeadlessUIFormLifecycleProgressProbe();
@@ -1068,6 +1073,56 @@ async Task RunHeadlessUIFormLifecycleProgressProbe()
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_PROGRESS_OK");
+}
+
+async Task RunDesktopImageBoundedDownloadProbe()
+{
+    using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    listener.Start();
+    var endpoint = (System.Net.IPEndPoint)listener.LocalEndpoint;
+    var server = Task.Run(async () =>
+    {
+        try
+        {
+            using var client = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            await using var stream = client.GetStream();
+            using var reader = new StreamReader(stream, System.Text.Encoding.ASCII, leaveOpen: true);
+            while (!string.IsNullOrEmpty(await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)))) { }
+            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"));
+            var chunkHeader = System.Text.Encoding.ASCII.GetBytes("10000\r\n");
+            var chunk = new byte[65536];
+            var bytesRemaining = 33L * 1024 * 1024;
+            while (bytesRemaining > 0)
+            {
+                var count = (int)Math.Min(chunk.Length, bytesRemaining);
+                await stream.WriteAsync(chunkHeader);
+                await stream.WriteAsync(chunk.AsMemory(0, count));
+                await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes("\r\n"));
+                bytesRemaining -= count;
+            }
+            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes("0\r\n\r\n"));
+        }
+        catch (IOException) { }
+    });
+
+    try
+    {
+        try
+        {
+            _ = DesktopImageHost.ToWebSource($"http://127.0.0.1:{endpoint.Port}/oversized.png");
+            throw new InvalidOperationException("Desktop image host accepted a chunked response larger than 32 MiB.");
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("32 MiB", StringComparison.Ordinal))
+        {
+        }
+    }
+    finally
+    {
+        listener.Stop();
+    }
+
+    await server.WaitAsync(TimeSpan.FromSeconds(10));
+    Console.WriteLine("DESKTOP_IMAGE_BOUNDED_DOWNLOAD_OK");
 }
 
 async Task RunHeadlessUIFormLifecycleMediaProbe()

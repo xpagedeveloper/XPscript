@@ -367,6 +367,10 @@ För varje komponent:
   The focused headless probe includes a nested-link escape assertion, but this
   Windows session lacks permission to create the link, so that assertion was
   skipped locally.
+- [x] Desktop remote image downloads enforce the 32 MiB cap while streaming,
+  including chunked responses without Content-Length. A focused local probe
+  sends an oversized chunked response and verifies early rejection; Platform
+  FullTest now runs this regression.
 - [x] Gemensam kompilatorregel för alla plattformar: literal lokala
   Image/Audio/Video-källor stageas vid kompilering till programmets `assets/`;
   samma källa återanvänder asset-filen, medan en större eller nyare källfil
