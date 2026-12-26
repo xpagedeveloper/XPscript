@@ -51,8 +51,14 @@ if (args.Contains("--ui-icon-server-render-only"))
         var form = iconProgram.GetField("CurrentForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
             ?? throw new InvalidOperationException("UIIcon form was not populated.");
         var html = form.GetType().GetMethod("RenderWebForm", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null)!.Invoke(form, null)?.ToString() ?? string.Empty;
+        var repoRoot = probeRoot.Parent!.Parent!;
+        var desktopHost = File.ReadAllText(Path.Combine(repoRoot.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
+        var desktopLifecycle = File.ReadAllText(Path.Combine(repoRoot.FullName, "src", "XPScript.UI.Desktop", "DesktopFormLifecycleHost.cs"));
+        var androidHost = File.ReadAllText(Path.Combine(repoRoot.FullName, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
         if (icon.GetType().GetProperty("Focusable")?.GetValue(icon) is not true || icon.GetType().GetProperty("IsTabStop")?.GetValue(icon) is not true ||
-            !html.Contains("id=\"xps_field_statusIcon\"", StringComparison.Ordinal) || !html.Contains("role=\"img\" aria-label=\"Favorite\"", StringComparison.Ordinal) || !html.Contains("data-xps-icon=\"star\"", StringComparison.Ordinal))
+            !html.Contains("id=\"xps_field_statusIcon\"", StringComparison.Ordinal) || !html.Contains("role=\"img\" aria-label=\"Favorite\"", StringComparison.Ordinal) || !html.Contains("data-xps-icon=\"star\"", StringComparison.Ordinal) ||
+            !desktopHost.Contains("\"Icon\" => CreateIcon(field)", StringComparison.Ordinal) || !desktopLifecycle.Contains("if (type.Equals(\"Icon\", StringComparison.OrdinalIgnoreCase))", StringComparison.Ordinal) ||
+            !androidHost.Contains("\"Icon\" => CreateIcon(field)", StringComparison.Ordinal) || !androidHost.Contains("if (displayOnly) { editor.Focusable = false; editor.IsTabStop = false; }", StringComparison.Ordinal))
             throw new InvalidOperationException("UIIcon accessible image semantics or glyph transport changed.");
         Console.WriteLine("AST_UI_ICON_ACCESSIBILITY_SEMANTICS_OK");
         iconLoadContext.Unload();
