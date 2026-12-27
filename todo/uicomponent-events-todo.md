@@ -910,6 +910,15 @@ Node coverage; it still lacks a rendered browser interaction check.
   server UI event markers. The focused regression remains enabled in the
   permanent Platform FullTest.
 
+- [x] Finish UIGrid shared width, height, font and font-size rendering across
+  server web, Browser-WASM, desktop and Android. Grid typography is applied to
+  descendant controls on native hosts and as inherited CSS on web hosts;
+  callback state patches retain grid dimensions and typography. The focused UI
+  sizing gate requires `AST_UI_GRID_TYPOGRAPHY_CROSS_HOST_OK`, and desktop grid
+  runtime checks configured dimensions and font values. Windows compiler,
+  desktop grid probe and Android API 36 APK compilation passed. Android device
+  rendering remains part of the existing emulator/device verification TODO.
+
 
 
 

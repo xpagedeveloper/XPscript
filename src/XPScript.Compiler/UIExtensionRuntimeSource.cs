@@ -2780,8 +2780,9 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
                 .Append("\" data-layout-column=\"").Append(grid.Position.Column.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Append("\" data-column-span=\"").Append(grid.Position.ColumnSpan.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Append("\" data-row-span=\"").Append(grid.Position.RowSpan.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                .Append("\" style=\"display:grid;grid-template-columns:repeat(").Append(columns)
-                .Append(",minmax(0,1fr));gap:0.75rem\"></div>");
+                .Append("\" style=\"");
+            AppendGridStyle(html, grid, columns);
+            html.Append("\"></div>");
         }
         foreach (var grid in _grids.Values.Where(grid => grid.Parent is XPScriptUIGrid))
         {
@@ -2799,8 +2800,9 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
                 .Append("\" data-layout-column=\"").Append(grid.Position.Column.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Append("\" data-column-span=\"").Append(grid.Position.ColumnSpan.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Append("\" data-row-span=\"").Append(grid.Position.RowSpan.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                .Append("\" style=\"display:grid;grid-template-columns:repeat(").Append(Math.Clamp(grid.Columns, 1, 64))
-                .Append(",minmax(0,1fr));gap:0.75rem\"></div>");
+                .Append("\" style=\"");
+            AppendGridStyle(html, grid, Math.Clamp(grid.Columns, 1, 64));
+            html.Append("\"></div>");
         }
         foreach (var field in _fields)
         {
@@ -3032,6 +3034,15 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         html.Append(RenderWebEventScript());
         html.Append("</form>");
         return html.ToString();
+    }
+
+    private static void AppendGridStyle(System.Text.StringBuilder html, XPScriptUIGrid grid, int columns)
+    {
+        html.Append("display:grid;grid-template-columns:repeat(").Append(columns).Append(",minmax(0,1fr));gap:0.75rem;");
+        if (grid.Width is > 0) html.Append("width:").Append(grid.Width.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("px;");
+        if (grid.Height is > 0) html.Append("height:").Append(grid.Height.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("px;");
+        if (!string.IsNullOrWhiteSpace(grid.Font)) html.Append("font-family:").Append(System.Net.WebUtility.HtmlEncode(grid.Font)).Append(';');
+        if (grid.FontSize is > 0) html.Append("font-size:").Append(grid.FontSize.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append("px;");
     }
 
     private static bool IsDisabledByAncestors(XPScriptUIComponent component)

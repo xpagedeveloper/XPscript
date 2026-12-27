@@ -83,11 +83,14 @@ public static class DesktopFormHost
         var validationText = new TextBlock { IsVisible = false, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Red };
 
         var gridPanels = new Dictionary<string, StackPanel>(StringComparer.OrdinalIgnoreCase);
+        var gridDefinitions = request.Grids.ToDictionary(definition => definition.Id.Length > 0 ? definition.Id : definition.Name, StringComparer.OrdinalIgnoreCase);
         var gridChildControls = new Dictionary<string, List<(int Order, Control Control, int Row, int Column, int ColumnSpan, int RowSpan)>>(StringComparer.OrdinalIgnoreCase);
         foreach (var definition in request.Grids)
         {
             var explicitGrid = CreateFieldsGrid(definition.Columns);
             var gridId = definition.Id.Length > 0 ? definition.Id : definition.Name;
+            if (definition.Width is > 0) explicitGrid.Width = definition.Width.Value;
+            if (definition.Height is > 0) explicitGrid.Height = definition.Height.Value;
             gridContents[gridId] = explicitGrid;
             gridChildControls[gridId] = [];
             var gridPanel = new StackPanel { Spacing = 4, Margin = new Thickness(4), IsEnabled = definition.Enabled, IsVisible = definition.Visible };
@@ -680,6 +683,17 @@ public static class DesktopFormHost
                 Grid.SetColumnSpan(item.Control, item.ColumnSpan);
                 Grid.SetRowSpan(item.Control, item.RowSpan);
                 grid.Children.Add(item.Control);
+            }
+        }
+        foreach (var (gridId, definition) in gridDefinitions)
+        {
+            if (!gridContents.TryGetValue(gridId, out var explicitGrid)) continue;
+            var targets = (gridChildControls.GetValueOrDefault(gridId)?.Select(item => item.Control) ?? Enumerable.Empty<Control>())
+                .SelectMany(control => control is TemplatedControl templated ? new[] { templated } : control.GetVisualDescendants().OfType<TemplatedControl>());
+            foreach (var child in targets)
+            {
+                if (definition.FontSize is > 0) child.FontSize = definition.FontSize.Value;
+                if (!string.IsNullOrWhiteSpace(definition.Font)) child.FontFamily = new FontFamily(definition.Font);
             }
         }
         var ok = new Button { Content = "OK", MinWidth = 80 };

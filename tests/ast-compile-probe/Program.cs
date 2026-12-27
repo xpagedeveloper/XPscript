@@ -45,6 +45,8 @@ if (args.Contains("--ui-component-sizing-only"))
     {
         "if(Number(grid.width)>0)node.style.width=String(grid.width)+'px'",
         "if(Number(grid.height)>0)node.style.height=String(grid.height)+'px'",
+        "if(grid.font)node.style.fontFamily=String(grid.font)",
+        "if(Number(grid.fontSize)>0)node.style.fontSize=String(grid.fontSize)+'px'",
         "if(Number(field.width)>0)e.style.width=String(field.width)+'px'",
         "if(Number(field.height)>0)e.style.height=String(field.height)+'px'",
         "if(field.font)e.style.fontFamily=String(field.font)",
@@ -60,6 +62,27 @@ if (args.Contains("--ui-component-sizing-only"))
             throw new InvalidOperationException("Browser-WASM UI component sizing renderer is missing: " + sizingContract);
     if (!uiBridgeSource.Contains("width = grid.Width, height = grid.Height, font = grid.Font, fontSize = grid.FontSize", StringComparison.Ordinal))
         throw new InvalidOperationException("UIGrid sizing and typography are missing from the shared form host payload.");
+    var sharedRuntime = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    var actionState = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs"));
+    var desktopContracts = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopBridgeContracts.cs"));
+    var desktopHost = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
+    var androidHost = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
+    foreach (var hostContract in new[]
+    {
+        (sharedRuntime, "AppendGridStyle(html, grid, columns)"),
+        (sharedRuntime, "if (grid.FontSize is > 0) html.Append(\"font-size:\")"),
+        (actionState, "fontSize = grid.FontSize"),
+        (desktopContracts, "public double? FontSize { get; init; }"),
+        (desktopHost, "if (definition.FontSize is > 0) child.FontSize = definition.FontSize.Value"),
+        (desktopHost, "child.FontFamily = new FontFamily(definition.Font)"),
+        (androidHost, "foreach (var child in grid.Children.OfType<TemplatedControl>())"),
+        (androidHost, "child.FontFamily = new FontFamily(font)"),
+        (androidHost, "child.FontSize = fontSize"),
+        (androidHost, "patchWidthValue")
+    })
+        if (!hostContract.Item1.Contains(hostContract.Item2, StringComparison.Ordinal))
+            throw new InvalidOperationException("UIGrid typography is missing from a platform renderer or callback state: " + hostContract.Item2);
+    Console.WriteLine("AST_UI_GRID_TYPOGRAPHY_CROSS_HOST_OK");
     Console.WriteLine("AST_UI_COMPONENT_SIZING_COMPILE_OK");
     return;
 }

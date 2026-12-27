@@ -834,6 +834,7 @@ public static class AndroidFormHost
             var actionButtons = new Dictionary<string, Avalonia.Controls.Button>(StringComparer.OrdinalIgnoreCase);
             var namedGrids = new Dictionary<string, Grid>(StringComparer.OrdinalIgnoreCase);
             var componentGrids = new Dictionary<string, Grid>(StringComparer.OrdinalIgnoreCase);
+            var gridDefinitions = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
             var gridParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var gridColumnCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var fieldParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -857,7 +858,7 @@ public static class AndroidFormHost
                 try
                 {
                     var actionState = eventCallback(eventKind + ":" + fieldName, submittedValue);
-                ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridDefinitions, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                 }
                 catch (Exception exception)
                 {
@@ -896,11 +897,11 @@ public static class AndroidFormHost
                         searchHandler.ValueKind == JsonValueKind.String &&
                         !string.IsNullOrWhiteSpace(searchHandler.GetString());
                     var actionState = eventCallback((hasSearchHandler ? "search:" : "change:") + fieldName, value);
-                    ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                    ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridDefinitions, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                     if (hasSearchHandler && field.TryGetProperty("onChange", out var changeHandler) && changeHandler.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(changeHandler.GetString()))
                     {
                         var changeState = eventCallback("change:" + fieldName, value);
-                        ApplyActionState(changeState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                        ApplyActionState(changeState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridDefinitions, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                     }
                 }
                 catch (Exception exception)
@@ -920,7 +921,7 @@ public static class AndroidFormHost
                 {
                     dispatchingFieldChange = true;
                     var state = eventCallback("file:" + fieldName, fileJson);
-                    ApplyActionState(state, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                    ApplyActionState(state, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridDefinitions, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                 }
                 catch (Exception exception)
                 {
@@ -949,7 +950,7 @@ public static class AndroidFormHost
                         ? componentValue is Array ? JsonSerializer.Serialize(componentValue) : Convert.ToString(componentValue, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty
                         : JsonSerializer.Serialize(new { key = string.IsNullOrEmpty(key.KeySymbol) ? key.Key.ToString() : key.KeySymbol, code = key.PhysicalKey switch { >= Avalonia.Input.PhysicalKey.A and <= Avalonia.Input.PhysicalKey.Z => "Key" + key.PhysicalKey, >= Avalonia.Input.PhysicalKey.Digit0 and <= Avalonia.Input.PhysicalKey.Digit9 => key.PhysicalKey.ToString(), _ => key.PhysicalKey.ToString() }, altKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Alt), ctrlKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control), shiftKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift), metaKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Meta) });
                     var actionState = eventCallback(eventKind + ":" + fieldName, value);
-                    ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                    ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridDefinitions, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                 }
                 catch (Exception exception)
                 {
@@ -1070,6 +1071,8 @@ public static class AndroidFormHost
                     var gridName = gridDefinition.GetProperty("name").GetString() ?? string.Empty;
                     var columns = gridDefinition.TryGetProperty("columns", out var columnValue) && columnValue.TryGetInt32(out var count) ? Math.Max(1, count) : 1;
                     var grid = new Grid();
+                    if (gridDefinition.TryGetProperty("width", out var gridWidthValue) && gridWidthValue.ValueKind == JsonValueKind.Number && gridWidthValue.TryGetDouble(out var gridWidth)) grid.Width = gridWidth;
+                    if (gridDefinition.TryGetProperty("height", out var gridHeightValue) && gridHeightValue.ValueKind == JsonValueKind.Number && gridHeightValue.TryGetDouble(out var gridHeight)) grid.Height = gridHeight;
                     var gridEnabledState = !gridDefinition.TryGetProperty("enabled", out var gridEnabled) || gridEnabled.ValueKind != JsonValueKind.False;
                     var gridVisibleState = !gridDefinition.TryGetProperty("visible", out var gridVisible) || gridVisible.ValueKind != JsonValueKind.False;
                     grid.IsEnabled = gridEnabledState;
@@ -1078,7 +1081,7 @@ public static class AndroidFormHost
                     var gridColumns = Math.Max(1, columns);
                     var gridId = gridDefinition.TryGetProperty("id", out var gridIdValue) ? gridIdValue.GetString() ?? gridName : gridName;
                     if (gridName.Length > 0) namedGrids[gridName] = grid;
-                    if (gridId.Length > 0) componentGrids[gridId] = grid;
+                    if (gridId.Length > 0) { componentGrids[gridId] = grid; gridDefinitions[gridId] = gridDefinition; }
                     if (gridId.Length > 0) gridColumnCounts[gridId] = gridColumns;
                     var gridRows = gridDefinition.TryGetProperty("layoutRow", out var layoutRowValue) && layoutRowValue.TryGetInt32(out var layoutRow) ? Math.Max(0, layoutRow - 1) : 0;
                     var gridColumn = gridDefinition.TryGetProperty("layoutColumn", out var layoutColumnValue) && layoutColumnValue.TryGetInt32(out var layoutColumn) ? Math.Clamp(layoutColumn - 1, 0, gridColumns - 1) : 0;
@@ -1100,6 +1103,8 @@ public static class AndroidFormHost
                     var gridId = gridDefinition.TryGetProperty("id", out var gridIdValue) ? gridIdValue.GetString() ?? gridName : gridName;
                     var grid = gridId.Length > 0 && componentGrids.TryGetValue(gridId, out var registeredGrid) ? registeredGrid : null;
                     if (grid is null) continue;
+                    if (gridDefinition.TryGetProperty("width", out var patchWidthValue) && patchWidthValue.ValueKind == JsonValueKind.Number && patchWidthValue.TryGetDouble(out var patchWidth)) grid.Width = patchWidth;
+                    if (gridDefinition.TryGetProperty("height", out var patchHeightValue) && patchHeightValue.ValueKind == JsonValueKind.Number && patchHeightValue.TryGetDouble(out var patchHeight)) grid.Height = patchHeight;
                     var gridTabName = gridDefinition.TryGetProperty("tabName", out var gridTabValue) ? gridTabValue.GetString() ?? string.Empty : string.Empty;
                     var gridParentId = gridDefinition.TryGetProperty("parentId", out var gridParentValue) ? gridParentValue.GetString() ?? string.Empty : string.Empty;
                     if (gridParentId.Length > 0 && componentPanels.TryGetValue(gridParentId, out var parentComponentPanel))
@@ -1458,7 +1463,7 @@ public static class AndroidFormHost
                                 ? listBox.SelectedItems?.Cast<object>().Select(item => Convert.ToInt32(item, System.Globalization.CultureInfo.InvariantCulture)).ToArray() ?? Array.Empty<int>()
                                 : listBox.SelectedItem is null ? Array.Empty<int>() : [Convert.ToInt32(listBox.SelectedItem, System.Globalization.CultureInfo.InvariantCulture)];
                             var actionState = eventCallback(eventName + ":" + name, JsonSerializer.Serialize(new { clickedIndex, selectedIndexes = indexes }));
-                            ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                            ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridDefinitions, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                         }
                         listBox.SelectionChanged += (_, _) => DispatchListViewEvent("selection");
                         if (field.TryGetProperty("onClick", out var listClick) && listClick.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(listClick.GetString()))
@@ -1601,7 +1606,7 @@ public static class AndroidFormHost
                             var submittedValues = JsonSerializer.Serialize(submitted);
                             var hasClickHandler = buttonValue.TryGetProperty("onClick", out var onClickValue) && !string.IsNullOrWhiteSpace(onClickValue.GetString());
                             var actionState = eventCallback((hasClickHandler ? "click:" : "button:") + buttonName, submittedValues);
-                            ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                            ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridDefinitions, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                         }
                         catch (Exception exception)
                         {
@@ -1672,7 +1677,7 @@ public static class AndroidFormHost
                     {
                         var state = eventCallback("submit:OK", submittedValues);
                         using var action = JsonDocument.Parse(state);
-                        var hasValidationErrors = ApplyActionState(state, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
+                        var hasValidationErrors = ApplyActionState(state, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridDefinitions, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl);
                         if (!action.RootElement.TryGetProperty("accepted", out var accepted) || accepted.ValueKind != JsonValueKind.True)
                         {
                             if (hasValidationErrors && focusFirstError)
@@ -1734,6 +1739,7 @@ public static class AndroidFormHost
         Dictionary<string, TextBlock> fieldLabels,
         Dictionary<string, Avalonia.Controls.Button> actionButtons,
         Dictionary<string, Grid> componentGrids,
+        Dictionary<string, JsonElement> gridDefinitions,
         Dictionary<string, string> gridParentIds,
         Dictionary<string, string> fieldParentIds,
         Dictionary<string, bool> fieldOwnEnabled,
@@ -1755,6 +1761,18 @@ public static class AndroidFormHost
                 if (gridId.Length == 0 || !componentGrids.TryGetValue(gridId, out var grid)) continue;
                 grid.IsEnabled = !gridDefinition.TryGetProperty("enabled", out var enabledValue) || enabledValue.ValueKind != JsonValueKind.False;
                 grid.IsVisible = !gridDefinition.TryGetProperty("visible", out var visibleValue) || visibleValue.ValueKind != JsonValueKind.False;
+                if (gridDefinition.TryGetProperty("width", out var widthValue) && widthValue.ValueKind == JsonValueKind.Number && widthValue.TryGetDouble(out var width)) grid.Width = width;
+                if (gridDefinition.TryGetProperty("height", out var heightValue) && heightValue.ValueKind == JsonValueKind.Number && heightValue.TryGetDouble(out var height)) grid.Height = height;
+                if (gridDefinitions.TryGetValue(gridId, out var originalDefinition))
+                {
+                    var font = gridDefinition.TryGetProperty("font", out var fontValue) && fontValue.ValueKind == JsonValueKind.String ? fontValue.GetString() : originalDefinition.TryGetProperty("font", out var originalFont) ? originalFont.GetString() : null;
+                    var fontSize = gridDefinition.TryGetProperty("fontSize", out var fontSizeValue) && fontSizeValue.ValueKind == JsonValueKind.Number ? fontSizeValue.GetDouble() : originalDefinition.TryGetProperty("fontSize", out var originalFontSize) && originalFontSize.ValueKind == JsonValueKind.Number ? originalFontSize.GetDouble() : 0;
+                    foreach (var child in grid.Children.OfType<TemplatedControl>())
+                    {
+                        if (!string.IsNullOrWhiteSpace(font)) child.FontFamily = new FontFamily(font);
+                        if (fontSize > 0) child.FontSize = fontSize;
+                    }
+                }
             }
         }
         bool IsEnabledThroughAncestors(string parentId)

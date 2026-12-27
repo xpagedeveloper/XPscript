@@ -509,7 +509,11 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 enabled = grid.Enabled && IsEnabledByAncestors(grid),
                 visible = grid.Visible && IsVisibleByAncestors(grid),
                 ownEnabled = grid.Enabled,
-                ownVisible = grid.Visible
+                ownVisible = grid.Visible,
+                width = grid.Width,
+                height = grid.Height,
+                font = grid.Font,
+                fontSize = grid.FontSize
             }).ToArray(),
             mediaCommands = _mediaCommands.Select(command => new { name = command.Name, command = command.Command }).ToArray(),
             buttons = _buttons.Select(button => new

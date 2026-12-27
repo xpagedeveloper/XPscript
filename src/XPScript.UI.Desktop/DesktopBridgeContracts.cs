@@ -151,6 +151,10 @@ public sealed record DesktopFormGrid(string Name, int Columns, string TabName)
     public int SiblingIndex { get; init; }
     public bool Enabled { get; init; } = true;
     public bool Visible { get; init; } = true;
+    public double? Width { get; init; }
+    public double? Height { get; init; }
+    public string Font { get; init; } = string.Empty;
+    public double? FontSize { get; init; }
 }
 
 public sealed record DesktopFormRequest(

@@ -3,6 +3,7 @@ Sub Main()
     Dim nameField As New UIText("name")
     Dim card As New UICard("details")
     Dim saveButton As New UIButton("save")
+    Dim grid As New UIGrid(2)
 
     nameField.Width = 320
     nameField.Height = 48
@@ -10,7 +11,12 @@ Sub Main()
     card.Height = 320
     saveButton.Width = 160
     saveButton.Height = 48
+    grid.Width = 520
+    grid.Height = 360
+    grid.Font = "Arial"
+    grid.FontSize = 14
 
+    Call form.Add(grid)
     Call form.Add(card)
     Call form.Add(nameField)
     Call form.Add(saveButton)

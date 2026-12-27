@@ -19,7 +19,7 @@ internal static class DesktopGridProbe
         await VerifyGridCallbackStateAsync();
         const string request = """
         {"title":"Grid regression","width":400,"height":320,
-         "grids":[{"name":"outer","columns":1,"enabled":false},{"name":"inner","columns":1,"parentId":"outer"}],
+         "grids":[{"name":"outer","columns":1,"enabled":false},{"name":"inner","columns":1,"parentId":"outer","font":"Arial","fontSize":18,"width":360,"height":180}],
          "fields":[{"name":"edit","label":"Edit","type":"TextField","options":[],"parentId":"inner","siblingIndex":2},
                    {"name":"locked","label":"Locked","type":"TextField","options":[],"parentId":"inner","siblingIndex":0,"enabled":false}],
          "buttons":[{"name":"save","label":"Save","style":"Default","parentId":"inner","siblingIndex":1,"layoutRow":2,"layoutColumn":1,"columnSpan":1,"rowSpan":1,"enabled":true,"visible":true}]}
@@ -40,6 +40,10 @@ internal static class DesktopGridProbe
                     var save = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content?.ToString() == "Save");
                     if (save.Parent is not Grid grid || grid.Children.Count != 3 || Grid.GetRow(save) != 1 || Grid.GetColumn(save) != 0)
                         throw new Exception("Button did not render in its component-owned grid position between field siblings.");
+                    var configuredEditor = grid.GetVisualDescendants().OfType<TextBox>().FirstOrDefault();
+                    var innerGrid = window.GetVisualDescendants().OfType<Grid>().FirstOrDefault(candidate => candidate.Width == 360);
+                    if (configuredEditor?.FontSize != 18 || configuredEditor.FontFamily?.Name != "Arial" || innerGrid?.Height != 180)
+                        throw new Exception($"Desktop nested grid did not apply its configured dimensions and typography (font={configuredEditor?.FontFamily?.Name}/{configuredEditor?.FontSize}, grid={innerGrid?.Width}/{innerGrid?.Height}).");
                     var renderedOrder = grid.Children.Select(control => control switch
                     {
                         StackPanel fieldPanel => fieldPanel.Children.OfType<TextBlock>().FirstOrDefault()?.Text,
