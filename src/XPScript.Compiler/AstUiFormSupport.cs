@@ -299,7 +299,7 @@ internal static class AstUiFormSupport
             new AstNativeObjectSurface.Member(componentType, "SetValidationError", "void", ["object?"], ["message"], false, false, false),
             new AstNativeObjectSurface.Member(componentType, "ClearValidationError", "void", [], [], false, false, false)
         }))
-        .Concat(new[] { "UIComboBox", "UIListBox", "UIMultiListBox", "UIRadioButton", "UICheckBoxGroup", "UIMultiSelect" }.SelectMany(componentType => new[]
+        .Concat(new[] { "UIComboBox", "UIListBox", "UIMultiListBox", "UIRadioButton", "UICheckBoxGroup", "UIMultiSelect", "UIAutoComplete", "UILookup" }.SelectMany(componentType => new[]
         {
             new AstNativeObjectSurface.Member(componentType, "SetSelectedValues", "void", ["object?"], ["values"], false, false, false),
             new AstNativeObjectSurface.Member(componentType, "AddOption", "void", ["object?"], ["value"], false, false, false),

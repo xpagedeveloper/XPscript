@@ -22,6 +22,7 @@ Public OptionFixtureMultiOptionsBindReconciliation As Boolean
 Public OptionFixtureAddedOptionReconciliation As Boolean
 Public OptionFixtureButtonResult As String
 Public OptionFixtureButtonDefaultResult As String
+Public OptionFixtureAutoCompleteOptions As Boolean
 
 Sub Main()
     Dim resultButton As New UIButton("resultButton")
@@ -117,6 +118,14 @@ Sub Main()
     If Not form.Add(country) Then Error 5, "Could not add country component"
     Call country.AddOption("Sweden", "SE")
     Call country.AddOption("NO")
+    Dim lookupOptions As New UIAutoComplete("lookupOptions")
+    Call lookupOptions.AddOption("Manual test product")
+    Call lookupOptions.AddOption("Premium product", "premium")
+    Dim lookupOptionValues As Variant
+    lookupOptionValues = lookupOptions.GetOptionsList()
+    If lookupOptionValues.Length <> 2 Then Error 5, "Autocomplete AddOption overloads did not retain both options"
+    If CStr(lookupOptionValues(0)) <> "Manual test product" Or CStr(lookupOptionValues(1)) <> "premium" Then Error 5, "Autocomplete AddOption overloads returned wrong values"
+    OptionFixtureAutoCompleteOptions = True
     country.SelectedValue = "SE"
     On Error Resume Next
     On Error GoTo 0

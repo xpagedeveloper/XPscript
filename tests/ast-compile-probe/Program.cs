@@ -2828,6 +2828,9 @@ if (args.Contains("--uiform-component-construction-only"))
     Console.WriteLine("AST_UI_COMPONENT_OPTIONS_LIFECYCLE_RECONCILIATION_OK");
     Console.WriteLine("AST_UI_COMPONENT_ADD_OPTION_RECONCILIATION_OK");
     Console.WriteLine("AST_UI_COMPONENT_ADD_OPTION_DUPLICATE_STABLE_OK");
+    if (optionProgram.GetField("OptionFixtureAutoCompleteOptions", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) is not true)
+        throw new InvalidOperationException("UIAutoComplete AddOption overloads did not retain and return their expected option values.");
+    Console.WriteLine("AST_UI_AUTOCOMPLETE_ADD_OPTION_OVERLOADS_OK");
     Console.WriteLine("AST_UI_COMPONENT_OPTIONS_REPLACEMENT_OK");
     var jsonSelectedValues = optionProgram.GetField("OptionFixtureJsonSelectedValues", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
         ?? throw new InvalidOperationException("UI component fixture did not retain XPJsonArray SelectedValues output.");
