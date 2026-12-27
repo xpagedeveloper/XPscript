@@ -769,9 +769,12 @@ Node coverage; it still lacks a rendered browser interaction check.
   A later focused API 36.1 Android host rebuild found stale compile failures in
   `AndroidFormHost.cs` (missing `Avalonia.VisualTree` and two `out var` names
   shadowing button state dictionaries); both were fixed, and the host project
-  now builds with zero warnings/errors. The manual Android UIForm APK publish
-  was started but stopped after it became silent without diagnostics, so it is
-  not counted as verified.
+  now builds with zero warnings/errors. On 2026-12-27 the manual Android UIForm
+  sample compiled with `--debug` to a signed APK against API 36.1. The strict
+  AST option surface was also fixed to expose both `UIAutoComplete.AddOption`
+  overloads, and its executable component probe passes. No supported runtime
+  target is available: the connected emulator is API 30 and the API 37 image
+  directory is empty.
 - [ ] Verify rendered Android events on a supported API 36+ device/emulator and
   complete cross-host event ordering/cancellation parity. Right-click currently
   uses a long hold on Android, secondary-button release on desktop, and browser
@@ -786,7 +789,9 @@ Node coverage; it still lacks a rendered browser interaction check.
   row is dispatched despite a different selected row, and that empty-space
   right-click does not dispatch; its marker is required by Runtime FullTest.
   Windows focused server, Browser-WASM, and desktop event probes pass. Android
-  rendered interaction and cross-host gesture timing remain open.
+  host compilation, signed APK compilation and SDK-independent event probes
+  pass, but rendered interaction and cross-host gesture timing remain open
+  until a supported API 36+ device/emulator is available.
 - [x] Define `UIEventObject` in compiler API catalog and programming skill.
 - [x] Add an executable sample with parameterless and event-object handlers,
   and a focused dispatcher regression in runtime-objects FullTest.
