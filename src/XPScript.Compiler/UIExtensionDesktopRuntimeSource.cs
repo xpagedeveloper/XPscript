@@ -265,7 +265,8 @@ internal static class XPScriptUIDesktopAdapter
             var failedComponent = form.Tabs.Count > 0
                 ? "tabs=" + string.Join(",", form.Tabs.Select(tab => tab.Name))
                 : "fields=" + string.Join(",", fields.Select(field => field.Name));
-            var diagnostic = Environment.GetEnvironmentVariable("XPSCRIPT_RUNTIME_DEBUG") == "1" || Environment.GetEnvironmentVariable("XPSCRIPT_WEB_DEBUG") == "1" || global::System.OperatingSystem.IsAndroid() && global::XPScript.UI.Android.AndroidDebugMode.Enabled
+            var androidDebug = global::System.OperatingSystem.IsAndroid() && Type.GetType("XPScript.UI.Android.AndroidDebugMode, XPScript.UI.Android", throwOnError: false)?.GetProperty("Enabled", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)?.GetValue(null) is true;
+            var diagnostic = Environment.GetEnvironmentVariable("XPSCRIPT_RUNTIME_DEBUG") == "1" || Environment.GetEnvironmentVariable("XPSCRIPT_WEB_DEBUG") == "1" || androidDebug
                 ? "\n" + ex.InnerException
                 : string.Empty;
             throw new XPScriptRuntimeException(5, $"UIForm failed (title='{form.Title}', {failedComponent}): {ex.InnerException.Message}{diagnostic}");

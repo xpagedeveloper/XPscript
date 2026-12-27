@@ -569,8 +569,9 @@ if (args.Contains("--android-component-events-source-only"))
     var desktopBridge = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
     var androidRuntimeHost = File.ReadAllText(Path.Combine(root, "src", "XPScript.UI.Android", "AndroidFormHost.cs"));
     var astCompilerSource = File.ReadAllText(Path.Combine(root, "src", "XPScript.Compiler", "AstCompiler.cs"));
-    if (!desktopBridge.Contains("global::System.OperatingSystem.IsAndroid() && global::XPScript.UI.Android.AndroidDebugMode.Enabled", StringComparison.Ordinal))
-        throw new InvalidOperationException("Debug Android UIForm failures must preserve the inner host stack trace.");
+    if (!desktopBridge.Contains("Type.GetType(\"XPScript.UI.Android.AndroidDebugMode, XPScript.UI.Android\"", StringComparison.Ordinal) ||
+        desktopBridge.Contains("global::XPScript.UI.Android.AndroidDebugMode.Enabled", StringComparison.Ordinal))
+        throw new InvalidOperationException("Shared UIForm debug diagnostics must discover Android-only types without making non-Android generated apps depend on the Android assembly.");
     if (!astCompilerSource.Contains("CompileGeneratedWithDependenciesAsync(generated, outputDirectory, CompilerDiagnosticMode.Debug", StringComparison.Ordinal) ||
         !astCompilerSource.Contains("CompileGeneratedWithDependenciesAsync(generated + Environment.NewLine + applicationMarkers, outputDirectory, CompilerDiagnosticMode.Debug", StringComparison.Ordinal))
         throw new InvalidOperationException("AST generated app builds must preserve --debug for runtime diagnostics.");
