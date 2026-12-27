@@ -859,14 +859,13 @@ Node coverage; it still lacks a rendered browser interaction check.
 - [x] Packaged Browser-WASM Chrome smoke verified the clicked XPJson row,
   Ctrl-click with two selected items, right-click and double-click callbacks.
   The local server-rendered Playwright grid fixture puts a UIButton inside the grid, disables/hides and restores the grid, then verifies the child button is disabled/enabled with its parent and asserts `onclick`, its component id, and button value in the callback. Windows focused `--grid-only` passes `SERVER_WEB_GRID_CHILD_EVENT_OK` and `SERVER_WEB_GRID_INHERITED_STATE_OK`; permanent Platform FullTest requires both. Programmatic `.click()` on a disabled button is not used as a suppression assertion because browsers dispatch synthetic clicks from that API regardless of disabled state.
-- [ ] Verify rendered interaction on Android. The Android host now builds
-  against API 36.1 with zero warnings/errors, and its source/compiler probes
-  require event routes, key normalization, all four modifier fields, list row
-  payloads and callback state updates. The API 36.1 manual UIForm APK publish
-  was started locally but stopped after becoming silent without diagnostics,
-  so it is unverified. The only installed AVD is Pixel_5 on API 30, which the
-  UI test policy excludes; no API 36+ system image or physical device is
-  available. Rendered Android interaction remains open until a supported
+- [ ] Verify rendered interaction on Android. The Android host builds against
+  API 36.1 with zero warnings/errors, the manual UIForm sample compiles with
+  `--debug` to a signed APK, and source/compiler probes require event routes,
+  key normalization, all four modifier fields, list row payloads and callback
+  state updates. The only connected AVD is API 30, which the UI test policy
+  excludes; the API 37 image directory is empty and no physical device is
+  connected. Rendered Android interaction remains open until a supported
   emulator or device is available.
 - [x] Add a focused executable regression for component attachment,
   multi-selection, click/double-click/right-click dispatch, and selected row
