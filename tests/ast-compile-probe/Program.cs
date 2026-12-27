@@ -100,7 +100,7 @@ if (args.Contains("--android-image-path-source-only"))
         "EnsureAndroidImagePathHasNoReparsePoints(candidate);",
         "private static void EnsureAndroidImagePathHasNoReparsePoints(string candidate)",
         "new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true)",
-        "EnsureAndroidPackagedAssetPath(candidate, root);",
+        "EnsureAndroidPackagedAssetPath(assetCandidate, root);",
         "UIForm image paths may not resolve through symbolic links or reparse points."
     })
         if (!androidHost.Contains(contract, StringComparison.Ordinal))
@@ -616,15 +616,15 @@ if (args.Contains("--android-component-events-source-only"))
     Console.WriteLine("AST_ANDROID_SCALAR_FIELDS_OK");
     foreach (var androidTemporalFieldContract in new[]
     {
-        "\"DateField\" => new Avalonia.Controls.DatePicker()",
-        "\"TimeField\" => new Avalonia.Controls.TimePicker()",
-        "\"DateTimeField\" => new AndroidDateTimeFieldEditor()",
+        "\"DateField\" => new Avalonia.Controls.CalendarDatePicker()",
+        "\"TimeField\" => new Avalonia.Controls.TimePicker",
+        "\"DateTimeField\" => new AndroidDateTimeFieldEditor(",
         "\"MonthField\" => new AndroidMonthFieldEditor()",
         "\"WeekField\" => new AndroidWeekFieldEditor()",
         "\"ColorField\" => new AndroidColorFieldEditor()",
         "datePicker.SelectedDateChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(datePicker) ?? string.Empty);",
-        "timePicker.SelectedTimeChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(timePicker) ?? string.Empty);",
-        "dateTimeEditor.TimeEditor.SelectedTimeChanged += (_, _) => DispatchFieldChange(name, GetTemporalEditorValue(dateTimeEditor) ?? string.Empty);",
+        "timePicker.SelectedTimeChanged += (_, _) =>",
+        "dateTimeEditor.TimeEditor.SelectedTimeChanged += (_, _) =>",
         "colorField.ValueEditor.TextChanged += (_, _) => DispatchFieldChange(name, colorField.ValueEditor.Text ?? string.Empty);",
         "date.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture) + \"T\" +",
         "weekYear",
@@ -934,6 +934,9 @@ if (args.Contains("--android-component-events-source-only"))
         "Interlocked.CompareExchange(ref activeLoad, null, cancellation);",
         "cancellation.Dispose();",
         "ReadAndroidImageBytesAsync(source, certificateValidation, cancellationToken)",
+        "var padding = encoded.EndsWith(\"==\", StringComparison.Ordinal) ? 2 : encoded.EndsWith(\"=\", StringComparison.Ordinal) ? 1 : 0;",
+        "encoded.Length / 4L * 3L - padding > MaximumAndroidImageBytes",
+        "var bytes = Convert.FromBase64String(encoded);",
         "ReadAndroidImageStreamAsync(remoteStream, cancellationToken)",
         "source.ReadAsync(chunk, cancellationToken)",
         "_ = LoadAndroidImageAsync(container, image, bootImage, \"Strict\", string.Empty);",
@@ -951,8 +954,8 @@ if (args.Contains("--android-component-events-source-only"))
     foreach (var androidPackagedImagePathContract in new[]
     {
         "if (normalized.StartsWith(assetsPrefix, StringComparison.OrdinalIgnoreCase))",
-        "if (!candidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))",
-        "EnsureAndroidPackagedAssetPath(candidate, root);",
+        "if (!assetCandidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))",
+        "EnsureAndroidPackagedAssetPath(assetCandidate, root);",
         "private static void EnsureAndroidPackagedAssetPath(string candidate, string root)",
         "var candidates = new[]\n        {\n            Path.GetFullPath(Path.Combine(baseDirectory, normalized)),",
         "UIForm packaged image path must remain inside an application assets directory.",
@@ -1038,7 +1041,7 @@ if (args.Contains("--android-component-events-source-only"))
     var editorDispatcher = editorStart >= 0 && editorEnd > editorStart ? androidHost[editorStart..editorEnd] : string.Empty;
     var androidEventChecks = new Dictionary<string, bool>
     {
-        ["dispatcher_apply"] = dispatcher.Contains("ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl)", StringComparison.Ordinal),
+        ["dispatcher_apply"] = dispatcher.Contains("ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridDefinitions, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl)", StringComparison.Ordinal),
         ["wire_component_click"] = androidHost.Contains("WireComponentEvent(\"onClick\", \"click\"", StringComparison.Ordinal),
         ["wire_component_keyup"] = androidHost.Contains("WireComponentEvent(\"onKeyUp\", \"keyup\"", StringComparison.Ordinal),
          ["carousel uses swipeable generated host"] = androidHost.Contains("internal sealed class GeneratedAndroidCarouselControl : UserControl", StringComparison.Ordinal) && androidHost.Contains("_viewport.AddHandler(InputElement.PointerPressedEvent", StringComparison.Ordinal) && androidHost.Contains("_viewport.AddHandler(InputElement.PointerReleasedEvent", StringComparison.Ordinal),
@@ -1055,7 +1058,7 @@ if (args.Contains("--android-component-events-source-only"))
     Console.WriteLine("AST_ANDROID_CAROUSEL_CHANGE_EVENT_OK");
     var androidEventSourceChecks = new Dictionary<string, bool>
     {
-        ["dispatcher applies callback state"] = dispatcher.Contains("ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl)", StringComparison.Ordinal),
+        ["dispatcher applies callback state"] = dispatcher.Contains("ApplyActionState(actionState, editors, mediaControls, progressControls, validationErrors, fieldContainers, fieldLabels, actionButtons, componentGrids, gridDefinitions, gridParentIds, fieldParentIds, fieldOwnEnabled, fieldOwnVisible, buttonParentIds, buttonOwnEnabled, buttonOwnVisible, tabControl)", StringComparison.Ordinal),
         ["dispatcher includes component ID"] = dispatcher.Contains("eventCallback(eventKind + \":\" + fieldName, value)", StringComparison.Ordinal),
         ["dispatcher derives non-key value"] = dispatcher.Contains("var componentValue = key is null ? GetEditorValue(editor) : null", StringComparison.Ordinal) && dispatcher.Contains("JsonSerializer.Serialize(componentValue)", StringComparison.Ordinal),
         ["dispatcher serializes modifiers"] = dispatcher.Contains("altKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Alt), ctrlKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Control), shiftKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Shift), metaKey = key.KeyModifiers.HasFlag(Avalonia.Input.KeyModifiers.Meta)", StringComparison.Ordinal),
@@ -3779,14 +3782,26 @@ try
         !html.Contains("querySelectorAll('.xpscript-uiform-grid,.xpscript-uiform-container')", StringComparison.Ordinal))
         throw new InvalidOperationException("Emitted server-web UIForm state propagation must include nested Card, Panel and ScrollView ancestors and observe their state changes.");
     Console.WriteLine("AST_UI_SERVER_CONTAINER_STATE_INHERITANCE_OK");
-        if (!html.Contains("<progress id=\"xps_progress\"", StringComparison.Ordinal) ||
-            !html.Contains("aria-label=\"Progress\"", StringComparison.Ordinal) ||
-            !html.Contains("value=\"0.65\"", StringComparison.Ordinal) ||
-            !html.Contains("<progress id=\"xps_indeterminate\"", StringComparison.Ordinal) ||
-            html.Contains("<progress id=\"xps_indeterminate\" class=\"xpscript-uiform-progress\" max=\"1\" aria-label=\"Loading\" aria-valuetext=\"0%\" value=", StringComparison.Ordinal) ||
-            !html.Contains("role=\"progressbar\" aria-label=\"Activity\" aria-valuetext=\"Not running\" aria-busy=\"false\"", StringComparison.Ordinal) ||
-            !html.Contains("role=\"progressbar\" aria-label=\"Saving\" aria-valuetext=\"In progress\" aria-busy=\"true\"", StringComparison.Ordinal) ||
-            !html.Contains("prefers-reduced-motion:reduce", StringComparison.Ordinal))
+        var progressFixture = Path.Combine(listEventFixtureRoot!.FullName, "ui-progress-activity-server-render.xps");
+        var progressOutput = Path.Combine(Path.GetTempPath(), "xpscript-ui-progress-server-" + Guid.NewGuid().ToString("N"));
+        var progressSource = await XPScript.Compiler.AstCompiler.GenerateSourceAsync(progressFixture, progressOutput, RuntimeInformation.RuntimeIdentifier);
+        await XPScript.Compiler.RunRoslynCompiler.CompileAsync(progressSource, progressOutput, true);
+        var progressAssembly = Assembly.LoadFile(Path.Combine(progressOutput, "Generated.dll"));
+        var progressProgram = progressAssembly.GetType("Program") ?? throw new InvalidOperationException("UI progress/activity AST Program type missing.");
+        progressProgram.GetMethod("Main")!.Invoke(null, null);
+        var progressForm = progressProgram.GetField("CurrentProgressForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException("UI progress/activity form fixture was not populated.");
+        var progressRender = progressForm.GetType().GetMethod("RenderWebForm", BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null)
+            ?? throw new InvalidOperationException("UI progress/activity web renderer was not found.");
+        var progressHtml = progressRender.Invoke(progressForm, null)?.ToString() ?? string.Empty;
+        if (!progressHtml.Contains("<progress id=\"xps_progress\"", StringComparison.Ordinal) ||
+            !progressHtml.Contains("aria-label=\"Progress\"", StringComparison.Ordinal) ||
+            !progressHtml.Contains("value=\"0.65\"", StringComparison.Ordinal) ||
+            !progressHtml.Contains("<progress id=\"xps_indeterminate\"", StringComparison.Ordinal) ||
+            progressHtml.Contains("<progress id=\"xps_indeterminate\" class=\"xpscript-uiform-progress\" max=\"1\" aria-label=\"Loading\" aria-valuetext=\"0%\" value=", StringComparison.Ordinal) ||
+            !progressHtml.Contains("role=\"progressbar\" aria-label=\"Activity\" aria-valuetext=\"Not running\" aria-busy=\"false\"", StringComparison.Ordinal) ||
+            !progressHtml.Contains("role=\"progressbar\" aria-label=\"Saving\" aria-valuetext=\"In progress\" aria-busy=\"true\"", StringComparison.Ordinal) ||
+            !progressHtml.Contains("prefers-reduced-motion:reduce", StringComparison.Ordinal))
             throw new InvalidOperationException("Server-web ProgressBar or ActivityIndicator did not render initial value, accessible state, or reduced-motion styling.");
         Console.WriteLine("AST_UI_SERVER_PROGRESS_ACTIVITY_RENDER_OK");
         var registeredGrid = webForm.GetType().GetMethod("GetComponentById")!.Invoke(webForm, ["nested"]);

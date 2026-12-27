@@ -2635,9 +2635,11 @@ public static class AndroidFormHost
             var comma = value.IndexOf(',');
             if (comma <= 0 || !value[..comma].Contains(";base64", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("UIForm Android Image supports base64 data:image URLs.");
-            if ((long)(value.Length - comma - 1) > ((MaximumAndroidImageBytes + 2L) / 3L) * 4L)
+            var encoded = value[(comma + 1)..];
+            var padding = encoded.EndsWith("==", StringComparison.Ordinal) ? 2 : encoded.EndsWith("=", StringComparison.Ordinal) ? 1 : 0;
+            if (encoded.Length > ((MaximumAndroidImageBytes + 2L) / 3L) * 4L || encoded.Length / 4L * 3L - padding > MaximumAndroidImageBytes)
                 throw new InvalidOperationException("UIForm image exceeds the 32 MiB limit.");
-            var bytes = Convert.FromBase64String(value[(comma + 1)..]);
+            var bytes = Convert.FromBase64String(encoded);
             ValidateAndroidImageSize(bytes.LongLength);
             return bytes;
         }

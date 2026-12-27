@@ -1,0 +1,22 @@
+Public CurrentProgressForm As Variant
+
+Sub Main()
+    Dim form As New UIForm("Progress activity")
+    Dim progress As New UIProgressBar("progress")
+    Dim indeterminate As New UIProgressBar("indeterminate")
+    Dim activity As New UIActivityIndicator("activity")
+    Dim running As New UIActivityIndicator("running")
+    progress.Label = "Progress"
+    progress.Value = 0.65
+    indeterminate.Label = "Loading"
+    indeterminate.IsIndeterminate = True
+    activity.Label = "Activity"
+    activity.IsRunning = False
+    running.Label = "Saving"
+    running.IsRunning = True
+    Call form.Add(progress)
+    Call form.Add(indeterminate)
+    Call form.Add(activity)
+    Call form.Add(running)
+    Set CurrentProgressForm = form
+End Sub

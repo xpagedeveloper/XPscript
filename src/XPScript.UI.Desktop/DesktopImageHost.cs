@@ -130,7 +130,9 @@ internal static class DesktopImageHost
             if (comma <= 0 || !value[..comma].Contains(";base64", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("UIForm desktop Image supports base64 data:image URLs.");
             var encoded = value[(comma + 1)..];
-            if (encoded.Length > ((MaximumImageBytes + 2L) / 3L) * 4L)
+            var maximumEncodedLength = ((MaximumImageBytes + 2L) / 3L) * 4L;
+            var padding = encoded.EndsWith("==", StringComparison.Ordinal) ? 2 : encoded.EndsWith("=", StringComparison.Ordinal) ? 1 : 0;
+            if (encoded.Length > maximumEncodedLength || encoded.Length / 4L * 3L - padding > MaximumImageBytes)
                 throw new InvalidOperationException("UIForm image must contain between 1 byte and 32 MiB.");
             var bytes = Convert.FromBase64String(encoded);
             ValidateSize(bytes.LongLength);

@@ -1140,24 +1140,21 @@ async Task RunDesktopImageBoundedDownloadProbe()
 
 void RunDesktopImageDataSizeLimitProbe()
 {
-    var oversizedImage = "data:image/png;base64," + new string('A', ((32 * 1024 * 1024 + 2) / 3) * 4 + 4);
-    foreach (var read in new Action[]
+    var oversizedImage = "data:image/png;base64," + new string('A', ((32 * 1024 * 1024 + 2) / 3) * 4) + "AAAA";
+    try
     {
-        () => DesktopImageHost.ToWebSource(oversizedImage),
-        () => DesktopImageHost.Create(oversizedImage, "Oversized image")
-    })
-    {
-        try
-        {
-            read();
-            throw new InvalidOperationException("Desktop image host accepted an oversized data:image source.");
-        }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("32 MiB", StringComparison.Ordinal))
-        {
-        }
+        _ = DesktopImageHost.ToWebSource(oversizedImage);
+        throw new InvalidOperationException("Desktop image host accepted an oversized data:image source.");
     }
+    catch (InvalidOperationException ex) when (ex.Message.Contains("32 MiB", StringComparison.Ordinal))
+    {
+    }
+    var placeholder = DesktopImageHost.Create(oversizedImage, "Oversized image");
+    if (placeholder is not Border { Child: TextBlock { Text: "Oversized image (image unavailable)" } })
+        throw new InvalidOperationException("Desktop image host did not replace an oversized data:image source with its accessible placeholder.");
 
     Console.WriteLine("DESKTOP_IMAGE_DATA_SIZE_LIMIT_OK");
+    Console.WriteLine("DESKTOP_IMAGE_OVERSIZED_PLACEHOLDER_OK");
 }
 
 async Task RunHeadlessUIFormLifecycleMediaProbe()
