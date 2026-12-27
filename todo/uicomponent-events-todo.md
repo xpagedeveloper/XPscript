@@ -782,8 +782,11 @@ Node coverage; it still lacks a rendered browser interaction check.
   `WASM_LISTVIEW_RIGHT_CLICK_CANCEL_OK`). The UIListView case has a focused
   `--events-only` Playwright mode and runs independently in Platform FullTest.
   Server-rendered UIListView right-click also asserts synchronous cancellation
-  and callback payload. Windows focused server and Browser-WASM event smokes
-  pass. Android rendered interaction and cross-host gesture timing remain open.
+  and callback payload. Desktop standalone UIListView now verifies the pointer
+  row is dispatched despite a different selected row, and that empty-space
+  right-click does not dispatch; its marker is required by Runtime FullTest.
+  Windows focused server, Browser-WASM, and desktop event probes pass. Android
+  rendered interaction and cross-host gesture timing remain open.
 - [x] Define `UIEventObject` in compiler API catalog and programming skill.
 - [x] Add an executable sample with parameterless and event-object handlers,
   and a focused dispatcher regression in runtime-objects FullTest.

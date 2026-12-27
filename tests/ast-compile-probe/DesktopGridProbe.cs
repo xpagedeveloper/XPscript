@@ -25,6 +25,20 @@ internal static class DesktopGridProbe
          "buttons":[{"name":"save","label":"Save","style":"Default","parentId":"inner","siblingIndex":1,"layoutRow":2,"layoutColumn":1,"columnSpan":1,"rowSpan":1,"enabled":true,"visible":true}]}
         """;
         var host = typeof(DesktopFormHost);
+        var desktopListHost = typeof(DesktopFormHost).Assembly.GetType("XPScript.UI.Desktop.DesktopListViewHost")
+            ?? throw new Exception("Desktop standalone UIListView host is missing.");
+        var dispatchPointerEvent = desktopListHost.GetMethod("DispatchPointerEvent", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            ?? throw new Exception("Desktop standalone UIListView pointer dispatcher is missing.");
+        var standaloneTokens = new List<string>();
+        var standaloneValues = new List<string>();
+        object?[] rightClickArgs = [true, true, 0, (Func<string, string, string>)((token, value) => { standaloneTokens.Add(token); standaloneValues.Add(value); return "state"; }), string.Empty];
+        if (!(bool)dispatchPointerEvent.Invoke(null, rightClickArgs)! || (string)rightClickArgs[4]! != "state" ||
+            !standaloneTokens.SequenceEqual(new[] { "rightclick" }) || !standaloneValues.SequenceEqual(new[] { "0" }))
+            throw new Exception("Desktop standalone UIListView right-click did not dispatch exactly once with the row under the pointer.");
+        object?[] noRowArgs = [true, true, -1, (Func<string, string, string>)((_, _) => throw new Exception("Right-click on empty list space must not dispatch.")), string.Empty];
+        if ((bool)dispatchPointerEvent.Invoke(null, noRowArgs)!)
+            throw new Exception("Desktop standalone UIListView dispatched right-click without a hit-tested row.");
+        Console.WriteLine("DESKTOP_LISTVIEW_RIGHT_CLICK_POINTER_ROW_OK");
         var windowGetter = host.GetMethod("GetWindowForTests", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
         var run = Task.Run(() => DesktopFormHost.ShowDialog(request));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
