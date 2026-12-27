@@ -776,12 +776,14 @@ Node coverage; it still lacks a rendered browser interaction check.
   complete cross-host event ordering/cancellation parity. Right-click currently
   uses a long hold on Android, secondary-button release on desktop, and browser
   context-menu cancellation on web; compare these behaviors with explicit
-  host-level assertions. Browser-WASM now also asserts synchronous context-menu
-  cancellation and exactly one `OnRightClick` callback
-  (`WASM_DIRECT_BUTTON_RIGHT_CLICK_CANCEL_OK`). The combined smoke passed all
-  Browser-WASM checks including this marker, then hit the known intermittent
-  server checkbox callback timeout; isolated `--server-only` passed all event
-  markers including the matching cancellation assertion.
+  host-level assertions. Browser-WASM now asserts synchronous cancellation and
+  exactly one `OnRightClick` callback for both `UIButton` and `UIListView` rows
+  (`WASM_DIRECT_BUTTON_RIGHT_CLICK_CANCEL_OK`,
+  `WASM_LISTVIEW_RIGHT_CLICK_CANCEL_OK`). The UIListView case has a focused
+  `--events-only` Playwright mode and runs independently in Platform FullTest.
+  Server-rendered UIListView right-click also asserts synchronous cancellation
+  and callback payload. Windows focused server and Browser-WASM event smokes
+  pass. Android rendered interaction and cross-host gesture timing remain open.
 - [x] Define `UIEventObject` in compiler API catalog and programming skill.
 - [x] Add an executable sample with parameterless and event-object handlers,
   and a focused dispatcher regression in runtime-objects FullTest.

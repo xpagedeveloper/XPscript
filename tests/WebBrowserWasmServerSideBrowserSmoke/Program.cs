@@ -14,6 +14,7 @@ var searchOnly = args.Contains("--search-only", StringComparer.OrdinalIgnoreCase
 var gridOnly = args.Contains("--grid-only", StringComparer.OrdinalIgnoreCase);
 var carouselOnly = args.Contains("--carousel-only", StringComparer.OrdinalIgnoreCase);
 var accessibilityOnly = args.Contains("--accessibility-only", StringComparer.OrdinalIgnoreCase);
+var eventsOnly = args.Contains("--events-only", StringComparer.OrdinalIgnoreCase);
 try
 {
     Environment.SetEnvironmentVariable("XPSCRIPT_WEB_CONSOLE_ERRORS", "1");
@@ -515,7 +516,7 @@ End Sub
     page.PageError += (_, error) => errors.Add(error);
     page.Response += (_, response) => { if (response.Status >= 400) Console.WriteLine($"HTTP_ERROR {response.Status} {response.Url}"); };
     await page.RouteAsync("**/favicon.ico", route => route.FulfillAsync(new() { Status = 204 }));
-    if (!serverOnly && !readOnlyOnly && !searchOnly && !gridOnly && !carouselOnly && !accessibilityOnly)
+    if (!serverOnly && !readOnlyOnly && !searchOnly && !gridOnly && !carouselOnly && !accessibilityOnly && !eventsOnly)
     {
     await page.GotoAsync(address + "/", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 30000 });
     var gridAction = page.Locator("button[data-component-id='gridAction']");
@@ -579,6 +580,14 @@ End Sub
     for (var attempt = 0; attempt < 30 && !logs.Any(line => line.Contains("WASM_LIST_CLICK=onclick:customers:Ada", StringComparison.OrdinalIgnoreCase)); attempt++) await Task.Delay(100);
     if (!logs.Any(line => line.Contains("WASM_LIST_CLICK=onclick:customers:Ada", StringComparison.OrdinalIgnoreCase)))
         throw new Exception("Browser-WASM UIListView row click did not dispatch the clicked row and selection.");
+    await page.EvaluateAsync("() => { window.__wasmListContextOrder = []; document.addEventListener('contextmenu', event => window.__wasmListContextOrder.push('bubble:' + event.defaultPrevented)); }");
+    await page.Locator("table[data-listview='customers'] tbody tr").First.EvaluateAsync("element => element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))");
+    var wasmListContextOrder = await page.EvaluateAsync<string[]>("() => window.__wasmListContextOrder");
+    if (!wasmListContextOrder.SequenceEqual(new[] { "bubble:true" }))
+        throw new Exception("Browser-WASM UIListView OnRightClick did not cancel contextmenu synchronously.");
+    for (var attempt = 0; attempt < 30 && !logs.Any(line => line.Contains("WASM_LIST_CLICK=onrightclick:customers:Ada", StringComparison.OrdinalIgnoreCase)); attempt++) await Task.Delay(100);
+    if (logs.Count(line => line.Contains("WASM_LIST_CLICK=onrightclick:customers:Ada", StringComparison.OrdinalIgnoreCase)) != 1)
+        throw new Exception("Browser-WASM UIListView OnRightClick did not dispatch exactly once with the clicked row.");
     await page.Locator("button").Filter(new LocatorFilterOptions { HasText = "Local action" }).ClickAsync();
     for (var attempt = 0; attempt < 30 && !logs.Any(line => line.Contains("WASM_DIRECT_BUTTON=onclick:localAction", StringComparison.OrdinalIgnoreCase)); attempt++) await Task.Delay(100);
     if (logs.Count(line => line.Contains("WASM_DIRECT_BUTTON=onclick:localAction", StringComparison.OrdinalIgnoreCase)) != 1)
@@ -611,6 +620,7 @@ End Sub
     Console.WriteLine("WASM_CHOICE_GROUP_EVENT_OK");
     Console.WriteLine("WASM_CHOICE_GROUP_EVENT_VALUES_OK");
     Console.WriteLine("WASM_LISTVIEW_POINTER_EVENT_OK");
+    Console.WriteLine("WASM_LISTVIEW_RIGHT_CLICK_CANCEL_OK");
     Console.WriteLine("WASM_LISTVIEW_KEY_FOCUS_EVENTS_OK");
     var tabButton = page.Locator("[data-xps-tab]").First;
     await tabButton.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 30000 });
@@ -650,6 +660,18 @@ End Sub
     }
 
     await page.GotoAsync(address + (serverOnly || readOnlyOnly || searchOnly || gridOnly || carouselOnly || accessibilityOnly ? "/" : "/server-ui.xps"), new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 30000 });
+    if (eventsOnly)
+    {
+        var row = page.Locator("table[data-listview='customers'] tbody tr").First;
+        await row.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 30000 });
+        await page.EvaluateAsync("() => { window.__eventsOnlyContext = []; document.addEventListener('contextmenu', event => window.__eventsOnlyContext.push(String(event.defaultPrevented))); }");
+        await row.EvaluateAsync("element => element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))");
+        if (!(await page.EvaluateAsync<string[]>("() => window.__eventsOnlyContext")).SequenceEqual(new[] { "true" }))
+            throw new Exception("Browser-WASM UIListView did not cancel its right-click context menu synchronously.");
+        await page.WaitForFunctionAsync("() => document.querySelector('input[name=listEventResult]')?.value === 'onrightclick:customers:Ada'", null, new PageWaitForFunctionOptions { Timeout = 30000 });
+        Console.WriteLine("WASM_LISTVIEW_RIGHT_CLICK_CANCEL_OK");
+        return;
+    }
     if (accessibilityOnly)
     {
         var hiddenInvalid = page.Locator("input[name='hiddenInvalid']");
@@ -814,8 +836,14 @@ End Sub
     await page.WaitForFunctionAsync("() => document.querySelector('input[name=listEventResult]')?.value === 'onclick:customers:Ada'", null, new PageWaitForFunctionOptions { Timeout = 30000 });
     await adaRow.DispatchEventAsync("dblclick");
     await page.WaitForFunctionAsync("() => document.querySelector('input[name=listEventResult]')?.value === 'ondoubleclick:customers:Ada'", null, new PageWaitForFunctionOptions { Timeout = 30000 });
-    await adaRow.ClickAsync(new LocatorClickOptions { Button = MouseButton.Right });
+    await page.EvaluateAsync("() => { window.__serverListContextOrder = []; document.addEventListener('contextmenu', event => window.__serverListContextOrder.push('bubble:' + event.defaultPrevented)); }");
+    await adaRow.EvaluateAsync("element => element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))");
+    var listContextOrder = await page.EvaluateAsync<string[]>("() => window.__serverListContextOrder");
+    if (!listContextOrder.SequenceEqual(new[] { "bubble:true" }))
+        throw new Exception("Server-rendered UIListView OnRightClick did not cancel contextmenu synchronously.");
     await page.WaitForFunctionAsync("() => document.querySelector('input[name=listEventResult]')?.value === 'onrightclick:customers:Ada'", null, new PageWaitForFunctionOptions { Timeout = 30000 });
+    if (await page.EvaluateAsync<string[]>("() => window.__serverListContextOrder").ContinueWith(task => task.Result.Count(value => value == "bubble:true")) != 1)
+        throw new Exception("Server-rendered UIListView OnRightClick did not dispatch once with the clicked row.");
     await page.Locator("input[name='action']").FocusAsync();
     await page.WaitForFunctionAsync("() => document.querySelector('input[name=listFocusResult]')?.value === 'onblur:customers'", null, new PageWaitForFunctionOptions { Timeout = 30000 });
     Console.WriteLine("SERVER_WEB_LISTVIEW_ROW_EVENTS_OK");
