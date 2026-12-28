@@ -383,6 +383,7 @@ public static class XpsMauiFormHost
         var mediaViews = new Dictionary<string, MauiMediaControl>(StringComparer.OrdinalIgnoreCase);
         var carouselViews = new List<MauiCarouselView>();
         var fieldOwnEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var fieldReadOnly = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var fieldParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var fieldIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var buttonOwnEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -394,7 +395,7 @@ public static class XpsMauiFormHost
         var root = CreateGrid(Math.Max(1, request.Grids.Where(grid => grid.ParentId.Length == 0).Select(grid => grid.Columns).DefaultIfEmpty(request.GridColumns).Max()));
         var gridViews = request.Grids.ToDictionary(grid => grid.Id, grid => CreateGrid(grid.Columns, grid.Width, grid.Height, grid.Background), StringComparer.Ordinal);
         var gridVisibleViews = request.Grids.ToDictionary(grid => grid.Id, grid => gridViews[grid.Id], StringComparer.Ordinal);
-        EnabledStates[request.InstanceId] = new(fieldEditors, fieldContainers, actionButtons, gridViews, gridVisibleViews, fieldOwnEnabled, buttonOwnEnabled, gridOwnEnabled, fieldParentIds, buttonParentIds, gridParentIds, fieldIds);
+        EnabledStates[request.InstanceId] = new(fieldEditors, fieldContainers, actionButtons, gridViews, gridVisibleViews, fieldOwnEnabled, buttonOwnEnabled, gridOwnEnabled, fieldParentIds, buttonParentIds, gridParentIds, fieldIds, fieldReadOnly);
         WebViews[request.InstanceId] = webViews;
         MediaViews[request.InstanceId] = mediaViews;
         Carousels[request.InstanceId] = carouselViews;
@@ -466,6 +467,7 @@ public static class XpsMauiFormHost
             if (editor is MauiWebViewControl webViewControl) webViews[field.Name] = webViewControl;
             if (editor is MauiMediaControl mediaControl) mediaViews[field.Name] = mediaControl;
             fieldOwnEnabled[field.Name] = field.OwnEnabled;
+            fieldReadOnly[field.Name] = field.ReadOnly;
             fieldParentIds[field.Name] = field.ParentId;
             fieldIds[field.Name] = field.Id;
             if (field.Id.Length > 0 && field.Type is "Card" or "Panel" or "ScrollView") componentViews[field.Id] = editor;
@@ -706,6 +708,7 @@ public static class XpsMauiFormHost
                 if (field.TryGetProperty("ownEnabled", out var ownEnabled) && ownEnabled.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null) enabledState.FieldOwnEnabled[name] = ownEnabled.GetBoolean();
                 if (field.TryGetProperty("readOnly", out var readOnly) && readOnly.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 {
+                    if (enabledState is not null) enabledState.FieldReadOnly[name] = readOnly.GetBoolean();
                     if (editor is Entry entry) entry.IsReadOnly = readOnly.GetBoolean();
                     if (editor is Editor textArea) textArea.IsReadOnly = readOnly.GetBoolean();
                     if (editor is MonthFieldView monthField) monthField.SetReadOnly(readOnly.GetBoolean());
@@ -814,6 +817,7 @@ public static class XpsMauiFormHost
         foreach (var (name, editor) in state.Editors)
         {
             var enabled = state.FieldOwnEnabled.GetValueOrDefault(name, true) && IsParentEnabled(state.FieldParentIds.GetValueOrDefault(name, string.Empty));
+            if (state.FieldReadOnly.GetValueOrDefault(name, false) && editor is CheckBox or Switch) enabled = false;
             editor.IsEnabled = enabled;
             if (editor is MonthFieldView monthField) monthField.SetEnabled(enabled);
             if (editor is WeekFieldView weekField) weekField.SetEnabled(enabled);
@@ -839,7 +843,8 @@ public static class XpsMauiFormHost
         Dictionary<string, string> fieldParentIds,
         Dictionary<string, string> buttonParentIds,
         Dictionary<string, string> gridParentIds,
-        Dictionary<string, string> fieldIds)
+        Dictionary<string, string> fieldIds,
+        Dictionary<string, bool> fieldReadOnly)
     {
         public Dictionary<string, View> Editors { get; } = editors;
         public Dictionary<string, View> FieldContainers { get; } = fieldContainers;
@@ -853,6 +858,7 @@ public static class XpsMauiFormHost
         public Dictionary<string, string> ButtonParentIds { get; } = buttonParentIds;
         public Dictionary<string, string> GridParentIds { get; } = gridParentIds;
         public Dictionary<string, string> FieldIds { get; } = fieldIds;
+        public Dictionary<string, bool> FieldReadOnly { get; } = fieldReadOnly;
     }
 
     private static void WireChangeEvent(View editor, FormField field, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
