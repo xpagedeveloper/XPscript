@@ -161,8 +161,9 @@ namespace XPScript.MauiWindows
 public static class XpsMauiFormHost
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Microsoft.Maui.Controls.Window> FormWindows = new(StringComparer.Ordinal);
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Microsoft.Maui.Controls.Window, TaskCompletionSource<string>> DialogCompletions = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource<string>> DialogCompletions = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> VisibleForms = new(StringComparer.Ordinal);
+    private static int _formWindowHostClosed;
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, View>> Editors = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, FormRequest> ActiveRequests = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, Label>> ValidationLabels = new(StringComparer.Ordinal);
@@ -175,15 +176,15 @@ public static class XpsMauiFormHost
 
     public static void CloseAllFormWindows()
     {
-        CompleteDialogsWhenWindowsDestroyed(FormWindows.Values, DialogCompletions);
+        System.Threading.Interlocked.Exchange(ref _formWindowHostClosed, 1);
+        CompletePendingDialogs(DialogCompletions);
         CloseRegisteredWindows(FormWindows.Values, window =>
             Microsoft.Maui.Controls.Application.Current?.CloseWindow(window));
     }
 
-    internal static void CompleteDialogsWhenWindowsDestroyed(IEnumerable<Microsoft.Maui.Controls.Window> windows, IReadOnlyDictionary<Microsoft.Maui.Controls.Window, TaskCompletionSource<string>> completions)
+    internal static void CompletePendingDialogs(IReadOnlyDictionary<string, TaskCompletionSource<string>> completions)
     {
-        foreach (var window in windows.ToArray())
-            if (completions.TryGetValue(window, out var completion)) completion.TrySetResult("{\"result\":\"Cancel\"}");
+        foreach (var completion in completions.Values.ToArray()) completion.TrySetResult("{\"result\":\"Cancel\"}");
     }
 
     internal static void CloseRegisteredWindows(IEnumerable<Microsoft.Maui.Controls.Window> windows, Action<Microsoft.Maui.Controls.Window> closeWindow)
@@ -200,26 +201,33 @@ public static class XpsMauiFormHost
     {
         var request = JsonSerializer.Deserialize<FormRequest>(requestJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("MAUI UIForm request is invalid.");
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var application = Microsoft.Maui.Controls.Application.Current ?? throw new InvalidOperationException("MAUI application is unavailable.");
-        MainThread.BeginInvokeOnMainThread(() =>
+        DialogCompletions[request.InstanceId] = completion;
+        try
         {
-            try
+            var application = Microsoft.Maui.Controls.Application.Current ?? throw new InvalidOperationException("MAUI application is unavailable.");
+            MainThread.BeginInvokeOnMainThread(() =>
             {
-                var content = BuildContent(request, completion, out var editors, out var validationLabels);
-                var page = CreateFormPage(request, content);
-                var window = CreateFormWindow(request, page);
-                RegisterDialogWindow(window, completion);
-                FormWindows[request.InstanceId] = window;
-                ActiveRequests[request.InstanceId] = request;
-                Editors[request.InstanceId] = editors;
-                ValidationLabels[request.InstanceId] = validationLabels;
-                application.OpenWindow(window);
-            }
-            catch (Exception ex) { completion.TrySetException(ex); }
-        });
-        try { return completion.Task.GetAwaiter().GetResult(); }
+                if (completion.Task.IsCompleted) return;
+                try
+                {
+                    var content = BuildContent(request, completion, out var editors, out var validationLabels);
+                    var page = CreateFormPage(request, content);
+                    var window = CreateFormWindow(request, page);
+                    RegisterDialogWindow(window, completion);
+                    FormWindows[request.InstanceId] = window;
+                    ActiveRequests[request.InstanceId] = request;
+                    Editors[request.InstanceId] = editors;
+                    ValidationLabels[request.InstanceId] = validationLabels;
+                    application.OpenWindow(window);
+                }
+                catch (Exception ex) { completion.TrySetException(ex); }
+            });
+            return completion.Task.GetAwaiter().GetResult();
+        }
         finally
         {
+            if (DialogCompletions.TryGetValue(request.InstanceId, out var registeredCompletion) && ReferenceEquals(registeredCompletion, completion))
+                DialogCompletions.TryRemove(request.InstanceId, out _);
             VisibleForms[request.InstanceId] = false;
             MainThread.InvokeOnMainThreadAsync(() => CloseWindow(request.InstanceId)).GetAwaiter().GetResult();
             Editors.TryRemove(request.InstanceId, out _);
@@ -234,9 +242,11 @@ public static class XpsMauiFormHost
     public static void Show(string requestJson)
     {
         var request = JsonSerializer.Deserialize<FormRequest>(requestJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("MAUI UIForm request is invalid.");
+        if (System.Threading.Volatile.Read(ref _formWindowHostClosed) != 0) return;
         var application = Microsoft.Maui.Controls.Application.Current ?? throw new InvalidOperationException("MAUI application is unavailable.");
         MainThread.BeginInvokeOnMainThread(() =>
         {
+            if (System.Threading.Volatile.Read(ref _formWindowHostClosed) != 0) return;
             if (FormWindows.TryGetValue(request.InstanceId, out var existing))
             {
                 application.ActivateWindow(existing);
@@ -309,8 +319,6 @@ public static class XpsMauiFormHost
     private static void RegisterDialogWindow(Microsoft.Maui.Controls.Window window, TaskCompletionSource<string> completion)
     {
         CompleteDialogWhenWindowDestroyed(window, completion);
-        DialogCompletions[window] = completion;
-        window.Destroying += (_, _) => DialogCompletions.TryRemove(window, out _);
     }
 
     private static ContentPage CreateFormPage(FormRequest request, View content)
