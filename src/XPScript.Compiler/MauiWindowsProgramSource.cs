@@ -441,19 +441,22 @@ public static class XpsMauiFormHost
         var mediaViews = new Dictionary<string, MauiMediaControl>(StringComparer.OrdinalIgnoreCase);
         var carouselViews = new List<MauiCarouselView>();
         var fieldOwnEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var fieldOwnVisible = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var fieldReadOnly = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var fieldParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var fieldIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var buttonOwnEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var buttonOwnVisible = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var buttonParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var gridOwnEnabled = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var gridOwnVisible = new Dictionary<string, bool>(StringComparer.Ordinal);
         var gridParentIds = new Dictionary<string, string>(StringComparer.Ordinal);
         var layout = new VerticalStackLayout { Padding = 16, Spacing = 8 };
         var validationSummary = new Label { TextColor = Colors.Red, FontSize = 13, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
         var root = CreateGrid(Math.Max(1, request.Grids.Where(grid => grid.ParentId.Length == 0).Select(grid => grid.Columns).DefaultIfEmpty(request.GridColumns).Max()));
         var gridViews = request.Grids.ToDictionary(grid => grid.Id, grid => CreateGrid(grid.Columns, grid.Width, grid.Height, grid.Background), StringComparer.Ordinal);
         var gridVisibleViews = request.Grids.ToDictionary(grid => grid.Id, grid => gridViews[grid.Id], StringComparer.Ordinal);
-        EnabledStates[request.InstanceId] = new(fieldEditors, fieldContainers, actionButtons, gridViews, gridVisibleViews, fieldOwnEnabled, buttonOwnEnabled, gridOwnEnabled, fieldParentIds, buttonParentIds, gridParentIds, fieldIds, fieldReadOnly);
+        EnabledStates[request.InstanceId] = new(fieldEditors, fieldContainers, actionButtons, gridViews, gridVisibleViews, fieldOwnEnabled, buttonOwnEnabled, gridOwnEnabled, fieldOwnVisible, buttonOwnVisible, gridOwnVisible, fieldParentIds, buttonParentIds, gridParentIds, fieldIds, fieldReadOnly);
         WebViews[request.InstanceId] = webViews;
         MediaViews[request.InstanceId] = mediaViews;
         Carousels[request.InstanceId] = carouselViews;
@@ -466,6 +469,7 @@ public static class XpsMauiFormHost
             gridViews[grid.Id].IsVisible = grid.Visible;
             gridViews[grid.Id].IsEnabled = grid.Enabled;
             gridOwnEnabled[grid.Id] = grid.OwnEnabled;
+            gridOwnVisible[grid.Id] = grid.Visible;
             gridParentIds[grid.Id] = grid.ParentId;
             AddPositioned(grid.ParentId, gridViews[grid.Id], grid.Row, grid.Column, grid.ColumnSpan, grid.RowSpan, root, gridViews, componentViews,
                 gridLayoutOrder, rootLayoutOrder, grid.SiblingIndex);
@@ -525,6 +529,7 @@ public static class XpsMauiFormHost
             if (editor is MauiWebViewControl webViewControl) webViews[field.Name] = webViewControl;
             if (editor is MauiMediaControl mediaControl) mediaViews[field.Name] = mediaControl;
             fieldOwnEnabled[field.Name] = field.OwnEnabled;
+            fieldOwnVisible[field.Name] = field.Visible;
             fieldReadOnly[field.Name] = field.ReadOnly;
             fieldParentIds[field.Name] = field.ParentId;
             fieldIds[field.Name] = field.Id;
@@ -562,6 +567,7 @@ public static class XpsMauiFormHost
             action.AutomationId = button.Name;
             actionButtons[button.Name] = action;
             buttonOwnEnabled[button.Name] = button.OwnEnabled;
+            buttonOwnVisible[button.Name] = button.Visible;
             buttonParentIds[button.Name] = button.ParentId;
             WireComponentEvents(action, button.Name, false, button.HasDoubleClickHandler, button.HasRightClickHandler, button.HasFocusHandler, button.HasBlurHandler, button.HasKeyDownHandler, button.HasKeyUpHandler,
                 request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
@@ -771,8 +777,7 @@ public static class XpsMauiFormHost
                 }
                 if (field.TryGetProperty("visible", out var visible) && visible.ValueKind is JsonValueKind.True or JsonValueKind.False)
                 {
-                    editor.IsVisible = visible.GetBoolean();
-                    if (enabledState is not null && enabledState.FieldContainers.TryGetValue(name, out var fieldContainer)) fieldContainer.IsVisible = visible.GetBoolean();
+                    if (enabledState is not null) enabledState.FieldOwnVisible[name] = field.TryGetProperty("ownVisible", out var ownVisible) && ownVisible.ValueKind is JsonValueKind.True or JsonValueKind.False ? ownVisible.GetBoolean() : visible.GetBoolean();
                 }
                 if (field.TryGetProperty("ownEnabled", out var ownEnabled) && ownEnabled.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null) enabledState.FieldOwnEnabled[name] = ownEnabled.GetBoolean();
                 if (field.TryGetProperty("readOnly", out var readOnly) && readOnly.ValueKind is JsonValueKind.True or JsonValueKind.False)
@@ -811,18 +816,21 @@ public static class XpsMauiFormHost
                             ApplyControlStyle(child, gridFont, gridFontSize, 0, 0, 0);
                         }
                     }
-                    if (grid.TryGetProperty("visible", out var visible) && visible.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null && enabledState.GridVisible.TryGetValue(id.GetString() ?? string.Empty, out var gridVisible)) gridVisible.IsVisible = visible.GetBoolean();
+                    if (grid.TryGetProperty("visible", out var visible) && visible.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null)
+                        enabledState.GridOwnVisible[gridId] = grid.TryGetProperty("ownVisible", out var ownVisible) && ownVisible.ValueKind is JsonValueKind.True or JsonValueKind.False ? ownVisible.GetBoolean() : visible.GetBoolean();
                     if (grid.TryGetProperty("ownEnabled", out var ownEnabled) && ownEnabled.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null) enabledState.GridOwnEnabled[gridId] = ownEnabled.GetBoolean();
                 }
             if (state.RootElement.TryGetProperty("buttons", out var buttons) && buttons.ValueKind == JsonValueKind.Array)
                 foreach (var button in buttons.EnumerateArray())
                 {
                     if (!button.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String || !actionButtons.TryGetValue(name.GetString() ?? string.Empty, out var view)) continue;
-                    if (button.TryGetProperty("visible", out var visible) && visible.ValueKind is JsonValueKind.True or JsonValueKind.False) view.IsVisible = visible.GetBoolean();
+                    if (button.TryGetProperty("visible", out var visible) && visible.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null)
+                        enabledState.ButtonOwnVisible[name.GetString() ?? string.Empty] = button.TryGetProperty("ownVisible", out var ownVisible) && ownVisible.ValueKind is JsonValueKind.True or JsonValueKind.False ? ownVisible.GetBoolean() : visible.GetBoolean();
                     if (button.TryGetProperty("ownEnabled", out var ownEnabled) && ownEnabled.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null) enabledState.ButtonOwnEnabled[name.GetString() ?? string.Empty] = ownEnabled.GetBoolean();
                     if (button.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String) view.Text = label.GetString() ?? string.Empty;
                 }
             ApplyOwnEnabledState(enabledState);
+            ApplyOwnVisibleState(enabledState);
         }
         catch (JsonException) { }
         finally
@@ -902,6 +910,45 @@ public static class XpsMauiFormHost
             grid.IsEnabled = state.GridOwnEnabled.GetValueOrDefault(id, true) && IsParentEnabled(state.GridParentIds.GetValueOrDefault(id, string.Empty));
     }
 
+    private static void ApplyOwnVisibleState(EnabledState? state)
+    {
+        if (state is null) return;
+        bool IsParentVisible(string parentId)
+        {
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            while (parentId.Length > 0 && visited.Add(parentId))
+            {
+                var grid = state.GridViews.FirstOrDefault(pair => pair.Key.Equals(parentId, StringComparison.Ordinal));
+                if (!grid.Equals(default(KeyValuePair<string, Grid>)))
+                {
+                    if (!state.GridOwnVisible.GetValueOrDefault(parentId, true)) return false;
+                    parentId = state.GridParentIds.GetValueOrDefault(parentId, string.Empty);
+                    continue;
+                }
+                var parentField = state.FieldIds.FirstOrDefault(pair => pair.Value.Equals(parentId, StringComparison.Ordinal));
+                if (!parentField.Equals(default(KeyValuePair<string, string>)))
+                {
+                    if (!state.FieldOwnVisible.GetValueOrDefault(parentField.Key, true)) return false;
+                    parentId = state.FieldParentIds.GetValueOrDefault(parentField.Key, string.Empty);
+                    continue;
+                }
+                break;
+            }
+            return true;
+        }
+
+        foreach (var (name, editor) in state.Editors)
+        {
+            var visible = state.FieldOwnVisible.GetValueOrDefault(name, true) && IsParentVisible(state.FieldParentIds.GetValueOrDefault(name, string.Empty));
+            editor.IsVisible = visible;
+            if (state.FieldContainers.TryGetValue(name, out var container)) container.IsVisible = visible;
+        }
+        foreach (var (name, button) in state.Buttons)
+            button.IsVisible = state.ButtonOwnVisible.GetValueOrDefault(name, true) && IsParentVisible(state.ButtonParentIds.GetValueOrDefault(name, string.Empty));
+        foreach (var (id, grid) in state.GridViews)
+            grid.IsVisible = state.GridOwnVisible.GetValueOrDefault(id, true) && IsParentVisible(state.GridParentIds.GetValueOrDefault(id, string.Empty));
+    }
+
     private sealed class EnabledState(
         Dictionary<string, View> editors,
         Dictionary<string, View> fieldContainers,
@@ -911,6 +958,9 @@ public static class XpsMauiFormHost
         Dictionary<string, bool> fieldOwnEnabled,
         Dictionary<string, bool> buttonOwnEnabled,
         Dictionary<string, bool> gridOwnEnabled,
+        Dictionary<string, bool> fieldOwnVisible,
+        Dictionary<string, bool> buttonOwnVisible,
+        Dictionary<string, bool> gridOwnVisible,
         Dictionary<string, string> fieldParentIds,
         Dictionary<string, string> buttonParentIds,
         Dictionary<string, string> gridParentIds,
@@ -925,6 +975,9 @@ public static class XpsMauiFormHost
         public Dictionary<string, bool> FieldOwnEnabled { get; } = fieldOwnEnabled;
         public Dictionary<string, bool> ButtonOwnEnabled { get; } = buttonOwnEnabled;
         public Dictionary<string, bool> GridOwnEnabled { get; } = gridOwnEnabled;
+        public Dictionary<string, bool> FieldOwnVisible { get; } = fieldOwnVisible;
+        public Dictionary<string, bool> ButtonOwnVisible { get; } = buttonOwnVisible;
+        public Dictionary<string, bool> GridOwnVisible { get; } = gridOwnVisible;
         public Dictionary<string, string> FieldParentIds { get; } = fieldParentIds;
         public Dictionary<string, string> ButtonParentIds { get; } = buttonParentIds;
         public Dictionary<string, string> GridParentIds { get; } = gridParentIds;

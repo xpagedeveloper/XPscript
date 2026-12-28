@@ -119,4 +119,30 @@ var cameraResult = (string)Assembly.Load(cameraImage.ToArray()).GetType("CameraP
 if (!host.Contains("if (editor is CameraPreviewFieldView cameraPreview) { cameraPreview.SetPath(text); return; }", StringComparison.Ordinal))
     throw new InvalidOperationException("MAUI CameraPreview reactive values are not applied through SetPath.");
 Console.WriteLine(cameraResult);
+
+var visibilityMethod = ExtractMethod(host, "    private static void ApplyOwnVisibleState(")
+    .Replace("private static void ApplyOwnVisibleState", "public static void ApplyOwnVisibleState", StringComparison.Ordinal);
+var stateStart = host.IndexOf("    private sealed class EnabledState(", StringComparison.Ordinal);
+var stateOpen = host.IndexOf('{', stateStart);
+var stateDepth = 0;
+var stateEnd = stateOpen;
+for (; stateEnd < host.Length; stateEnd++)
+{
+    if (host[stateEnd] == '{') stateDepth++;
+    else if (host[stateEnd] == '}' && --stateDepth == 0) { stateEnd++; break; }
+}
+if (stateStart < 0 || stateDepth != 0) throw new InvalidOperationException("MAUI visibility state holder was not found or did not close.");
+var stateClass = host[stateStart..stateEnd].Replace("private sealed class EnabledState(", "public sealed class EnabledState(", StringComparison.Ordinal);
+var visibilitySource = "using System; using System.Collections.Generic; using System.Linq; namespace MauiVisibilityProbe { " +
+    "public class View { public bool IsVisible { get; set; } = true; } public class Button : View { } public class Grid : View { } " + stateClass +
+    " public static class Host { " + visibilityMethod + " } public static class Probe { public static bool[] Verify() { var child = new View(); var container = new View(); var button = new Button(); var outer = new Grid(); var inner = new Grid(); var state = new EnabledState(new Dictionary<string,View>{{\"field\",child}},new Dictionary<string,View>{{\"field\",container}},new Dictionary<string,Button>{{\"button\",button}},new Dictionary<string,Grid>{{\"outer\",outer},{\"inner\",inner}},new Dictionary<string,Grid>(),new Dictionary<string,bool>(),new Dictionary<string,bool>(),new Dictionary<string,bool>(),new Dictionary<string,bool>{{\"field\",true}},new Dictionary<string,bool>{{\"button\",true}},new Dictionary<string,bool>{{\"outer\",true},{\"inner\",true}},new Dictionary<string,string>{{\"field\",\"inner\"}},new Dictionary<string,string>{{\"button\",\"inner\"}},new Dictionary<string,string>{{\"inner\",\"outer\"}},new Dictionary<string,string>{{\"field\",\"field-id\"}},new Dictionary<string,bool>()); Host.ApplyOwnVisibleState(state); var initial = child.IsVisible && container.IsVisible && button.IsVisible && inner.IsVisible; state.GridOwnVisible[\"outer\"] = false; Host.ApplyOwnVisibleState(state); var hidden = !child.IsVisible && !container.IsVisible && !button.IsVisible && !inner.IsVisible && !outer.IsVisible; state.FieldOwnVisible[\"field\"] = false; state.ButtonOwnVisible[\"button\"] = false; state.GridOwnVisible[\"outer\"] = true; Host.ApplyOwnVisibleState(state); var ownHidden = !child.IsVisible && !container.IsVisible && !button.IsVisible && inner.IsVisible && outer.IsVisible; state.FieldOwnVisible[\"field\"] = true; state.ButtonOwnVisible[\"button\"] = true; Host.ApplyOwnVisibleState(state); var restored = child.IsVisible && container.IsVisible && button.IsVisible && inner.IsVisible && outer.IsVisible; return new[]{initial,hidden,ownHidden,restored}; } } }";
+var visibilitySyntax = CSharpSyntaxTree.ParseText(visibilitySource);
+var visibilityCompilation = CSharpCompilation.Create("MauiVisibilityStateProbe" + Guid.NewGuid().ToString("N"), [visibilitySyntax], references,
+    new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+using var visibilityImage = new MemoryStream();
+var visibilityEmit = visibilityCompilation.Emit(visibilityImage);
+if (!visibilityEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, visibilityEmit.Diagnostics));
+var visibilityResults = (bool[])Assembly.Load(visibilityImage.ToArray()).GetType("MauiVisibilityProbe.Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
+if (!visibilityResults.All(value => value)) throw new InvalidOperationException("MAUI inherited visibility transitions failed: " + string.Join(",", visibilityResults));
+Console.WriteLine("AST_MAUI_INHERITED_VISIBILITY_RUNTIME_OK");
 Console.WriteLine(result);
