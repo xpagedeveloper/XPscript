@@ -473,20 +473,23 @@ if (args.Contains("--maui-search-choice-reactive-runtime-only"))
     var searchChoiceEnd = hostSource.IndexOf("\n    private sealed class ListChoiceView", searchChoiceStart, StringComparison.Ordinal);
     var classSource = searchChoiceStart < 0 || searchChoiceEnd < 0 ? string.Empty : hostSource[searchChoiceStart..searchChoiceEnd];
     var selectedValueStart = classSource.IndexOf("        public string SelectedValue =>", StringComparison.Ordinal);
+    var classBodyStart = classSource.IndexOf('{') + 1;
+    var classBodyEnd = classSource.LastIndexOf('}');
     var constructorStart = classSource.IndexOf("        public SearchChoiceView(FormField field)", selectedValueStart, StringComparison.Ordinal);
     var optionsStart = classSource.IndexOf("        public void SetOptions(FormOption[] options, string selected)", constructorStart, StringComparison.Ordinal);
     var selectedStart = classSource.IndexOf("        public void SetSelectedValue(string value)", optionsStart, StringComparison.Ordinal);
-    var optionsMethodEnd = classSource.IndexOf("\n        public void SetSelectedValue", optionsStart, StringComparison.Ordinal);
-    if (selectedValueStart < 0 || constructorStart < 0 || optionsStart < 0 || selectedStart < 0 || optionsMethodEnd < 0) throw new InvalidOperationException("Production MAUI SearchChoice reactive members were not found.");
-    var selectedValue = classSource[selectedValueStart..constructorStart].Trim();
-    var optionsSetter = classSource[optionsStart..optionsMethodEnd].Trim();
-    var selectSetter = classSource[selectedStart..classSource.IndexOf('\n', selectedStart)].Trim();
-    var probeSource = "using System; using System.Collections.Generic; using System.Linq; using System.Threading; using System.Threading.Tasks; public sealed record FormOption(string Text,string Value); " +
-        "public sealed class Picker { public List<string> Items { get; }=new(); private int _selectedIndex=-1; public int SelectedIndex { get=>_selectedIndex; set { _selectedIndex=value; SelectedIndexChanged?.Invoke(this,EventArgs.Empty); } } public event EventHandler? SelectedIndexChanged; } public sealed class Entry { private string? _text; public string? Text { get=>_text; set { if (_text==value)return; var old=_text; _text=value; TextChanged?.Invoke(this,new TextChangedEventArgs(old,value)); } } public event EventHandler<TextChangedEventArgs>? TextChanged; } public sealed record TextChangedEventArgs(string? OldTextValue,string? NewTextValue); " +
-        "public sealed class Probe { private readonly Entry _query=new(); private readonly Picker _picker=new(); private FormOption[] _options=Array.Empty<FormOption>(); private bool _updatingOptions; " +
-        selectedValue + " " + optionsSetter + " " + selectSetter +
-        " public void SimulateUserTyping(string text){_query.Text=text; if(!_updatingOptions)_picker.SelectedIndex=-1;} public void SimulateUserSelection(int index){_picker.SelectedIndex=index; if(_picker.SelectedIndex>=0){_updatingOptions=true;_query.Text=_options[_picker.SelectedIndex].Text;_updatingOptions=false;}} " +
-        " public string[] Verify() { SetOptions(new[]{new FormOption(\"Sweden\",\"SE\"),new FormOption(\"Norway\",\"NO\")},\"SE\"); var displayed=_query.Text; var selected=SelectedValue; SimulateUserSelection(1); var pickerText=_query.Text; var pickerValue=SelectedValue; SimulateUserTyping(\"Den\"); var typedValue=SelectedValue; var clearedIndex=_picker.SelectedIndex; SetSelectedValue(\"DK\"); var reactiveQuery=SelectedValue; var reactiveText=_query.Text; return new[]{displayed,selected,pickerText,pickerValue,typedValue,clearedIndex.ToString(),reactiveQuery,reactiveText,_updatingOptions.ToString()}; } }";
+    if (classBodyStart <= 0 || classBodyEnd <= classBodyStart || constructorStart < 0 || optionsStart < 0 || selectedStart < 0) throw new InvalidOperationException("Production MAUI SearchChoice members were not found.");
+    var productionClassBody = classSource[classBodyStart..classBodyEnd];
+    var probeSource = "using System; using System.Collections.Generic; using System.Linq; using System.Threading; using System.Threading.Tasks; " +
+        "public sealed record FormOption(string Text,string Value); public sealed class FormField { public string Value {get;set;}=\"SE\"; public string Placeholder {get;set;}=\"Choose\"; public bool Enabled {get;set;}=true; public bool ReadOnly {get;set;} public FormOption[] Options {get;set;}=Array.Empty<FormOption>(); } " +
+        "public sealed class TextChangedEventArgs(string? oldTextValue,string? newTextValue):EventArgs { public string? NewTextValue {get;}=newTextValue; } " +
+        "public class View { } public class VerticalStackLayout:View { public double Spacing {get;set;} public List<View> Children {get;}=new(); } " +
+        "public sealed class Entry:View { private string? _text; public string? Text {get=>_text;set {if(_text==value)return;var old=_text;_text=value;TextChanged?.Invoke(this,new TextChangedEventArgs(old,value));}} public string? Placeholder {get;set;} public bool IsEnabled {get;set;} public bool IsReadOnly {get;set;} public event EventHandler<TextChangedEventArgs>? TextChanged; } " +
+        "public sealed class Picker:View { private int _selectedIndex=-1; public List<string> Items {get;}=new(); public string? Title {get;set;} public bool IsEnabled {get;set;} public int SelectedIndex {get=>_selectedIndex;set {if(_selectedIndex==value)return;_selectedIndex=value;SelectedIndexChanged?.Invoke(this,EventArgs.Empty);}} public event EventHandler? SelectedIndexChanged; } " +
+        "public sealed class SearchHelpers { public static string FieldText(FormField field)=>field.Value; } " +
+        "public sealed class SearchChoiceView:VerticalStackLayout { public static string FieldText(FormField field)=>SearchHelpers.FieldText(field); " + productionClassBody +
+        " public void SimulateUserTyping(string text)=>_query.Text=text; public void SimulateUserSelection(int index)=>_picker.SelectedIndex=index; public string QueryText=>_query.Text??string.Empty; public int PickerIndex=>_picker.SelectedIndex; } " +
+        "public static class Probe { public static string[] Verify() { var field=new FormField(); var view=new SearchChoiceView(field); var changes=0; view.SelectionChanged+=()=>changes++; view.SetOptions(new[]{new FormOption(\"Sweden\",\"SE\"),new FormOption(\"Norway\",\"NO\")},\"SE\"); var reactiveChanges=changes; var display=view.QueryText; var selected=view.SelectedValue; view.SimulateUserSelection(1); var userText=view.QueryText; var userValue=view.SelectedValue; var userChanges=changes; view.SimulateUserTyping(\"Den\"); var typedValue=view.SelectedValue; var clearedIndex=view.PickerIndex; var typedChanges=changes; view.SetSelectedValue(\"DK\"); var reactiveValue=view.SelectedValue; var reactiveText=view.QueryText; var finalChanges=changes; return new[]{display,selected,userText,userValue,userChanges.ToString(),typedValue,clearedIndex.ToString(),typedChanges.ToString(),reactiveValue,reactiveText,finalChanges.ToString(),reactiveChanges.ToString()}; } }";
     var syntax = CSharpSyntaxTree.ParseText(probeSource);
     var searchChoiceReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
     var searchChoiceCompilation = CSharpCompilation.Create("MauiSearchChoiceReactiveProbe" + Guid.NewGuid().ToString("N"), [syntax], searchChoiceReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
@@ -494,8 +497,8 @@ if (args.Contains("--maui-search-choice-reactive-runtime-only"))
     var searchChoiceEmit = searchChoiceCompilation.Emit(image);
     if (!searchChoiceEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, searchChoiceEmit.Diagnostics) + Environment.NewLine + probeSource);
     var probe = Assembly.Load(image.ToArray()).GetType("Probe")!;
-    var result = (string[])probe.GetMethod("Verify")!.Invoke(Activator.CreateInstance(probe), null)!;
-    if (!result.SequenceEqual(["Sweden", "SE", "Norway", "NO", "Den", "-1", "DK", "DK", "False"])) throw new InvalidOperationException("MAUI SearchChoice option text, stored values, or query selection did not match: " + string.Join("|", result));
+    var result = (string[])probe.GetMethod("Verify")!.Invoke(null, null)!;
+    if (!result.SequenceEqual(["Sweden", "SE", "Norway", "NO", "1", "Den", "-1", "1", "DK", "DK", "1", "0"])) throw new InvalidOperationException("MAUI SearchChoice production event, option text, stored value, or query behavior did not match: " + string.Join("|", result));
     Console.WriteLine("AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK");
     return;
 }

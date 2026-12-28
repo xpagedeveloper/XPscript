@@ -2630,7 +2630,7 @@ public static class XpsMauiFormHost
             };
             _picker.SelectedIndexChanged += (_, _) =>
             {
-                if (_picker.SelectedIndex < 0) return;
+                if (_updatingOptions || _picker.SelectedIndex < 0) return;
                 _updatingOptions = true;
                 _query.Text = _options[_picker.SelectedIndex].Text;
                 _updatingOptions = false;
