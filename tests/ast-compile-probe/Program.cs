@@ -403,6 +403,62 @@ if (args.Contains("--maui-event-value-serialization-runtime-only"))
     return;
 }
 
+if (args.Contains("--maui-submit-value-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI submit-value check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string signature = "    private static object? ReadEditorValue(View editor, FormField field)";
+    var methodStart = hostSource.IndexOf(signature, StringComparison.Ordinal);
+    var methodOpen = methodStart < 0 ? -1 : hostSource.IndexOf('{', methodStart);
+    var depth = 0;
+    var methodEnd = methodOpen;
+    for (; methodEnd >= 0 && methodEnd < hostSource.Length; methodEnd++)
+    {
+        if (hostSource[methodEnd] == '{') depth++;
+        else if (hostSource[methodEnd] == '}' && --depth == 0) { methodEnd++; break; }
+    }
+    if (methodStart < 0 || depth != 0) throw new InvalidOperationException("Production MAUI ReadEditorValue mapper was not found or did not close.");
+    var mapper = hostSource[methodStart..methodEnd].Replace("private static object? ReadEditorValue", "public static object? ReadEditorValue", StringComparison.Ordinal);
+    var submitProbeSource = "using System; using System.Globalization; using System.Linq; using System.Text.Json; " +
+        "public class View { } public sealed class FormField(string type, bool multiSelect=false) { public string Type { get; }=type; public bool MultiSelect { get; }=multiSelect; } " +
+        "public sealed class Entry(string? text) : View { public string? Text { get; }=text; } public sealed class Editor(string? text) : View { public string? Text { get; }=text; } " +
+        "public sealed class CheckBox(bool value) : View { public bool IsChecked { get; }=value; } public sealed class Switch(bool value) : View { public bool IsToggled { get; }=value; } " +
+        "public sealed class ColorFieldView(string value) : View { public string Value { get; }=value; } public sealed class FileFieldView(string value) : View { public string Value { get; }=value; } public sealed class CameraPreviewFieldView(string value) : View { public string Value { get; }=value; } public sealed class RangeControlView(double value) : View { public double Value { get; }=value; } public sealed class ProgressBar(double progress) : View { public double Progress { get; }=progress; } " +
+        "public sealed class DatePicker(DateTime? date) : View { public DateTime? Date { get; }=date; } public sealed class TimeFieldView(TimeSpan value) : View { public TimeSpan Value { get; }=value; } " +
+        "public sealed class DateTimePickerView(DateTime value) : View { public DateTime Value { get; }=value; } public sealed class WeekFieldView(string value) : View { public string Value { get; }=value; } public sealed class MonthFieldView(string value) : View { public string Value { get; }=value; } " +
+        "public sealed class SingleChoicePicker(string value) : View { public string SelectedValue { get; }=value; } public sealed class ChoiceGroupView(string scalar, string[] many) : View { public string SelectedValue { get; }=scalar; public string[] SelectedValues { get; }=many; } " +
+        "public sealed class ListChoiceView(string scalar, string[] many) : View { public string SelectedValue { get; }=scalar; public string[] SelectedValues { get; }=many; } " +
+        "public sealed class ListRow(string json) { public JsonElement ToJson() => JsonDocument.Parse(json).RootElement.Clone(); } public sealed class ListViewControl(ListRow[] rows) : View { public ListRow[] SelectedRows { get; }=rows; } " +
+        "public static class Probe { " + mapper + "; " +
+        "public static string Verify() { var values = new System.Collections.Generic.Dictionary<string,object?> { " +
+        "[\"text\"]=ReadEditorValue(new Entry(\"hello\"),new FormField(\"TextField\")), [\"check\"]=ReadEditorValue(new CheckBox(true),new FormField(\"CheckBox\")), [\"switch\"]=ReadEditorValue(new Switch(false),new FormField(\"Switch\")), " +
+        "[\"number\"]=ReadEditorValue(new Entry(\"12.5\"),new FormField(\"DecimalField\")), [\"slider\"]=ReadEditorValue(new RangeControlView(7.5),new FormField(\"Slider\")), " +
+        "[\"date\"]=ReadEditorValue(new DatePicker(new DateTime(2026,6,20)),new FormField(\"DateField\")), [\"time\"]=ReadEditorValue(new TimeFieldView(new TimeSpan(17,5,0)),new FormField(\"TimeField\")), [\"datetime\"]=ReadEditorValue(new DateTimePickerView(new DateTime(2026,6,20,17,5,0)),new FormField(\"DateTimeField\")), " +
+        "[\"week\"]=ReadEditorValue(new WeekFieldView(\"2026-W25\"),new FormField(\"WeekField\")), [\"month\"]=ReadEditorValue(new MonthFieldView(\"2026-06\"),new FormField(\"MonthField\")), [\"choice\"]=ReadEditorValue(new SingleChoicePicker(\"SE\"),new FormField(\"Select\")), " +
+        "[\"multi\"]=ReadEditorValue(new ListChoiceView(\"\",new[]{\"north\",\"south\"}),new FormField(\"ListBox\",true)), [\"rows\"]=ReadEditorValue(new ListViewControl(new[]{new ListRow(\"{\\\"id\\\":1}\")}),new FormField(\"ListView\")) }; return JsonSerializer.Serialize(values); } }";
+    var syntax = CSharpSyntaxTree.ParseText(submitProbeSource);
+    var submitProbeReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var submitProbeCompilation = CSharpCompilation.Create("MauiSubmitValueProbe" + Guid.NewGuid().ToString("N"), [syntax], submitProbeReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var submitProbeEmit = submitProbeCompilation.Emit(image);
+    if (!submitProbeEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, submitProbeEmit.Diagnostics) + Environment.NewLine + submitProbeSource);
+    var assembly = Assembly.Load(image.ToArray());
+    var json = (string)assembly.GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    using var document = System.Text.Json.JsonDocument.Parse(json);
+    var root = document.RootElement;
+    if (root.GetProperty("text").GetString() != "hello" || !root.GetProperty("check").GetBoolean() || root.GetProperty("switch").GetBoolean() ||
+        root.GetProperty("number").GetDecimal() != 12.5m || root.GetProperty("slider").GetDouble() != 7.5 || root.GetProperty("date").GetString() != "2026-06-20" ||
+        root.GetProperty("time").GetString() != "17:05:00" || root.GetProperty("datetime").GetString() != "2026-06-20T17:05:00" || root.GetProperty("week").GetString() != "2026-W25" ||
+        root.GetProperty("month").GetString() != "2026-06" || root.GetProperty("choice").GetString() != "SE" || !root.GetProperty("multi").EnumerateArray().Select(item => item.GetString()).SequenceEqual(["north", "south"]) ||
+        root.GetProperty("rows").GetArrayLength() != 1 || root.GetProperty("rows")[0].GetProperty("id").GetInt32() != 1)
+        throw new InvalidOperationException("MAUI submit serialization did not preserve representative typed editor values: " + json);
+    Console.WriteLine("AST_MAUI_SUBMIT_VALUE_TYPES_RUNTIME_OK");
+    return;
+}
+
 if (args.Contains("--maui-webview-readiness-runtime-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
