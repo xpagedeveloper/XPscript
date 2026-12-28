@@ -136,7 +136,7 @@ if (args.Contains("--maui-windows-source-only"))
             "if (field.TryGetProperty(\"dateMaximum\", out var dateMaximum)",
             "var state = dispatch?.Invoke(null, [request.InstanceId, \"submit:OK\", JsonSerializer.Serialize(values)]) as string;",
             "if (response.RootElement.TryGetProperty(\"accepted\", out var result) && result.ValueKind == JsonValueKind.False) accepted = false;",
-            "internal static DateTime ClampDate(DateTime value, DateTime minimum, DateTime maximum)",
+            "internal static DateTime ClampDate(DateTime value, DateTime? minimum, DateTime? maximum)",
             "Value = SnapValue(field.RangeValue, minimum, maximum, _step)",
             "case RangeControlView range: range.ValueChanged += Dispatch; break;",
             "internal static double[]? NormalizeRange(double current, double minimum, double maximum, double step = 0)",
@@ -181,8 +181,8 @@ if (args.Contains("--maui-windows-source-only"))
             if (!adapterSource.Contains(timeContract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI time bound serialization is missing: " + timeContract);
         foreach (var dateContract in new[]
         {
-            "field.DateMinimum?.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture)",
-            "field.DateMaximum?.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture)",
+            "field.DateMinimum.HasValue ? field.DateMinimum.Value.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture) : string.Empty",
+            "field.DateMaximum.HasValue ? field.DateMaximum.Value.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture) : string.Empty",
             "form.ShowValidationErrors, form.ValidationSummary, form.FocusFirstError, form.AnnounceValidationErrors"
         })
             if (!adapterSource.Contains(dateContract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI adapter does not preserve shared UIForm date/validation state: " + dateContract);
@@ -272,7 +272,7 @@ if (args.Contains("--maui-datetime-clamp-runtime-only"))
     var clamp = Assembly.Load(image.ToArray()).GetType("ClampProbe")!.GetMethod("Clamp")!;
     var minimum = new DateTime(2026, 1, 1, 8, 30, 0);
     var maximum = new DateTime(2026, 12, 31, 17, 30, 0);
-    DateTime Invoke(DateTime value) => (DateTime)clamp.Invoke(null, [value, minimum, maximum])!;
+    DateTime Invoke(DateTime value, DateTime? min = null, DateTime? max = null) => (DateTime)clamp.Invoke(null, [value, min, max])!;
     if (Invoke(minimum.AddTicks(-1)) != minimum || Invoke(maximum.AddTicks(1)) != maximum || Invoke(minimum.AddDays(1)) != minimum.AddDays(1))
         throw new InvalidOperationException("MAUI DateTimeField did not clamp lower/upper values while preserving an in-range value.");
     Console.WriteLine("AST_MAUI_DATETIME_CLAMP_RUNTIME_OK");
@@ -691,9 +691,11 @@ if (args.Contains("--maui-date-clamp-runtime-only"))
     var clamp = Assembly.Load(image.ToArray()).GetType("DateProbe")!.GetMethod("ClampDate", BindingFlags.Static | BindingFlags.NonPublic)!;
     var minimum = new DateTime(2026, 1, 1);
     var maximum = new DateTime(2026, 12, 31);
-    DateTime Invoke(DateTime value) => (DateTime)clamp.Invoke(null, [value, minimum, maximum])!;
-    if (Invoke(minimum.AddDays(-1)) != minimum || Invoke(maximum.AddDays(1)) != maximum || Invoke(new DateTime(2026, 5, 3, 18, 30, 0)) != new DateTime(2026, 5, 3))
+    DateTime Invoke(DateTime value, DateTime? min = null, DateTime? max = null) => (DateTime)clamp.Invoke(null, [value, min, max])!;
+    if (Invoke(minimum.AddDays(-1), minimum, maximum) != minimum || Invoke(maximum.AddDays(1), minimum, maximum) != maximum || Invoke(new DateTime(2026, 5, 3, 18, 30, 0), minimum, maximum) != new DateTime(2026, 5, 3))
         throw new InvalidOperationException("MAUI DateField clamp did not enforce bounds or normalize to a date-only value.");
+    if (Invoke(new DateTime(2026, 5, 3, 18, 30, 0), null, null) != new DateTime(2026, 5, 3))
+        throw new InvalidOperationException("MAUI DateField clamp did not accept unset nullable bounds.");
     Console.WriteLine("AST_MAUI_DATE_CLAMP_RUNTIME_OK");
     return;
 }

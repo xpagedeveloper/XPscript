@@ -689,7 +689,7 @@ public static class XpsMauiFormHost
                 {
                     if (field.TryGetProperty("dateMinimum", out var dateMinimum) && dateMinimum.ValueKind == JsonValueKind.String && TryParseDate(dateMinimum.GetString() ?? string.Empty, out var parsedMinimumDate)) datePicker.MinimumDate = parsedMinimumDate.Date;
                     if (field.TryGetProperty("dateMaximum", out var dateMaximum) && dateMaximum.ValueKind == JsonValueKind.String && TryParseDate(dateMaximum.GetString() ?? string.Empty, out var parsedMaximumDate)) datePicker.MaximumDate = parsedMaximumDate.Date;
-                    datePicker.Date = ClampDate(datePicker.Date, datePicker.MinimumDate, datePicker.MaximumDate);
+                    datePicker.Date = ClampDate(datePicker.Date ?? DateTime.Today, datePicker.MinimumDate, datePicker.MaximumDate);
                 }                if (editor is RangeControlView rangeControl &&
                     field.TryGetProperty("minimum", out var rangeMinimum) && rangeMinimum.ValueKind == JsonValueKind.Number && rangeMinimum.TryGetDouble(out var parsedRangeMinimum) &&
                     field.TryGetProperty("maximum", out var rangeMaximum) && rangeMaximum.ValueKind == JsonValueKind.Number && rangeMaximum.TryGetDouble(out var parsedRangeMaximum))
@@ -2535,11 +2535,11 @@ public static class XpsMauiFormHost
         return picker;
     }
 
-    internal static DateTime ClampDate(DateTime value, DateTime minimum, DateTime maximum)
+    internal static DateTime ClampDate(DateTime value, DateTime? minimum, DateTime? maximum)
     {
         var date = value.Date;
-        if (minimum != DateTime.MinValue && date < minimum.Date) date = minimum.Date;
-        if (maximum != DateTime.MaxValue && date > maximum.Date) date = maximum.Date;
+        if (minimum is { } minimumDate && date < minimumDate.Date) date = minimumDate.Date;
+        if (maximum is { } maximumDate && date > maximumDate.Date) date = maximumDate.Date;
         return date;
     }
 
