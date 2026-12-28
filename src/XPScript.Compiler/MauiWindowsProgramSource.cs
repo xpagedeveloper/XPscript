@@ -208,7 +208,12 @@ public static class XpsMauiFormHost
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var completionId = Guid.NewGuid();
         DialogCompletions[completionId] = completion;
-        if (System.Threading.Volatile.Read(ref _formWindowHostClosed) != 0) completion.TrySetResult("{\"result\":\"Cancel\"}");
+        if (System.Threading.Volatile.Read(ref _formWindowHostClosed) != 0)
+        {
+            completion.TrySetResult("{\"result\":\"Cancel\"}");
+            DialogCompletions.TryRemove(completionId, out _);
+            return completion.Task.GetAwaiter().GetResult();
+        }
         try
         {
             var application = Microsoft.Maui.Controls.Application.Current ?? throw new InvalidOperationException("MAUI application is unavailable.");
