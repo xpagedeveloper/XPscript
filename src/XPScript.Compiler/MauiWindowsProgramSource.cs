@@ -1858,7 +1858,7 @@ public static class XpsMauiFormHost
         private readonly Button _choose = new() { Text = "Choose file" };
         private readonly List<JsonElement> _files = [];
         public event Action? ValueChanged;
-        public object Value => _field.Multiple ? _files.ToArray() : _files.FirstOrDefault();
+        public object Value => _field.Multiple ? _files.ToArray() : _files.Count == 0 ? string.Empty : _files[0];
         public FileFieldView(FormField field)
         {
             _field = field;

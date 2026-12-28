@@ -1188,6 +1188,30 @@ if (args.Contains("--maui-file-accept-runtime-only"))
     return;
 }
 
+if (args.Contains("--maui-filefield-empty-value-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI FileField empty-value check.");
+    var host = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string signature = "public object Value => _field.Multiple ? _files.ToArray() : _files.Count == 0 ? string.Empty : _files[0];";
+    if (!host.Contains(signature, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI FileField does not produce deterministic empty values.");
+    var fieldClass = host[host.IndexOf("    private sealed class FileFieldView", StringComparison.Ordinal)..host.IndexOf("    private sealed class CameraPreviewFieldView", StringComparison.Ordinal)];
+    var getter = fieldClass[fieldClass.IndexOf("        public object Value =>", StringComparison.Ordinal)..fieldClass.IndexOf("        public FileFieldView(", StringComparison.Ordinal)];
+    var probeSource = "using System; using System.Collections.Generic; using System.Linq; using System.Text.Json; namespace FileFieldEmptyProbe { public sealed class FormField { public bool Multiple {get;set;} } public sealed class Probe { private readonly FormField _field; private readonly List<JsonElement> _files=[]; public Probe(bool multiple) { _field = new FormField { Multiple = multiple }; } " + getter + " public static object[] Verify() => new[]{new Probe(false).Value,new Probe(true).Value}; } }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var emptyReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var emptyCompilation = CSharpCompilation.Create("MauiFileFieldEmptyProbe" + Guid.NewGuid().ToString("N"), [syntax], emptyReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    using var image = new MemoryStream();
+    var emitted = emptyCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var result = (object[])Assembly.Load(image.ToArray()).GetType("FileFieldEmptyProbe.Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    if (result[0] is not string single || single.Length != 0 || result[1] is not Array many || many.Length != 0)
+        throw new InvalidOperationException("MAUI FileField empty values were not a string and empty array.");
+    Console.WriteLine("AST_MAUI_FILEFIELD_EMPTY_VALUE_RUNTIME_OK");
+    return;
+}
+
 if (args.Contains("--maui-choice-state-runtime-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
