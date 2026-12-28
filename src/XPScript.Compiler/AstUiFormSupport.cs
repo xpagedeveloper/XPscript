@@ -36,7 +36,7 @@ internal static class AstUiFormSupport
     };
     private static bool SupportsOnChange(string componentType) =>
         componentType is not ("UIListView" or "UIFile") &&
-        (GenericEventComponentKinds.Contains(ComponentKinds.GetValueOrDefault(componentType, string.Empty)) || componentType.Equals("UICarousel", StringComparison.OrdinalIgnoreCase));
+        (GenericEventComponentKinds.Contains(ComponentKinds.GetValueOrDefault(componentType, string.Empty)) || componentType.Equals("UICarousel", StringComparison.OrdinalIgnoreCase) || componentType.Equals("UICameraPreview", StringComparison.OrdinalIgnoreCase));
     private static readonly HashSet<string> LegacyFormFactoryNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "AddTextField", "AddTextArea", "AddNumberField", "AddRangeField", "AddSlider", "AddCheckBox", "AddSwitch",
@@ -397,7 +397,7 @@ internal static class AstUiFormSupport
             new AstNativeObjectSurface.Member("UIGrid", "FontSize", "double", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIGrid", "TabName", "string", [], [], false, true, true)
         })
-        .Concat(ComponentKinds.Keys.Where(componentType => GenericEventComponentKinds.Contains(ComponentKinds[componentType]) || componentType.Equals("UICarousel", StringComparison.OrdinalIgnoreCase)).SelectMany(componentType => EventNames.Take(8).Where(name => name != "OnChange" || SupportsOnChange(componentType)).Select(name => new AstNativeObjectSurface.Member(componentType, name, "string", [], [], false, true, true))))
+        .Concat(ComponentKinds.Keys.Where(componentType => GenericEventComponentKinds.Contains(ComponentKinds[componentType]) || componentType.Equals("UICarousel", StringComparison.OrdinalIgnoreCase) || componentType.Equals("UICameraPreview", StringComparison.OrdinalIgnoreCase)).SelectMany(componentType => EventNames.Take(8).Where(name => name != "OnChange" || SupportsOnChange(componentType)).Select(name => new AstNativeObjectSurface.Member(componentType, name, "string", [], [], false, true, true))))
         .Concat(new[] { "UIAudio", "UIVideo" }.SelectMany(componentType => EventNames.Skip(8).Select(name => new AstNativeObjectSurface.Member(componentType, name, "string", [], [], false, true, true))))
         .Append(new AstNativeObjectSurface.Member("UIForm", "Show", "void",
             ["object?"], ["modalValue"], false, false, false))

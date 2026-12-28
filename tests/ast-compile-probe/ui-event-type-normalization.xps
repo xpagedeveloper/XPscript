@@ -15,6 +15,9 @@ Public MediaEventType As String
 Public CarouselEventType As String
 Public CarouselEventId As String
 Public CarouselEventIndex As Integer
+Public CameraEventType As String
+Public CameraEventId As String
+Public CameraEventValue As String
 Public NoArgEventCount As Integer
 
 Sub Main()
@@ -24,6 +27,7 @@ Sub Main()
     Dim list As New UIListView("list")
     Dim audio As New UIAudio("audio")
     Dim carousel As New UICarousel("carousel")
+    Dim camera As New UICameraPreview("camera")
     Call choice.AddOption("One")
     choice.OnChange = ChoiceChanged
     button.OnClick = ButtonClicked
@@ -32,6 +36,7 @@ Sub Main()
     list.OnClick = ListClicked
     audio.OnError = MediaFailed
     carousel.OnChange = CarouselChanged
+    camera.OnChange = CameraChanged
     Call carousel.AddSource("data:image/png;base64,AA==")
     Call carousel.AddSource("data:image/png;base64,AQ==")
     Call form.Add(choice)
@@ -39,6 +44,7 @@ Sub Main()
     Call form.Add(list)
     Call form.Add(audio)
     Call form.Add(carousel)
+    Call form.Add(camera)
     Set CurrentForm = form
 End Sub
 
@@ -76,4 +82,9 @@ Sub CarouselChanged(evt As UIEventObject)
     CarouselEventType = evt.EventType
     CarouselEventId = evt.EventId
     CarouselEventIndex = evt.EventValue
+End Sub
+Sub CameraChanged(evt As UIEventObject)
+    CameraEventType = evt.EventType
+    CameraEventId = evt.EventId
+    CameraEventValue = CStr(evt.EventValue)
 End Sub

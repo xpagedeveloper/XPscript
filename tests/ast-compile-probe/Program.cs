@@ -1897,6 +1897,10 @@ if (args.Contains("--ui-event-dispatch-only"))
     _ = dispatch.Invoke(form, ["click:list", "{\"clickedIndex\":0,\"selectedIndexes\":[0]}"]);
     _ = dispatch.Invoke(form, ["keydown:button", "{\"key\":\"k\",\"code\":\"KeyK\",\"altKey\":true,\"ctrlKey\":true,\"shiftKey\":false,\"metaKey\":false}"]);
     _ = dispatch.Invoke(form, ["error:audio", ""]);
+    _ = dispatch.Invoke(form, ["change:camera", "C:\\images\\portrait.png"]);
+    if (Value("CameraEventType") != "onchange" || Value("CameraEventId") != "camera" || Value("CameraEventValue") != "C:\\images\\portrait.png" ||
+        Convert.ToString(form.GetType().GetMethod("GetFieldValue")!.Invoke(form, ["camera"])) != "C:\\images\\portrait.png")
+        throw new InvalidOperationException("UICameraPreview.OnChange did not preserve the selected image path and component identity.");
     var carouselResponse = dispatch.Invoke(form, ["change:carousel", "1"])?.ToString() ?? "{}";
     using var carouselState = System.Text.Json.JsonDocument.Parse(carouselResponse);
     var carouselIndex = carouselState.RootElement.GetProperty("fields").EnumerateArray()
