@@ -1433,6 +1433,10 @@ if (Should-Run 'platform') {
     Write-Host 'AST_ANDROID_UIFORM_HOST_BUILD_SKIPPED=API36_PLATFORM_NOT_INSTALLED'
   }
   Write-Host 'END AST Android SDK/JDK-independent backend and property regression'
+  Write-Host 'BEGIN MAUI Windows FileField empty-value regression'
+  $mauiFileEmptyValue = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-filefield-empty-value-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI FileField empty single and multiple values'
+  if ($mauiFileEmptyValue.ExitCode -ne 0 -or $mauiFileEmptyValue.TimedOut -or $mauiFileEmptyValue.Output -notmatch 'AST_MAUI_FILEFIELD_EMPTY_VALUE_RUNTIME_OK') { throw "MAUI FileField empty value regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs).`n$($mauiFileEmptyValue.Output)" }
+  Write-Host 'END MAUI Windows FileField empty-value regression'
   Write-Host 'BEGIN AST desktop and web state scope isolation'
   $stateScopes = Invoke-Bounded 'dotnet' @('run','--project','./tests/StateScopeObjectProbe/StateScopeObjectProbe.csproj','-c','Release') 300000 'AST state scope isolation'
   if ($stateScopes.ExitCode -ne 0 -or $stateScopes.Output -notmatch 'STATE-SCOPES-OK') {
