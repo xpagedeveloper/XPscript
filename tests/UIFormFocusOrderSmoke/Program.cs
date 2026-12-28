@@ -37,7 +37,8 @@ foreach (var contract in new[]
     "nativeElement.TabIndex = tabIndex;",
     "nativeButton.IsTabStop = focusable && isTabStop && !hidden;",
     "button.AccessibilityHidden, button.TabIndex",
-    "button.HotKey.Length > 0 && button.Visible && button.Enabled",
+    "button.HotKey.Length > 0 && state.Buttons.TryGetValue(button.Name, out var target) && target.IsVisible && target.IsEnabled",
+    "if (button.Handler is null) button.HandlerChanged +=",
     "target.SendClicked();"
 })
     if (!mauiSource.Contains(contract, StringComparison.Ordinal))

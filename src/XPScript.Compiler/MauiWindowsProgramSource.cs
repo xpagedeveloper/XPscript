@@ -306,8 +306,9 @@ public static class XpsMauiFormHost
             content.AddHandler(Microsoft.UI.Xaml.UIElement.KeyDownEvent,
                 new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) =>
                 {
-                    var chord = request.Buttons.FirstOrDefault(button => button.HotKey.Length > 0 && button.Visible && button.Enabled && HotKeyMatches(button.HotKey, args));
-                    if (chord is null || !EnabledStates.TryGetValue(request.InstanceId, out var state) || !state.Buttons.TryGetValue(chord.Name, out var target)) return;
+                    if (!EnabledStates.TryGetValue(request.InstanceId, out var state)) return;
+                    var chord = request.Buttons.FirstOrDefault(button => button.HotKey.Length > 0 && state.Buttons.TryGetValue(button.Name, out var target) && target.IsVisible && target.IsEnabled && HotKeyMatches(button.HotKey, args));
+                    if (chord is null || !state.Buttons.TryGetValue(chord.Name, out var target)) return;
                     target.SendClicked();
                     args.Handled = true;
                 }), true);
@@ -1239,7 +1240,7 @@ public static class XpsMauiFormHost
             if (button.Handler?.PlatformView is Microsoft.UI.Xaml.FrameworkElement nativeElement)
                 nativeElement.TabIndex = tabIndex;
         }
-        button.HandlerChanged += (_, _) => ApplyNativeButtonProperties();
+        if (button.Handler is null) button.HandlerChanged += (_, _) => ApplyNativeButtonProperties();
         ApplyNativeButtonProperties();
     }
 
