@@ -176,10 +176,15 @@ public static class XpsMauiFormHost
 
     public static void CloseAllFormWindows()
     {
-        System.Threading.Interlocked.Exchange(ref _formWindowHostClosed, 1);
-        CompletePendingDialogs(DialogCompletions);
-        CloseRegisteredWindows(FormWindows.Values, window =>
+        ShutdownFormWindows(DialogCompletions, FormWindows.Values, window =>
             Microsoft.Maui.Controls.Application.Current?.CloseWindow(window));
+    }
+
+    internal static void ShutdownFormWindows(IReadOnlyDictionary<Guid, TaskCompletionSource<string>> completions, IEnumerable<Microsoft.Maui.Controls.Window> windows, Action<Microsoft.Maui.Controls.Window> closeWindow)
+    {
+        System.Threading.Interlocked.Exchange(ref _formWindowHostClosed, 1);
+        CompletePendingDialogs(completions);
+        CloseRegisteredWindows(windows, closeWindow);
     }
 
     internal static void CompletePendingDialogs(IReadOnlyDictionary<Guid, TaskCompletionSource<string>> completions)
