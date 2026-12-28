@@ -2369,8 +2369,9 @@ public static class XpsMauiFormHost
         {
             var selected = SelectedRows;
             IEnumerable<MauiListRow> rows = _rows;
-            if (_filterEnabled && _filterText.Length > 0)
-                rows = rows.Where(row => row.Cells.Any(cell => cell.Contains(_filterText, StringComparison.CurrentCultureIgnoreCase)));
+            var filterText = NormalizeFilterText(_filterText);
+            if (_filterEnabled && filterText.Length > 0)
+                rows = rows.Where(row => MatchesFilter(row, filterText));
             if (_sortable && _sortColumn.Length > 0)
             {
                 var columnIndex = Array.FindIndex(_field.ListColumns, column => column.Value.Equals(_sortColumn, StringComparison.OrdinalIgnoreCase));
@@ -2392,6 +2393,9 @@ public static class XpsMauiFormHost
             }
             finally { _restoringSelection = false; }
         }
+        private static bool MatchesFilter(MauiListRow row, string filterText)
+            => row.Cells.Any(cell => cell.Contains(filterText, StringComparison.CurrentCultureIgnoreCase));
+        private static string NormalizeFilterText(string filterText) => filterText.Trim();
         private static int CompareValues(string left, string right)
         {
             if (decimal.TryParse(left, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var leftNumber) &&
