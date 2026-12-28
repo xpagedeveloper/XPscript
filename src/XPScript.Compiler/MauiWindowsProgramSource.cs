@@ -300,6 +300,18 @@ public static class XpsMauiFormHost
     private static Microsoft.Maui.Controls.Window CreateFormWindow(FormRequest request, Page page)
     {
         var window = new Microsoft.Maui.Controls.Window(page) { Title = request.Title };
+        window.HandlerChanged += (_, _) =>
+        {
+            if (window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window nativeWindow || nativeWindow.Content is not Microsoft.UI.Xaml.UIElement content) return;
+            content.AddHandler(Microsoft.UI.Xaml.UIElement.KeyDownEvent,
+                new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) =>
+                {
+                    var chord = request.Buttons.FirstOrDefault(button => button.HotKey.Length > 0 && button.Visible && button.Enabled && HotKeyMatches(button.HotKey, args));
+                    if (chord is null || !EnabledStates.TryGetValue(request.InstanceId, out var state) || !state.Buttons.TryGetValue(chord.Name, out var target)) return;
+                    target.SendClicked();
+                    args.Handled = true;
+                }), true);
+        };
         window.Destroying += (_, _) => CleanupForm(request.InstanceId);
         var width = request.Width > 0 ? request.Width : 640;
         var height = request.Height > 0 ? request.Height : 480;
@@ -565,6 +577,7 @@ public static class XpsMauiFormHost
             var action = new Button { Text = string.IsNullOrWhiteSpace(button.Label) ? button.Name : button.Label, IsEnabled = button.Enabled, IsVisible = button.Visible };
             ApplyControlStyle(action, button.Font, button.FontSize, button.Width, button.Height, button.CornerRadius);
             action.AutomationId = button.Name;
+            ApplyButtonFocusProperties(action, button.Focusable, button.IsTabStop, button.AccessibilityHidden, button.TabIndex);
             actionButtons[button.Name] = action;
             buttonOwnEnabled[button.Name] = button.OwnEnabled;
             buttonOwnVisible[button.Name] = button.Visible;
@@ -1212,6 +1225,75 @@ public static class XpsMauiFormHost
         ApplyNativeFocusProperties();
     }
 
+    private static void ApplyButtonFocusProperties(Button button, bool focusable, bool isTabStop, bool hidden, int tabIndex)
+    {
+        AutomationProperties.SetIsInAccessibleTree(button, !hidden);
+        void ApplyNativeButtonProperties()
+        {
+            if (button.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.Control nativeButton)
+            {
+                nativeButton.IsTabStop = focusable && isTabStop && !hidden;
+                nativeButton.AllowFocusOnInteraction = focusable && !hidden;
+                nativeButton.IsEnabled = button.IsEnabled;
+            }
+            if (button.Handler?.PlatformView is Microsoft.UI.Xaml.FrameworkElement nativeElement)
+                nativeElement.TabIndex = tabIndex;
+        }
+        button.HandlerChanged += (_, _) => ApplyNativeButtonProperties();
+        ApplyNativeButtonProperties();
+    }
+
+    private static bool HotKeyMatches(string hotKey, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
+    {
+        var modifiers = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control);
+        var alt = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Menu);
+        var shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift);
+        var meta = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.LeftWindows) |
+                   Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.RightWindows);
+        var controlDown = modifiers.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        var altDown = alt.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        var shiftDown = shift.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        var metaDown = meta.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        return HotKeyMatches(hotKey, args.Key.ToString(), controlDown, altDown, shiftDown, metaDown);
+    }
+
+    internal static bool HotKeyMatches(string hotKey, string key, bool controlDown, bool altDown, bool shiftDown, bool metaDown)
+    {
+        var parts = hotKey.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return false;
+        var expectControl = false;
+        var expectAlt = false;
+        var expectShift = false;
+        var expectMeta = false;
+        string? expectedKey = null;
+        foreach (var part in parts)
+        {
+            if (part.Equals("Ctrl", StringComparison.OrdinalIgnoreCase) || part.Equals("Control", StringComparison.OrdinalIgnoreCase))
+            {
+                if (expectControl) return false;
+                expectControl = true;
+            }
+            else if (part.Equals("Alt", StringComparison.OrdinalIgnoreCase))
+            {
+                if (expectAlt) return false;
+                expectAlt = true;
+            }
+            else if (part.Equals("Shift", StringComparison.OrdinalIgnoreCase))
+            {
+                if (expectShift) return false;
+                expectShift = true;
+            }
+            else if (part.Equals("Meta", StringComparison.OrdinalIgnoreCase) || part.Equals("Cmd", StringComparison.OrdinalIgnoreCase) || part.Equals("Win", StringComparison.OrdinalIgnoreCase))
+            {
+                if (expectMeta) return false;
+                expectMeta = true;
+            }
+            else if (expectedKey is null) expectedKey = part;
+            else return false;
+        }
+        return expectedKey is not null && expectedKey.Equals(key, StringComparison.OrdinalIgnoreCase) &&
+            controlDown == expectControl && altDown == expectAlt && shiftDown == expectShift && metaDown == expectMeta;
+    }
     private static void AddPositioned(string parentId, View view, int row, int column, int columnSpan, int rowSpan, Grid root, Dictionary<string, Grid> gridViews, Dictionary<string, View> componentViews,
         Dictionary<string, List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)>> gridLayoutOrder,
         List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)> rootLayoutOrder, int siblingIndex)

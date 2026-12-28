@@ -29,3 +29,18 @@ var emitted = compilation.Emit(image);
 if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
 var marker = (string)Assembly.Load(image.ToArray()).GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
 Console.WriteLine(marker);
+
+var mauiSourcePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+var mauiSource = File.ReadAllText(mauiSourcePath);
+foreach (var contract in new[]
+{
+    "nativeElement.TabIndex = tabIndex;",
+    "nativeButton.IsTabStop = focusable && isTabStop && !hidden;",
+    "button.AccessibilityHidden, button.TabIndex",
+    "button.HotKey.Length > 0 && button.Visible && button.Enabled",
+    "target.SendClicked();"
+})
+    if (!mauiSource.Contains(contract, StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI button focus/shortcut contract is missing: " + contract);
+
+Console.WriteLine("MAUI_BUTTON_TABINDEX_HOTKEY_WIRING_OK");
