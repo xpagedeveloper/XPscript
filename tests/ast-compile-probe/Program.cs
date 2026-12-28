@@ -21,6 +21,14 @@ if (args.Contains("--maui-windows-source-only"))
         if (templateSyntax.Length > 0) throw new InvalidOperationException("MAUI host template syntax failed: " + string.Join(Environment.NewLine, templateSyntax.Select(diagnostic => diagnostic.ToString())));
         var adapterSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsIntegration.cs"));
         var compilerSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstCompiler.cs"));
+        foreach (var componentType in AstUiFormSupport.ComponentKinds.Values.Distinct(StringComparer.Ordinal))
+        {
+            if (componentType == "HiddenField") continue;
+            if (!hostSource.Contains("\"" + componentType + "\"", StringComparison.Ordinal) &&
+                !hostSource.Contains("\"" + componentType + "\" or ", StringComparison.Ordinal) &&
+                !hostSource.Contains("or \"" + componentType + "\"", StringComparison.Ordinal))
+                throw new InvalidOperationException($"MAUI Windows control factory has no explicit mapping or capability handling for UIForm type '{componentType}'.");
+        }
         var fixtureSource = File.ReadAllText(fixture);
         var containerFixtureSource = File.ReadAllText(Path.Combine(repo.FullName, "tests", "ast-compile-probe", "maui-containers-probe.xps"));
         var rootPageXaml = hostSource.Split("public const string RootPageXaml = \"\"\"", StringSplitOptions.None).ElementAtOrDefault(1)?.Split("\"\"\";", StringSplitOptions.None).FirstOrDefault() ?? string.Empty;
@@ -38,6 +46,7 @@ if (args.Contains("--maui-windows-source-only"))
             "\"TextArea\" => new Editor { Text = FieldText(field)",
             "AutoSize = EditorAutoSizeOption.TextChanges",
             "\"Select\" => CreateSingleChoice(field)",
+            "_ => CreateCapabilityMessage($\"UIForm component type '{field.Type}' is not supported by the MAUI Windows host.\")",
             "\"WeekField\" => new WeekFieldView(field)",
             "case WeekFieldView weekField: weekField.SetValue(text); break;",
             "WeekFieldView weekField => weekField.Value",

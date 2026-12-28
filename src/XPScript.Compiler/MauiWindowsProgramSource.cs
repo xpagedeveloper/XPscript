@@ -453,7 +453,7 @@ public static class XpsMauiFormHost
                 "Map" => CreateCapabilityMessage("Map is not available in the MAUI Windows UIForm host."),
                 "DocumentViewer" => CreateCapabilityMessage("Document viewing is not available in the MAUI Windows UIForm host."),
                 "Icon" => CreateIcon(field),
-                _ => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, IsPassword = field.Password, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly }
+                _ => CreateCapabilityMessage($"UIForm component type '{field.Type}' is not supported by the MAUI Windows host.")
             };
             ApplyControlStyle(editor, field.Font, field.FontSize, field.Width, field.Height, field.CornerRadius);
             var accessibleHelp = FormatAccessibilityHelp(field.AccessibleDescription, field.AccessibleHelpText, field.Required);
