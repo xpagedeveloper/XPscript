@@ -2621,13 +2621,17 @@ public static class XpsMauiFormHost
                 _searchCancellation = new CancellationTokenSource();
                 var token = _searchCancellation.Token;
                 var handler = SearchRequested;
-                if (!_updatingOptions && handler is not null) await handler(args.NewTextValue ?? string.Empty, token);
+                if (!_updatingOptions)
+                {
+                    _picker.SelectedIndex = -1;
+                    if (handler is not null) await handler(args.NewTextValue ?? string.Empty, token);
+                }
             };
             _picker.SelectedIndexChanged += (_, _) =>
             {
                 if (_picker.SelectedIndex < 0) return;
                 _updatingOptions = true;
-                _query.Text = SelectedValue;
+                _query.Text = _options[_picker.SelectedIndex].Text;
                 _updatingOptions = false;
                 SelectionChanged?.Invoke();
             };
@@ -2641,7 +2645,7 @@ public static class XpsMauiFormHost
             _picker.Items.Clear();
             foreach (var option in options) _picker.Items.Add(option.Text);
             _picker.SelectedIndex = Array.FindIndex(options, option => option.Value.Equals(selected, StringComparison.Ordinal));
-            _query.Text = _picker.SelectedIndex >= 0 ? options[_picker.SelectedIndex].Value : selected;
+            _query.Text = _picker.SelectedIndex >= 0 ? options[_picker.SelectedIndex].Text : selected;
             _updatingOptions = false;
         }
         public void SetSelectedValue(string value) => SetOptions(_options, value);
