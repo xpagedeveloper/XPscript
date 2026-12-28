@@ -1,0 +1,18 @@
+Option Declare
+
+Sub Main()
+    Dim modeless As New UIForm("Modeless child", 360, 220, True)
+    Dim modal As New UIForm("Modal child", 360, 220, True)
+    Dim modelessText As New UIText("modelessText")
+    Dim modalText As New UIText("modalText")
+    Dim result As String
+
+    modelessText.Label = "Modeless form"
+    modalText.Label = "Modal form"
+    Call modeless.Add(modelessText)
+    Call modal.Add(modalText)
+    Call modeless.Show(False)
+    Print "MAUI_CLOSE_PROBE_MODELLESS_OPEN"
+    result = modal.ShowDialog()
+    Print "MAUI_CLOSE_PROBE_MODAL_RESULT=" & result
+End Sub
