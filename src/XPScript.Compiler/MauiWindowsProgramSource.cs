@@ -903,9 +903,12 @@ public static class XpsMauiFormHost
         if (focus) view.Focused += (_, _) => Dispatch("focus");
         if (blur) view.Unfocused += (_, _) => Dispatch("blur");
         if (!rightClick && !keyDown && !keyUp) return;
+        Microsoft.UI.Xaml.UIElement? attachedNativeElement = null;
         void AttachNativeInputHandlers()
         {
             if (view.Handler?.PlatformView is not Microsoft.UI.Xaml.UIElement nativeElement) return;
+            if (ReferenceEquals(attachedNativeElement, nativeElement)) return;
+            attachedNativeElement = nativeElement;
             if (rightClick)
             {
                 nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.PointerReleasedEvent,
