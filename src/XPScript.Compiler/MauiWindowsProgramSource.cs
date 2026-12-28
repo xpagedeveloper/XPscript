@@ -881,6 +881,7 @@ public static class XpsMauiFormHost
 
     private static void DispatchFieldEvent(string kind, string name, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
     {
+        if (ApplyingActionState.TryGetValue(request.InstanceId, out var applying) && applying > 0) return;
         var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
         var dispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
         var submitted = kind is "change" or "search"
@@ -957,6 +958,7 @@ public static class XpsMauiFormHost
 
     private static void DispatchFieldEvent(string kind, string name, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons, object? payload)
     {
+        if (ApplyingActionState.TryGetValue(request.InstanceId, out var applying) && applying > 0) return;
         var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
         var dispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
         var submitted = kind is "keydown" or "keyup" ? JsonSerializer.Serialize(payload ?? new { key = string.Empty }) :

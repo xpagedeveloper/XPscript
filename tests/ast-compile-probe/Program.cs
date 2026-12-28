@@ -66,6 +66,7 @@ if (args.Contains("--maui-windows-source-only"))
             "new Button { Text = \"Cancel\", Command = new Command(() => completion.TrySetResult(\"{\\\"result\\\":\\\"Cancel\\\"}\")) }",
             "if (response.RootElement.TryGetProperty(\"accepted\", out var result) && result.ValueKind == JsonValueKind.False) accepted = false;",
             "private static void DispatchFieldEvent(string kind, string name, FormRequest request",
+            "if (ApplyingActionState.TryGetValue(request.InstanceId, out var applying) && applying > 0) return;",
             "var width = request.Width > 0 ? request.Width : 640;",
             "var height = request.Height > 0 ? request.Height : 480;",
             "window.Width = width;",
@@ -189,6 +190,9 @@ if (args.Contains("--maui-windows-source-only"))
         })
             if (!hostSource.Contains(required, StringComparison.Ordinal))
                 throw new InvalidOperationException("MAUI Windows control/submit host contract is missing: " + required);
+        const string reactiveDispatchGuard = "if (ApplyingActionState.TryGetValue(request.InstanceId, out var applying) && applying > 0) return;";
+        if (hostSource.Split(reactiveDispatchGuard, StringSplitOptions.None).Length - 1 != 2)
+            throw new InvalidOperationException("Both MAUI field event dispatch overloads must suppress native events while applying reactive state.");
         if (!compilerSource.Contains(".Replace(\"public void FocusNext() => MoveFocus(1);\", \"public void FocusNext() { MoveFocus(1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }\", StringComparison.Ordinal)", StringComparison.Ordinal) ||
             !compilerSource.Contains(".Replace(\"public void FocusPrevious() => MoveFocus(-1);\", \"public void FocusPrevious() { MoveFocus(-1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }\", StringComparison.Ordinal)", StringComparison.Ordinal))
             throw new InvalidOperationException("MAUI FocusNext/FocusPrevious must focus the field already selected by shared MoveFocus without advancing a second time.");
