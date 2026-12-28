@@ -1343,8 +1343,10 @@ if (args.Contains("--maui-filefield-empty-value-runtime-only"))
     var host = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
     const string signature = "public object Value => _field.Multiple ? _files.ToArray() : _files.Count == 0 ? string.Empty : _files[0];";
     if (!host.Contains(signature, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI FileField does not produce deterministic empty values.");
-    var fieldClass = host[host.IndexOf("    private sealed class FileFieldView", StringComparison.Ordinal)..host.IndexOf("    private sealed class CameraPreviewFieldView", StringComparison.Ordinal)];
-    var getter = fieldClass[fieldClass.IndexOf("        public object Value =>", StringComparison.Ordinal)..fieldClass.IndexOf("        public FileFieldView(", StringComparison.Ordinal)];
+    var getterStart = host.IndexOf("        public object Value => _field.Multiple", StringComparison.Ordinal);
+    var getterEnd = getterStart < 0 ? -1 : host.IndexOf(';', getterStart) + 1;
+    if (getterStart < 0 || getterEnd <= getterStart) throw new InvalidOperationException("Production MAUI FileField Value getter was not found.");
+    var getter = host[getterStart..getterEnd];
     var probeSource = "using System; using System.Collections.Generic; using System.Linq; using System.Text.Json; namespace FileFieldEmptyProbe { public sealed class FormField { public bool Multiple {get;set;} } public sealed class Probe { private readonly FormField _field; private readonly List<JsonElement> _files=[]; public Probe(bool multiple) { _field = new FormField { Multiple = multiple }; } " + getter + " public static object[] Verify() => new[]{new Probe(false).Value,new Probe(true).Value}; } }";
     var syntax = CSharpSyntaxTree.ParseText(probeSource);
     var emptyReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));

@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('all','language','language-runtime','language-diagnostics','language-pipeline','language-functions','language-runtime-semantics','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','archive')]
+  [ValidateSet('all','language','language-runtime','language-diagnostics','language-pipeline','language-functions','language-runtime-semantics','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','platform-maui','archive')]
   [string] $Suite = 'all'
 )
 
@@ -118,10 +118,19 @@ function Expect-XpsFailure([string] $name, [string[]] $arguments, [string] $labe
 }
 function Should-Run([string] $name) {
   if ($name -eq 'notes' -and ($env:GITHUB_ACTIONS -eq 'true' -or -not $isWindowsHost)) { return $false }
-  return $Suite -eq 'all' -or $Suite -eq $name
+  return $Suite -eq 'all' -or $Suite -eq $name -or ($name -eq 'platform' -and $Suite -eq 'platform-maui')
 }
 function Should-RunRuntimeSection([string] $section) {
   return $Suite -eq 'all' -or $Suite -eq 'runtime' -or $Suite -eq "runtime-$section"
+}
+
+function Invoke-MauiRegression([string] $arguments, [string] $expectedMarker, [string] $label) {
+  Write-Host "BEGIN $label"
+  $result = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--',$arguments,'--debug') $compileTimeoutMilliseconds $label
+  if ($result.ExitCode -ne 0 -or $result.TimedOut -or $result.Output -notmatch [regex]::Escape($expectedMarker)) {
+    throw "$label failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($result.Output)"
+  }
+  Write-Host "END $label"
 }
 
 function Test-ArchiveReadOnlyBzip2 {
@@ -1363,22 +1372,28 @@ if (Should-Run 'archive') {
   Test-ArchiveReadOnlyBzip2
 }
 
+if ($Suite -eq 'platform-maui') {
+  Write-Host '=== MAUI WINDOWS FOCUSED PLATFORM FULLTEST ==='
+  if (-not $isWindowsHost) { throw 'MAUI Windows FullTest is local Windows-only.' }
+  Invoke-MauiRegression '--maui-submit-value-runtime-only' 'AST_MAUI_SUBMIT_VALUE_TYPES_RUNTIME_OK' 'MAUI submit value serialization'
+  Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK' 'MAUI reactive lookup values'
+  Invoke-MauiRegression '--maui-webview-settings-runtime-only' 'AST_MAUI_WEBVIEW_SETTINGS_RUNTIME_OK' 'MAUI WebView settings'
+  Invoke-MauiRegression '--maui-filefield-empty-value-runtime-only' 'AST_MAUI_FILEFIELD_EMPTY_VALUE_RUNTIME_OK' 'MAUI FileField empty values'
+  $mauiWindowLifecycle = Invoke-Bounded 'dotnet' @('run','--project','./tests/MauiWindowLifecycleProbe/MauiWindowLifecycleProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'MAUI dialog and main-window lifecycle runtime'
+  if ($mauiWindowLifecycle.ExitCode -ne 0 -or $mauiWindowLifecycle.TimedOut -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_DIALOG_CLOSE_AND_MAIN_WINDOW_CHILD_SHUTDOWN_OK' -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_INHERITED_VISIBILITY_RUNTIME_OK') { throw "MAUI dialog/main-window lifecycle or inherited visibility regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/MauiWindowLifecycleProbe/Program.cs).`n$($mauiWindowLifecycle.Output)" }
+  Write-Host 'FULLTEST_SUITE_PASSED=platform-maui'
+  return
+}
+
 if (Should-Run 'platform') {
   Write-Host '=== PLATFORM FULLTEST ==='
   Write-Host 'BEGIN MAUI dialog and main-window lifecycle regression'
   $mauiWindowLifecycle = Invoke-Bounded 'dotnet' @('run','--project','./tests/MauiWindowLifecycleProbe/MauiWindowLifecycleProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'MAUI dialog and main-window lifecycle runtime'
   if ($mauiWindowLifecycle.ExitCode -ne 0 -or $mauiWindowLifecycle.TimedOut -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_DIALOG_CLOSE_AND_MAIN_WINDOW_CHILD_SHUTDOWN_OK' -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_INHERITED_VISIBILITY_RUNTIME_OK') { throw "MAUI dialog/main-window lifecycle or inherited visibility regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/MauiWindowLifecycleProbe/Program.cs).`n$($mauiWindowLifecycle.Output)" }
   Write-Host 'END MAUI dialog and main-window lifecycle regression'
-  Write-Host 'BEGIN MAUI Windows submit values and reactive lookup regression'
-  $mauiSubmitValues = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-submit-value-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI submit value serialization'
-  if ($mauiSubmitValues.ExitCode -ne 0 -or $mauiSubmitValues.TimedOut -or $mauiSubmitValues.Output -notmatch 'AST_MAUI_SUBMIT_VALUE_TYPES_RUNTIME_OK') { throw "MAUI submit-value serialization regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiSubmitValues.Output)" }
-  $mauiSearchChoice = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-search-choice-reactive-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI reactive lookup value updates'
-  if ($mauiSearchChoice.ExitCode -ne 0 -or $mauiSearchChoice.TimedOut -or $mauiSearchChoice.Output -notmatch 'AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK') { throw "MAUI reactive LookupField/AutoCompleteField regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiSearchChoice.Output)" }
-  Write-Host 'END MAUI Windows submit values and reactive lookup regression'
-  Write-Host 'BEGIN MAUI Windows WebView settings regression'
-  $mauiWebViewSettings = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-webview-settings-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI WebView user agent and background settings'
-  if ($mauiWebViewSettings.ExitCode -ne 0 -or $mauiWebViewSettings.TimedOut -or $mauiWebViewSettings.Output -notmatch 'AST_MAUI_WEBVIEW_SETTINGS_RUNTIME_OK') { throw "MAUI WebView settings regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiWebViewSettings.Output)" }
-  Write-Host 'END MAUI Windows WebView settings regression'
+  Invoke-MauiRegression '--maui-submit-value-runtime-only' 'AST_MAUI_SUBMIT_VALUE_TYPES_RUNTIME_OK' 'MAUI submit value serialization'
+  Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK' 'MAUI reactive lookup values'
+  Invoke-MauiRegression '--maui-webview-settings-runtime-only' 'AST_MAUI_WEBVIEW_SETTINGS_RUNTIME_OK' 'MAUI WebView settings'
   Write-Host 'BEGIN AST ServerSide source directive and web compiler regression'
   $serverSideSyntax = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--serverside-directive-parser-only','--debug') $compileTimeoutMilliseconds 'AST ServerSide source directive parsing'
   if ($serverSideSyntax.ExitCode -ne 0 -or $serverSideSyntax.TimedOut -or $serverSideSyntax.Output -notmatch 'AST_SOURCE_DIRECTIVE_PARSE_OK' -or $serverSideSyntax.Output -notmatch 'AST_INCLUDE_DIRECTIVE_EXPANSION_OK') { throw "AST ServerSide directive or Include regression failed (tests/ast-compile-probe/Program.cs).`n$($serverSideSyntax.Output)" }
