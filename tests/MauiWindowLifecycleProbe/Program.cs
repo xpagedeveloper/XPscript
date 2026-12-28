@@ -42,6 +42,6 @@ if (!emit.Success) throw new InvalidOperationException(string.Join(Environment.N
 var result = (string)Assembly.Load(image.ToArray()).GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
 if (!host.Contains("window.Destroying += (_, _) => XPScript.MauiWindows.XpsMauiFormHost.CloseAllFormWindows();", StringComparison.Ordinal))
     throw new InvalidOperationException("MAUI main window is not wired to close registered form windows.");
-if (!host.Contains("CompletePendingDialogs(DialogCompletions);", StringComparison.Ordinal) || !host.Contains("if (completion.Task.IsCompleted) return;", StringComparison.Ordinal) || !host.Contains("if (System.Threading.Volatile.Read(ref _formWindowHostClosed) != 0) return;", StringComparison.Ordinal))
+if (!host.Contains("CompletePendingDialogs(DialogCompletions);", StringComparison.Ordinal) || !host.Contains("if (completion.Task.IsCompleted) return;", StringComparison.Ordinal) || !host.Contains("if (System.Threading.Volatile.Read(ref _formWindowHostClosed) != 0) return;", StringComparison.Ordinal) || !host.Contains("if (System.Threading.Volatile.Read(ref _formWindowHostClosed) != 0) completion.TrySetResult", StringComparison.Ordinal))
     throw new InvalidOperationException("MAUI main-window close does not release pending dialog calls.");
 Console.WriteLine(result);

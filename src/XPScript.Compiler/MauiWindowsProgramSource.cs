@@ -202,12 +202,18 @@ public static class XpsMauiFormHost
         var request = JsonSerializer.Deserialize<FormRequest>(requestJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("MAUI UIForm request is invalid.");
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         DialogCompletions[request.InstanceId] = completion;
+        if (System.Threading.Volatile.Read(ref _formWindowHostClosed) != 0) completion.TrySetResult("{\"result\":\"Cancel\"}");
         try
         {
             var application = Microsoft.Maui.Controls.Application.Current ?? throw new InvalidOperationException("MAUI application is unavailable.");
             MainThread.BeginInvokeOnMainThread(() =>
             {
                 if (completion.Task.IsCompleted) return;
+                if (System.Threading.Volatile.Read(ref _formWindowHostClosed) != 0)
+                {
+                    completion.TrySetResult("{\"result\":\"Cancel\"}");
+                    return;
+                }
                 try
                 {
                     var content = BuildContent(request, completion, out var editors, out var validationLabels);
