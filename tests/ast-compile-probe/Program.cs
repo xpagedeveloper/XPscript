@@ -20,6 +20,7 @@ if (args.Contains("--maui-windows-source-only"))
         var templateSyntax = CSharpSyntaxTree.ParseText(MauiWindowsProgramSource.Code, new CSharpParseOptions(LanguageVersion.Preview)).GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
         if (templateSyntax.Length > 0) throw new InvalidOperationException("MAUI host template syntax failed: " + string.Join(Environment.NewLine, templateSyntax.Select(diagnostic => diagnostic.ToString())));
         var adapterSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsIntegration.cs"));
+        var compilerSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstCompiler.cs"));
         var fixtureSource = File.ReadAllText(fixture);
         var containerFixtureSource = File.ReadAllText(Path.Combine(repo.FullName, "tests", "ast-compile-probe", "maui-containers-probe.xps"));
         var rootPageXaml = hostSource.Split("public const string RootPageXaml = \"\"\"", StringSplitOptions.None).ElementAtOrDefault(1)?.Split("\"\"\";", StringSplitOptions.None).FirstOrDefault() ?? string.Empty;
@@ -173,6 +174,9 @@ if (args.Contains("--maui-windows-source-only"))
         })
             if (!hostSource.Contains(required, StringComparison.Ordinal))
                 throw new InvalidOperationException("MAUI Windows control/submit host contract is missing: " + required);
+        if (!compilerSource.Contains(".Replace(\"public void FocusNext() => MoveFocus(1);\", \"public void FocusNext() { MoveFocus(1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }\", StringComparison.Ordinal)", StringComparison.Ordinal) ||
+            !compilerSource.Contains(".Replace(\"public void FocusPrevious() => MoveFocus(-1);\", \"public void FocusPrevious() { MoveFocus(-1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }\", StringComparison.Ordinal)", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI FocusNext/FocusPrevious must focus the field already selected by shared MoveFocus without advancing a second time.");
         if (hostSource.Contains("view.AutomationId = \"xps-tab-\"", StringComparison.Ordinal))
             throw new InvalidOperationException("MAUI TabIndex must not overwrite the control's stable AutomationId.");
         foreach (var rangeContract in new[] { "rating.Minimum = 0", "rating.Maximum = 10", "rating.Step = 0.5" })

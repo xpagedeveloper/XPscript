@@ -88,6 +88,17 @@ public static class AstCompiler
                 ApplicationSecurityMode.Off, false, null, false, cancellationToken,
                 emitSourceOnly: true, allowDynamicMembers: allowDynamicMembers));
 
+    /// <summary>Generates AST source for a platform destination without building the platform project.</summary>
+    public static Task<string> GenerateSourceForDestinationAsync(string sourcePath, string outputDirectory,
+        string destination, CancellationToken cancellationToken = default, bool allowDynamicMembers = true)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(destination);
+        return GenerateSourceWithMappedDiagnosticsAsync(sourcePath, outputDirectory, null, cancellationToken,
+            () => CompileAsync(sourcePath, outputDirectory, null, null,
+                ApplicationSecurityMode.Off, false, null, false, cancellationToken,
+                destination: destination, emitSourceOnly: true, allowDynamicMembers: allowDynamicMembers));
+    }
+
     public static Task<string> GenerateRestrictedSourceAsync(string source, string sourcePath,
         string outputDirectory, string runtimeIdentifier, IReadOnlyList<string> sourceRoots,
         CancellationToken cancellationToken = default)
@@ -125,12 +136,13 @@ public static class AstCompiler
         ApplicationSecurityMode securityMode = ApplicationSecurityMode.Off, bool restricted = false,
         IReadOnlyList<string>? sourceRoots = null,
         bool embedAssets = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? destination = null)
     {
         try
         {
             return await CompileAsync(sourcePath, outputDirectory, runtimeIdentifier, null, securityMode, restricted,
-                sourceRoots, embedAssets, cancellationToken).ConfigureAwait(false);
+                sourceRoots, embedAssets, cancellationToken, destination: destination).ConfigureAwait(false);
         }
         catch (CompilerException ex)
         {
@@ -223,7 +235,7 @@ public static class AstCompiler
         Func<string, string>? generatedSourceTransform,
         ApplicationSecurityMode securityMode, bool restricted,
         IReadOnlyList<string>? sourceRoots,
-        bool embedAssets, CancellationToken cancellationToken, bool emitSourceOnly = false, string? sourceOverride = null,
+        bool embedAssets, CancellationToken cancellationToken, string? destination = null, bool emitSourceOnly = false, string? sourceOverride = null,
         bool allowDynamicMembers = true)
     {
         var phaseTiming = new AstPhaseTiming();
@@ -1014,8 +1026,9 @@ public static class AstCompiler
             moduleInitializerAssignments.Add($"{field.Symbol.Name} = {initializer};");
         }
         var usesApplication = AstApplicationSupport.UsesApplication(runtimeSyntax);
+        var isMauiWindowsTarget = string.Equals(destination, "maui-windows", StringComparison.OrdinalIgnoreCase);
         var reportsConsoleErrors = !emitSourceOnly && generatedSourceTransform is null &&
-            runtimeIdentifier is not ("android-arm64" or "android-x64");
+            runtimeIdentifier is not ("android-arm64" or "android-x64") && !isMauiWindowsTarget;
         var guardPlainMain = reportsConsoleErrors && !usesApplication && !runtimeFeatures.Ui &&
             sub is not null && sub.Identifier.Text.Equals("Main", StringComparison.OrdinalIgnoreCase) && sub.Parameters.Count == 0;
         var usesSqlite = AstSqliteSupport.Uses(runtimeSyntax);
@@ -1126,6 +1139,8 @@ public static class AstCompiler
                 name = "__xps_application_main";
             else if (guardPlainMain && name.Equals("Main", StringComparison.OrdinalIgnoreCase))
                 name = "__xps_console_main";
+            else if (isMauiWindowsTarget && name.Equals("Main", StringComparison.OrdinalIgnoreCase))
+                name = "__xps_user_main";
             else if (sourcePackageSyntax.TopLevelStatements.Count > 0 && name.Equals("Main", StringComparison.OrdinalIgnoreCase))
                 name = "__xps_user_main";
             methods.Add(new BoundMethodDefinition(name, returnType, parameters, bound, false, semanticReturnType));
@@ -1249,13 +1264,16 @@ public static class AstCompiler
         var charsetInitialization = "XPScriptRuntime.SetCharset(" + Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(charsetName, true) + ");";
         var applicationMainWithCompletion = "try { " + applicationMain + " } finally { XPScriptDebugRuntime.Complete(); }";
         var moduleMainCall = string.Join(" ", topLevelMethodNames.Select(name => name + "();"));
-        var entryPoint = usesMacDesktopUi
+        var entryPoint = isMauiWindowsTarget
+            ? "public static void __xps_maui_start() { " + charsetInitialization + " XPScriptRuntime.SetArgs(global::System.Array.Empty<string>()); " + moduleMainCall + " " + (methods.Any(method => method.Name == "__xps_user_main" && method.Parameters.Count == 0 && method.ReturnType == typeof(void)) ? "__xps_user_main();" : string.Empty) + " }"
+            : usesMacDesktopUi
             ? "public static void Main() { try { if (OperatingSystem.IsMacOS()) { var host = Type.GetType(\"XPScript.UI.Desktop.DesktopFormLifecycleHost, XPScript.UI.Desktop\", throwOnError: true)!; host.GetMethod(\"RunMacOS\")!.Invoke(null, new object[] { (Action)__xps_ui_main }); } else __xps_ui_main(); } finally { XPScriptDebugRuntime.Complete(); } }"
             : usesApplication
             ? "public static void Main(string[] args) { " + charsetInitialization + " XPScriptRuntime.SetArgs(args); XPScriptApplicationRuntime.SetArgs(args); " +
                 (reportsConsoleErrors ? "try { " + moduleMainCall + " " + applicationMainWithCompletion + " } " + consoleErrorHandler : moduleMainCall + " " + applicationMainWithCompletion) + " }"
             : guardPlainMain
             ? "public static void Main() { " + charsetInitialization + " try { try { " + moduleMainCall + " __xps_console_main(); } finally { XPScriptDebugRuntime.Complete(); } } " + consoleErrorHandler + " }"
+            : isMauiWindowsTarget ? string.Empty
             : methodName.Equals("Main", StringComparison.OrdinalIgnoreCase) && moduleMainCall.Length == 0 ? string.Empty
             : moduleMainCall.Length > 0 ? "public static void Main() { " + charsetInitialization + " try { try { " + moduleMainCall + " " + userMainCall + " } finally { XPScriptDebugRuntime.Complete(); } } " + consoleErrorHandler + " }"
             : "    public static void Main() { }\n";
@@ -2197,7 +2215,7 @@ internal sealed partial class XPScriptUIField
             // The legacy UIForm postprocessors intentionally keep their historical
             var isAndroidTarget = runtimeIdentifier?.StartsWith("android-", StringComparison.OrdinalIgnoreCase) == true;
             var isBrowserTarget = string.Equals(runtimeIdentifier, "browser-wasm", StringComparison.OrdinalIgnoreCase);
-            var singleVisibleFormMode = isAndroidTarget || isBrowserTarget ||
+            var singleVisibleFormMode = isMauiWindowsTarget || isAndroidTarget || isBrowserTarget ||
                 string.Equals(runtimeIdentifier, "webiis", StringComparison.OrdinalIgnoreCase);
             // Android has its own Avalonia form host. The desktop postprocessor
             // installs desktop window/layout rendering and assumes the legacy
@@ -2206,11 +2224,13 @@ internal sealed partial class XPScriptUIField
             // below without applying the desktop rendering pipeline.
             if (isAndroidTarget)
                 generated = UIFormModalBridgeInstaller.InstallModalBridge(generated) + Environment.NewLine + UIExtensionDesktopRuntimeSource.Code;
-            else if (isBrowserTarget || (!singleVisibleFormMode && generatedSourceTransform is null))
+            else if (!isAndroidTarget && (isBrowserTarget || isMauiWindowsTarget || (!singleVisibleFormMode && generatedSourceTransform is null)))
                 generated = UIFormModalBridgeInstaller.InstallModalBridge(generated);
             generated = new UIFormActionModelPostProcessor().Transform(generated);
             generated = new UIFormCallbackModelPostProcessor().Transform(generated);
-            if (isBrowserTarget || !singleVisibleFormMode)
+            if (isMauiWindowsTarget)
+                generated = new UIFormWindowLifecyclePostProcessor().Transform(generated);
+            else if (isBrowserTarget || !singleVisibleFormMode)
             {
                 generated += Environment.NewLine + UIExtensionDesktopRuntimeSource.Code;
                 generated = new UIFormWindowLifecyclePostProcessor().Transform(generated);
@@ -2219,7 +2239,7 @@ internal sealed partial class XPScriptUIField
             generated = new UIFormAdditionalFieldsPostProcessor().Transform(generated);
             generated = new UIFormAdditionalFieldFixupPostProcessor().Transform(generated);
             generated = new UIFormMediaButtonsPostProcessor(runtimeIdentifier).Transform(generated);
-            if (!isAndroidTarget)
+            if (!isAndroidTarget && !isMauiWindowsTarget)
                 generated = new UIFormAccessibilityPostProcessor().Transform(generated, fullSource);
             if (isAndroidTarget && !generated.Contains("public void Show(object? modalValue)", StringComparison.Ordinal))
             {
@@ -2292,6 +2312,24 @@ internal sealed partial class XPScriptUIField
             generated += Environment.NewLine + JsonSchemaRuntimeSource.Code;
         if (generatedSourceTransform is not null)
             generated = generatedSourceTransform(generated);
+        if (string.Equals(destination, "maui-windows", StringComparison.OrdinalIgnoreCase))
+        {
+            generated = generated
+                .Replace("XPScriptUIDesktopAdapter.Show(this, _fields, _data, ApplyDesktopValue, ApplyDesktopValues)",
+                    "XPScriptUIMauiAdapter.Show(this, ApplyDesktopValue)", StringComparison.Ordinal)
+                .Replace("XPScriptUIDesktopAdapter.ShowDialog(this, _fields, _data, ApplyDesktopValue, ApplyDesktopValues)",
+                    "XPScriptUIMauiAdapter.ShowDialog(this, ApplyDesktopValue)", StringComparison.Ordinal)
+                .Replace("XPScriptUIDesktopAdapter.ShowDialog(this, _fields, _data, null, null)",
+                    "XPScriptUIMauiAdapter.ShowDialog(this, (_, _) => { })", StringComparison.Ordinal)
+                .Replace("if (!XPScriptUIDesktopAdapter.IsAvailable)", "if (!XPScriptUIMauiAdapter.IsAvailable)", StringComparison.Ordinal)
+                .Replace("if (XPScriptUIDesktopAdapter.IsAvailable)", "if (XPScriptUIMauiAdapter.IsAvailable)", StringComparison.Ordinal)
+                .Replace("XPScriptUIDesktopAdapter.Close(_instanceId)", "XPScriptUIMauiAdapter.Close(_instanceId)", StringComparison.Ordinal)
+                .Replace("XPScriptUIDesktopAdapter.TryIsVisible(_instanceId, _visible)", "XPScriptUIMauiAdapter.TryIsVisible(_instanceId, _visible)", StringComparison.Ordinal);
+            generated = generated
+                .Replace("public void FocusNext() => MoveFocus(1);", "public void FocusNext() { MoveFocus(1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }", StringComparison.Ordinal)
+                .Replace("public void FocusPrevious() => MoveFocus(-1);", "public void FocusPrevious() { MoveFocus(-1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }", StringComparison.Ordinal);
+            generated = MauiWindowsIntegration.TransformGeneratedSource(generated);
+        }
         phaseTiming.Mark("emission");
         // AST applications emit a static Program container. UI
         // post-processors share runtime snippets with the legacy Script
@@ -2299,15 +2337,27 @@ internal sealed partial class XPScriptUIField
         // post-processors have run and before Roslyn sees the generated source.
         if (generated.Contains("internal static class Program", StringComparison.Ordinal))
             generated = generated.Replace("typeof(Script)", "typeof(Program)", StringComparison.Ordinal);
+        if (isMauiWindowsTarget && generated.Contains("Program.Array(", StringComparison.Ordinal))
+            generated = generated.Replace("Program.Array(", "global::System.Array(", StringComparison.Ordinal);
+        if (isMauiWindowsTarget)
+            generated = generated.Replace("XPScriptUIDesktopAdapter.TryGetFocusedField(InstanceId, _initialFocus)", "XPScriptUIMauiAdapter.TryGetFocusedField(InstanceId, _initialFocus)", StringComparison.Ordinal)
+                .Replace("XPScriptUIDesktopAdapter.FocusField(InstanceId, target.Name)", "XPScriptUIMauiAdapter.FocusField(InstanceId, target.Name)", StringComparison.Ordinal)
+                .Replace("XPScriptUIDesktopAdapter.Announce(InstanceId, _announcement, _announcementPriority)", "XPScriptUIMauiAdapter.Announce(InstanceId, _announcement, _announcementPriority)", StringComparison.Ordinal)
+                .Replace("XPScriptUIDesktopAdapter.Center(_instanceId)", "XPScriptUIMauiAdapter.Center(_instanceId)", StringComparison.Ordinal)
+                .Replace("XPScriptUIDesktopAdapter.BringToFront(_instanceId)", "XPScriptUIMauiAdapter.BringToFront(_instanceId)", StringComparison.Ordinal);
+        if (isMauiWindowsTarget)
+            generated = generated.Replace("XPScriptUIDesktopAdapter.WebViewCommand(", "XPScriptUIMauiAdapter.WebViewCommand(", StringComparison.Ordinal);
         if ((generated.Contains("XPScriptUIAdditionalFieldRuntime.", StringComparison.Ordinal) ||
              generated.Contains("XPScriptUIRemoteOption", StringComparison.Ordinal)) &&
             !generated.Contains("internal static class XPScriptUIAdditionalFieldRuntime", StringComparison.Ordinal))
             generated += Environment.NewLine + UIFormAdditionalFieldsPostProcessor.RuntimeSupportCode;
         if (generated.Contains("XPScriptUIDesktopAdapter", StringComparison.Ordinal) &&
-            !generated.Contains("class XPScriptHttpClient", StringComparison.Ordinal))
+            !isMauiWindowsTarget && !generated.Contains("class XPScriptHttpClient", StringComparison.Ordinal))
             generated += Environment.NewLine + HttpCoreRuntimeSource.Code + NativeHttpRuntimeSource.Code +
                 HttpJsonRuntimeSource.Code + AstTlsRuntimeCode();
-        if (runtimeFeatures.Ui && !generated.Contains("internal static class XPScriptUIDesktopAdapter", StringComparison.Ordinal))
+        if (isMauiWindowsTarget && generated.Contains("XPScriptUIDesktopAdapter", StringComparison.Ordinal))
+            generated += Environment.NewLine + UIExtensionAstCompatibilitySource.Code;
+        if (runtimeFeatures.Ui && !isMauiWindowsTarget && !generated.Contains("internal static class XPScriptUIDesktopAdapter", StringComparison.Ordinal))
             generated += Environment.NewLine + UIExtensionAstCompatibilitySource.Code;
         if (!generated.Contains("internal static class XPScriptDebugRuntime", StringComparison.Ordinal))
             generated += Environment.NewLine + SourceLineRuntimeSource.Code;
@@ -2317,9 +2367,9 @@ internal sealed partial class XPScriptUIField
             return generated + Environment.NewLine + applicationMarkers;
         string outputResult;
         if (applicationMarkers.Length != 0)
-            outputResult = await RunCompiler.CompileGeneratedWithDependenciesAsync(generated + Environment.NewLine + applicationMarkers, outputDirectory, CompilerDiagnosticMode.Debug, cancellationToken, runtimeIdentifier, managedReferences.Managed, sourcePath, generatedSourceTransform is not null ? "Script" : null).ConfigureAwait(false);
-        else if (runtimeIdentifier is not null || CompilePublishLayoutContext.IsConfigured)
-            outputResult = await RunCompiler.CompileGeneratedWithDependenciesAsync(generated, outputDirectory, CompilerDiagnosticMode.Debug, cancellationToken, runtimeIdentifier, managedReferences.Managed, sourcePath, generatedSourceTransform is not null ? "Script" : null).ConfigureAwait(false);
+            outputResult = await RunCompiler.CompileGeneratedWithDependenciesAsync(generated + Environment.NewLine + applicationMarkers, outputDirectory, CompilerDiagnosticMode.Debug, cancellationToken, runtimeIdentifier, managedReferences.Managed, sourcePath, generatedSourceTransform is not null ? "Script" : null, destination).ConfigureAwait(false);
+        else if (runtimeIdentifier is not null || destination is not null || CompilePublishLayoutContext.IsConfigured)
+            outputResult = await RunCompiler.CompileGeneratedWithDependenciesAsync(generated, outputDirectory, CompilerDiagnosticMode.Debug, cancellationToken, runtimeIdentifier, managedReferences.Managed, sourcePath, generatedSourceTransform is not null ? "Script" : null, destination).ConfigureAwait(false);
         else
             outputResult = await RunRoslynCompiler.CompileAsync(generated, outputDirectory, cancellationToken: cancellationToken).ConfigureAwait(false);
         phaseTiming.Mark("roslyn_build");
