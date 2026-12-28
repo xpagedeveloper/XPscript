@@ -1,5 +1,7 @@
 # XPscript programming skill
 
+For a .NET MAUI Windows UIForm build, select the isolated destination with `xpscript ast-compile app.xps --platform maui-windows`. The current MAUI Windows host renders text/password/textarea, checkbox/switch, numeric and range controls, date/time/date-time/month pickers, choice controls, nested grids/panels/scroll regions, buttons, list views, images, audio/video, WebView, progress/activity indicators, separators, spacers, carousel, camera preview, and file selection. Its WebView supports navigation, history, script, print preview/PDF, cookies, user agent/background, clipboard/edit commands, and adapter information. Map and document viewer report the same unsupported capability as desktop. Native list pointer input, button automation, file/camera picking, media playback, WebView behavior, and many UI value/event paths still need interactive verification. Some desktop styling/accessibility behavior is also incomplete. Ordinary Windows desktop builds continue to use their existing target.
+
 Use this skill when writing, reviewing, explaining, or modifying XPscript (`.xps`) programs.
 
 ## Goal
