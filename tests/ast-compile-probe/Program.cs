@@ -273,7 +273,7 @@ if (args.Contains("--maui-datetime-clamp-runtime-only"))
     var minimum = new DateTime(2026, 1, 1, 8, 30, 0);
     var maximum = new DateTime(2026, 12, 31, 17, 30, 0);
     DateTime Invoke(DateTime value, DateTime? min = null, DateTime? max = null) => (DateTime)clamp.Invoke(null, [value, min, max])!;
-    if (Invoke(minimum.AddTicks(-1)) != minimum || Invoke(maximum.AddTicks(1)) != maximum || Invoke(minimum.AddDays(1)) != minimum.AddDays(1))
+    if (Invoke(minimum.AddTicks(-1), minimum, maximum) != minimum || Invoke(maximum.AddTicks(1), minimum, maximum) != maximum || Invoke(minimum.AddDays(1), minimum, maximum) != minimum.AddDays(1) || Invoke(minimum.AddDays(-1), minimum, null) != minimum || Invoke(maximum.AddDays(1), null, maximum) != maximum || Invoke(minimum.AddDays(-1), null, null) != minimum.AddDays(-1))
         throw new InvalidOperationException("MAUI DateTimeField did not clamp lower/upper values while preserving an in-range value.");
     Console.WriteLine("AST_MAUI_DATETIME_CLAMP_RUNTIME_OK");
     return;
@@ -692,7 +692,7 @@ if (args.Contains("--maui-date-clamp-runtime-only"))
     var minimum = new DateTime(2026, 1, 1);
     var maximum = new DateTime(2026, 12, 31);
     DateTime Invoke(DateTime value, DateTime? min = null, DateTime? max = null) => (DateTime)clamp.Invoke(null, [value, min, max])!;
-    if (Invoke(minimum.AddDays(-1), minimum, maximum) != minimum || Invoke(maximum.AddDays(1), minimum, maximum) != maximum || Invoke(new DateTime(2026, 5, 3, 18, 30, 0), minimum, maximum) != new DateTime(2026, 5, 3))
+    if (Invoke(minimum.AddDays(-1), minimum, maximum) != minimum || Invoke(maximum.AddDays(1), minimum, maximum) != maximum || Invoke(new DateTime(2026, 5, 3, 18, 30, 0), minimum, maximum) != new DateTime(2026, 5, 3) || Invoke(minimum.AddDays(-1), minimum, null) != minimum || Invoke(maximum.AddDays(1), null, maximum) != maximum)
         throw new InvalidOperationException("MAUI DateField clamp did not enforce bounds or normalize to a date-only value.");
     if (Invoke(new DateTime(2026, 5, 3, 18, 30, 0), null, null) != new DateTime(2026, 5, 3))
         throw new InvalidOperationException("MAUI DateField clamp did not accept unset nullable bounds.");
