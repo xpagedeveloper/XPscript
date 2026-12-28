@@ -1365,6 +1365,10 @@ if (Should-Run 'archive') {
 
 if (Should-Run 'platform') {
   Write-Host '=== PLATFORM FULLTEST ==='
+  Write-Host 'BEGIN MAUI dialog and main-window lifecycle regression'
+  $mauiWindowLifecycle = Invoke-Bounded 'dotnet' @('run','--project','./tests/MauiWindowLifecycleProbe/MauiWindowLifecycleProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'MAUI dialog and main-window lifecycle runtime'
+  if ($mauiWindowLifecycle.ExitCode -ne 0 -or $mauiWindowLifecycle.TimedOut -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_DIALOG_CLOSE_AND_MAIN_WINDOW_CHILD_SHUTDOWN_OK') { throw "MAUI dialog/main-window lifecycle regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/MauiWindowLifecycleProbe/Program.cs).`n$($mauiWindowLifecycle.Output)" }
+  Write-Host 'END MAUI dialog and main-window lifecycle regression'
   Write-Host 'BEGIN AST ServerSide source directive and web compiler regression'
   $serverSideSyntax = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--serverside-directive-parser-only','--debug') $compileTimeoutMilliseconds 'AST ServerSide source directive parsing'
   if ($serverSideSyntax.ExitCode -ne 0 -or $serverSideSyntax.TimedOut -or $serverSideSyntax.Output -notmatch 'AST_SOURCE_DIRECTIVE_PARSE_OK' -or $serverSideSyntax.Output -notmatch 'AST_INCLUDE_DIRECTIVE_EXPANSION_OK') { throw "AST ServerSide directive or Include regression failed (tests/ast-compile-probe/Program.cs).`n$($serverSideSyntax.Output)" }

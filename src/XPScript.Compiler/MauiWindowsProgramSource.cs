@@ -118,6 +118,7 @@ public sealed partial class MauiAppRoot : Microsoft.Maui.Controls.Application
     protected override Microsoft.Maui.Controls.Window CreateWindow(IActivationState? activationState)
     {
         var window = new Microsoft.Maui.Controls.Window(new Generated.AppShell());
+        window.Destroying += (_, _) => XPScript.MauiWindows.XpsMauiFormHost.CloseAllFormWindows();
         window.Activated += (_, _) =>
         {
             if (System.Threading.Interlocked.Exchange(ref _xpsStarted, 1) != 0) return;
@@ -171,6 +172,17 @@ public static class XpsMauiFormHost
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<MauiCarouselView>> Carousels = new(StringComparer.Ordinal);
     private static ContentPage? _mainPage;
 
+    public static void CloseAllFormWindows()
+    {
+        CloseRegisteredWindows(FormWindows.Values, window =>
+            Microsoft.Maui.Controls.Application.Current?.CloseWindow(window));
+    }
+
+    internal static void CloseRegisteredWindows(IEnumerable<Microsoft.Maui.Controls.Window> windows, Action<Microsoft.Maui.Controls.Window> closeWindow)
+    {
+        foreach (var window in windows.ToArray()) closeWindow(window);
+    }
+
     public static ContentPage CreateMainPage()
     {
         return _mainPage ??= new Generated.MainPage();
@@ -188,6 +200,7 @@ public static class XpsMauiFormHost
                 var content = BuildContent(request, completion, out var editors, out var validationLabels);
                 var page = CreateFormPage(request, content);
                 var window = CreateFormWindow(request, page);
+                CompleteDialogWhenWindowDestroyed(window, completion);
                 FormWindows[request.InstanceId] = window;
                 ActiveRequests[request.InstanceId] = request;
                 Editors[request.InstanceId] = editors;
@@ -278,6 +291,11 @@ public static class XpsMauiFormHost
             else if (request.Bottom >= 0 && request.Height > 0) window.Y = Math.Max(0, screenHeight - request.Bottom - request.Height);
         }
         return window;
+    }
+
+    internal static void CompleteDialogWhenWindowDestroyed(Microsoft.Maui.Controls.Window window, TaskCompletionSource<string> completion)
+    {
+        window.Destroying += (_, _) => completion.TrySetResult("{\"result\":\"Cancel\"}");
     }
 
     private static ContentPage CreateFormPage(FormRequest request, View content)

@@ -1,0 +1,43 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+var sourceRoot = new DirectoryInfo(AppContext.BaseDirectory);
+while (sourceRoot is not null && !File.Exists(Path.Combine(sourceRoot.FullName, "MauiWindowLifecycleProbe.csproj"))) sourceRoot = sourceRoot.Parent;
+var repoRoot = sourceRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI window lifecycle probe.");
+var host = File.ReadAllText(Path.Combine(repoRoot.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+
+static string ExtractMethod(string source, string signature)
+{
+    var start = source.IndexOf(signature, StringComparison.Ordinal);
+    var open = start < 0 ? -1 : source.IndexOf('{', start);
+    var depth = 0;
+    var end = open;
+    for (; end >= 0 && end < source.Length; end++)
+    {
+        if (source[end] == '{') depth++;
+        else if (source[end] == '}' && --depth == 0) { end++; break; }
+    }
+    if (start < 0 || depth != 0) throw new InvalidOperationException("Production MAUI lifecycle method was not found or did not close: " + signature);
+    return source[start..end];
+}
+
+var completeDialog = ExtractMethod(host, "    internal static void CompleteDialogWhenWindowDestroyed(")
+    .Replace("internal static void CompleteDialogWhenWindowDestroyed", "public static void CompleteDialogWhenWindowDestroyed", StringComparison.Ordinal);
+var closeRegistered = ExtractMethod(host, "    internal static void CloseRegisteredWindows(")
+    .Replace("internal static void CloseRegisteredWindows", "public static void CloseRegisteredWindows", StringComparison.Ordinal);
+var probeSource = "using System; using System.Linq; using System.Collections.Generic; using System.Threading.Tasks; " +
+    "namespace Microsoft.Maui.Controls { public sealed class Window { public event EventHandler? Destroying; public int CloseCount { get; private set; } public void Close() { CloseCount++; Destroying?.Invoke(this, EventArgs.Empty); } } } " +
+    "public static class Probe { " + completeDialog + " " + closeRegistered +
+    " public static string Verify() { var completion = new TaskCompletionSource<string>(); var dialog = new Microsoft.Maui.Controls.Window(); CompleteDialogWhenWindowDestroyed(dialog, completion); dialog.Close(); if (!completion.Task.IsCompletedSuccessfully || completion.Task.Result != \"{\\\"result\\\":\\\"Cancel\\\"}\") throw new Exception(\"Closing a dialog window did not resolve ShowDialog with Cancel.\"); var children = new[] { new Microsoft.Maui.Controls.Window(), new Microsoft.Maui.Controls.Window(), new Microsoft.Maui.Controls.Window() }; CloseRegisteredWindows(children, window => window.Close()); if (children.Any(window => window.CloseCount != 1)) throw new Exception(\"Closing the main window did not close every registered subwindow exactly once.\"); return \"AST_MAUI_DIALOG_CLOSE_AND_MAIN_WINDOW_CHILD_SHUTDOWN_OK\"; } }";
+var syntax = CSharpSyntaxTree.ParseText(probeSource);
+var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+var compilation = CSharpCompilation.Create("MauiWindowLifecycleProbe" + Guid.NewGuid().ToString("N"), [syntax], references,
+    new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+using var image = new MemoryStream();
+var emit = compilation.Emit(image);
+if (!emit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emit.Diagnostics));
+var result = (string)Assembly.Load(image.ToArray()).GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
+if (!host.Contains("window.Destroying += (_, _) => XPScript.MauiWindows.XpsMauiFormHost.CloseAllFormWindows();", StringComparison.Ordinal))
+    throw new InvalidOperationException("MAUI main window is not wired to close registered form windows.");
+Console.WriteLine(result);
