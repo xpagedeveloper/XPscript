@@ -76,4 +76,21 @@ var filterResult = (string)Assembly.Load(filterImage.ToArray()).GetType("FilterP
 if (!host.Contains("var filterText = NormalizeFilterText(_filterText);", StringComparison.Ordinal) || !host.Contains("rows = rows.Where(row => MatchesFilter(row, filterText));", StringComparison.Ordinal))
     throw new InvalidOperationException("MAUI UIListView does not trim filter input before matching rows.");
 Console.WriteLine(filterResult);
+var fileFieldStart = host.IndexOf("    private sealed class FileFieldView : VerticalStackLayout", StringComparison.Ordinal);
+var fileFieldEnd = host.IndexOf("    private sealed class CameraPreviewFieldView", fileFieldStart, StringComparison.Ordinal);
+if (fileFieldStart < 0 || fileFieldEnd < 0) throw new InvalidOperationException("Production MAUI FileField class was not found.");
+var fileFieldSource = host[fileFieldStart..fileFieldEnd];
+if (!fileFieldSource.Contains("ValueChanged?.Invoke();", StringComparison.Ordinal))
+    throw new InvalidOperationException("MAUI FileField does not dispatch a value change after a successful file selection.");
+var chooseFilesStart = fileFieldSource.IndexOf("        private async Task ChooseFilesAsync()", StringComparison.Ordinal);
+var chooseFilesEnd = fileFieldSource.IndexOf("        private static bool AcceptsFile", chooseFilesStart, StringComparison.Ordinal);
+if (chooseFilesStart < 0 || chooseFilesEnd < 0) throw new InvalidOperationException("Production MAUI FileField selection method was not found.");
+var chooseFiles = fileFieldSource[chooseFilesStart..chooseFilesEnd];
+var updatePosition = chooseFiles.IndexOf("_files.AddRange(parsed);", StringComparison.Ordinal);
+var dispatchPosition = chooseFiles.IndexOf("ValueChanged?.Invoke();", StringComparison.Ordinal);
+var cancelPosition = chooseFiles.IndexOf("if (picked is null) return;", StringComparison.Ordinal);
+var catchPosition = chooseFiles.IndexOf("catch (Exception exception)", StringComparison.Ordinal);
+if (updatePosition < 0 || dispatchPosition <= updatePosition || cancelPosition < 0 || cancelPosition > updatePosition || catchPosition <= dispatchPosition)
+    throw new InvalidOperationException("MAUI FileField must dispatch once after storing a successful selection while cancellation and rejected selection remain callback-free.");
+Console.WriteLine("AST_MAUI_FILEFIELD_CHANGE_DISPATCH_RUNTIME_OK");
 Console.WriteLine(result);

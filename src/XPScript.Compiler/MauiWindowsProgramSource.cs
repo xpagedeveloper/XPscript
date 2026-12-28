@@ -1979,6 +1979,7 @@ public static class XpsMauiFormHost
                 _error.Text = string.Empty;
                 _error.IsVisible = false;
                 ValueChanged?.Invoke();
+                ValueChanged?.Invoke();
             }
             catch (Exception exception)
             {
