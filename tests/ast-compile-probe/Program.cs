@@ -1003,7 +1003,6 @@ if (args.Contains("--maui-listview-rightclick-runtime-only"))
     })
         if (!hostSource.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI ListView row right-click routing contract is missing: " + contract);
 
-    static int IndexOf<T>(IReadOnlyList<T> rows, T? item) where T : class => item is null ? -1 : Enumerable.Range(0, rows.Count).FirstOrDefault(index => ReferenceEquals(rows[index], item), -1);
     var methodStart = hostSource.IndexOf("        public void SetRows(JsonElement rows)", StringComparison.Ordinal);
     var methodEnd = hostSource.IndexOf("        private void Dispatch(string kind", methodStart, StringComparison.Ordinal);
     if (methodStart < 0 || methodEnd < 0) throw new InvalidOperationException("Production MAUI ListView reactive row methods were not found.");
@@ -1028,17 +1027,47 @@ if (args.Contains("--maui-listview-rightclick-runtime-only"))
     var stateProbe = stateAssembly.GetType("Probe")!;
     var stateValues = (string[])stateProbe.GetMethod("Verify")!.Invoke(Activator.CreateInstance(stateProbe)!, null)!;
     if (!stateValues.SequenceEqual(["rows", "c", "b", "quiet"])) throw new InvalidOperationException("MAUI ListView row replacement or index restoration failed: " + string.Join(",", stateValues));
-    var first = new object();
-    var second = new object();
-    var rows = new[] { first, second };
-    var clickedIndex = IndexOf(rows, second);
-    var selectedIndexes = new[] { 0 };
-    var payload = System.Text.Json.JsonSerializer.Serialize(new { selectedIndexes, clickedIndex });
-    using var document = System.Text.Json.JsonDocument.Parse(payload);
-    if (document.RootElement.GetProperty("clickedIndex").GetInt32() != 1 ||
-        document.RootElement.GetProperty("selectedIndexes").GetArrayLength() != 1 ||
-        IndexOf(rows, new object()) != -1)
-        throw new InvalidOperationException("MAUI ListView right-click did not preserve the row under the pointer and current selection.");
+    var dispatchStart = hostSource.IndexOf("        private void DispatchPointer(int clickedIndex, string kind, bool selectClickedRow)", StringComparison.Ordinal);
+    var dispatchEnd = hostSource.IndexOf("\n        }", dispatchStart, StringComparison.Ordinal) + "\n        }".Length;
+    if (dispatchStart < 0 || dispatchEnd < 0) throw new InvalidOperationException("Production MAUI ListView pointer dispatch method was not found.");
+    var dispatchMethod = hostSource[dispatchStart..dispatchEnd].Replace("private void DispatchPointer", "public void DispatchPointer", StringComparison.Ordinal);
+    var dispatchProbeSource = "using System; using System.Linq; using System.Text.Json; using System.Collections.Generic; " +
+        "public sealed class MauiListRow { public string Id { get; set; } = string.Empty; } " +
+        "public sealed class Collection { public List<object> SelectedItems { get; } = new(); public object? SelectedItem { get => SelectedItems.FirstOrDefault(); set { SelectedItems.Clear(); if (value is not null) SelectedItems.Add(value); } } } " +
+        "public sealed class Probe { private readonly Collection _collection = new(); private readonly MauiListRow[] _rows = [new MauiListRow { Id = \"a\" }, new MauiListRow { Id = \"b\" }]; private readonly Field _field; public List<(string Kind, string Payload)> Events { get; } = new(); " +
+        "public Probe(bool multi) { _field = new Field { MultiSelect = multi }; _collection.SelectedItems.Add(_rows[0]); } " +
+        "private void Dispatch(string kind, object payload) => Events.Add((kind, JsonSerializer.Serialize(payload))); " +
+        "public void Run(string kind) => DispatchPointer(1, kind, selectClickedRow: true); " +
+        dispatchMethod +
+        "public string Verify() => Events.Count == 1 ? Events[0].Kind + \"|\" + Events[0].Payload : \"bad\"; public int[] Selection() => _collection.SelectedItems.OfType<MauiListRow>().Select(row => Array.IndexOf(_rows, row)).ToArray(); } " +
+        "public sealed class Field { public bool MultiSelect { get; set; } }";
+    var dispatchSyntax = CSharpSyntaxTree.ParseText(dispatchProbeSource);
+    var dispatchReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var dispatchCompilation = CSharpCompilation.Create("MauiListViewDispatchProbe" + Guid.NewGuid().ToString("N"), [dispatchSyntax], dispatchReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var dispatchImage = new MemoryStream();
+    var dispatchEmit = dispatchCompilation.Emit(dispatchImage);
+    if (!dispatchEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, dispatchEmit.Diagnostics));
+    var dispatchAssembly = Assembly.Load(dispatchImage.ToArray());
+    var dispatchType = dispatchAssembly.GetType("Probe")!;
+    foreach (var kind in new[] { "click", "doubleclick", "rightclick" })
+    {
+        var single = Activator.CreateInstance(dispatchType, [false])!;
+        dispatchType.GetMethod("Run")!.Invoke(single, [kind]);
+        var singlePayload = (string)dispatchType.GetMethod("Verify")!.Invoke(single, null)!;
+        using var singleDocument = System.Text.Json.JsonDocument.Parse(singlePayload[(singlePayload.IndexOf('|') + 1)..]);
+        var singleSelection = (int[])dispatchType.GetMethod("Selection")!.Invoke(single, null)!;
+        if (!singlePayload.StartsWith(kind + "|", StringComparison.Ordinal) || singleDocument.RootElement.GetProperty("clickedIndex").GetInt32() != 1 || !singleSelection.SequenceEqual([1]))
+            throw new InvalidOperationException($"MAUI ListView {kind} failed to dispatch the clicked row in single-select mode: {singlePayload}");
+        var multi = Activator.CreateInstance(dispatchType, [true])!;
+        dispatchType.GetMethod("Run")!.Invoke(multi, [kind]);
+        var multiPayload = (string)dispatchType.GetMethod("Verify")!.Invoke(multi, null)!;
+        using var multiDocument = System.Text.Json.JsonDocument.Parse(multiPayload[(multiPayload.IndexOf('|') + 1)..]);
+        var multiSelection = (int[])dispatchType.GetMethod("Selection")!.Invoke(multi, null)!;
+        if (!multiPayload.StartsWith(kind + "|", StringComparison.Ordinal) || multiDocument.RootElement.GetProperty("clickedIndex").GetInt32() != 1 || !multiSelection.SequenceEqual([0, 1]))
+            throw new InvalidOperationException($"MAUI ListView {kind} failed to preserve and add selection in multi-select mode: {multiPayload}");
+    }
+    Console.WriteLine("AST_MAUI_LISTVIEW_POINTER_DISPATCH_RUNTIME_OK");
     Console.WriteLine("AST_MAUI_LISTVIEW_ROW_RIGHTCLICK_RUNTIME_OK");
     return;
 }
