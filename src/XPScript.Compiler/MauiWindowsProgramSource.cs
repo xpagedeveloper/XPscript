@@ -852,6 +852,7 @@ public static class XpsMauiFormHost
             case CheckBox check: check.IsChecked = FieldBoolean(value); break;
             case Switch toggle: toggle.IsToggled = FieldBoolean(value); break;
             case SingleChoicePicker choice: choice.SetSelectedValue(text); break;
+            case SearchChoiceView searchChoice: searchChoice.SetSelectedValue(text); break;
             case ListChoiceView listChoice when field.MultiSelect: listChoice.SetValues(text.Split('\u001f', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal)); break;
             case ListChoiceView listChoice: listChoice.SetSelectedValue(text); break;
             case ChoiceGroupView choiceGroup when field.MultiSelect || field.Type == "CheckBoxGroup": choiceGroup.SetValues(text.Split('\u001f', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal)); break;
@@ -2640,8 +2641,10 @@ public static class XpsMauiFormHost
             _picker.Items.Clear();
             foreach (var option in options) _picker.Items.Add(option.Text);
             _picker.SelectedIndex = Array.FindIndex(options, option => option.Value.Equals(selected, StringComparison.Ordinal));
+            _query.Text = _picker.SelectedIndex >= 0 ? options[_picker.SelectedIndex].Value : selected;
             _updatingOptions = false;
         }
+        public void SetSelectedValue(string value) => SetOptions(_options, value);
     }
 
     private sealed class ListChoiceView : ContentView

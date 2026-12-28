@@ -459,6 +459,40 @@ if (args.Contains("--maui-submit-value-runtime-only"))
     return;
 }
 
+if (args.Contains("--maui-search-choice-reactive-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI SearchChoice reactive check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    var searchChoiceStart = hostSource.IndexOf("    private sealed class SearchChoiceView", StringComparison.Ordinal);
+    var searchChoiceEnd = hostSource.IndexOf("\n    private sealed class ListChoiceView", searchChoiceStart, StringComparison.Ordinal);
+    var classSource = searchChoiceStart < 0 || searchChoiceEnd < 0 ? string.Empty : hostSource[searchChoiceStart..searchChoiceEnd];
+    var selectedValueStart = classSource.IndexOf("        public string SelectedValue =>", StringComparison.Ordinal);
+    var queryChangedStart = classSource.IndexOf("        public SearchChoiceView(FormField field)", selectedValueStart, StringComparison.Ordinal);
+    var optionsStart = classSource.IndexOf("        public void SetOptions(FormOption[] options, string selected)", queryChangedStart, StringComparison.Ordinal);
+    var selectedStart = classSource.IndexOf("        public void SetSelectedValue(string value)", optionsStart, StringComparison.Ordinal);
+    var methodOpen = classSource.IndexOf('{', optionsStart);
+    var methodEnd = classSource.IndexOf("\n        public void SetSelectedValue", methodOpen, StringComparison.Ordinal);
+    if (selectedValueStart < 0 || queryChangedStart < 0 || optionsStart < 0 || selectedStart < 0 || methodOpen < 0 || methodEnd < 0) throw new InvalidOperationException("Production MAUI SearchChoice reactive members were not found.");
+    var setters = classSource[selectedValueStart..queryChangedStart] + classSource[optionsStart..methodEnd] + classSource[selectedStart..classSource.IndexOf('\n', selectedStart)];
+    var probeSource = "using System; using System.Collections.Generic; using System.Linq; public sealed record FormOption(string Text,string Value); " +
+        "public sealed class Picker { public List<string> Items { get; }=new(); public int SelectedIndex { get; set; }=-1; } public sealed class Entry { private string? _text; public int ChangeCount; public string? Text { get=>_text; set { if (_text==value)return; _text=value; ChangeCount++; } } } " +
+        "public sealed class Probe { private readonly Entry _query=new(); private readonly Picker _picker=new(); private FormOption[] _options=Array.Empty<FormOption>(); private bool _updatingOptions; " +
+        setters + " public string[] Verify() { SetOptions(new[]{new FormOption(\"Sweden\",\"SE\"),new FormOption(\"Norway\",\"NO\")},\"SE\"); var selected=SelectedValue; var selectedIndex=_picker.SelectedIndex; SetSelectedValue(\"DK\"); var query=SelectedValue; var queryIndex=_picker.SelectedIndex; SetSelectedValue(\"NO\"); return new[]{selected,selectedIndex.ToString(),query,queryIndex.ToString(),SelectedValue,_picker.SelectedIndex.ToString(),_query.ChangeCount.ToString()}; } }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var searchChoiceReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var searchChoiceCompilation = CSharpCompilation.Create("MauiSearchChoiceReactiveProbe" + Guid.NewGuid().ToString("N"), [syntax], searchChoiceReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    using var image = new MemoryStream();
+    var searchChoiceEmit = searchChoiceCompilation.Emit(image);
+    if (!searchChoiceEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, searchChoiceEmit.Diagnostics) + Environment.NewLine + probeSource);
+    var probe = Assembly.Load(image.ToArray()).GetType("Probe")!;
+    var result = (string[])probe.GetMethod("Verify")!.Invoke(Activator.CreateInstance(probe), null)!;
+    if (!result.SequenceEqual(["SE", "0", "DK", "-1", "NO", "1", "3"])) throw new InvalidOperationException("MAUI SearchChoice reactive value did not restore options/free text quietly: " + string.Join("|", result));
+    Console.WriteLine("AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK");
+    return;
+}
+
 if (args.Contains("--maui-webview-readiness-runtime-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
