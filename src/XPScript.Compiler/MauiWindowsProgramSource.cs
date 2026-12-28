@@ -161,7 +161,7 @@ namespace XPScript.MauiWindows
 public static class XpsMauiFormHost
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Microsoft.Maui.Controls.Window> FormWindows = new(StringComparer.Ordinal);
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource<string>> DialogCompletions = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, TaskCompletionSource<string>> DialogCompletions = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> VisibleForms = new(StringComparer.Ordinal);
     private static int _formWindowHostClosed;
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, View>> Editors = new(StringComparer.Ordinal);
@@ -182,7 +182,7 @@ public static class XpsMauiFormHost
             Microsoft.Maui.Controls.Application.Current?.CloseWindow(window));
     }
 
-    internal static void CompletePendingDialogs(IReadOnlyDictionary<string, TaskCompletionSource<string>> completions)
+    internal static void CompletePendingDialogs(IReadOnlyDictionary<Guid, TaskCompletionSource<string>> completions)
     {
         foreach (var completion in completions.Values.ToArray()) completion.TrySetResult("{\"result\":\"Cancel\"}");
     }
@@ -201,7 +201,7 @@ public static class XpsMauiFormHost
     {
         var request = JsonSerializer.Deserialize<FormRequest>(requestJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("MAUI UIForm request is invalid.");
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        DialogCompletions[request.InstanceId] = completion;
+        var completionId = Guid.NewGuid();
         if (System.Threading.Volatile.Read(ref _formWindowHostClosed) != 0) completion.TrySetResult("{\"result\":\"Cancel\"}");
         try
         {
@@ -232,8 +232,8 @@ public static class XpsMauiFormHost
         }
         finally
         {
-            if (DialogCompletions.TryGetValue(request.InstanceId, out var registeredCompletion) && ReferenceEquals(registeredCompletion, completion))
-                DialogCompletions.TryRemove(request.InstanceId, out _);
+            DialogCompletions.TryRemove(completionId, out _);
+
             VisibleForms[request.InstanceId] = false;
             MainThread.InvokeOnMainThreadAsync(() => CloseWindow(request.InstanceId)).GetAwaiter().GetResult();
             Editors.TryRemove(request.InstanceId, out _);
