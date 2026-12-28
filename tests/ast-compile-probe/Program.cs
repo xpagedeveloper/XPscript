@@ -869,7 +869,30 @@ if (args.Contains("--maui-readonly-enabled-runtime-only"))
         "public void SetReadOnly(bool readOnly)"
     })
         if (!host.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI enabled/read-only behavior is missing: " + contract);
-    Console.WriteLine("AST_MAUI_READONLY_ENABLED_STATE_SOURCE_OK");
+    var methodStart = host.IndexOf("    private static void ApplyOwnEnabledState(", StringComparison.Ordinal);
+    var methodEnd = host.IndexOf("    private sealed class EnabledState(", methodStart, StringComparison.Ordinal);
+    if (methodStart < 0 || methodEnd < 0) throw new InvalidOperationException("Production MAUI enabled-state method was not found.");
+    var enabledMethod = host[methodStart..methodEnd].Replace("private static void ApplyOwnEnabledState", "public static void ApplyOwnEnabledState", StringComparison.Ordinal);
+    var stateStart = methodEnd;
+    var stateEnd = host.IndexOf("\n    private static void WireChangeEvent", stateStart, StringComparison.Ordinal);
+    if (stateEnd < 0) throw new InvalidOperationException("Production MAUI enabled-state holder was not found.");
+    var stateClass = host[stateStart..stateEnd].Replace("private sealed class EnabledState(", "public sealed class EnabledState(", StringComparison.Ordinal).Trim();
+    var memberEnd = stateClass.LastIndexOf("\n    }", StringComparison.Ordinal);
+    if (memberEnd >= 0) stateClass = stateClass[..memberEnd] + "\n";
+    var enabledProbeSource = "using System; using System.Collections.Generic; using System.Linq; namespace EnabledStateProbe { " +
+        "public class View { public bool IsEnabled { get; set; } } public class Button : View { } public class Grid : View { } public class MonthFieldView : View { public bool ChildEnabled; public void SetEnabled(bool value) => ChildEnabled = value; } public class WeekFieldView : View { public bool ChildEnabled; public void SetEnabled(bool value) => ChildEnabled = value; } public class MauiCarouselView : View { public bool ChildEnabled; public void SetEnabled(bool value) => ChildEnabled = value; } " +
+        stateClass + " } public static class Host { public static void ApplyOwnEnabledState(EnabledState? state) {" + enabledMethod[(enabledMethod.IndexOf('{') + 1)..enabledMethod.LastIndexOf('}')] + "} } " +
+        "public static class Probe { public static bool[] Verify() { var parent=new Grid(); var child=new Entry(); var offChild=new Entry(); var nested=new MonthFieldView(); var button=new Button(); var s=new EnabledState(new Dictionary<string,View>{{\"child\",child},{\"off\",offChild},{\"month\",nested}},new Dictionary<string,View>(),new Dictionary<string,Button>{{\"button\",button}},new Dictionary<string,Grid>{{\"g\",parent}},new Dictionary<string,Grid>(),new Dictionary<string,bool>{{\"child\",true},{\"off\",false},{\"month\",true}},new Dictionary<string,bool>{{\"button\",true}},new Dictionary<string,bool>{{\"g\",true}},new Dictionary<string,string>{{\"child\",\"g\"},{\"off\",\"g\"},{\"month\",\"g\"}},new Dictionary<string,string>{{\"button\",\"g\"}},new Dictionary<string,string>(),new Dictionary<string,string>{{\"child\",\"f1\"},{\"off\",\"f2\"}}); Host.ApplyOwnEnabledState(s); var initial=child.IsEnabled && !offChild.IsEnabled && nested.ChildEnabled && button.IsEnabled; s.GridOwnEnabled[\"g\"]=false; Host.ApplyOwnEnabledState(s); var disabled=!child.IsEnabled && !offChild.IsEnabled && !nested.ChildEnabled && !button.IsEnabled && !parent.IsEnabled; s.GridOwnEnabled[\"g\"]=true; Host.ApplyOwnEnabledState(s); var restored=child.IsEnabled && !offChild.IsEnabled && nested.ChildEnabled && button.IsEnabled && parent.IsEnabled; return new[]{initial,disabled,restored}; } } public class Entry : View { } }";
+    var enabledSyntax = CSharpSyntaxTree.ParseText(enabledProbeSource);
+    var enabledReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var enabledCompilation = CSharpCompilation.Create("MauiEnabledStateProbe" + Guid.NewGuid().ToString("N"), [enabledSyntax], enabledReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    using var enabledImage = new MemoryStream();
+    var enabledEmit = enabledCompilation.Emit(enabledImage);
+    if (!enabledEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, enabledEmit.Diagnostics) + Environment.NewLine + string.Join(Environment.NewLine, enabledProbeSource.Split('\n').Select((line, index) => $"{index + 1}: {line}")));
+    var enabledAssembly = Assembly.Load(enabledImage.ToArray());
+    var enabledResults = (bool[])enabledAssembly.GetType("EnabledStateProbe.Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    if (!enabledResults.All(value => value)) throw new InvalidOperationException("MAUI inherited enabled state failed: " + string.Join(",", enabledResults));
+    Console.WriteLine("AST_MAUI_READONLY_ENABLED_STATE_RUNTIME_OK");
     return;
 }
 if (args.Contains("--maui-required-help-runtime-only"))
