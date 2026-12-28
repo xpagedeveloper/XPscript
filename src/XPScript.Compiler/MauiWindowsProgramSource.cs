@@ -727,6 +727,10 @@ public static class XpsMauiFormHost
                         listView.SetRows(listViewRows);
                     if (field.TryGetProperty("selectedIndexes", out var selectedIndexes) && selectedIndexes.ValueKind == JsonValueKind.Array)
                         listView.SetSelection(selectedIndexes);
+                    if (field.TryGetProperty("sortable", out var sortable) && sortable.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                        listView.SetSortable(sortable.GetBoolean());
+                    if (field.TryGetProperty("filterEnabled", out var filterEnabled) && filterEnabled.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                        listView.SetFilterEnabled(filterEnabled.GetBoolean());
                 }
                 if (field.TryGetProperty("label", out var fieldLabel) && fieldLabel.ValueKind == JsonValueKind.String &&
                     enabledState is not null && enabledState.FieldContainers.TryGetValue(name, out var labelContainer))
@@ -2206,8 +2210,17 @@ public static class XpsMauiFormHost
         private readonly CollectionView _collection;
         private readonly FormField _field;
         private readonly string _instanceId;
+        private readonly Grid _listLayout;
+        private readonly Grid _header;
+        private readonly Entry _filter;
         private MauiListRow[] _rows;
+        private MauiListRow[] _displayRows;
         private bool _restoringSelection;
+        private bool _sortable;
+        private bool _filterEnabled;
+        private string _filterText = string.Empty;
+        private string _sortColumn = string.Empty;
+        private bool _sortAscending;
         public MauiListRow[] SelectedRows => _collection.SelectedItems.OfType<MauiListRow>().ToArray();
         public View NativeControl => _collection;
         public ListViewControl(FormField field, string instanceId)
@@ -2215,24 +2228,26 @@ public static class XpsMauiFormHost
             _field = field;
             _instanceId = instanceId;
             _rows = ParseRows(field.ListRows);
-            _collection = new CollectionView { SelectionMode = field.MultiSelect ? SelectionMode.Multiple : SelectionMode.Single, ItemsSource = _rows, IsEnabled = field.Enabled };
-            var listLayout = new Grid { RowSpacing = 0 };
-            listLayout.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            listLayout.RowDefinitions.Add(new RowDefinition(GridLength.Star));
-            var header = new Grid { ColumnSpacing = 8, BackgroundColor = Colors.LightGray, Padding = new Thickness(6) };
-            foreach (var column in field.ListColumns)
-            {
-                header.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-                var heading = new Label { Text = column.Text, FontAttributes = FontAttributes.Bold, VerticalTextAlignment = TextAlignment.Center };
-                Grid.SetColumn(heading, header.ColumnDefinitions.Count - 1);
-                header.Children.Add(heading);
-            }
-            Grid.SetRow(header, 0);
-            listLayout.Children.Add(header);
-            Grid.SetRow(_collection, 1);
-            listLayout.Children.Add(_collection);
-            listLayout.MinimumHeightRequest = 120;
-            listLayout.MaximumHeightRequest = 480;
+            _displayRows = _rows;
+            _sortable = field.Sortable;
+            _filterEnabled = field.FilterEnabled;
+            _collection = new CollectionView { SelectionMode = field.MultiSelect ? SelectionMode.Multiple : SelectionMode.Single, ItemsSource = _displayRows, IsEnabled = field.Enabled };
+            _listLayout = new Grid { RowSpacing = 0 };
+            _header = new Grid { ColumnSpacing = 8, BackgroundColor = Colors.LightGray, Padding = new Thickness(6) };
+            _filter = new Entry { Placeholder = "Filter", IsVisible = _filterEnabled, Margin = new Thickness(4, 2) };
+            _filter.TextChanged += (_, args) => { _filterText = args.NewTextValue ?? string.Empty; RefreshRows(); };
+            BuildHeader();
+            _listLayout.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            _listLayout.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            _listLayout.RowDefinitions.Add(new RowDefinition(GridLength.Star));
+            Grid.SetRow(_filter, 0);
+            _listLayout.Children.Add(_filter);
+            Grid.SetRow(_header, 1);
+            _listLayout.Children.Add(_header);
+            Grid.SetRow(_collection, 2);
+            _listLayout.Children.Add(_collection);
+            _listLayout.MinimumHeightRequest = 120;
+            _listLayout.MaximumHeightRequest = 480;
             _collection.ItemTemplate = new DataTemplate(() =>
             {
                 var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(6) };
@@ -2307,7 +2322,73 @@ public static class XpsMauiFormHost
             };
             foreach (var index in field.SelectedIndexes)
                 if (index >= 0 && index < _rows.Length) _collection.SelectedItems.Add(_rows[index]);
-            Content = listLayout;
+            Content = _listLayout;
+        }
+        private void BuildHeader()
+        {
+            _header.Children.Clear();
+            _header.ColumnDefinitions.Clear();
+            foreach (var column in _field.ListColumns)
+            {
+                var index = _header.ColumnDefinitions.Count;
+                _header.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+                View heading;
+                if (_sortable)
+                {
+                    var button = new Button { Text = column.Text, Padding = new Thickness(4, 2), HorizontalOptions = LayoutOptions.Fill };
+                    button.Clicked += (_, _) =>
+                    {
+                        if (_sortColumn.Equals(column.Value, StringComparison.OrdinalIgnoreCase)) _sortAscending = !_sortAscending;
+                        else { _sortColumn = column.Value; _sortAscending = true; }
+                        RefreshRows();
+                    };
+                    heading = button;
+                }
+                else heading = new Label { Text = column.Text, FontAttributes = FontAttributes.Bold, VerticalTextAlignment = TextAlignment.Center };
+                Grid.SetColumn(heading, index);
+                _header.Children.Add(heading);
+            }
+        }
+        public void SetSortable(bool value)
+        {
+            if (_sortable == value) return;
+            _sortable = value;
+            if (!value) _sortColumn = string.Empty;
+            BuildHeader();
+            RefreshRows();
+        }
+        public void SetFilterEnabled(bool value)
+        {
+            if (_filterEnabled == value) return;
+            _filterEnabled = value;
+            _filter.IsVisible = value;
+            if (!value) _filterText = string.Empty;
+            RefreshRows();
+        }
+        private void RefreshRows()
+        {
+            var selected = SelectedRows;
+            IEnumerable<MauiListRow> rows = _rows;
+            if (_filterEnabled && _filterText.Length > 0)
+                rows = rows.Where(row => row.Cells.Any(cell => cell.Contains(_filterText, StringComparison.CurrentCultureIgnoreCase)));
+            if (_sortable && _sortColumn.Length > 0)
+            {
+                var columnIndex = Array.FindIndex(_field.ListColumns, column => column.Value.Equals(_sortColumn, StringComparison.OrdinalIgnoreCase));
+                if (columnIndex >= 0)
+                    rows = _sortAscending
+                        ? rows.OrderBy(row => row.Cells[columnIndex], StringComparer.CurrentCultureIgnoreCase)
+                        : rows.OrderByDescending(row => row.Cells[columnIndex], StringComparer.CurrentCultureIgnoreCase);
+            }
+            _displayRows = rows.ToArray();
+            _restoringSelection = true;
+            try
+            {
+                _collection.ItemsSource = _displayRows;
+                _collection.SelectedItems.Clear();
+                foreach (var row in selected)
+                    if (_displayRows.Contains(row)) _collection.SelectedItems.Add(row);
+            }
+            finally { _restoringSelection = false; }
         }
         private MauiListRow[] ParseRows(IEnumerable<string> jsonRows)
             => jsonRows.Select(json =>
@@ -2329,7 +2410,7 @@ public static class XpsMauiFormHost
             try
             {
                 _rows = ParseRows(serialized);
-                _collection.ItemsSource = _rows;
+                RefreshRows();
             }
             finally { _restoringSelection = false; }
         }
@@ -2846,7 +2927,7 @@ public static class XpsMauiFormHost
         int GridColumns, double Width, double Height, bool Resizable, bool Centered, int Top, int Left, int Right, int Bottom, bool ShowDefaultButtons, string Background,
         bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors);
     private sealed record FormOption(string Text, string Value);
-    private sealed record FormField(string Name, string Id, string ParentId, string Label, string Type, JsonElement Value, string[] Values, bool Visible, bool Enabled, bool OwnEnabled, FormOption[] Options, string Placeholder, bool Password, bool ReadOnly, bool Required, string RegexPattern, long? MinLength, long? MaxLength, bool MultiSelect, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, FormOption[] ListColumns, string[] ListRows, int[] SelectedIndexes, string IconName, string IconAccessibleName, bool IconAccessibilityHidden, string ImageSource, string ImageAltText, string[] CarouselSources, int CarouselIndex, bool CarouselLoop, int CarouselAutoAdvance, string WebViewSource, string WebViewHtml, string WebViewUserAgent, string WebViewBackground, string MediaSource, bool MediaAutoPlay, bool MediaLoop, bool MediaMuted, string OnPlayHandler, string OnPauseHandler, string OnEndedHandler, string OnErrorHandler, string MonthMinimum, string MonthMaximum, double ProgressValue, bool ProgressIndeterminate, bool ActivityRunning, double RangeValue, double RangeMinimum, double RangeMaximum, double RangeStep, string DateMinimum, string DateMaximum, string TimeMinimum, string TimeMaximum, string DateTimeMinimum, string DateTimeMaximum, string Accept, long MaxFileBytes, bool Multiple, bool HasChangeHandler, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, double Padding, string Background, string Tooltip, string AccessibleName, string AccessibleLive, string AccessibleDescription, string AccessibleHelpText, bool AccessibilityHidden, bool Focusable, bool IsTabStop, int TabIndex, bool HasSearchHandler, int SearchMinimumCharacters);
+    private sealed record FormField(string Name, string Id, string ParentId, string Label, string Type, JsonElement Value, string[] Values, bool Visible, bool Enabled, bool OwnEnabled, FormOption[] Options, string Placeholder, bool Password, bool ReadOnly, bool Required, string RegexPattern, long? MinLength, long? MaxLength, bool MultiSelect, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, FormOption[] ListColumns, string[] ListRows, int[] SelectedIndexes, bool Sortable, bool FilterEnabled, string IconName, string IconAccessibleName, bool IconAccessibilityHidden, string ImageSource, string ImageAltText, string[] CarouselSources, int CarouselIndex, bool CarouselLoop, int CarouselAutoAdvance, string WebViewSource, string WebViewHtml, string WebViewUserAgent, string WebViewBackground, string MediaSource, bool MediaAutoPlay, bool MediaLoop, bool MediaMuted, string OnPlayHandler, string OnPauseHandler, string OnEndedHandler, string OnErrorHandler, string MonthMinimum, string MonthMaximum, double ProgressValue, bool ProgressIndeterminate, bool ActivityRunning, double RangeValue, double RangeMinimum, double RangeMaximum, double RangeStep, string DateMinimum, string DateMaximum, string TimeMinimum, string TimeMaximum, string DateTimeMinimum, string DateTimeMaximum, string Accept, long MaxFileBytes, bool Multiple, bool HasChangeHandler, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, double Padding, string Background, string Tooltip, string AccessibleName, string AccessibleLive, string AccessibleDescription, string AccessibleHelpText, bool AccessibilityHidden, bool Focusable, bool IsTabStop, int TabIndex, bool HasSearchHandler, int SearchMinimumCharacters);
     private sealed record FormButton(string Name, string Id, string ParentId, string Label, string Result, bool Visible, bool Enabled, bool OwnEnabled, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius);
     private sealed record FormGrid(string Name, string Id, string ParentId, int Columns, bool Enabled, bool OwnEnabled, bool Visible, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, string Font, double FontSize, double Width, double Height, string Background);
 }

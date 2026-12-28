@@ -113,6 +113,8 @@ Sub Main()
     appointments.Label = "Appointments"
     appointments.Data = rows
     appointments.MultiSelect = True
+    appointments.Sortable = True
+    appointments.FilterEnabled = True
     Call appointments.AddColumn("subject", "Subject")
     Call appointments.AddColumn("owner", "Owner")
     appointments.OnClick = AppointmentClicked
