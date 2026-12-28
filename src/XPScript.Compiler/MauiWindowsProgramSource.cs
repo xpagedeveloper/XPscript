@@ -161,6 +161,7 @@ namespace XPScript.MauiWindows
 public static class XpsMauiFormHost
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Microsoft.Maui.Controls.Window> FormWindows = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Microsoft.Maui.Controls.Window, TaskCompletionSource<string>> DialogCompletions = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> VisibleForms = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, View>> Editors = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, FormRequest> ActiveRequests = new(StringComparer.Ordinal);
@@ -174,8 +175,15 @@ public static class XpsMauiFormHost
 
     public static void CloseAllFormWindows()
     {
+        CompleteDialogsWhenWindowsDestroyed(FormWindows.Values, DialogCompletions);
         CloseRegisteredWindows(FormWindows.Values, window =>
             Microsoft.Maui.Controls.Application.Current?.CloseWindow(window));
+    }
+
+    internal static void CompleteDialogsWhenWindowsDestroyed(IEnumerable<Microsoft.Maui.Controls.Window> windows, IReadOnlyDictionary<Microsoft.Maui.Controls.Window, TaskCompletionSource<string>> completions)
+    {
+        foreach (var window in windows.ToArray())
+            if (completions.TryGetValue(window, out var completion)) completion.TrySetResult("{\"result\":\"Cancel\"}");
     }
 
     internal static void CloseRegisteredWindows(IEnumerable<Microsoft.Maui.Controls.Window> windows, Action<Microsoft.Maui.Controls.Window> closeWindow)
@@ -200,7 +208,7 @@ public static class XpsMauiFormHost
                 var content = BuildContent(request, completion, out var editors, out var validationLabels);
                 var page = CreateFormPage(request, content);
                 var window = CreateFormWindow(request, page);
-                CompleteDialogWhenWindowDestroyed(window, completion);
+                RegisterDialogWindow(window, completion);
                 FormWindows[request.InstanceId] = window;
                 ActiveRequests[request.InstanceId] = request;
                 Editors[request.InstanceId] = editors;
@@ -296,6 +304,13 @@ public static class XpsMauiFormHost
     internal static void CompleteDialogWhenWindowDestroyed(Microsoft.Maui.Controls.Window window, TaskCompletionSource<string> completion)
     {
         window.Destroying += (_, _) => completion.TrySetResult("{\"result\":\"Cancel\"}");
+    }
+
+    private static void RegisterDialogWindow(Microsoft.Maui.Controls.Window window, TaskCompletionSource<string> completion)
+    {
+        CompleteDialogWhenWindowDestroyed(window, completion);
+        DialogCompletions[window] = completion;
+        window.Destroying += (_, _) => DialogCompletions.TryRemove(window, out _);
     }
 
     private static ContentPage CreateFormPage(FormRequest request, View content)
