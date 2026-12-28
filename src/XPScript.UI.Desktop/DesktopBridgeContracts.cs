@@ -121,6 +121,8 @@ public sealed record DesktopFormButton(
     bool Visible,
     bool Enabled)
 {
+    public int? TabIndex { get; init; }
+    public string HotKey { get; init; } = string.Empty;
     public string Result { get; init; } = string.Empty;
     public string Id { get; init; } = string.Empty;
     public string ParentId { get; init; } = string.Empty;

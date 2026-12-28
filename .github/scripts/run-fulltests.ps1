@@ -1377,6 +1377,8 @@ if ($Suite -eq 'platform-maui') {
   if (-not $isWindowsHost) { throw 'MAUI Windows FullTest is local Windows-only.' }
   $mauiSource = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-windows-source-only','--debug') $compileTimeoutMilliseconds 'MAUI host source contract'
   if ($mauiSource.ExitCode -ne 0 -or $mauiSource.TimedOut -or $mauiSource.Output -notmatch 'AST_MAUI_WINDOWS_UIFORM_TEXT_SOURCE_OK') { throw "MAUI host source contract failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiSource.Output)" }
+  $mauiFocusOrder = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-focus-order-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI field and button TabIndex traversal order'
+  if ($mauiFocusOrder.ExitCode -ne 0 -or $mauiFocusOrder.TimedOut -or $mauiFocusOrder.Output -notmatch 'AST_MAUI_FOCUS_ORDER_RUNTIME_OK') { throw "MAUI field/button TabIndex traversal failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs).`n$($mauiFocusOrder.Output)" }
   $mauiFixtureOutput = Join-Path $fullTestOutputRoot 'maui-windows-uiform-text'
   $mauiFixtureCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/maui-windows-uiform-text.xps','--platform','maui-windows','-o',$mauiFixtureOutput,'--debug','--runtime','false') 300000 'MAUI Windows UIForm fixture compile'
   if ($mauiFixtureCompile.ExitCode -ne 0 -or $mauiFixtureCompile.TimedOut -or $mauiFixtureCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiFixtureCompile.Output -notmatch [regex]::Escape((Join-Path $mauiFixtureOutput 'Generated.exe'))) { throw "MAUI Windows UIForm fixture compilation failed (samples/maui-windows-uiform-text.xps).`n$($mauiFixtureCompile.Output)" }
@@ -1392,6 +1394,8 @@ if ($Suite -eq 'platform-maui') {
 
 if (Should-Run 'platform') {
   Write-Host '=== PLATFORM FULLTEST ==='
+  $desktopButtonHotKey = Invoke-Bounded 'dotnet' @('run','--project','./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj','-c','Release','--','--headless-uiform-button-hotkey') $compileTimeoutMilliseconds 'Desktop UIForm TabIndex and button HotKey interaction'
+  if ($desktopButtonHotKey.ExitCode -ne 0 -or $desktopButtonHotKey.TimedOut -or $desktopButtonHotKey.Output -notmatch 'HEADLESS_UIFORM_TABINDEX_BUTTON_HOTKEY_OK') { throw ('Desktop UIForm TabIndex or button HotKey regression failed (tests/DesktopUIFormLifecycleSmoke/Program.cs).' + [Environment]::NewLine + $desktopButtonHotKey.Output) }
   Write-Host 'BEGIN MAUI dialog and main-window lifecycle regression'
   $mauiWindowLifecycle = Invoke-Bounded 'dotnet' @('run','--project','./tests/MauiWindowLifecycleProbe/MauiWindowLifecycleProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'MAUI dialog and main-window lifecycle runtime'
   if ($mauiWindowLifecycle.ExitCode -ne 0 -or $mauiWindowLifecycle.TimedOut -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_DIALOG_CLOSE_AND_MAIN_WINDOW_CHILD_SHUTDOWN_OK' -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_INHERITED_VISIBILITY_RUNTIME_OK') { throw "MAUI dialog/main-window lifecycle or inherited visibility regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/MauiWindowLifecycleProbe/Program.cs).`n$($mauiWindowLifecycle.Output)" }

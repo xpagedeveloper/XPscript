@@ -191,6 +191,7 @@ internal static class AstUiFormSupport
         .Append(new AstNativeObjectSurface.Member("UIButton", "Font", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIButton", "FontSize", "double?", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIButton", "OnClick", "string", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIButton", "HotKey", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIComponent", "Label", "string", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UICheckBox", "Checked", "bool", [], [], false, true, true))
         .Append(new AstNativeObjectSurface.Member("UIGrid", "Add", "bool", ["object?"], ["component"], false, false, false))

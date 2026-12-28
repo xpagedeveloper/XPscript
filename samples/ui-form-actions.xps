@@ -24,6 +24,7 @@ Sub Main()
     Set CurrentForm = form
     Dim statusField As New UIText("status")
     nameField.Label = "Name"
+    nameField.TabIndex = 1
     countryField.Label = "Country"
     cityField.Label = "City"
     statusField.Label = "Status"
@@ -59,6 +60,8 @@ Sub Main()
     Dim saveButton As New UIButton("save")
     Dim backButton As New UIButton("back")
     saveButton.Label = "Save"
+    saveButton.TabIndex = 5
+    saveButton.HotKey = "Ctrl+S"
     backButton.Label = "Back"
     saveButton.OnClick = SaveCustomer
     backButton.OnClick = BackToPrevious

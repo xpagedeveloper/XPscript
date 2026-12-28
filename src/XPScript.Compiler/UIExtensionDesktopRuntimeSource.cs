@@ -247,6 +247,7 @@ internal static class XPScriptUIDesktopAdapter
                 name = button.Name, label = button.Label, result = button.Result.Length > 0 ? button.Result : button.Name, visible = button.Visible && IsVisibleByAncestors(button), enabled = button.Enabled && IsEnabledByAncestors(button), ownEnabled = button.Enabled, ownVisible = button.Visible, style = button.Style, icon = button.Icon, image = button.Image, cornerRadius = button.CornerRadius, width = button.Width, height = button.Height, font = button.Font, fontSize = button.FontSize,
                 layoutRow = button.LayoutRow, layoutColumn = button.LayoutColumn, columnSpan = button.ColumnSpan, rowSpan = button.RowSpan,
                 id = button.Id, parentId = button.Parent?.Id ?? string.Empty, siblingIndex = button.SiblingIndex,
+                tabIndex = button.TabIndex, hotKey = button.HotKey,
                 onClick = button.OnClick, onDoubleClick = button.OnDoubleClickHandler, onRightClick = button.OnRightClickHandler,
                 onFocus = button.OnFocusHandler, onBlur = button.OnBlurHandler, onKeyDown = button.OnKeyDownHandler, onKeyUp = button.OnKeyUpHandler
             }).ToArray()

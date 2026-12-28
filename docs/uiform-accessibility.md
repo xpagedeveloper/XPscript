@@ -2,13 +2,13 @@
 
 UIForm includes its accessibility, focus and validation runtime as part of the standard UIForm surface on desktop, server-rendered web and browser WebAssembly. This keeps one consistent metadata contract for ordinary fields, media controls, validation and focus behavior across all UIForm hosts.
 
-Field properties: `AccessibleName`, `AccessibleDescription`, `AccessibleHelpText`, `AccessibleLive`, `AccessibilityHidden`, `Focusable`, `IsTabStop`, `TabIndex`, `HasFocus`, `AccessKey`, `HotKey`.
+Shared UI component properties: `AccessibleName`, `AccessibleDescription`, `AccessibleHelpText`, `AccessibleLive`, `AccessibilityHidden`, `Focusable`, `IsTabStop`, `TabIndex`, `HasFocus`, `AccessKey`, and `HotKey`. `TabIndex` applies to fields and buttons. Buttons can assign a desktop shortcut such as `saveButton.HotKey = "Ctrl+S"`; modifier chords support `Ctrl`/`Control`, `Alt`, `Shift`, and `Meta`/`Cmd`/`Win`.
 
 Field function: `Focus()`.
 
 Form API: `InitialFocus`, `FocusedField`, `Focus(name)`, `FocusFirst()`, `FocusFirstInvalid()`, `FocusNext()`, `FocusPrevious()`, `ValidationErrors`, `HasValidationErrors`, `GetValidationErrors`, `ValidationSummary`, `FocusFirstError`, `AnnounceValidationErrors`, and `Announce(message[, priority])`. Manual errors belong to a field: `field.SetValidationError(message)` and `field.ClearValidationError()`.
 
-Desktop maps metadata to Avalonia Automation properties, native focus/tab navigation and `DataValidationErrors`.
+Desktop maps metadata to Avalonia Automation properties, native focus/tab navigation and `DataValidationErrors`. Button shortcuts are handled by the shared Avalonia desktop host on Windows, Linux and macOS.
 
 Server-rendered web maps the same model to HTML accessibility primitives:
 

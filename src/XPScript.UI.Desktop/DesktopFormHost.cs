@@ -13,6 +13,7 @@ using Avalonia.Media;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 
 namespace XPScript.UI.Desktop;
@@ -73,6 +74,7 @@ public static class DesktopFormHost
         var currentValidationErrors = request.Fields.ToDictionary(field => field.Name, field => field.ValidationError.Length > 0 ? field.ValidationError : field.SchemaValidationError, StringComparer.OrdinalIgnoreCase);
         var optionOverrides = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         var customButtons = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+        var buttonActions = new Dictionary<string, Action>(StringComparer.OrdinalIgnoreCase);
         var fieldEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var buttonEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var footerButtons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
@@ -640,11 +642,12 @@ public static class DesktopFormHost
             foreach (var definition in request.Buttons)
             {
                 var button = new Button { Content = definition.Label, MinWidth = 80, IsVisible = definition.Visible, IsEnabled = definition.Enabled };
+                if (definition.TabIndex is int tabIndex) button.TabIndex = tabIndex;
                 ApplyButtonStyle(definition, button);
                 customButtons[definition.Name] = button;
                 buttonEnabled[definition.Name] = definition.Enabled;
                 WireEvents(button, definition.Name, name => name switch { "click" => definition.OnClick.Length > 0, "doubleclick" => definition.OnDoubleClick.Length > 0, "rightclick" => definition.OnRightClick.Length > 0, "focus" => definition.OnFocus.Length > 0, "blur" => definition.OnBlur.Length > 0, "keydown" => definition.OnKeyDown.Length > 0, "keyup" => definition.OnKeyUp.Length > 0, _ => false });
-                button.Click += (_, _) =>
+                Action activate = () =>
                 {
                     if (definition.OnClick.Length > 0)
                     {
@@ -656,6 +659,8 @@ public static class DesktopFormHost
                     result = new DesktopFormResult(definition.Result.Length > 0 ? definition.Result : definition.Name, ReadCurrentValues());
                     window?.Close();
                 };
+                buttonActions[definition.Name] = activate;
+                button.Click += (_, _) => activate();
                 if (containerContents.TryGetValue(definition.ParentId, out var container))
                     container.Children.Add(button);
                 else
@@ -724,9 +729,42 @@ public static class DesktopFormHost
             Icon = DesktopWindowIcon.Load(request.ApplicationIcon),
             Content = formLayout
         };
+        window.AddHandler(InputElement.KeyDownEvent, (_, args) =>
+        {
+            foreach (var definition in request.Buttons)
+            {
+                if (!definition.Enabled || !definition.Visible || definition.HotKey.Length == 0 || !buttonActions.TryGetValue(definition.Name, out var activate)) continue;
+                if (!MatchesHotKey(definition.HotKey, args)) continue;
+                args.Handled = true;
+                activate();
+                break;
+            }
+        }, RoutingStrategies.Tunnel);
         if (!string.IsNullOrWhiteSpace(request.Background))
             window.Background = Brush.Parse(request.Background);
         ApplyPosition(window, request);
+
+        static bool MatchesHotKey(string hotKey, KeyEventArgs args)
+        {
+            var parts = hotKey.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) return false;
+            var expected = KeyModifiers.None;
+            for (var index = 0; index < parts.Length - 1; index++)
+            {
+                switch (parts[index].ToLowerInvariant())
+                {
+                    case "ctrl":
+                    case "control": expected |= KeyModifiers.Control; break;
+                    case "shift": expected |= KeyModifiers.Shift; break;
+                    case "alt": expected |= KeyModifiers.Alt; break;
+                    case "meta":
+                    case "cmd":
+                    case "win": expected |= KeyModifiers.Meta; break;
+                    default: return false;
+                }
+            }
+            return Enum.TryParse<Key>(parts[^1], true, out var key) && key != Key.None && args.Key == key && args.KeyModifiers == expected;
+        }
 
         var loop = new DispatcherFrame();
         IReadOnlyDictionary<string, JsonElement> ReadCurrentValues()

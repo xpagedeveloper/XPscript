@@ -238,6 +238,8 @@ Call form.Add(nameField)
 nameField.CornerRadius = 20
 nameField.Width = 400
 saveButton.Label = "Save"
+saveButton.TabIndex = 2
+saveButton.HotKey = "Ctrl+S"
 saveButton.OnClick = SaveCustomer
 Call form.Add(saveButton)
 saveButton.Height = 56
@@ -246,6 +248,8 @@ Sub SaveCustomer(evt As UIEventObject)
     Print "Save clicked: " & evt.EventId
 End Sub
 ```
+
+`TabIndex` sets keyboard traversal order on UI fields and buttons. `HotKey` on a button assigns a desktop keyboard shortcut; for example, `Ctrl+S` activates the same button action as a click on Windows, Linux and macOS desktop apps.
 
 `UIForm.CornerRadius` is propagated to existing and subsequently added fields and buttons. `DefaultControlWidth`, `DefaultControlHeight`, `DefaultFont` and `DefaultFontSize` work the same way. UI components and `UIButton` expose `CornerRadius`, `Width`, `Height`, `Font` and `FontSize` as read/write properties. Dimensions and font sizes must be greater than 0 and no greater than 10000; `CornerRadius` must be between 0 and 1000. `Nothing` clears an optional dimension or font size.
 
@@ -584,6 +588,10 @@ HTML labels, names, values, placeholders and tooltips are encoded before renderi
 
 Desktop UIForm uses the same form definition, fields, binding and layout intent. The desktop backend renders native desktop controls instead of Bootstrap HTML. Web-only styling does not change desktop rendering.
 
+## MAUI Windows
+
+Select the separate .NET MAUI Windows host with `xpscript compile app.xps --platform maui-windows` (or `ast-compile`). This does not change ordinary desktop targets, which continue to use `win-x64` or `win-arm64`. The host renders text/password/textarea, checkbox/switch, numeric and range controls, date/time/date-time/month pickers, choice controls, nested grids/panels/scroll regions, buttons, list views, images, audio/video, WebView, progress/activity indicators, separators, spacers, carousel, camera preview, and file selection. Choice options preserve separate display text and returned values; multi-value fields return arrays. Buttons and list clicks use the shared UIForm event dispatcher. Password values stay out of initial host payloads and are submitted only on acceptance. WebView supports HTTP/HTTPS/about/data URLs, packaged app asset paths, HTML content, navigation, refresh/stop, history, script invocation, print preview/PDF export, cookies, user agent/background, clipboard/edit commands, and adapter information. Cookie reads and clear operations use the current WebView URL; set/delete use the WebView2 profile. WebView rejects other URI schemes and asset traversal. `PlatformHandle` is unsupported because MAUI does not expose a stable native window handle. Audio/video use WebView2 media elements and route playback events through UIForm; interactive media playback and callback checks remain open. Map and DocumentViewer report the same unsupported capability as desktop. Native ListView pointer input, file/camera picking, media, WebView navigation, and additional value paths still need Windows interaction coverage; accessibility and styling parity also remain incomplete.
+
 ## Platform component support snapshot
 
 This matrix describes the renderers currently present in the repository. “Browser” means both server-rendered web UIForms and Browser-WASM, which share the HTML/JavaScript control renderer. A check means a renderer mapping exists; it does not claim that every interaction has been manually verified on every operating system. Desktop refers to the Avalonia desktop host (Windows, Linux and macOS). Android also uses Avalonia, but has a separate, smaller host.
@@ -597,7 +605,7 @@ This matrix describes the renderers currently present in the repository. “Brow
 | Range/slider, progress, activity indicator | Yes | Yes | No dedicated mapping in the current host |
 | Icon, separator, spacer, card/panel, scroll view | Yes | Yes | No dedicated mapping in the current host |
 | Image, audio, video, camera preview | Yes | Partial: image is available; audio/video use the existing WebView media backend; camera preview is a placeholder button | Yes: image/audio/video/camera preview have host-specific paths |
-| WebView, tabs and grid layout | Yes | Partial: WebView and tab handling; grid is primarily field layout | Partial: tabs and named-grid layout are handled by the host; no general WebView component mapping |
+| WebView, tabs and grid layout | Yes | Partial: WebView and tab handling; grid is primarily field layout | Partial: WebView source/HTML/navigation subset; tabs and named-grid layout are handled by the host |
 | File field, rich text, list view, carousel | Yes | Partial: file picker button; rich text falls back to multiline text; other controls vary | No dedicated renderer mapping in the current host |
 
 `UIColor` uses a native HTML color input in server-rendered web and Browser-WASM. Desktop and Android provide an editable `#RRGGBB` text value and an 18-by-8 HSV swatch popup; selecting a swatch updates the editable value. Validation and submitted values use the same `#RRGGBB` format on all hosts. The desktop picker and submitted value are covered by the headless ColorField probe; Android popup interaction still requires an API 36 emulator or device.

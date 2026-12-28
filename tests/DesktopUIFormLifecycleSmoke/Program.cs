@@ -39,6 +39,11 @@ if (args.Contains("--headless-uiform-custom-result", StringComparer.Ordinal))
     await RunHeadlessUIFormCustomResultProbe();
     return;
 }
+if (args.Contains("--headless-uiform-button-hotkey", StringComparer.Ordinal))
+{
+    await RunHeadlessUIFormButtonHotKeyProbe();
+    return;
+}
 if (args.Contains("--headless-uiform-color-field", StringComparer.Ordinal))
 {
     await RunHeadlessUIFormColorFieldProbe();
@@ -602,6 +607,43 @@ async Task RunHeadlessUIFormCustomResultProbe()
         throw new InvalidOperationException("Custom UIForm action did not run its handler with submitted field values before returning its result.");
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("HEADLESS_UIFORM_CUSTOM_RESULT_OK");
+}
+
+async Task RunHeadlessUIFormButtonHotKeyProbe()
+{
+    DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    const string request = """{"title":"HotKey","instanceId":"hotkey-probe","fields":[{"name":"name","label":"Name","type":"TextField","tabIndex":1,"value":"Ada"}],"buttons":[{"name":"save","label":"Save","result":"save","visible":true,"enabled":true,"tabIndex":2,"hotKey":"Ctrl+S","onClick":"SaveCustomer"}],"showValidationErrors":false}""";
+    var handler = new TaskCompletionSource<(string Token, string Values)>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var dialogTask = Task.Run(() => DesktopFormHost.ShowDialog(request, (token, values) =>
+    {
+        if (token == "click:save") handler.TrySetResult((token, values));
+        return "{}";
+    }));
+    Window? window = null;
+    for (var attempt = 0; attempt < 100 && window is null; attempt++)
+    {
+        await Task.Delay(50);
+        window = DesktopFormHost.GetWindowForTests();
+    }
+    if (window is null) throw new InvalidOperationException("Headless UIForm hotkey window was not created.");
+    Dispatcher.UIThread.Invoke(() =>
+    {
+        var editor = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Text == "Ada");
+        var save = window.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "Save");
+        if (editor.TabIndex != 1 || save.TabIndex != 2)
+            throw new InvalidOperationException($"UIForm TabIndex was not applied to fields and buttons: {editor.TabIndex}/{save.TabIndex}.");
+        editor.Focus();
+        window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.S, KeyModifiers = KeyModifiers.Control });
+        if (window.IsVisible == false)
+            throw new InvalidOperationException("Ctrl+S did not dispatch the button's OnClick action while keeping the event form open.");
+        window.Close();
+    });
+    var invoked = await handler.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    await dialogTask.WaitAsync(TimeSpan.FromSeconds(5));
+    if (invoked.Token != "click:save")
+        throw new InvalidOperationException("HotKey did not dispatch the configured button click handler.");
+    DesktopApplicationHost.SetProcessKeepAlive(false);
+    Console.WriteLine("HEADLESS_UIFORM_TABINDEX_BUTTON_HOTKEY_OK");
 }
 
 async Task RunHeadlessUIFormColorFieldProbe()

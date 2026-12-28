@@ -38,6 +38,9 @@ for supported events, payloads, component types and executable samples.
 its descendants in the rendered form but leaves them visible. Each descendant
 keeps its own `Enabled` value; enabling the grid again restores those individual
 settings, including controls that were already disabled.
+`TabIndex` is available on fields and buttons for keyboard traversal order.
+Assign a button's `HotKey` to a modifier chord such as `"Ctrl+S"` to activate
+its normal click action in Windows, Linux and macOS desktop apps.
 `Width` and `Height` are optional positive pixel dimensions on constructible UI
 components. Leave them unset to use the host's default sizing.
 
