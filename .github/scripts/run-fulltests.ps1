@@ -1375,6 +1375,11 @@ if (Should-Run 'archive') {
 if ($Suite -eq 'platform-maui') {
   Write-Host '=== MAUI WINDOWS FOCUSED PLATFORM FULLTEST ==='
   if (-not $isWindowsHost) { throw 'MAUI Windows FullTest is local Windows-only.' }
+  $mauiSource = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-windows-source-only','--debug') $compileTimeoutMilliseconds 'MAUI host source contract'
+  if ($mauiSource.ExitCode -ne 0 -or $mauiSource.TimedOut -or $mauiSource.Output -notmatch 'AST_MAUI_WINDOWS_UIFORM_TEXT_SOURCE_OK') { throw "MAUI host source contract failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiSource.Output)" }
+  $mauiFixtureOutput = Join-Path $fullTestOutputRoot 'maui-windows-uiform-text'
+  $mauiFixtureCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/maui-windows-uiform-text.xps','--platform','maui-windows','-o',$mauiFixtureOutput,'--debug','--runtime','false') 300000 'MAUI Windows UIForm fixture compile'
+  if ($mauiFixtureCompile.ExitCode -ne 0 -or $mauiFixtureCompile.TimedOut -or $mauiFixtureCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiFixtureCompile.Output -notmatch [regex]::Escape((Join-Path $mauiFixtureOutput 'Generated.exe'))) { throw "MAUI Windows UIForm fixture compilation failed (samples/maui-windows-uiform-text.xps).`n$($mauiFixtureCompile.Output)" }
   Invoke-MauiRegression '--maui-submit-value-runtime-only' 'AST_MAUI_SUBMIT_VALUE_TYPES_RUNTIME_OK' 'MAUI submit value serialization'
   Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK' 'MAUI reactive lookup values'
   Invoke-MauiRegression '--maui-webview-settings-runtime-only' 'AST_MAUI_WEBVIEW_SETTINGS_RUNTIME_OK' 'MAUI WebView settings'

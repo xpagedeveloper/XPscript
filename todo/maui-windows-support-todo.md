@@ -140,7 +140,7 @@ Reference: `src/XPScript.UI.Desktop/DesktopFormHost.cs` `CreateEditor`, value re
 
 ## Verification gates
 
-- [x] Add and run the local `platform-maui` FullTest selector. It runs bounded submit-value, reactive LookupField/AutoCompleteField, WebView settings, FileField empty-value, and MAUI lifecycle regressions without starting unrelated browser or Android suites. Windows run passed all sections on 2026-12-28 (`FULLTEST_SUITE_PASSED=platform-maui`).
+- [x] Add and run the local `platform-maui` FullTest selector. It runs the MAUI source contract, compiles `samples/maui-windows-uiform-text.xps`, then runs bounded submit-value, reactive LookupField/AutoCompleteField, WebView settings, FileField empty-value, and MAUI lifecycle regressions without starting unrelated browser or Android suites. Windows run passed all sections on 2026-12-28 (`FULLTEST_SUITE_PASSED=platform-maui`). The source probe’s stale TextField, ListView member-name, and evolving FormField signature expectations were aligned with current production source.
 
 - [x] Local compiler build succeeds.
 - [x] MAUI source contract probe succeeds.
