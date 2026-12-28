@@ -202,6 +202,7 @@ public static class XpsMauiFormHost
         var request = JsonSerializer.Deserialize<FormRequest>(requestJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("MAUI UIForm request is invalid.");
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var completionId = Guid.NewGuid();
+        DialogCompletions[completionId] = completion;
         if (System.Threading.Volatile.Read(ref _formWindowHostClosed) != 0) completion.TrySetResult("{\"result\":\"Cancel\"}");
         try
         {
