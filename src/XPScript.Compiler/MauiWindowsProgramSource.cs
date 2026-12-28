@@ -1041,31 +1041,32 @@ public static class XpsMauiFormHost
         if (focus) view.Focused += (_, _) => Dispatch("focus");
         if (blur) view.Unfocused += (_, _) => Dispatch("blur");
         if (!rightClick && !keyDown && !keyUp) return;
-        Microsoft.UI.Xaml.UIElement? attachedNativeElement = null;
+        var attachedNativeElements = new HashSet<Microsoft.UI.Xaml.UIElement>(ReferenceEqualityComparer.Instance);
         void AttachNativeInputHandlers()
         {
-            if (view.Handler?.PlatformView is not Microsoft.UI.Xaml.UIElement nativeElement) return;
-            if (ReferenceEquals(attachedNativeElement, nativeElement)) return;
-            attachedNativeElement = nativeElement;
-            if (rightClick)
+            foreach (var descendant in DescendantViews(view))
             {
-                nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.PointerReleasedEvent,
-                    new Microsoft.UI.Xaml.Input.PointerEventHandler((_, args) =>
-                    {
-                        var point = args.GetCurrentPoint(nativeElement);
-                        if (args.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse &&
-                            Equals(point.Properties.PointerUpdateKind, Windows.UI.Input.PointerUpdateKind.RightButtonReleased))
-                            Dispatch("rightclick");
-                    }), true);
+                if (descendant.Handler?.PlatformView is not Microsoft.UI.Xaml.UIElement nativeElement || !attachedNativeElements.Add(nativeElement)) continue;
+                if (rightClick)
+                {
+                    nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.PointerReleasedEvent,
+                        new Microsoft.UI.Xaml.Input.PointerEventHandler((_, args) =>
+                        {
+                            var point = args.GetCurrentPoint(nativeElement);
+                            if (args.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse &&
+                                Equals(point.Properties.PointerUpdateKind, Windows.UI.Input.PointerUpdateKind.RightButtonReleased))
+                                Dispatch("rightclick");
+                        }), true);
+                }
+                if (keyDown)
+                    nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.KeyDownEvent,
+                        new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) => Dispatch("keydown", CreateKeyPayload(args))), true);
+                if (keyUp)
+                    nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.KeyUpEvent,
+                        new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) => Dispatch("keyup", CreateKeyPayload(args))), true);
             }
-            if (keyDown)
-                nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.KeyDownEvent,
-                    new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) => Dispatch("keydown", CreateKeyPayload(args))), true);
-            if (keyUp)
-                nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.KeyUpEvent,
-                    new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) => Dispatch("keyup", CreateKeyPayload(args))), true);
         }
-        view.HandlerChanged += (_, _) => AttachNativeInputHandlers();
+        foreach (var descendant in DescendantViews(view)) descendant.HandlerChanged += (_, _) => AttachNativeInputHandlers();
         AttachNativeInputHandlers();
     }
 
