@@ -1815,7 +1815,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         XPScriptUIDesktopAdapter.Announce(InstanceId, _announcement, _announcementPriority);
     }
     private IReadOnlyList<XPScriptUIField> OrderedFocusableFields() => _fields
-        .Where(candidate => candidate.Focusable && candidate.IsTabStop && !candidate.AccessibilityHidden)
+        .Where(candidate => candidate.Enabled && candidate.Focusable && candidate.IsTabStop && !candidate.AccessibilityHidden)
         .OrderBy(candidate => candidate.TabIndex).ThenBy(candidate => _fields.IndexOf(candidate)).ToArray();
     private void MoveFocus(int direction)
     {
