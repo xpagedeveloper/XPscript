@@ -563,11 +563,18 @@ public static class XpsMauiFormHost
             actionButtons[button.Name] = action;
             buttonOwnEnabled[button.Name] = button.OwnEnabled;
             buttonParentIds[button.Name] = button.ParentId;
-            WireComponentEvents(action, button.Name, button.HasClickHandler, button.HasDoubleClickHandler, button.HasRightClickHandler, button.HasFocusHandler, button.HasBlurHandler, button.HasKeyDownHandler, button.HasKeyUpHandler,
+            WireComponentEvents(action, button.Name, false, button.HasDoubleClickHandler, button.HasRightClickHandler, button.HasFocusHandler, button.HasBlurHandler, button.HasKeyDownHandler, button.HasKeyUpHandler,
                 request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
             action.Clicked += (_, _) =>
             {
                 var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+                if (button.HasClickHandler)
+                {
+                    var clickDispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    var clickState = clickDispatch?.Invoke(null, [request.InstanceId, "click:" + button.Name, JsonSerializer.Serialize(ReadEditorValues(request, fieldEditors))]) as string;
+                    ApplyActionState(clickState ?? string.Empty, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
+                    return;
+                }
                 var dispatch = adapter?.GetMethod("DispatchButton", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
                 var dispatchResult = dispatch?.Invoke(null, [request.InstanceId, button.Name, JsonSerializer.Serialize(ReadEditorValues(request, fieldEditors))]) as string;
                 var values = ReadEditorValues(request, fieldEditors);
@@ -2979,3 +2986,4 @@ public static class XpsMauiFormHost
 }
 """;
 }
+
