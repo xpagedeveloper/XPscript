@@ -196,6 +196,8 @@ Sub Main()
     Call form.Add(scrollRegion)
     Call scrollRegion.Add(history)
     Dim result As String
+    form.FocusNext()
+    form.FocusPrevious()
     result = form.ShowDialog()
     Print "MAUI_RESULT=" & result
     Print "MAUI_NAME=" & form.GetFieldValueString("name")

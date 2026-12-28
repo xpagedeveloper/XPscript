@@ -247,6 +247,11 @@ if (args.Contains("--maui-windows-source-only"))
             CompilerSymbolCatalog.Find("UIComponent.OnChange") is null ||
             CompilerSymbolCatalog.Find("UIRange.Value")?.ReturnType is not ("Double" or "double"))
             throw new InvalidOperationException("MAUI RangeField OnChange or double Value API contract is missing from generated bindings/catalog.");
+        var focusCalls = await AstCompiler.GenerateSourceForDestinationAsync(fixture, output, "maui-windows", allowDynamicMembers: false);
+        if (!focusCalls.Contains("form.FocusNext();", StringComparison.Ordinal) || !focusCalls.Contains("form.FocusPrevious();", StringComparison.Ordinal) ||
+            !focusCalls.Contains("public void FocusNext() { MoveFocus(1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }", StringComparison.Ordinal) ||
+            !focusCalls.Contains("public void FocusPrevious() { MoveFocus(-1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI generated focus traversal must call shared MoveFocus once, then focus its selected field directly.");
         Console.WriteLine("AST_MAUI_WINDOWS_UIFORM_TEXT_SOURCE_OK");
         Console.WriteLine("AST_UI_RIGHTCLICK_DEVICE_ROUTING_OK");
         Console.WriteLine("AST_MAUI_WEBVIEW_COMMANDS_OK");
