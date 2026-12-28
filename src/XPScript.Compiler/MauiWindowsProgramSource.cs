@@ -873,7 +873,7 @@ public static class XpsMauiFormHost
             case ColorFieldView colorField: colorField.ValueChanged += Dispatch; break;
             case FileFieldView fileField: fileField.ValueChanged += Dispatch; break;
             case RangeControlView range: range.ValueChanged += Dispatch; break;
-            case SingleChoicePicker choice when choice.Content is Picker picker: picker.SelectedIndexChanged += (_, _) => Dispatch(); break;
+            case SingleChoicePicker choice: choice.SelectionChanged += Dispatch; break;
             case ListChoiceView list: list.SelectionChanged += Dispatch; break;
             case ChoiceGroupView group: group.SelectionChanged += Dispatch; break;
         }
@@ -2311,15 +2311,33 @@ public static class XpsMauiFormHost
     {
         private readonly Picker _picker;
         private FormOption[] _options;
+        private bool _updatingSelection;
         public string SelectedValue => _picker.SelectedIndex >= 0 && _picker.SelectedIndex < _options.Length ? _options[_picker.SelectedIndex].Value : string.Empty;
-        public SingleChoicePicker(Picker picker, FormOption[] options) { _picker = picker; _options = options; Content = picker; }
-        public void SetSelectedValue(string selected) => _picker.SelectedIndex = Array.FindIndex(_options, option => option.Value.Equals(selected, StringComparison.Ordinal));
+        public SingleChoicePicker(Picker picker, FormOption[] options)
+        {
+            _picker = picker;
+            _options = options;
+            _picker.SelectedIndexChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
+            Content = picker;
+        }
+        public event Action? SelectionChanged;
+        public void SetSelectedValue(string selected)
+        {
+            _updatingSelection = true;
+            try { _picker.SelectedIndex = Array.FindIndex(_options, option => option.Value.Equals(selected, StringComparison.Ordinal)); }
+            finally { _updatingSelection = false; }
+        }
         public void SetOptions(FormOption[] options, string selected)
         {
-            _options = options;
-            _picker.Items.Clear();
-            foreach (var option in options) _picker.Items.Add(option.Text);
-            _picker.SelectedIndex = Array.FindIndex(options, option => option.Value.Equals(selected, StringComparison.Ordinal));
+            _updatingSelection = true;
+            try
+            {
+                _options = options;
+                _picker.Items.Clear();
+                foreach (var option in options) _picker.Items.Add(option.Text);
+                _picker.SelectedIndex = Array.FindIndex(options, option => option.Value.Equals(selected, StringComparison.Ordinal));
+            }
+            finally { _updatingSelection = false; }
         }
     }
 
