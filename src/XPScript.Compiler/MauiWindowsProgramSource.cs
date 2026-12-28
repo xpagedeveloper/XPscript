@@ -871,6 +871,7 @@ public static class XpsMauiFormHost
             case TimeFieldView timeField: timeField.ValueChanged += Dispatch; break;
             case DateTimePickerView dateTimePicker: dateTimePicker.ValueChanged += Dispatch; break;
             case ColorFieldView colorField: colorField.ValueChanged += Dispatch; break;
+            case FileFieldView fileField: fileField.ValueChanged += Dispatch; break;
             case RangeControlView range: range.ValueChanged += Dispatch; break;
             case SingleChoicePicker choice when choice.Content is Picker picker: picker.SelectedIndexChanged += (_, _) => Dispatch(); break;
             case ListChoiceView list: list.SelectionChanged += Dispatch; break;
@@ -1856,6 +1857,7 @@ public static class XpsMauiFormHost
         private readonly Label _error = new() { TextColor = Colors.Red, FontSize = 12, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
         private readonly Button _choose = new() { Text = "Choose file" };
         private readonly List<JsonElement> _files = [];
+        public event Action? ValueChanged;
         public object Value => _field.Multiple ? _files.ToArray() : _files.FirstOrDefault();
         public FileFieldView(FormField field)
         {
@@ -1904,6 +1906,7 @@ public static class XpsMauiFormHost
                 _name.Text = string.Join(", ", parsed.Select(item => item.GetProperty("fileName").GetString()));
                 _error.Text = string.Empty;
                 _error.IsVisible = false;
+                ValueChanged?.Invoke();
             }
             catch (Exception exception)
             {

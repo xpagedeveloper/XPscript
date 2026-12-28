@@ -1136,6 +1136,8 @@ if (args.Contains("--maui-file-accept-runtime-only"))
         "pattern.EndsWith(\"/*\", StringComparison.Ordinal)",
         "pattern.Contains('/', StringComparison.Ordinal)",
         "private static string[] PickerExtensions(string accept)",
+            "case FileFieldView fileField: fileField.ValueChanged += Dispatch; break;",
+            "ValueChanged?.Invoke();",
             "var patterns = PickerExtensions(_field.Accept);",
             "[DevicePlatform.WinUI] = patterns",
             "[\"image/jpeg\"] = [\".jpg\", \".jpeg\"]",
