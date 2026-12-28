@@ -104,4 +104,19 @@ var fileNormalizeResult = (string)Assembly.Load(fileNormalizeImage.ToArray()).Ge
 if (!fileFieldSource.Contains("SetFiles(field.Value);", StringComparison.Ordinal) || !host.Contains("if (editor is FileFieldView fileField) { fileField.SetFiles(value); return; }", StringComparison.Ordinal))
     throw new InvalidOperationException("MAUI FileField initial and reactive values do not update through SetFiles.");
 Console.WriteLine(fileNormalizeResult);
+var cameraClassStart = host.IndexOf("    private sealed class CameraPreviewFieldView", StringComparison.Ordinal);
+var cameraClassEnd = host.IndexOf("    internal static double NormalizeProgress", cameraClassStart, StringComparison.Ordinal);
+if (cameraClassStart < 0 || cameraClassEnd < 0) throw new InvalidOperationException("Production MAUI CameraPreview class was not found.");
+var cameraClass = host[cameraClassStart..cameraClassEnd];
+var setPath = ExtractMethod(cameraClass, "        public void SetPath(string value)")
+    .Replace("public void SetPath", "public void SetPath", StringComparison.Ordinal);
+var cameraProbe = CSharpSyntaxTree.ParseText("using System; public sealed class Label { public string Text { get; set; } = string.Empty; public bool IsVisible { get; set; } } public sealed class CameraProbe { public string Value { get; private set; } = \"old.png\"; private readonly Label _path = new() { Text = \"old.png\" }; private readonly Label _error = new() { Text = \"picker failed\", IsVisible = true }; " + setPath + " public static string Verify() { var probe = new CameraProbe(); probe.SetPath(\"C:\\\\Images\\\\new.png\"); if (probe.Value != \"C:\\\\Images\\\\new.png\" || probe._path.Text != probe.Value || probe._error.IsVisible || probe._error.Text.Length != 0) throw new Exception(\"MAUI CameraPreview reactive path did not update its value and label or clear stale error.\"); probe.SetPath(string.Empty); if (probe.Value.Length != 0 || probe._path.Text.Length != 0) throw new Exception(\"MAUI CameraPreview could not clear a reactive path.\"); return \"AST_MAUI_CAMERAPREVIEW_REACTIVE_PATH_RUNTIME_OK\"; } }");
+var cameraCompilation = CSharpCompilation.Create("MauiCameraPreviewPathProbe" + Guid.NewGuid().ToString("N"), [cameraProbe], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+using var cameraImage = new MemoryStream();
+var cameraEmit = cameraCompilation.Emit(cameraImage);
+if (!cameraEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, cameraEmit.Diagnostics));
+var cameraResult = (string)Assembly.Load(cameraImage.ToArray()).GetType("CameraProbe")!.GetMethod("Verify")!.Invoke(null, null)!;
+if (!host.Contains("if (editor is CameraPreviewFieldView cameraPreview) { cameraPreview.SetPath(text); return; }", StringComparison.Ordinal))
+    throw new InvalidOperationException("MAUI CameraPreview reactive values are not applied through SetPath.");
+Console.WriteLine(cameraResult);
 Console.WriteLine(result);

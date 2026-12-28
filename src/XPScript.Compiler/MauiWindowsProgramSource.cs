@@ -829,6 +829,7 @@ public static class XpsMauiFormHost
     {
         var text = value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString();
         if (editor is FileFieldView fileField) { fileField.SetFiles(value); return; }
+        if (editor is CameraPreviewFieldView cameraPreview) { cameraPreview.SetPath(text); return; }
         switch (editor)
         {
             case Entry entry: entry.Text = text; break;
@@ -2064,6 +2065,13 @@ public static class XpsMauiFormHost
         private readonly Label _path = new() { VerticalTextAlignment = TextAlignment.Center };
         private readonly Label _error = new() { TextColor = Colors.Red, FontSize = 12, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
         public string Value { get; private set; }
+        public void SetPath(string value)
+        {
+            Value = value ?? string.Empty;
+            _path.Text = Value;
+            _error.Text = string.Empty;
+            _error.IsVisible = false;
+        }
         public CameraPreviewFieldView(FormField field, string instanceId)
         {
             _field = field;
@@ -2094,10 +2102,7 @@ public static class XpsMauiFormHost
                 if (picked is null) return;
                 if (!new[] { ".png", ".jpg", ".jpeg", ".webp" }.Any(extension => picked.FileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException("Selected file is not a supported image.");
-                Value = picked.FullPath;
-                _path.Text = Value;
-                _error.Text = string.Empty;
-                _error.IsVisible = false;
+                SetPath(picked.FullPath);
                 var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
                 adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
                     ?.Invoke(null, [_instanceId, "change:" + _field.Name, JsonSerializer.Serialize(Value)]);
