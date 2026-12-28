@@ -20,6 +20,7 @@ Sub Main()
     Dim meetingDate As New UIDate("meetingDate")
     Dim startTime As New UITime("startTime")
     Dim startsAt As New UIDateTime("startsAt")
+    Dim week As New UIWeek("week")
     Dim priority As New UIComboBox("priority")
     Dim tags As New UIMultiListBox("tags")
     Dim delivery As New UIRadioButton("delivery")
@@ -91,6 +92,8 @@ Sub Main()
     Call startTime.SetTimeRange(CDate("2026-01-01T09:00:00"), CDate("2026-01-01T17:00:00"))
     startsAt.Label = "Starts at"
     Call startsAt.SetDateTimeRange(CDate("2026-01-01T08:30:00"), CDate("2026-12-31T17:30:00"))
+    week.Label = "Week"
+    week.OnChange = WeekChanged
     priority.Label = "Priority"
     tags.Label = "Tags"
     delivery.Label = "Delivery"
@@ -167,6 +170,7 @@ Sub Main()
     Call form.Add(meetingDate)
     Call form.Add(startTime)
     Call form.Add(startsAt)
+    Call form.Add(week)
     Call form.Add(priority)
     Call form.Add(tags)
     Call form.Add(delivery)
@@ -223,6 +227,10 @@ End Sub
 
 Sub RatingChanged(evt As UIEventObject)
     Print "MAUI_RATING=" & CStr(evt.EventValue)
+End Sub
+
+Sub WeekChanged(evt As UIEventObject)
+    Print "MAUI_WEEK=" & CStr(evt.EventValue)
 End Sub
 
 Function FindCustomers(query As String) As XPJsonArray

@@ -38,6 +38,12 @@ if (args.Contains("--maui-windows-source-only"))
             "\"TextArea\" => new Editor { Text = FieldText(field)",
             "AutoSize = EditorAutoSizeOption.TextChanges",
             "\"Select\" => CreateSingleChoice(field)",
+            "\"WeekField\" => new WeekFieldView(field)",
+            "case WeekFieldView weekField: weekField.SetValue(text); break;",
+            "WeekFieldView weekField => weekField.Value",
+            "case WeekFieldView weekField: weekField.ValueChanged += Dispatch; break;",
+            "if (editor is WeekFieldView weekField) weekField.SetEnabled(enabled);",
+            "if (editor is WeekFieldView weekField) weekField.SetReadOnly(readOnly.GetBoolean());",
             "\"ListView\" => new ListViewControl(field, request.InstanceId)",
             "var listLayout = new Grid { RowSpacing = 0 };",
             "var header = new Grid { ColumnSpacing = 8, BackgroundColor = Colors.LightGray, Padding = new Thickness(6) };",
@@ -252,6 +258,29 @@ if (args.Contains("--maui-windows-source-only"))
             !focusCalls.Contains("public void FocusNext() { MoveFocus(1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }", StringComparison.Ordinal) ||
             !focusCalls.Contains("public void FocusPrevious() { MoveFocus(-1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }", StringComparison.Ordinal))
             throw new InvalidOperationException("MAUI generated focus traversal must call shared MoveFocus once, then focus its selected field directly.");
+        if (!fixtureSource.Contains("Dim week As New UIWeek(\"week\")", StringComparison.Ordinal) || !fixtureSource.Contains("week.OnChange = WeekChanged", StringComparison.Ordinal) || !captured.Contains("WeekChanged", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI WeekField must be present in the executable fixture with its OnChange handler.");
+        var weekClassStart = hostSource.IndexOf("    private sealed class WeekFieldView", StringComparison.Ordinal);
+        var weekClassEnd = hostSource.IndexOf("\n    private sealed record FormRequest", weekClassStart, StringComparison.Ordinal);
+        if (weekClassStart < 0 || weekClassEnd < 0) throw new InvalidOperationException("Production MAUI WeekFieldView was not found.");
+        var weekClass = hostSource[weekClassStart..weekClassEnd].Replace("private sealed class WeekFieldView", "public sealed class WeekFieldView", StringComparison.Ordinal);
+        var weekProbeSource = "using System; using System.Linq; using System.Collections.Generic; using System.Globalization; " +
+            "public class View { public bool IsEnabled { get; set; } public bool IsReadOnly { get; set; } } public class HorizontalStackLayout : View { public double Spacing { get; set; } public List<View> Children { get; } = new(); } " +
+            "public class Entry : View { private string? _text; public Keyboard Keyboard { get; set; } = new(); public int MaxLength { get; set; } public double WidthRequest { get; set; } public string? Placeholder { get; set; } public string? Text { get => _text; set { if (_text == value) return; var old = _text; _text = value; TextChanged?.Invoke(this, new TextChangedEventArgs(old, value)); } } public event EventHandler<TextChangedEventArgs>? TextChanged; } " +
+            "public sealed class TextChangedEventArgs(string? oldTextValue, string? newTextValue) : EventArgs { public string? OldTextValue { get; } = oldTextValue; public string? NewTextValue { get; } = newTextValue; } public sealed class Keyboard { public static Keyboard Numeric { get; } = new(); } " +
+            "public class Label : View { public string? Text { get; set; } public TextAlignment VerticalTextAlignment { get; set; } } public enum TextAlignment { Center } public sealed record FormField(bool Enabled, bool ReadOnly, string Value); " +
+            "public static class Probe { private static string FieldText(FormField field) => field.Value; " + weekClass + " public static string[] Verify() { var readOnlyView = new WeekFieldView(new FormField(true, true, \"2024-W09\")); var readOnlyApplied = readOnlyView.Children.OfType<Entry>().All(entry => !entry.IsEnabled && entry.IsReadOnly); readOnlyView.SetEnabled(false); var disabledApplied = readOnlyView.Children.OfType<Entry>().All(entry => !entry.IsEnabled); readOnlyView.SetEnabled(true); var readOnlyRestored = readOnlyView.Children.OfType<Entry>().All(entry => !entry.IsEnabled && entry.IsReadOnly); var view = new WeekFieldView(new FormField(true, false, \"2024-W01\")); var events = 0; view.ValueChanged += () => events++; view.SetValue(\"2020-W53\"); var maxWeek = view.Value; view.SetValue(\"2021-W53\"); var invalidPreserved = view.Value; view.SetValue(\"2024-W09\"); var restored = view.Value; var quiet = events == 0; view.Children.OfType<Entry>().Last().Text = \"10\"; var changed = view.Value; var callback = events; return new[] { maxWeek, invalidPreserved, restored, quiet ? \"quiet\" : \"noisy\", changed, callback.ToString(CultureInfo.InvariantCulture), System.Globalization.ISOWeek.GetWeeksInYear(2021).ToString(CultureInfo.InvariantCulture), readOnlyApplied ? \"readonly\" : \"editable\", disabledApplied ? \"disabled\" : \"enabled\", readOnlyRestored ? \"restored\" : \"lost\" }; } }";
+        var weekSyntax = CSharpSyntaxTree.ParseText(weekProbeSource);
+        var weekReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+        var weekCompilation = CSharpCompilation.Create("MauiWeekFieldProbe" + Guid.NewGuid().ToString("N"), [weekSyntax], weekReferences,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        using var weekImage = new MemoryStream();
+        var weekEmit = weekCompilation.Emit(weekImage);
+        if (!weekEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, weekEmit.Diagnostics));
+        var weekValues = (string[])Assembly.Load(weekImage.ToArray()).GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
+        if (!weekValues.SequenceEqual(["2020-W53", "2020-W53", "2024-W09", "quiet", "2024-W10", "1", "52", "readonly", "disabled", "restored"]))
+            throw new InvalidOperationException("MAUI WeekField ISO parsing, normalization, or callbacks failed: " + string.Join("|", weekValues));
+        Console.WriteLine("AST_MAUI_WEEKFIELD_ISO_RUNTIME_OK");
         Console.WriteLine("AST_MAUI_WINDOWS_UIFORM_TEXT_SOURCE_OK");
         Console.WriteLine("AST_UI_RIGHTCLICK_DEVICE_ROUTING_OK");
         Console.WriteLine("AST_MAUI_WEBVIEW_COMMANDS_OK");

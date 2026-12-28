@@ -429,6 +429,7 @@ public static class XpsMauiFormHost
                 "TimeField" => new TimeFieldView(field),
                 "DateTimeField" => new DateTimePickerView(field),
                 "MonthField" => CreateMonthPicker(field),
+                "WeekField" => new WeekFieldView(field),
                 "ColorField" => CreateColorField(field),
                 "FileField" => new FileFieldView(field),
                 "CameraPreview" => new CameraPreviewFieldView(field, request.InstanceId),
@@ -708,6 +709,7 @@ public static class XpsMauiFormHost
                     if (editor is Entry entry) entry.IsReadOnly = readOnly.GetBoolean();
                     if (editor is Editor textArea) textArea.IsReadOnly = readOnly.GetBoolean();
                     if (editor is MonthFieldView monthField) monthField.SetReadOnly(readOnly.GetBoolean());
+                    if (editor is WeekFieldView weekField) weekField.SetReadOnly(readOnly.GetBoolean());
                 }
                 if (field.TryGetProperty("value", out var value)) ApplyFieldValue(editor, definition, value);
                 if (field.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array) ApplySelectedValues(editor, values);
@@ -776,6 +778,7 @@ public static class XpsMauiFormHost
             case TimeFieldView timeField when TimeSpan.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var time): timeField.SetValue(time); break;
             case DateTimePickerView dateTimePicker when DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var dateTime): dateTimePicker.SetValue(dateTime); break;
             case MonthFieldView monthField: monthField.Value = text; break;
+            case WeekFieldView weekField: weekField.SetValue(text); break;
             case RangeControlView range when double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number): range.SetValue(number); break;
             case ColorFieldView color: color.Value = text; break;
         }
@@ -813,6 +816,7 @@ public static class XpsMauiFormHost
             var enabled = state.FieldOwnEnabled.GetValueOrDefault(name, true) && IsParentEnabled(state.FieldParentIds.GetValueOrDefault(name, string.Empty));
             editor.IsEnabled = enabled;
             if (editor is MonthFieldView monthField) monthField.SetEnabled(enabled);
+            if (editor is WeekFieldView weekField) weekField.SetEnabled(enabled);
             if (editor is MauiCarouselView carousel) carousel.SetEnabled(enabled);
         }
         foreach (var (name, container) in state.FieldContainers)
@@ -863,6 +867,7 @@ public static class XpsMauiFormHost
             case Switch toggle: toggle.Toggled += (_, _) => Dispatch(); break;
             case DatePicker datePicker: datePicker.DateSelected += (_, _) => Dispatch(); break;
             case MonthFieldView monthField: monthField.ValueChanged += Dispatch; break;
+            case WeekFieldView weekField: weekField.ValueChanged += Dispatch; break;
             case TimeFieldView timeField: timeField.ValueChanged += Dispatch; break;
             case DateTimePickerView dateTimePicker: dateTimePicker.ValueChanged += Dispatch; break;
             case ColorFieldView colorField: colorField.ValueChanged += Dispatch; break;
@@ -1181,6 +1186,7 @@ public static class XpsMauiFormHost
         DatePicker datePicker => (datePicker.Date ?? DateTime.Today).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
         TimeFieldView timeField => timeField.Value.ToString("hh\\:mm\\:ss", System.Globalization.CultureInfo.InvariantCulture),
         DateTimePickerView dateTimePicker => dateTimePicker.Value.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+        WeekFieldView weekField => weekField.Value,
         MonthFieldView monthField => monthField.Value,
         SingleChoicePicker choicePicker => choicePicker.SelectedValue,
         ChoiceGroupView choiceGroup when field.MultiSelect || field.Type == "CheckBoxGroup" => choiceGroup.SelectedValues,
@@ -2672,6 +2678,78 @@ public static class XpsMauiFormHost
             if (minimum is not null && value < minimum.Value) return minimum.Value;
             if (maximum is not null && value > maximum.Value) return maximum.Value;
             return value;
+        }
+    }
+
+    private sealed class WeekFieldView : HorizontalStackLayout
+    {
+        private readonly Entry _year = new() { Keyboard = Keyboard.Numeric, MaxLength = 4, WidthRequest = 88 };
+        private readonly Entry _week = new() { Keyboard = Keyboard.Numeric, MaxLength = 2, WidthRequest = 64 };
+        private bool _restoring;
+        private bool _enabled;
+        private bool _readOnly;
+        public event Action? ValueChanged;
+        public string Value => TryParse(_year.Text, _week.Text, out var year, out var week)
+            ? $"{year:0000}-W{week:00}"
+            : string.Empty;
+        public WeekFieldView(FormField field)
+        {
+            Spacing = 8;
+            _year.Placeholder = "Year";
+            _week.Placeholder = "Week";
+            _enabled = field.Enabled;
+            _readOnly = field.ReadOnly;
+            Children.Add(_year);
+            Children.Add(new Label { Text = "-W", VerticalTextAlignment = TextAlignment.Center });
+            Children.Add(_week);
+            _year.TextChanged += (_, _) => Changed();
+            _week.TextChanged += (_, _) => Changed();
+            ApplyEnabled();
+            var today = DateTime.Today;
+            _year.Text = System.Globalization.ISOWeek.GetYear(today).ToString("0000", System.Globalization.CultureInfo.InvariantCulture);
+            _week.Text = System.Globalization.ISOWeek.GetWeekOfYear(today).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+            SetValue(FieldText(field));
+        }
+        public void SetEnabled(bool enabled)
+        {
+            _enabled = enabled;
+            ApplyEnabled();
+        }
+        public void SetReadOnly(bool readOnly)
+        {
+            _readOnly = readOnly;
+            ApplyEnabled();
+        }
+        private void ApplyEnabled()
+        {
+            _year.IsEnabled = _week.IsEnabled = _enabled && !_readOnly;
+            _year.IsReadOnly = _week.IsReadOnly = _readOnly;
+        }
+        public void SetValue(string value)
+        {
+            var parts = value.Split('-');
+            var weekText = parts.Length == 2 ? parts[1] : string.Empty;
+            if (parts.Length == 2 && weekText.StartsWith("W", StringComparison.OrdinalIgnoreCase)) weekText = weekText[1..];
+            if (!TryParse(parts.ElementAtOrDefault(0), weekText, out var year, out var week)) return;
+            try
+            {
+                _restoring = true;
+                _year.Text = year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture);
+                _week.Text = week.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            finally { _restoring = false; }
+        }
+        private void Changed()
+        {
+            if (!_restoring && Value.Length > 0) ValueChanged?.Invoke();
+        }
+        private static bool TryParse(string? yearText, string? weekText, out int year, out int week)
+        {
+            year = week = 0;
+            return int.TryParse(yearText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out year) &&
+                year is >= 1 and <= 9999 &&
+                int.TryParse(weekText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out week) &&
+                week >= 1 && week <= System.Globalization.ISOWeek.GetWeeksInYear(year);
         }
     }
 
