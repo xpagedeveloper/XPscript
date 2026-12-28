@@ -542,6 +542,53 @@ if (args.Contains("--maui-webview-readiness-runtime-only"))
     return;
 }
 
+if (args.Contains("--maui-webview-settings-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI WebView settings check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    var hostStart = hostSource.IndexOf("    private sealed class MauiWebViewControl", StringComparison.Ordinal);
+    var hostEnd = hostSource.IndexOf("\n    private sealed class MauiMediaControl", hostStart, StringComparison.Ordinal);
+    if (hostStart < 0 || hostEnd < 0) throw new InvalidOperationException("Production MAUI WebView control was not found.");
+    var classSource = hostSource[hostStart..hostEnd];
+    var commandStart = classSource.IndexOf("        public string Command(string command, string? argument)", StringComparison.Ordinal);
+    var commandOpen = commandStart < 0 ? -1 : classSource.IndexOf('{', commandStart);
+    var depth = 0;
+    var commandEnd = commandOpen;
+    for (; commandEnd >= 0 && commandEnd < classSource.Length; commandEnd++)
+    {
+        if (classSource[commandEnd] == '{') depth++;
+        else if (classSource[commandEnd] == '}' && --depth == 0) { commandEnd++; break; }
+    }
+    if (commandStart < 0 || depth != 0) throw new InvalidOperationException("Production MAUI WebView command switch was not found or did not close.");
+    var command = classSource[commandStart..commandEnd];
+    var settingsCases = new[] { "case \"useragent:get\":", "case \"useragent:set\":", "case \"background:get\":", "case \"background:set\":" }
+        .Select(marker =>
+        {
+            var start = command.IndexOf(marker, StringComparison.Ordinal);
+            var nextCase = command.IndexOf("\n                case ", start + marker.Length, StringComparison.Ordinal);
+            var defaultCase = command.IndexOf("\n                default:", start + marker.Length, StringComparison.Ordinal);
+            var end = nextCase < 0 ? defaultCase : defaultCase < 0 ? nextCase : Math.Min(nextCase, defaultCase);
+            if (start < 0 || end < 0) throw new InvalidOperationException("MAUI WebView settings switch arm missing: " + marker);
+            return command[start..end].Trim();
+        }).ToArray();
+    var probeSource = "using System; public sealed class Probe { private string _userAgent=\"initial-agent\"; private string _background=\"#FFFFFF\"; private string BackgroundColor=\"#FFFFFF\"; private static class Color { public static bool TryParse(string value,out string parsed){ parsed=value; return value.StartsWith(\"#\",StringComparison.Ordinal) && value.Length is 7 or 9; } } private void ApplyUserAgent(){} public string Command(string command,string? argument){ switch(command){ " +
+        string.Join(" ", settingsCases) + " default: return \"unsupported\"; } } public string[] Verify(){ var initialAgent=Command(\"useragent:get\",null); var setAgent=Command(\"useragent:set\",\"agent-test\"); var clearedAgent=Command(\"useragent:set\",null); var initialBackground=Command(\"background:get\",null); var setBackground=Command(\"background:set\",\"#123456\"); var appliedBackground=BackgroundColor; var invalidBackground=Command(\"background:set\",\"not-a-color\"); var keptBackground=BackgroundColor; var clearedBackground=Command(\"background:set\",null); return new[]{initialAgent,setAgent,clearedAgent,initialBackground,setBackground,appliedBackground,invalidBackground,keptBackground,clearedBackground,Command(\"background:get\",null)}; } }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var settingsReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var settingsCompilation = CSharpCompilation.Create("MauiWebViewSettingsProbe" + Guid.NewGuid().ToString("N"), [syntax], settingsReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var settingsEmit = settingsCompilation.Emit(image);
+    if (!settingsEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, settingsEmit.Diagnostics) + Environment.NewLine + probeSource);
+    var probeType = Assembly.Load(image.ToArray()).GetType("Probe")!;
+    var values = (string[])probeType.GetMethod("Verify")!.Invoke(Activator.CreateInstance(probeType), null)!;
+    if (!values.SequenceEqual(["initial-agent", "agent-test", "", "#FFFFFF", "#123456", "#123456", "not-a-color", "#123456", "", ""]))
+        throw new InvalidOperationException("MAUI WebView settings commands changed semantics: " + string.Join("|", values));
+    Console.WriteLine("AST_MAUI_WEBVIEW_SETTINGS_RUNTIME_OK");
+    return;
+}
+
 if (args.Contains("--maui-media-source-runtime-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
