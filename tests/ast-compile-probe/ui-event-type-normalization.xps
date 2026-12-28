@@ -2,6 +2,7 @@ Public CurrentForm As Variant
 Public ChoiceEventType As String
 Public ButtonEventType As String
 Public KeyEventType As String
+Public KeyEventId As String
 Public KeyEventKey As String
 Public KeyEventCode As String
 Public KeyEventAlt As String
@@ -51,6 +52,7 @@ End Sub
 
 Sub KeyPressed(evt As UIEventObject)
     KeyEventType = evt.EventType
+    KeyEventId = evt.EventId
     KeyEventKey = evt.EventValue.Get("key")
     KeyEventCode = evt.EventValue.Get("code")
     KeyEventAlt = CStr(evt.EventValue.Get("altKey"))

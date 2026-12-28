@@ -1924,7 +1924,7 @@ if (args.Contains("--ui-event-dispatch-only"))
     if (Convert.ToInt32(eventProgram.GetField("NoArgEventCount", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)) != 1)
         throw new InvalidOperationException("Parameterless UI event handler was not invoked exactly once.");
     if (Value("ChoiceEventType") != "onchange" || Value("ButtonEventType") != "onclick" ||
-        Value("KeyEventType") != "onkeydown" || Value("KeyEventKey") != "k" ||
+        Value("KeyEventType") != "onkeydown" || Value("KeyEventId") != "button" || Value("KeyEventKey") != "k" ||
         Value("KeyEventCode") != "KeyK" || Value("KeyEventAlt") != "True" || Value("KeyEventCtrl") != "True" ||
         Value("KeyEventShift") != "False" || Value("KeyEventMeta") != "False" || Value("ListEventType") != "onclick" || Value("ListEventId") != "list" || Value("MediaEventType") != "onerror")
         throw new InvalidOperationException("UI component event normalization mismatch: " + string.Join("|", new[] { "ChoiceEventType", "ButtonEventType", "KeyEventType", "KeyEventKey", "KeyEventCode", "ListEventType", "ListEventId", "MediaEventType" }.Select(Value)));
