@@ -93,4 +93,15 @@ var catchPosition = chooseFiles.IndexOf("catch (Exception exception)", StringCom
 if (updatePosition < 0 || dispatchPosition <= updatePosition || cancelPosition < 0 || cancelPosition > updatePosition || catchPosition <= dispatchPosition)
     throw new InvalidOperationException("MAUI FileField must dispatch once after storing a successful selection while cancellation and rejected selection remain callback-free.");
 Console.WriteLine("AST_MAUI_FILEFIELD_CHANGE_DISPATCH_RUNTIME_OK");
+var normalizeFiles = ExtractMethod(host, "        private static JsonElement[] NormalizeFiles(JsonElement value, bool multiple)")
+    .Replace("private static JsonElement[] NormalizeFiles", "public static JsonElement[] NormalizeFiles", StringComparison.Ordinal);
+var fileNormalizeProbe = CSharpSyntaxTree.ParseText("using System; using System.Linq; using System.Text.Json; public static class FileNormalizeProbe { " + normalizeFiles + " public static string Verify() { using var document = JsonDocument.Parse(\"[{\\\"fileName\\\":\\\"one.txt\\\"},{\\\"fileName\\\":\\\"two.txt\\\"}]\"); var values = document.RootElement; var single = NormalizeFiles(values, false); var many = NormalizeFiles(values, true); using var emptyDocument = JsonDocument.Parse(\"null\"); var empty = NormalizeFiles(emptyDocument.RootElement, true); if (single.Length != 1 || single[0].GetProperty(\"fileName\").GetString() != \"one.txt\" || many.Length != 2 || empty.Length != 0) throw new Exception(\"MAUI FileField did not normalize single, multiple and empty values correctly.\"); return \"AST_MAUI_FILEFIELD_REACTIVE_VALUES_RUNTIME_OK\"; } }");
+var fileNormalizeCompilation = CSharpCompilation.Create("MauiFileFieldNormalizeProbe" + Guid.NewGuid().ToString("N"), [fileNormalizeProbe], references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+using var fileNormalizeImage = new MemoryStream();
+var fileNormalizeEmit = fileNormalizeCompilation.Emit(fileNormalizeImage);
+if (!fileNormalizeEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, fileNormalizeEmit.Diagnostics));
+var fileNormalizeResult = (string)Assembly.Load(fileNormalizeImage.ToArray()).GetType("FileNormalizeProbe")!.GetMethod("Verify")!.Invoke(null, null)!;
+if (!fileFieldSource.Contains("SetFiles(field.Value);", StringComparison.Ordinal) || !host.Contains("if (editor is FileFieldView fileField) { fileField.SetFiles(value); return; }", StringComparison.Ordinal))
+    throw new InvalidOperationException("MAUI FileField initial and reactive values do not update through SetFiles.");
+Console.WriteLine(fileNormalizeResult);
 Console.WriteLine(result);

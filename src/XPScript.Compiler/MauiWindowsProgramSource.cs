@@ -828,6 +828,7 @@ public static class XpsMauiFormHost
     private static void ApplyFieldValue(View editor, FormField field, JsonElement value)
     {
         var text = value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString();
+        if (editor is FileFieldView fileField) { fileField.SetFiles(value); return; }
         switch (editor)
         {
             case Entry entry: entry.Text = text; break;
@@ -1931,10 +1932,30 @@ public static class XpsMauiFormHost
         private readonly List<JsonElement> _files = [];
         public event Action? ValueChanged;
         public object Value => _field.Multiple ? _files.ToArray() : _files.Count == 0 ? string.Empty : _files[0];
+        public void SetFiles(JsonElement value)
+        {
+            var files = NormalizeFiles(value, _field.Multiple);
+            _files.Clear();
+            _files.AddRange(files);
+            _name.Text = string.Join(", ", _files.Select(item => item.TryGetProperty("fileName", out var fileName) ? fileName.GetString() ?? string.Empty : string.Empty));
+            _error.Text = string.Empty;
+            _error.IsVisible = false;
+        }
+        private static JsonElement[] NormalizeFiles(JsonElement value, bool multiple)
+        {
+            var files = value.ValueKind switch
+            {
+                JsonValueKind.Array => value.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object).ToArray(),
+                JsonValueKind.Object => new[] { value },
+                _ => Array.Empty<JsonElement>()
+            };
+            return !multiple && files.Length > 1 ? [files[0]] : files;
+        }
         public FileFieldView(FormField field)
         {
             _field = field;
             Spacing = 6;
+            SetFiles(field.Value);
             _choose.IsEnabled = field.Enabled && !field.ReadOnly;
             _choose.Clicked += async (_, _) => await ChooseFilesAsync();
             Children.Add(_choose);
