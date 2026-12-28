@@ -2177,10 +2177,13 @@ public static class XpsMauiFormHost
                 }
                 if (_field.HasDoubleClickHandler)
                 {
+                    Microsoft.UI.Xaml.UIElement? attachedNativeRow = null;
                     void AttachDoubleTap()
                     {
                         if (row.Handler?.PlatformView is Microsoft.UI.Xaml.UIElement nativeRow)
                         {
+                            if (ReferenceEquals(attachedNativeRow, nativeRow)) return;
+                            attachedNativeRow = nativeRow;
                             nativeRow.AddHandler(Microsoft.UI.Xaml.UIElement.DoubleTappedEvent,
                                 new Microsoft.UI.Xaml.Input.DoubleTappedEventHandler((_, _) =>
                                 {
@@ -2193,10 +2196,13 @@ public static class XpsMauiFormHost
                 }
                 if (_field.HasRightClickHandler)
                 {
+                    Microsoft.UI.Xaml.UIElement? attachedNativeRow = null;
                     void AttachRightClick()
                     {
                         if (row.Handler?.PlatformView is Microsoft.UI.Xaml.UIElement nativeRow)
                         {
+                            if (ReferenceEquals(attachedNativeRow, nativeRow)) return;
+                            attachedNativeRow = nativeRow;
                             nativeRow.AddHandler(Microsoft.UI.Xaml.UIElement.PointerReleasedEvent,
                                 new Microsoft.UI.Xaml.Input.PointerEventHandler((_, args) =>
                                 {

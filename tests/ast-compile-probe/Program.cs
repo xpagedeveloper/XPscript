@@ -1002,6 +1002,8 @@ if (args.Contains("--maui-listview-rightclick-runtime-only"))
         "else _collection.SelectedItem = _rows[clickedIndex];"
     })
         if (!hostSource.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI ListView row right-click routing contract is missing: " + contract);
+    if (hostSource.Split("if (ReferenceEquals(attachedNativeRow, nativeRow)) return;", StringSplitOptions.None).Length - 1 != 2)
+        throw new InvalidOperationException("MAUI ListView native double-click and right-click handlers must attach once per native row element.");
 
     var methodStart = hostSource.IndexOf("        public void SetRows(JsonElement rows)", StringComparison.Ordinal);
     var methodEnd = hostSource.IndexOf("        private void Dispatch(string kind", methodStart, StringComparison.Ordinal);
