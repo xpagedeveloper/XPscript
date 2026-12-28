@@ -1324,6 +1324,7 @@ public static class XpsMauiFormHost
         WeekFieldView weekField => weekField.Value,
         MonthFieldView monthField => monthField.Value,
         SingleChoicePicker choicePicker => choicePicker.SelectedValue,
+        SearchChoiceView searchChoice => searchChoice.SelectedValue,
         ChoiceGroupView choiceGroup when field.MultiSelect || field.Type == "CheckBoxGroup" => choiceGroup.SelectedValues,
         ChoiceGroupView choiceGroup => choiceGroup.SelectedValue,
         ListChoiceView listChoice when field.MultiSelect => listChoice.SelectedValues,
