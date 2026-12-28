@@ -2362,7 +2362,7 @@ public static class XpsMauiFormHost
             if (_filterEnabled == value) return;
             _filterEnabled = value;
             _filter.IsVisible = value;
-            if (!value) _filterText = string.Empty;
+            if (!value) _filter.Text = _filterText = string.Empty;
             RefreshRows();
         }
         private void RefreshRows()
@@ -2375,9 +2375,11 @@ public static class XpsMauiFormHost
             {
                 var columnIndex = Array.FindIndex(_field.ListColumns, column => column.Value.Equals(_sortColumn, StringComparison.OrdinalIgnoreCase));
                 if (columnIndex >= 0)
-                    rows = _sortAscending
-                        ? rows.OrderBy(row => row.Cells[columnIndex], StringComparer.CurrentCultureIgnoreCase)
-                        : rows.OrderByDescending(row => row.Cells[columnIndex], StringComparer.CurrentCultureIgnoreCase);
+                    rows = rows.Select((row, order) => (row, order))
+                        .OrderBy(item => item.row.Cells[columnIndex], Comparer<string>.Create((left, right) =>
+                            _sortAscending ? CompareValues(left, right) : CompareValues(right, left)))
+                        .ThenBy(item => item.order)
+                        .Select(item => item.row);
             }
             _displayRows = rows.ToArray();
             _restoringSelection = true;
@@ -2389,6 +2391,18 @@ public static class XpsMauiFormHost
                     if (_displayRows.Contains(row)) _collection.SelectedItems.Add(row);
             }
             finally { _restoringSelection = false; }
+        }
+        private static int CompareValues(string left, string right)
+        {
+            if (decimal.TryParse(left, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var leftNumber) &&
+                decimal.TryParse(right, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var rightNumber))
+                return leftNumber.CompareTo(rightNumber);
+            if (bool.TryParse(left, out var leftBoolean) && bool.TryParse(right, out var rightBoolean))
+                return leftBoolean.CompareTo(rightBoolean);
+            if (DateTime.TryParse(left, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var leftDate) &&
+                DateTime.TryParse(right, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var rightDate))
+                return leftDate.CompareTo(rightDate);
+            return StringComparer.CurrentCultureIgnoreCase.Compare(left, right);
         }
         private MauiListRow[] ParseRows(IEnumerable<string> jsonRows)
             => jsonRows.Select(json =>
