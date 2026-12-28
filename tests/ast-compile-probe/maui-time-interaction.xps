@@ -1,0 +1,17 @@
+Sub Main()
+    Dim form As New UIForm("MAUI Time check")
+    Dim start As New UITime("start")
+    Dim result As String
+    start.Label = "Start time"
+    start.OnChange = StartChanged
+    Call form.Add(start)
+    start.SelectedValue = CDate("2026-06-15T09:00:00")
+    start.SetTimeRange(CDate("2026-06-15T08:00:00"), CDate("2026-06-15T18:00:00"))
+    result = form.ShowDialog()
+    Print "MAUI_TIME_RESULT=" & result
+    Print "MAUI_TIME_VALUE=" & form.GetFieldValueString("start")
+End Sub
+
+Sub StartChanged(evt As UIEventObject)
+    Print "MAUI_TIME_CHANGE=" & CStr(evt.EventValue)
+End Sub

@@ -1,0 +1,15 @@
+Sub Main()
+    Dim form As New UIForm("MAUI Text check")
+    Dim name As New UIText("name")
+    Dim result As String
+    name.Label = "Name"
+    name.OnChange = NameChanged
+    Call form.Add(name)
+    result = form.ShowDialog()
+    Print "MAUI_TEXT_RESULT=" & result
+    Print "MAUI_TEXT_VALUE=" & form.GetFieldValueString("name")
+End Sub
+
+Sub NameChanged(evt As UIEventObject)
+    Print "MAUI_TEXT_CHANGE=" & CStr(evt.EventValue)
+End Sub

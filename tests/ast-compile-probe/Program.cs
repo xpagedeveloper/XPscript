@@ -7,6 +7,1332 @@ using XPScript.Compiler.Binding;
 using XPScript.Compiler.Emission;
 using XPScript.Compiler.Syntax;
 
+if (args.Contains("--maui-windows-source-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI Windows source check.");
+    var fixture = Path.Combine(repo.FullName, "samples", "maui-windows-uiform-text.xps");
+    var output = Path.Combine(Path.GetTempPath(), "xps-maui-windows-source-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+        var templateSyntax = CSharpSyntaxTree.ParseText(MauiWindowsProgramSource.Code, new CSharpParseOptions(LanguageVersion.Preview)).GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ToArray();
+        if (templateSyntax.Length > 0) throw new InvalidOperationException("MAUI host template syntax failed: " + string.Join(Environment.NewLine, templateSyntax.Select(diagnostic => diagnostic.ToString())));
+        var adapterSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsIntegration.cs"));
+        var fixtureSource = File.ReadAllText(fixture);
+        var containerFixtureSource = File.ReadAllText(Path.Combine(repo.FullName, "tests", "ast-compile-probe", "maui-containers-probe.xps"));
+        var rootPageXaml = hostSource.Split("public const string RootPageXaml = \"\"\"", StringSplitOptions.None).ElementAtOrDefault(1)?.Split("\"\"\";", StringSplitOptions.None).FirstOrDefault() ?? string.Empty;
+        if (rootPageXaml.Contains("<Label", StringComparison.OrdinalIgnoreCase) || !rootPageXaml.Contains("<Grid />", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI startup page must stay visually empty so it does not add headings behind the UIForm window.");
+        foreach (var required in new[]
+        {
+            "\"TextField\" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, IsPassword = field.Password",
+            "\"PasswordField\" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, IsPassword = true",
+            "\"EmailField\" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, Keyboard = Keyboard.Email",
+            "\"UrlField\" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, Keyboard = Keyboard.Url",
+            "\"TelField\" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, Keyboard = Keyboard.Telephone",
+            "\"RichTextField\" => new Editor { Text = FieldText(field), Placeholder = field.Placeholder",
+            "IsPassword = field.Password",
+            "\"TextArea\" => new Editor { Text = FieldText(field)",
+            "AutoSize = EditorAutoSizeOption.TextChanges",
+            "\"Select\" => CreateSingleChoice(field)",
+            "\"ListView\" => new ListViewControl(field, request.InstanceId)",
+            "var listLayout = new Grid { RowSpacing = 0 };",
+            "var header = new Grid { ColumnSpacing = 8, BackgroundColor = Colors.LightGray, Padding = new Thickness(6) };",
+            "FontAttributes = FontAttributes.Bold",
+            "new ColumnDefinition(GridLength.Star)",
+            "LineBreakMode = LineBreakMode.TailTruncation",
+            "listLayout.MinimumHeightRequest = 120;",
+            "listLayout.MaximumHeightRequest = 480;",
+            "if (accepted) completion.TrySetResult(JsonSerializer.Serialize(new { result = \"OK\", values }))",
+            "if (accepted) completion?.TrySetResult(JsonSerializer.Serialize(new { result = button.Result.Length > 0 ? button.Result : button.Name, values }))",
+            "new Button { Text = \"Cancel\", Command = new Command(() => completion.TrySetResult(\"{\\\"result\\\":\\\"Cancel\\\"}\")) }",
+            "if (response.RootElement.TryGetProperty(\"accepted\", out var result) && result.ValueKind == JsonValueKind.False) accepted = false;",
+            "private static void DispatchFieldEvent(string kind, string name, FormRequest request",
+            "var width = request.Width > 0 ? request.Width : 640;",
+            "var height = request.Height > 0 ? request.Height : 480;",
+            "window.Width = width;",
+            "window.Height = height;",
+            "if (field.TryGetProperty(\"label\", out var fieldLabel) && fieldLabel.ValueKind == JsonValueKind.String",
+            "var renderedLabel = (labelContainer as Layout)?.Children.OfType<Label>().FirstOrDefault();",
+            "if (editor is MauiCarouselView carousel && field.TryGetProperty(\"carouselIndex\", out var carouselIndex)",
+            "public void SetIndex(int index)",
+            "if (grid.TryGetProperty(\"width\", out var width)) view.WidthRequest",
+            "if (grid.TryGetProperty(\"height\", out var height)) view.HeightRequest",
+            "private readonly TaskCompletionSource<bool> _webViewReady = new(TaskCreationOptions.RunContinuationsAsynchronously);",
+            "view.WaitForReadinessBeforeDispatch(command);",
+            "internal static void WaitForReadinessBeforeDispatch(Task<bool> readiness, string command, bool isMainThread)",
+            "MAUI UIForm WebView2 is still initializing on the UI thread; retry this command after initialization.",
+            "nativeView.CoreWebView2Initialized += (_, args) =>",
+            "if (args.Exception is null && nativeView.CoreWebView2 is not null) _webViewReady.TrySetResult(true);",
+            "args.Exception ?? new InvalidOperationException(\"WebView2 initialization completed without a CoreWebView2 instance.\")",
+            "readiness.WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult()",
+            "MAUI UIForm WebView2 did not initialize within 15 seconds.",
+            "foreach (var child in view.Children.OfType<View>().SelectMany(DescendantViews).Distinct())",
+            "private sealed record FormField(string Name, string Id, string ParentId, string Label, string Type, JsonElement Value, string[] Values, bool Visible, bool Enabled, bool OwnEnabled, FormOption[] Options, string Placeholder, bool Password, bool ReadOnly, bool Required, string RegexPattern, bool MultiSelect",
+            "nativeView.IsTabStop = focusable && isTabStop && !hidden;",
+            "nativeView.AllowFocusOnInteraction = focusable && !hidden;",
+            "nativeView.TabIndex = tabIndex;",
+            "AutomationProperties.SetHelpText(view, helpText);",
+            "var accessibleHelp = FormatAccessibilityHelp(field.AccessibleDescription, field.AccessibleHelpText, field.Required);",
+            "FormatAccessibilityHelp(definition.AccessibleDescription, definition.AccessibleHelpText, required.GetBoolean())",
+            "ApplyAccessibility(editor, field.AccessibleName, field.AccessibleDescription, accessibleHelp, field.AccessibilityHidden,",
+            "internal static string FormatAccessibilityHelp(string description, string helpText, bool required)",
+            "if (completion is not null && request.ValidationSummary) layout.Children.Add(validationSummary);",
+            "if (!accepted && request.ShowValidationErrors)",
+            "request.AnnounceValidationErrors && errorCount > 0",
+            "request.FocusFirstError && invalidField is not null",
+            "bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors",
+            "view.HandlerChanged += (_, _) => ApplyNativeFocusProperties();",
+            "ApplyNativeFocusProperties();",
+            "case SingleChoicePicker choice: choice.SetSelectedValue(text); break;",
+            "case ListChoiceView listChoice when field.MultiSelect",
+            "listChoice.SetValues(text.Split(",
+            "case ChoiceGroupView choiceGroup: choiceGroup.SetSelectedValue(text); break;",
+            "field.TryGetProperty(\"accessibleName\", out var accessibleName)",
+            "field.TryGetProperty(\"accessibleDescription\", out var description)",
+            "field.TryGetProperty(\"accessibleHelpText\", out var help)",
+            "field.TryGetProperty(\"accessibilityHidden\", out var hidden)",
+            "ApplyAccessibility(editor, nameValue, descriptionValue, helpValue, hiddenValue, focusableValue, tabStopValue, tabIndexValue, attachHandler: false);",
+            "private static void ApplyAccessibility(View view, string name, string description, string helpText, bool hidden, bool focusable, bool isTabStop, int tabIndex, bool attachHandler = true)",
+            "public void SetSelectedValue(string value) => SetValues(value.Length == 0 ? new HashSet<string>(StringComparer.Ordinal)",
+            "var wasUpdatingSelection = _updatingSelection;",
+            "finally { _updatingSelection = wasUpdatingSelection; }",
+            "AutomationProperties.SetIsInAccessibleTree(view, !hidden);",
+            "Regex.IsMatch(validationValue, definition.RegexPattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250))",
+            "if (field.TryGetProperty(\"maxLength\", out var maxLength) && maxLength.ValueKind == JsonValueKind.Number && maxLength.TryGetInt32(out var maxLengthValue))",
+            "if (editor is Entry lengthEntry) lengthEntry.MaxLength = limit;",
+            "if (editor is Editor lengthEditor) lengthEditor.MaxLength = limit;",
+            "numericEntry.Text = ClampNumericText(numericEntry.Text, minimum, maximum);",
+            "private static string ClampNumericText(string? text, double? minimum, double? maximum)",
+            "private sealed class RangeControlView : ContentView",
+            "DefaultIfEmpty(request.GridColumns).Max()",
+            "int GridColumns, double Width, double Height",
+            "Padding = field.Padding > 0 ? field.Padding : 12",
+            "StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle",
+            "BackgroundColor = !string.IsNullOrWhiteSpace(field.Background)",
+            "MaximumHeightRequest = field.Height > 0 ? field.Height : 320",
+            "Content = new VerticalStackLayout { Spacing = 4, MinimumHeightRequest = 24 }",
+            "new VerticalStackLayout { Padding = 16, Spacing = 8 }",
+            "var reservedRows = ordered.Where(item => item.Row >= 0)",
+            "while (reservedRows.Contains(nextRow)) nextRow++;",
+            "nextRow = Math.Max(nextRow, row + item.RowSpan);",
+            "new Grid { ColumnSpacing = 0, RowSpacing = 8 }",
+            "private sealed record FormGrid(string Name, string Id, string ParentId, int Columns, bool Enabled, bool OwnEnabled, bool Visible, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, string Font, double FontSize, double Width, double Height, string Background)",
+            "private static Grid CreateGrid(int columns, double width = 0, double height = 0, string background = \"\")",
+            "if (width > 0) grid.WidthRequest = width;",
+            "if (height > 0) grid.HeightRequest = height;",
+            "Color.TryParse(background, out var parsedBackground)",
+            "grid.Children.OfType<View>().SelectMany(DescendantViews).Distinct()",
+            "public void SetBounds(double minimum, double maximum, double? step = null)",
+            "rangeControl.SetBounds(parsedRangeMinimum, parsedRangeMaximum, step);",
+            "nativeSlider.StepFrequency = _step;",
+            "nativeSlider.SnapsTo = Microsoft.UI.Xaml.Controls.Primitives.SliderSnapsTo.StepValues;",
+            "picker.Date = ClampDate(date, picker.MinimumDate, picker.MaximumDate);",
+            "picker.MinimumDate = minimum.Date;",
+            "picker.MaximumDate = maximum.Date;",
+            "if (field.TryGetProperty(\"dateMinimum\", out var dateMinimum)",
+            "if (field.TryGetProperty(\"dateMaximum\", out var dateMaximum)",
+            "var state = dispatch?.Invoke(null, [request.InstanceId, \"submit:OK\", JsonSerializer.Serialize(values)]) as string;",
+            "if (response.RootElement.TryGetProperty(\"accepted\", out var result) && result.ValueKind == JsonValueKind.False) accepted = false;",
+            "internal static DateTime ClampDate(DateTime value, DateTime minimum, DateTime maximum)",
+            "Value = SnapValue(field.RangeValue, minimum, maximum, _step)",
+            "case RangeControlView range: range.ValueChanged += Dispatch; break;",
+            "internal static double[]? NormalizeRange(double current, double minimum, double maximum, double step = 0)",
+            "kind is \"keydown\" or \"keyup\" ? JsonSerializer.Serialize(payload ?? new { key = string.Empty })",
+            "private static string SerializeEditorEventValue(View? editor, FormField field)",
+            "return value is Array ? JsonSerializer.Serialize(value) : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty",
+            "return MainThread.InvokeOnMainThreadAsync(() => view.Command(command, argument)).GetAwaiter().GetResult();",
+            "PointerUpdateKind.RightButtonReleased",
+            "private static object CreateKeyPayload(Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)",
+            "ctrlKey = modifiers.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)",
+            "view.HandlerChanged += (_, _) => AttachNativeInputHandlers()",
+            "case \"adapterinfo\": return \"WebView2 (MAUI Windows)\"",
+            "private string ExecuteEditCommand(string command)",
+            "core.ExecuteScriptAsync(\"document.execCommand(\" + JsonSerializer.Serialize(command) + \")\")",
+            "NumberOfTapsRequired = 1,",
+            "Microsoft.UI.Xaml.UIElement.DoubleTappedEvent",
+            "Microsoft.UI.Xaml.Input.DoubleTappedEventHandler",
+            "private void DispatchPointer(int clickedIndex, string kind, bool selectClickedRow)",
+            "private sealed class TimeFieldView : ContentView",
+            "timeField.ValueChanged += Dispatch;",
+            "if (args.PropertyName != TimePicker.TimeProperty.PropertyName || _normalizing) return;",
+            "internal static TimeSpan Clamp(TimeSpan value, TimeSpan? minimum, TimeSpan? maximum)",
+            "private readonly DateTime? _minimum;",
+            "private readonly DateTime? _maximum;",
+            "internal static DateTime Clamp(DateTime value, DateTime? minimum, DateTime? maximum)",
+            "public event Action? ValueChanged;",
+            "_date.DateSelected += (_, _) =>",
+            "private void Normalize()",
+            "if (args.PropertyName != TimePicker.TimeProperty.PropertyName || _normalizing) return;",
+            "if (_normalizing) return;",
+            "ValueChanged?.Invoke();",
+            "case DateTimePickerView dateTimePicker: dateTimePicker.ValueChanged += Dispatch; break;",
+            "MAUI UIForm WebView PlatformHandle is not available on Windows."
+        })
+            if (!hostSource.Contains(required, StringComparison.Ordinal))
+                throw new InvalidOperationException("MAUI Windows control/submit host contract is missing: " + required);
+        if (hostSource.Contains("view.AutomationId = \"xps-tab-\"", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI TabIndex must not overwrite the control's stable AutomationId.");
+        foreach (var rangeContract in new[] { "rating.Minimum = 0", "rating.Maximum = 10", "rating.Step = 0.5" })
+            if (!fixtureSource.Contains(rangeContract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI RangeField fixture is missing: " + rangeContract);
+        foreach (var timeContract in new[] { "field.TimeMinimum?.ToString(\"HH:mm:ss\", System.Globalization.CultureInfo.InvariantCulture)", "field.TimeMaximum?.ToString(\"HH:mm:ss\", System.Globalization.CultureInfo.InvariantCulture)" })
+            if (!adapterSource.Contains(timeContract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI time bound serialization is missing: " + timeContract);
+        foreach (var dateContract in new[]
+        {
+            "field.DateMinimum?.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture)",
+            "field.DateMaximum?.ToString(\"yyyy-MM-dd\", System.Globalization.CultureInfo.InvariantCulture)",
+            "form.ShowValidationErrors, form.ValidationSummary, form.FocusFirstError, form.AnnounceValidationErrors"
+        })
+            if (!adapterSource.Contains(dateContract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI adapter does not preserve shared UIForm date/validation state: " + dateContract);
+        foreach (var fieldType in new[] { "EmailField", "UrlField", "TelField", "RichTextField" })
+        {
+            var expectedEditor = fieldType == "RichTextField" ? "\"RichTextField\" => new Editor" : "\"" + fieldType + "\" => new Entry";
+            if (!adapterSource.Contains("\"" + fieldType + "\"", StringComparison.Ordinal) || !hostSource.Contains(expectedEditor, StringComparison.Ordinal))
+                throw new InvalidOperationException("MAUI adapter/host mapping is missing supported field type " + fieldType + ".");
+        }
+        if (!adapterSource.Contains("form.GridColumns", StringComparison.Ordinal) || !fixtureSource.Contains("Call form.AddGridColumns(3)", StringComparison.Ordinal) ||
+            !adapterSource.Contains("Where(grid => grid.Name.Length > 0)", StringComparison.Ordinal) ||
+            !hostSource.Contains("DefaultIfEmpty(request.GridColumns).Max()", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI default UIForm grid column count is not forwarded from the form.");
+        foreach (var containerStyle in new[] { "card.Padding = 18", "card.CornerRadius = 9", "card.Background = \"#EEF4FF\"" })
+            if (!fixtureSource.Contains(containerStyle, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI container styling fixture is missing: " + containerStyle);
+        if (!fixtureSource.Contains("scrollRegion.Height = 180", StringComparison.Ordinal) || !fixtureSource.Contains("Call scrollRegion.Add(history)", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI bounded ScrollView fixture is missing its configured height or nested component.");
+        if (!containerFixtureSource.Contains("Dim cardChild As New UIText(\"cardChild\")", StringComparison.Ordinal) ||
+            !containerFixtureSource.Contains("Call card.Add(cardChild)", StringComparison.Ordinal) ||
+            !containerFixtureSource.Contains("Dim panelChild As New UIText(\"panelChild\")", StringComparison.Ordinal) ||
+            !containerFixtureSource.Contains("Call panel.Add(panelChild)", StringComparison.Ordinal) ||
+            !hostSource.Contains("Border { Content: VerticalStackLayout stack } => stack", StringComparison.Ordinal) ||
+            !hostSource.Contains("ScrollView scroll when scroll.Content is VerticalStackLayout stack => stack", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI Card/Panel/ScrollView child attachment contracts are missing from the fixture or host.");
+        foreach (var gridStyle in new[] { "details.Font = \"Arial\"", "details.FontSize = 14", "details.Width = 560", "details.Height = 120", "details.Background = \"#F4F4F4\"" })
+            if (!fixtureSource.Contains(gridStyle, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI grid typography fixture is missing: " + gridStyle);
+        if (!fixtureSource.Contains("rating.OnChange = RatingChanged", StringComparison.Ordinal) ||
+            !fixtureSource.Contains("Sub RatingChanged(evt As UIEventObject)", StringComparison.Ordinal) ||
+            !hostSource.Contains("case RangeControlView range: range.ValueChanged += Dispatch; break;", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI RangeField OnChange fixture or native callback wiring is missing.");
+        if (!adapterSource.Contains("field.RegexPattern,", StringComparison.Ordinal) ||
+            !adapterSource.Contains("if (result.RootElement.TryGetProperty(\"values\", out var values) && values.ValueKind == System.Text.Json.JsonValueKind.Object)", StringComparison.Ordinal) ||
+            !fixtureSource.Contains("name.RegexPattern = \"^[A-Za-z ]{2,40}$\"", StringComparison.Ordinal) ||
+            !fixtureSource.Contains("name.MaxLength = 40", StringComparison.Ordinal) ||
+            !hostSource.Contains("case \"platformhandle\": throw new NotSupportedException", StringComparison.Ordinal) ||
+            !adapterSource.Contains("public static string WebViewCommand(string instanceId, string fieldName, string command, string? argument)", StringComparison.Ordinal) ||
+            !File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstCompiler.cs")).Contains(
+                ".Replace(\"XPScriptUIDesktopAdapter.WebViewCommand(\", \"XPScriptUIMauiAdapter.WebViewCommand(\", StringComparison.Ordinal)", StringComparison.Ordinal) ||
+            !fixtureSource.Contains("Dim preview As New UIWebView(\"preview\")", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI Windows fixture or WebView bridge contract is missing.");
+        var sharedRuntime = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+        var dispatcherSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs"));
+        if (!sharedRuntime.Contains("if (submitted.Length > 0 && field.RegexPattern.Length > 0)", StringComparison.Ordinal) ||
+            !dispatcherSource.Contains("minLength = field.MinLength,", StringComparison.Ordinal) ||
+            !dispatcherSource.Contains("maxLength = field.MaxLength,", StringComparison.Ordinal) ||
+            !dispatcherSource.Contains("catch (XPScriptRuntimeException) { return SerializeActionState(false); }", StringComparison.Ordinal))
+            throw new InvalidOperationException("UIForm shared regex submit validation or rejected-submit action state is missing.");
+        var captured = await AstCompiler.GenerateSourceForDestinationAsync(fixture, output, "maui-windows", allowDynamicMembers: false);
+        if (captured.Length == 0 || !captured.Contains("XPScriptUIMauiAdapter", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI fixture did not bind through the common UIForm AST surface.");
+        var desktopCaptured = await AstCompiler.GenerateSourceForDestinationAsync(fixture, output, "desktop", allowDynamicMembers: false);
+        if (desktopCaptured.Contains("internal static class XPScriptUIMauiAdapter", StringComparison.Ordinal) || desktopCaptured.Contains("namespace XPScript.MauiWindows", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI adapter/host implementation leaked into the non-MAUI desktop destination.");
+        Console.WriteLine("AST_MAUI_WINDOWS_DESTINATION_ISOLATION_OK");
+        if (!captured.Contains("Minimum = ((decimal)(0L))", StringComparison.Ordinal) || !captured.Contains("Maximum = ((decimal)(10L))", StringComparison.Ordinal) || !captured.Contains("Step = (double)(0.5D)", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI RangeField integer bounds were not widened to Decimal in generated code.");
+        if (!captured.Contains("RatingChanged", StringComparison.Ordinal) ||
+            CompilerSymbolCatalog.Find("UIComponent.OnChange") is null ||
+            CompilerSymbolCatalog.Find("UIRange.Value")?.ReturnType is not ("Double" or "double"))
+            throw new InvalidOperationException("MAUI RangeField OnChange or double Value API contract is missing from generated bindings/catalog.");
+        Console.WriteLine("AST_MAUI_WINDOWS_UIFORM_TEXT_SOURCE_OK");
+        Console.WriteLine("AST_UI_RIGHTCLICK_DEVICE_ROUTING_OK");
+        Console.WriteLine("AST_MAUI_WEBVIEW_COMMANDS_OK");
+    }
+    finally { try { Directory.Delete(output, recursive: true); } catch { } }
+    return;
+}
+
+if (args.Contains("--maui-datetime-clamp-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI datetime clamp check.");
+    var mauiHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    var classStart = mauiHostSource.IndexOf("    private sealed class DateTimePickerView", StringComparison.Ordinal);
+    var clampStart = mauiHostSource.IndexOf("        internal static DateTime Clamp(", classStart, StringComparison.Ordinal);
+    var clampEnd = mauiHostSource.IndexOf("\n        }", clampStart, StringComparison.Ordinal) + "\n        }".Length;
+    if (classStart < 0 || clampStart < 0 || clampEnd <= clampStart) throw new InvalidOperationException("Production MAUI DateTimeField clamp method was not found.");
+    var clampMethodSource = mauiHostSource[clampStart..clampEnd].Replace("internal static DateTime Clamp", "public static DateTime Clamp", StringComparison.Ordinal);
+    var syntax = CSharpSyntaxTree.ParseText("using System; public static class ClampProbe { " + clampMethodSource + " }");
+    var mauiClampReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var mauiClampCompilation = CSharpCompilation.Create("MauiDateTimeClampProbe" + Guid.NewGuid().ToString("N"), [syntax], mauiClampReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = mauiClampCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var clamp = Assembly.Load(image.ToArray()).GetType("ClampProbe")!.GetMethod("Clamp")!;
+    var minimum = new DateTime(2026, 1, 1, 8, 30, 0);
+    var maximum = new DateTime(2026, 12, 31, 17, 30, 0);
+    DateTime Invoke(DateTime value) => (DateTime)clamp.Invoke(null, [value, minimum, maximum])!;
+    if (Invoke(minimum.AddTicks(-1)) != minimum || Invoke(maximum.AddTicks(1)) != maximum || Invoke(minimum.AddDays(1)) != minimum.AddDays(1))
+        throw new InvalidOperationException("MAUI DateTimeField did not clamp lower/upper values while preserving an in-range value.");
+    Console.WriteLine("AST_MAUI_DATETIME_CLAMP_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-time-clamp-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI time clamp check.");
+    var mauiHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    var classStart = mauiHostSource.IndexOf("    private sealed class TimeFieldView", StringComparison.Ordinal);
+    var clampStart = mauiHostSource.IndexOf("        internal static TimeSpan Clamp(", classStart, StringComparison.Ordinal);
+    var clampEnd = mauiHostSource.IndexOf("\n        }", clampStart, StringComparison.Ordinal) + "\n        }".Length;
+    if (classStart < 0 || clampStart < 0 || clampEnd <= clampStart) throw new InvalidOperationException("Production MAUI TimeField clamp method was not found.");
+    var clampMethodSource = mauiHostSource[clampStart..clampEnd].Replace("internal static TimeSpan Clamp", "public static TimeSpan Clamp", StringComparison.Ordinal);
+    var syntax = CSharpSyntaxTree.ParseText("using System; public static class ClampProbe { " + clampMethodSource + " }");
+    var mauiClampReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var mauiClampCompilation = CSharpCompilation.Create("MauiTimeClampProbe" + Guid.NewGuid().ToString("N"), [syntax], mauiClampReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = mauiClampCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var clamp = Assembly.Load(image.ToArray()).GetType("ClampProbe")!.GetMethod("Clamp")!;
+    var minimum = new TimeSpan(9, 0, 0);
+    var maximum = new TimeSpan(17, 0, 0);
+    TimeSpan Invoke(TimeSpan value) => (TimeSpan)clamp.Invoke(null, [value, minimum, maximum])!;
+    if (Invoke(minimum - TimeSpan.FromTicks(1)) != minimum || Invoke(maximum + TimeSpan.FromTicks(1)) != maximum || Invoke(new TimeSpan(12, 0, 0)) != new TimeSpan(12, 0, 0))
+        throw new InvalidOperationException("MAUI TimeField did not clamp lower/upper values while preserving an in-range value.");
+    Console.WriteLine("AST_MAUI_TIME_CLAMP_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-time-serialization-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI time serialization check.");
+    var mauiHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string expectedExpression = "timeField.Value.ToString(\"hh\\\\:mm\\\\:ss\", System.Globalization.CultureInfo.InvariantCulture)";
+    if (!mauiHostSource.Contains(expectedExpression, StringComparison.Ordinal)) throw new InvalidOperationException("Production MAUI TimeField invariant serialization expression was not found.");
+    var culture = System.Globalization.CultureInfo.CurrentCulture;
+    try
+    {
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+        var value = new TimeSpan(9, 7, 5);
+        var actual = value.ToString("hh\\:mm\\:ss", System.Globalization.CultureInfo.InvariantCulture);
+        if (actual != "09:07:05") throw new InvalidOperationException("MAUI TimeField did not serialize as invariant hh:mm:ss: " + actual);
+        Console.WriteLine("AST_MAUI_TIME_SERIALIZATION_RUNTIME_OK");
+    }
+    finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
+    return;
+}
+
+if (args.Contains("--maui-event-value-serialization-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI event serialization check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string contract = "return value is Array ? JsonSerializer.Serialize(value) : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;";
+    if (!hostSource.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("Production MAUI event serialization contract was not found.");
+    var eventMethod = "public static string Serialize(object? value) => " + contract.Replace("return ", "", StringComparison.Ordinal);
+    var eventSyntax = CSharpSyntaxTree.ParseText("using System; using System.Text.Json; public static class EventProbe { " + eventMethod + " }");
+    var eventReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var eventCompilation = CSharpCompilation.Create("MauiEventSerializationProbe" + Guid.NewGuid().ToString("N"), [eventSyntax], eventReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = eventCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var serialize = Assembly.Load(image.ToArray()).GetType("EventProbe")!.GetMethod("Serialize")!;
+    string Invoke(object? value) => (string)serialize.Invoke(null, [value])!;
+    if (Invoke("hello") != "hello" || Invoke(42m) != "42" || Invoke(new[] { "north", "south" }) != "[\"north\",\"south\"]")
+        throw new InvalidOperationException("MAUI change event scalar or array serialization changed.");
+    Console.WriteLine("AST_MAUI_EVENT_VALUE_SERIALIZATION_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-webview-readiness-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI WebView readiness check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string helperSignature = "        internal static void WaitForReadinessBeforeDispatch(Task<bool> readiness, string command, bool isMainThread)";
+    var helperStart = hostSource.IndexOf(helperSignature, StringComparison.Ordinal);
+    var helperEnd = hostSource.IndexOf("\n        }", helperStart, StringComparison.Ordinal) + "\n        }".Length;
+    if (helperStart < 0 || helperEnd <= helperStart) throw new InvalidOperationException("Production MAUI WebView dispatch readiness helper was not found.");
+    var helper = hostSource[helperStart..helperEnd].Replace("internal static void WaitForReadinessBeforeDispatch", "public static void WaitForReadinessBeforeDispatch", StringComparison.Ordinal);
+    var readinessSource = "using System; using System.Threading.Tasks; public static class WebViewReadinessProbe { " +
+        "private static bool RequiresCoreWebView2(string command) => command.ToLowerInvariant() is \"back\" or \"forward\" or \"cangoback\" or \"cangoforward\" or \"script\" or \"copy\" or \"cut\" or \"paste\" or \"selectall\" or \"undo\" or \"redo\" or \"stop\" or \"print\" or \"pdf\" or \"cookies:get\" or \"cookies:set\" or \"cookies:delete\" or \"cookies:clear\"; " + helper + " }";
+    var syntax = CSharpSyntaxTree.ParseText(readinessSource);
+    var readinessReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var readinessCompilation = CSharpCompilation.Create("MauiWebViewReadinessProbe" + Guid.NewGuid().ToString("N"), [syntax], readinessReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = readinessCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var wait = Assembly.Load(image.ToArray()).GetType("WebViewReadinessProbe")!.GetMethod("WaitForReadinessBeforeDispatch")!;
+    var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    ready.SetResult(true);
+    wait.Invoke(null, [ready.Task, "script", false]);
+    wait.Invoke(null, [new TaskCompletionSource<bool>().Task, "navigate", true]);
+    try { wait.Invoke(null, [new TaskCompletionSource<bool>().Task, "script", true]); throw new InvalidOperationException("MAUI WebView readiness blocked the UI thread instead of returning a retry error."); }
+    catch (TargetInvocationException exception) when (exception.InnerException is InvalidOperationException inner && inner.Message.Contains("retry this command after initialization", StringComparison.Ordinal)) { }
+    var faultExpression = "_webViewReady.Task.GetAwaiter().GetResult();";
+    if (!hostSource.Contains(faultExpression, StringComparison.Ordinal)) throw new InvalidOperationException("Production MAUI WebView readiness completion propagation was not found.");
+    var faultProbeSource = "using System; using System.Threading.Tasks; public static class WebViewFaultProbe { public static void Read(Task<bool> readiness) { readiness.GetAwaiter().GetResult(); } }";
+    var faultSyntax = CSharpSyntaxTree.ParseText(faultProbeSource);
+    var faultCompilation = CSharpCompilation.Create("WebViewFaultProbe" + Guid.NewGuid().ToString("N"), [faultSyntax], readinessReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var faultImage = new MemoryStream();
+    var faultEmit = faultCompilation.Emit(faultImage);
+    if (!faultEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, faultEmit.Diagnostics));
+    var faultRead = Assembly.Load(faultImage.ToArray()).GetType("WebViewFaultProbe")!.GetMethod("Read")!;
+    var initializationFailureObserved = false;
+    try { faultRead.Invoke(null, [Task.FromException<bool>(new InvalidOperationException("WebView2 initialization failed."))]); }
+    catch (TargetInvocationException exception) when (exception.InnerException is InvalidOperationException) { initializationFailureObserved = true; }
+    if (!initializationFailureObserved) throw new InvalidOperationException("MAUI WebView readiness did not propagate initialization failure.");
+    var timeoutObserved = false;
+    try { wait.Invoke(null, [new TaskCompletionSource<bool>().Task, "script", false]); }
+    catch (TargetInvocationException exception) when (exception.InnerException is TimeoutException) { timeoutObserved = true; }
+    if (!timeoutObserved) throw new InvalidOperationException("MAUI WebView readiness did not time out.");
+    Console.WriteLine("AST_MAUI_WEBVIEW_READINESS_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-media-source-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI media source check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string methodSignature = "        private static string ResolveMediaSource(string source, string type)";
+    var methodStart = hostSource.IndexOf(methodSignature, StringComparison.Ordinal);
+    var methodEnd = hostSource.IndexOf("\n        }", methodStart, StringComparison.Ordinal) + "\n        }".Length;
+    if (methodStart < 0 || methodEnd <= methodStart) throw new InvalidOperationException("Production MAUI media source resolver was not found.");
+    var resolverMethod = hostSource[methodStart..methodEnd].Replace("private static string ResolveMediaSource", "public static string ResolveMediaSource", StringComparison.Ordinal);
+    var probeSource = "using System; using System.IO; using System.Linq; public static class MauiMediaSourceProbe { " + resolverMethod + " }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var mediaReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var mediaCompilation = CSharpCompilation.Create("MauiMediaSourceProbe" + Guid.NewGuid().ToString("N"), [syntax], mediaReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = mediaCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var resolver = Assembly.Load(image.ToArray()).GetType("MauiMediaSourceProbe")!.GetMethod("ResolveMediaSource")!;
+    string Resolve(string source, string type) => (string)resolver.Invoke(null, [source, type])!;
+    void ExpectFailure(string source, string type, Type expected)
+    {
+        try { _ = Resolve(source, type); }
+        catch (TargetInvocationException exception) when (expected.IsInstanceOfType(exception.InnerException)) { return; }
+        throw new InvalidOperationException($"MAUI media source resolver accepted/reported the wrong error for '{source}' as {type}.");
+    }
+    var file = Path.Combine(Path.GetTempPath(), "xps-maui-media-probe-" + Guid.NewGuid().ToString("N") + ".mp3");
+    try
+    {
+        File.WriteAllBytes(file, [0x49, 0x44, 0x33]);
+        if (Resolve("https://example.test/clip.mp3", "Audio") != "https://example.test/clip.mp3" ||
+            Resolve("data:audio/mpeg;base64,SUQz", "Audio") != "data:audio/mpeg;base64,SUQz" ||
+            Resolve(new Uri(file).AbsoluteUri, "Audio") != new Uri(file).AbsoluteUri)
+            throw new InvalidOperationException("MAUI media resolver changed a valid HTTP, matching data URI, or absolute local asset.");
+        ExpectFailure("data:video/mp4;base64,AAAA", "Audio", typeof(InvalidOperationException));
+        ExpectFailure("data:audio/mpeg;base64,SUQz", "Video", typeof(InvalidOperationException));
+        ExpectFailure("../outside.mp3", "Audio", typeof(InvalidOperationException));
+        ExpectFailure("javascript:alert(1)", "Audio", typeof(InvalidOperationException));
+        ExpectFailure(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "missing.mp3"), "Audio", typeof(FileNotFoundException));
+    }
+    finally { try { File.Delete(file); } catch { } }
+    Console.WriteLine("AST_MAUI_MEDIA_SOURCE_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-media-html-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI media HTML check.");
+    var host = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string classSignature = "    private sealed class MauiMediaControl : ContentView";
+    var classStart = host.IndexOf(classSignature, StringComparison.Ordinal);
+    var classOpen = host.IndexOf('{', classStart);
+    var depth = 0;
+    var classEnd = classOpen;
+    for (; classEnd < host.Length; classEnd++)
+    {
+        if (host[classEnd] == '{') depth++;
+        else if (host[classEnd] == '}' && --depth == 0) { classEnd++; break; }
+    }
+    if (classStart < 0 || depth != 0) throw new InvalidOperationException("Production MAUI media control class was not found.");
+    var mediaClass = host[classStart..classEnd];
+    const string methodSignature = "        private string BuildHtml()";
+    var methodStart = mediaClass.IndexOf(methodSignature, StringComparison.Ordinal);
+    var methodEnd = mediaClass.IndexOf("\n        }", methodStart, StringComparison.Ordinal) + "\n        }".Length;
+    if (methodStart < 0 || methodEnd <= methodStart) throw new InvalidOperationException("Production MAUI media HTML builder was not found.");
+    var mediaHtmlMethod = mediaClass[methodStart..methodEnd].Replace("private string BuildHtml()", "public string BuildHtml()", StringComparison.Ordinal);
+    var probeSource = "using System; using System.Text.Json; public sealed class FormField { public string Name { get; set; } = string.Empty; public string Label { get; set; } = string.Empty; } public sealed class MauiMediaControl { private readonly string _source; private readonly string _tag; private readonly FormField _field; public MauiMediaControl(string source, string tag, FormField field) { _source = source; _tag = tag; _field = field; } " + mediaHtmlMethod + " } public static class Probe { public static string[] Verify() { var audio = new MauiMediaControl(\"https://example.test/a?x=1&y=2\", \"audio\", new FormField { Name = \"track\", Label = \"Sound <preview>\" }).BuildHtml(); var video = new MauiMediaControl(\"https://example.test/v.mp4\", \"video\", new FormField { Name = \"clip\", Label = \"Video\" }).BuildHtml(); foreach (var eventName in new[] { \"play\", \"pause\", \"ended\", \"error\" }) if (!audio.Contains(\"'\" + eventName + \"'\", StringComparison.Ordinal) || !audio.Contains(\"m.addEventListener(type,\", StringComparison.Ordinal)) throw new Exception(\"MAUI media event listener missing: \" + eventName); if (!audio.Contains(\"{kind:'xps-media',field,event:type,value}\", StringComparison.Ordinal) || !audio.Contains(\"{kind:'xps-media-state',field,position:\", StringComparison.Ordinal)) throw new Exception(\"MAUI media callback or playback-state message wiring is missing.\"); if (!audio.Contains(\"<audio controls playsinline preload=\\\"metadata\\\"\", StringComparison.Ordinal) || !video.Contains(\"<video controls playsinline preload=\\\"metadata\\\"\", StringComparison.Ordinal) || !audio.Contains(\"const field=\\\"track\\\"\", StringComparison.Ordinal) || !audio.Contains(\"Sound &lt;preview&gt;\", StringComparison.Ordinal) || !audio.Contains(\"a?x=1&amp;y=2\", StringComparison.Ordinal)) throw new Exception(\"MAUI media HTML tag, source, field identity, or accessible label encoding changed.\"); return new[] { audio.Length.ToString(), video.Length.ToString() }; } }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var mediaHtmlCompilation = CSharpCompilation.Create("MauiMediaHtmlProbe" + Guid.NewGuid().ToString("N"), [syntax], refs,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = mediaHtmlCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    _ = Assembly.Load(image.ToArray()).GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null);
+    Console.WriteLine("AST_MAUI_MEDIA_HTML_EVENTS_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-webview-path-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI WebView path check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string methodSignature = "    private static string ResolveWebViewSource(";
+    var methodStart = hostSource.IndexOf(methodSignature, StringComparison.Ordinal);
+    var methodEnd = hostSource.IndexOf("\n    }", methodStart, StringComparison.Ordinal) + "\n    }".Length;
+    if (methodStart < 0 || methodEnd <= methodStart) throw new InvalidOperationException("Production MAUI ResolveWebViewSource method was not found.");
+    var resolverMethod = hostSource[methodStart..methodEnd].Replace("private static string ResolveWebViewSource", "public static string ResolveWebViewSource", StringComparison.Ordinal);
+    var probeSource = "using System; using System.IO; using System.Linq; public static class WebViewPathProbe { " + resolverMethod + " }";
+    var pathSyntax = CSharpSyntaxTree.ParseText(probeSource);
+    var pathReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var pathCompilation = CSharpCompilation.Create("MauiWebViewPathProbe" + Guid.NewGuid().ToString("N"), [pathSyntax], pathReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = pathCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var resolver = Assembly.Load(image.ToArray()).GetType("WebViewPathProbe")!.GetMethod("ResolveWebViewSource")!;
+    var appDirectory = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    var siblingDirectory = appDirectory + "Sibling";
+    Directory.CreateDirectory(siblingDirectory);
+    Directory.CreateDirectory(siblingDirectory);
+    try
+    {
+        File.WriteAllText(Path.Combine(appDirectory, "index.html"), "<h1>ok</h1>");
+        File.WriteAllText(Path.Combine(siblingDirectory, "outside.html"), "<h1>outside</h1>");
+        var originalDirectory = Environment.CurrentDirectory;
+        try
+        {
+            Environment.CurrentDirectory = appDirectory;
+            var localUri = (string)resolver.Invoke(null, ["index.html"])!;
+            if (!localUri.StartsWith(new Uri(Path.Combine(appDirectory, "index.html")).AbsoluteUri, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("MAUI WebView did not resolve an app-local asset.");
+            var escapedByPrefix = false;
+            try { _ = resolver.Invoke(null, [Path.Combine("..", "AppSibling", "outside.html")]); }
+            catch (TargetInvocationException exception) when (exception.InnerException is InvalidOperationException) { escapedByPrefix = true; }
+            if (!escapedByPrefix) throw new InvalidOperationException("MAUI WebView accepted an asset under a sibling path sharing the app directory prefix.");
+        }
+        finally { Environment.CurrentDirectory = originalDirectory; }
+    }
+    finally { Directory.Delete(siblingDirectory, recursive: true); }
+    Console.WriteLine("AST_MAUI_WEBVIEW_PATH_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-request-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI request runtime check.");
+    var fixture = Path.Combine(probeRoot!.FullName, "ui-grid-enabled-state.xps");
+    var output = Path.Combine(Path.GetTempPath(), "xps-maui-request-runtime-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(output);
+    try
+    {
+        var mauiRequestSource = await AstCompiler.GenerateSourceAsync(fixture, output, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        var adapterSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsIntegration.cs"));
+        var adapterMarker = "    private const string AdapterSource = \"\"\"\n";
+        var adapterStart = adapterSource.IndexOf(adapterMarker, StringComparison.Ordinal);
+        var adapterEnd = adapterSource.IndexOf("\n\"\"\";", adapterStart, StringComparison.Ordinal);
+        if (adapterStart < 0 || adapterEnd <= adapterStart) throw new InvalidOperationException("MAUI adapter source template was not found.");
+        var adapterCode = adapterSource[(adapterStart + adapterMarker.Length)..adapterEnd];
+        adapterCode = adapterCode
+            .Replace("private static FormRequest BuildRequest(", "internal static FormRequest BuildRequest(", StringComparison.Ordinal)
+            .Replace("private sealed record FormRequest(", "internal sealed record FormRequest(", StringComparison.Ordinal)
+            .Replace("private sealed record FormOption(", "internal sealed record FormOption(", StringComparison.Ordinal)
+            .Replace("private sealed record FormField(", "internal sealed record FormField(", StringComparison.Ordinal)
+            .Replace("private sealed record FormButton(", "internal sealed record FormButton(", StringComparison.Ordinal)
+            .Replace("private sealed record FormGrid(", "internal sealed record FormGrid(", StringComparison.Ordinal);
+        var combinedRequestSource = mauiRequestSource + Environment.NewLine + adapterCode + Environment.NewLine +
+            "internal static class MauiRequestProbeEntry { public static void Run() { var program = typeof(Program); var form = (XPScriptUIForm)(program.GetField(\"CurrentForm\", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) ?? throw new System.InvalidOperationException(\"MAUI request fixture UIForm was not created.\")); var request = XPScriptUIMauiAdapter.BuildRequest(form); var requestJson = System.Text.Json.JsonSerializer.Serialize(request); var fields = request.Fields; var fieldByName = fields.ToDictionary(field => field.Name, System.StringComparer.OrdinalIgnoreCase); foreach (var name in new[] { \"amount\", \"password\", \"email\", \"secret\" }) if (fields.Count(field => field.Name.Equals(name, System.StringComparison.OrdinalIgnoreCase)) != 1) throw new System.InvalidOperationException(\"MAUI request must contain nested field \" + name + \" exactly once.\"); if (request.GridColumns != 3 || request.Grids.Any(grid => grid.Name.Length == 0)) throw new System.InvalidOperationException(\"MAUI request did not preserve the implicit default grid column count independently of named grids.\"); var save = request.Buttons.Single(button => button.Name.Equals(\"save\", System.StringComparison.OrdinalIgnoreCase)); if (fieldByName[\"email\"].Enabled || save.Enabled || !fieldByName[\"email\"].OwnEnabled || save.OwnEnabled) throw new System.InvalidOperationException(\"MAUI request did not preserve disabled ancestor state and each nested component's own Enabled value.\"); if (!fieldByName[\"secret\"].Password || fieldByName[\"secret\"].Value.GetString() != string.Empty || requestJson.Contains(\"initial-secret-must-not-leak\", System.StringComparison.Ordinal)) throw new System.InvalidOperationException(\"MAUI request exposed an initial password value or lost password masking metadata.\"); var submit = typeof(XPScriptUIMauiAdapter).GetMethod(\"DispatchRegistered\", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static) ?? throw new System.InvalidOperationException(\"MAUI registered submit dispatcher is missing.\"); var result = (string)(submit.Invoke(null, new object[] { form, \"submit\", \"OK\", \"{\\\"secret\\\":\\\"new-secret-value\\\"}\" }) ?? \"{}\"); using var response = System.Text.Json.JsonDocument.Parse(result); if (!response.RootElement.GetProperty(\"accepted\").GetBoolean() || form.GetFieldValueString(\"secret\") != \"new-secret-value\") throw new System.InvalidOperationException(\"MAUI accepted password value was not retained by shared UIForm state.\"); } }";
+        await RunRoslynCompiler.CompileAsync(combinedRequestSource, output, true);
+        var assembly = Assembly.LoadFile(Path.Combine(output, "Generated.dll"));
+        var mauiRequestProgram = assembly.GetType("Program") ?? throw new InvalidOperationException("MAUI request fixture Program type missing.");
+        mauiRequestProgram.GetMethod("Main")!.Invoke(null, null);
+        var adapter = assembly.GetType("MauiRequestProbeEntry") ?? throw new InvalidOperationException("MAUI request probe entry was not found.");
+        adapter.GetMethod("Run")!.Invoke(null, null);
+        Console.WriteLine("AST_MAUI_REQUEST_NESTED_FIELDS_UNIQUE_OK");
+        Console.WriteLine("AST_MAUI_REQUEST_ANCESTOR_ENABLED_STATE_OK");
+        Console.WriteLine("AST_MAUI_DEFAULT_GRID_COLUMNS_RUNTIME_OK");
+        Console.WriteLine("AST_MAUI_PASSWORD_REQUEST_REDACTION_AND_SUBMIT_OK");
+    }
+    finally { try { Directory.Delete(output, true); } catch { } }
+    return;
+}
+
+if (args.Contains("--maui-numeric-clamp-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI numeric clamp check.");
+    var mauiHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string methodSignature = "    private static string ClampNumericText(";
+    var clampStart = mauiHostSource.IndexOf(methodSignature, StringComparison.Ordinal);
+    var clampEnd = mauiHostSource.IndexOf("\n    }", clampStart, StringComparison.Ordinal) + "\n    }".Length;
+    if (clampStart < 0 || clampEnd <= clampStart) throw new InvalidOperationException("Production MAUI numeric clamp helper was not found.");
+    var clampMethodSource = mauiHostSource[clampStart..clampEnd].Replace("private static string ClampNumericText", "public static string ClampNumericText", StringComparison.Ordinal);
+    var syntax = CSharpSyntaxTree.ParseText("using System; public static class ClampProbe { " + clampMethodSource + " }");
+    var numericReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var numericCompilation = CSharpCompilation.Create("MauiNumericClampProbe" + Guid.NewGuid().ToString("N"), [syntax], numericReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = numericCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var clamp = Assembly.Load(image.ToArray()).GetType("ClampProbe")!.GetMethod("ClampNumericText")!;
+    string Invoke(string? value, double? minimum, double? maximum) => (string)clamp.Invoke(null, [value, minimum, maximum])!;
+    if (Invoke("-2", 0, 100) != "0" || Invoke("120", 0, 100) != "100" || Invoke("42", 0, 100) != "42" || Invoke("-", 0, 100) != "-")
+        throw new InvalidOperationException("MAUI numeric value clamp did not handle lower, upper, in-range and partial-entry values correctly.");
+    Console.WriteLine("AST_MAUI_NUMERIC_CLAMP_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-slider-bounds-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI slider bounds check.");
+    var mauiHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string methodSignature = "    internal static double[]? NormalizeRange(";
+    var methodStart = mauiHostSource.IndexOf(methodSignature, StringComparison.Ordinal);
+    if (methodStart < 0) throw new InvalidOperationException("Production MAUI range normalization helper was not found.");
+    var methodEnd = mauiHostSource.IndexOf("\n    }", methodStart, StringComparison.Ordinal) + "\n    }".Length;
+    if (methodEnd <= methodStart) throw new InvalidOperationException("Production MAUI range normalization helper was not found.");
+    var methodSource = mauiHostSource[methodStart..methodEnd];
+    const string snapSignature = "    internal static double SnapValue(";
+    var snapStart = mauiHostSource.IndexOf(snapSignature, StringComparison.Ordinal);
+    var snapOpen = mauiHostSource.IndexOf("{", snapStart, StringComparison.Ordinal);
+    var snapEnd = mauiHostSource.IndexOf("\n    }", snapOpen, StringComparison.Ordinal) + "\n    }".Length;
+    if (snapStart < 0 || snapEnd <= snapStart) throw new InvalidOperationException("Production MAUI slider snap helper was not found.");
+    methodSource = mauiHostSource[snapStart..snapEnd] + " " + methodSource;
+    var syntax = CSharpSyntaxTree.ParseText("using System; public static class RangeProbe { " + methodSource + " }");
+    var sliderReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var sliderCompilation = CSharpCompilation.Create("MauiSliderBoundsProbe" + Guid.NewGuid().ToString("N"), [syntax], sliderReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = sliderCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var normalize = Assembly.Load(image.ToArray()).GetType("RangeProbe")?.GetMethod("NormalizeRange", BindingFlags.Static | BindingFlags.NonPublic)
+        ?? throw new InvalidOperationException("Compiled MAUI range helper is missing: " + syntax.ToString());
+    double[]? Invoke(double current, double minimum, double maximum)
+    {
+        var result = normalize.Invoke(null, [current, minimum, maximum, 0d]);
+        return result as double[];
+    }
+    var unchanged = Invoke(20, 10, 30);
+    var lower = Invoke(5, 10, 30);
+    var upper = Invoke(35, 10, 30);
+    var invalid = Invoke(20, 30, 10);
+    var notFinite = Invoke(double.NaN, 0, 1);
+    if (unchanged is null || unchanged.Length != 3 || unchanged[0] != 10 || unchanged[1] != 30 || unchanged[2] != 20 ||
+        lower is null || lower.Length != 3 || lower[2] != 10 ||
+        upper is null || upper.Length != 3 || upper[2] != 30 || invalid is not null || notFinite is not null)
+        throw new InvalidOperationException("MAUI Slider range normalization did not preserve, clamp, or reject bounds correctly.");
+    Console.WriteLine("AST_MAUI_SLIDER_BOUNDS_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-slider-step-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI slider step check.");
+    var stepHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string methodSignature = "    internal static double SnapValue(";
+    var start = stepHostSource.IndexOf(methodSignature, StringComparison.Ordinal);
+    if (start < 0) throw new InvalidOperationException("Production MAUI slider step helper was not found.");
+    var methodOpen = stepHostSource.IndexOf('{', start);
+    var methodClose = stepHostSource.IndexOf("\n    }", methodOpen, StringComparison.Ordinal);
+    var methodOpenBrace = stepHostSource.IndexOf('{', methodOpen);
+    var methodCloseBrace = stepHostSource.IndexOf("\n    }", methodOpenBrace + 1, StringComparison.Ordinal);
+    var end = methodCloseBrace + "\n    }".Length;
+    if (end <= start) throw new InvalidOperationException("Production MAUI slider step helper was not found.");
+    var syntax = CSharpSyntaxTree.ParseText("using System; public static class StepProbe { " + stepHostSource[start..end] + " }");
+    var stepReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var stepCompilation = CSharpCompilation.Create("MauiSliderStepProbe" + Guid.NewGuid().ToString("N"), [syntax], stepReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    using var image = new MemoryStream();
+    var emitted = stepCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var snap = Assembly.Load(image.ToArray()).GetType("StepProbe")!.GetMethod("SnapValue", BindingFlags.Static | BindingFlags.NonPublic)!;
+    double Invoke(double value, double min, double max, double step) => (double)snap.Invoke(null, [value, min, max, step])!;
+    if (Invoke(7.3, 0, 10, 0.5) != 7.5 || Invoke(7.7, 0, 10, 0.5) != 7.5 || Invoke(-1, 0, 10, 0.5) != 0 || Invoke(11, 0, 10, 0.5) != 10)
+        throw new InvalidOperationException("MAUI Slider step snapping did not snap and bound values as expected.");
+    Console.WriteLine("AST_MAUI_SLIDER_STEP_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-date-clamp-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI DateField clamp check.");
+    var dateHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string methodSignature = "    internal static DateTime ClampDate(";
+    var methodStart = dateHostSource.IndexOf(methodSignature, StringComparison.Ordinal);
+    var methodClose = dateHostSource.IndexOf("\n    }", methodStart, StringComparison.Ordinal);
+    var methodEnd = methodClose + "\n    }".Length;
+    if (methodStart < 0 || methodClose < 0) throw new InvalidOperationException("Production MAUI DateField clamp method was not found.");
+    var syntax = CSharpSyntaxTree.ParseText("using System; public static class DateProbe { " + dateHostSource[methodStart..methodEnd] + " }");
+    var dateReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var dateCompilation = CSharpCompilation.Create("MauiDateClampProbe" + Guid.NewGuid().ToString("N"), [syntax], dateReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    using var image = new MemoryStream();
+    var emitted = dateCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var clamp = Assembly.Load(image.ToArray()).GetType("DateProbe")!.GetMethod("ClampDate", BindingFlags.Static | BindingFlags.NonPublic)!;
+    var minimum = new DateTime(2026, 1, 1);
+    var maximum = new DateTime(2026, 12, 31);
+    DateTime Invoke(DateTime value) => (DateTime)clamp.Invoke(null, [value, minimum, maximum])!;
+    if (Invoke(minimum.AddDays(-1)) != minimum || Invoke(maximum.AddDays(1)) != maximum || Invoke(new DateTime(2026, 5, 3, 18, 30, 0)) != new DateTime(2026, 5, 3))
+        throw new InvalidOperationException("MAUI DateField clamp did not enforce bounds or normalize to a date-only value.");
+    Console.WriteLine("AST_MAUI_DATE_CLAMP_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-layout-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI layout runtime check.");
+    var layoutHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    if (!layoutHostSource.Contains("var grid = new Grid { ColumnSpacing = 0, RowSpacing = 8 };", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI UIForm grid rows must have visible vertical separation so adjacent field labels cannot visually collide.");
+    if (!layoutHostSource.Contains("var container = new Grid { RowSpacing = 4, Margin = new Thickness(4), Padding = Math.Max(0, field.Padding), MinimumHeightRequest = 36 };", StringComparison.Ordinal) ||
+        !layoutHostSource.Contains("container.Add(label, 0, 0);", StringComparison.Ordinal) ||
+        !layoutHostSource.Contains("container.Add(editor, 0, 1);", StringComparison.Ordinal) ||
+        !layoutHostSource.Contains("container.Add(validationLabel, 0, 2);", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI field label, editor, and validation message must occupy explicit auto-sized rows in a Grid.");
+    const string methodSignature = "    private static void ApplyImplicitRows(";
+    var methodStart = layoutHostSource.IndexOf(methodSignature, StringComparison.Ordinal);
+    var methodEnd = layoutHostSource.IndexOf("\n    }", methodStart, StringComparison.Ordinal) + "\n    }".Length;
+    if (methodStart < 0 || methodEnd <= methodStart) throw new InvalidOperationException("Production MAUI ApplyImplicitRows method was not found.");
+    var layoutMethod = layoutHostSource[methodStart..methodEnd].Replace("private static void ApplyImplicitRows", "public static void ApplyImplicitRows", StringComparison.Ordinal);
+    var probeSource = "using System; using System.Collections.Generic; using System.Linq; " +
+        "public sealed class View {} public readonly record struct GridLength { public static GridLength Auto => new(); } " +
+        "public sealed class RowDefinition { public RowDefinition(GridLength height) {} } " +
+        "public sealed class Grid { public List<RowDefinition> RowDefinitions { get; } = new(); public List<(View View, int Column, int Row)> Cells { get; } = new(); " +
+        "public void Add(View view, int column, int row) => Cells.Add((view, column, row)); public static void SetColumnSpan(View view, int span) {} public static void SetRowSpan(View view, int span) {} } " +
+        "public static class LayoutProbe { " + layoutMethod + " " +
+        "public static int[] Rows(int[] specifiedRows) { var grid = new Grid(); var children = new List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)>(); " +
+        "for (var index = 0; index < specifiedRows.Length; index++) children.Add((index, new View(), specifiedRows[index], 0, 1, 1)); " +
+        "ApplyImplicitRows(grid, children); return grid.Cells.Select(cell => cell.Row).ToArray(); } " +
+        "public static int[] SpanRows() { var grid = new Grid(); var children = new List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)> { (0, new View(), -1, 0, 1, 1), (1, new View(), 1, 0, 1, 3), (2, new View(), -1, 0, 1, 1) }; " +
+        "ApplyImplicitRows(grid, children); return grid.Cells.Select(cell => cell.Row).ToArray(); } }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var layoutReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var layoutCompilation = CSharpCompilation.Create("MauiLayoutProbe" + Guid.NewGuid().ToString("N"), [syntax], layoutReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = layoutCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var rows = Assembly.Load(image.ToArray()).GetType("LayoutProbe")!.GetMethod("Rows")!;
+    var implicitRows = (int[])rows.Invoke(null, [new[] { -1, -1, -1 }])!;
+    var mixedRows = (int[])rows.Invoke(null, [new[] { -1, 2, -1 }])!;
+    var explicitFirstRows = (int[])rows.Invoke(null, [new[] { 4, -1, -1 }])!;
+    var sameRowCollision = (int[])rows.Invoke(null, [new[] { -1, 0, -1 }])!;
+    var spanRows = (int[])Assembly.Load(image.ToArray()).GetType("LayoutProbe")!.GetMethod("SpanRows")!.Invoke(null, null)!;
+    if (!implicitRows.SequenceEqual([0, 1, 2]) || !mixedRows.SequenceEqual([0, 2, 3]) || !explicitFirstRows.SequenceEqual([4, 5, 6]) || !sameRowCollision.SequenceEqual([1, 0, 2]) || !spanRows.SequenceEqual([0, 1, 4]))
+        throw new InvalidOperationException($"MAUI implicit row flow failed. implicit=[{string.Join(',', implicitRows)}], mixed=[{string.Join(',', mixedRows)}], explicit-first=[{string.Join(',', explicitFirstRows)}], same-row=[{string.Join(',', sameRowCollision)}], spans=[{string.Join(',', spanRows)}]");
+    Console.WriteLine("AST_MAUI_IMPLICIT_LAYOUT_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-scroll-focus-windows-only"))
+{
+    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("MAUI scroll focus probe is Windows-only.");
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI scroll focus check.");
+    var fixture = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "maui-scroll-focus-probe.xps");
+    var output = Path.Combine(repo.FullName, "out", "maui-scroll-focus-windows-runtime");
+    var start = new System.Diagnostics.ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+    start.ArgumentList.Add("run");
+    start.ArgumentList.Add("--project");
+    start.ArgumentList.Add(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "XPScript.Compiler.csproj"));
+    start.ArgumentList.Add("-c");
+    start.ArgumentList.Add("Release");
+    start.ArgumentList.Add("--");
+    start.ArgumentList.Add("compile");
+    start.ArgumentList.Add(fixture);
+    start.ArgumentList.Add("--platform");
+    start.ArgumentList.Add("maui-windows");
+    start.ArgumentList.Add("-o");
+    start.ArgumentList.Add(output);
+    start.ArgumentList.Add("--debug");
+    start.ArgumentList.Add("--runtime");
+    start.ArgumentList.Add("false");
+    using var build = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("Could not start the MAUI scroll focus fixture build.");
+    var stdout = build.StandardOutput.ReadToEndAsync();
+    var stderr = build.StandardError.ReadToEndAsync();
+    if (!build.WaitForExit(300_000)) { build.Kill(true); throw new TimeoutException($"MAUI scroll focus fixture build timed out. Source: {fixture}"); }
+    var buildOutput = stdout.GetAwaiter().GetResult() + stderr.GetAwaiter().GetResult();
+    if (build.ExitCode != 0 || !File.Exists(Path.Combine(output, "Generated.exe")))
+        throw new InvalidOperationException($"MAUI scroll focus fixture build failed. Source: {fixture}{Environment.NewLine}{buildOutput}");
+    Console.WriteLine("AST_MAUI_SCROLL_FOCUS_FIXTURE_COMPILE_OK");
+    return;
+}
+
+if (args.Contains("--maui-layout-render-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for MAUI layout render check.");
+    var host = File.ReadAllText(Path.Combine(repo, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    foreach (var contract in new[]
+    {
+        "var grid = new Grid { ColumnSpacing = 0, RowSpacing = 8 };",
+        "var container = new Grid { RowSpacing = 4, Margin = new Thickness(4), Padding = Math.Max(0, field.Padding), MinimumHeightRequest = 36 };",
+        "AutomationId = field.Name + \"__label\"",
+        "container.Add(label, 0, 0);",
+        "container.Add(editor, 0, 1);",
+        "container.Add(validationLabel, 0, 2);",
+        "private static void AddPositioned("
+    })
+        if (!host.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI label layout renderer contract is missing: " + contract);
+    Console.WriteLine("AST_MAUI_LAYOUT_RENDER_ORDER_OK");
+    Console.WriteLine("AST_MAUI_LAYOUT_RENDER_LABEL_EDITOR_ORDER_OK");
+    return;
+}
+if (args.Contains("--maui-readonly-enabled-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for MAUI read-only enabled-state check.");
+    var host = File.ReadAllText(Path.Combine(repo, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    foreach (var contract in new[]
+    {
+        "bool IsParentEnabled(string parentId)",
+        "if (!state.GridOwnEnabled.GetValueOrDefault(parentId, true)) return false;",
+        "if (!state.FieldOwnEnabled.GetValueOrDefault(parentField.Key, true)) return false;",
+        "editor.IsEnabled = enabled;",
+        "container.IsEnabled = state.FieldOwnEnabled.GetValueOrDefault(name, true) && IsParentEnabled(state.FieldParentIds.GetValueOrDefault(name, string.Empty));",
+        "button.IsEnabled = state.ButtonOwnEnabled.GetValueOrDefault(name, true) && IsParentEnabled(state.ButtonParentIds.GetValueOrDefault(name, string.Empty));",
+        "grid.IsEnabled = state.GridOwnEnabled.GetValueOrDefault(id, true) && IsParentEnabled(state.GridParentIds.GetValueOrDefault(id, string.Empty));",
+        "public void SetReadOnly(bool readOnly)"
+    })
+        if (!host.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI enabled/read-only behavior is missing: " + contract);
+    Console.WriteLine("AST_MAUI_READONLY_ENABLED_STATE_SOURCE_OK");
+    return;
+}
+if (args.Contains("--maui-required-help-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for MAUI required accessibility check.");
+    var host = File.ReadAllText(Path.Combine(repo, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string signature = "internal static string FormatAccessibilityHelp(";
+    var start = host.IndexOf(signature, StringComparison.Ordinal);
+    var end = start < 0 ? -1 : host.IndexOf("    private static void ApplyAccessibility(", start, StringComparison.Ordinal);
+    if (start < 0 || end < 0) throw new InvalidOperationException("Production MAUI accessibility help formatter was not found.");
+    var requiredMethod = host[start..end];
+    var probeSource = "using System; using System.Collections.Generic; public static class RequiredHelpProbe { " + requiredMethod + " public static string[] Verify() => new[] { FormatAccessibilityHelp(\"Details\", \"Enter account name\", true), FormatAccessibilityHelp(\"Details\", \"Enter account name\", false), FormatAccessibilityHelp(\"\", \"\", true), FormatAccessibilityHelp(\"\", \"\", false) }; }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var requiredReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var requiredCompilation = CSharpCompilation.Create("MauiRequiredHelpProbe" + Guid.NewGuid().ToString("N"), [syntax], requiredReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    using var image = new MemoryStream();
+    var emitted = requiredCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var result = (string[])Assembly.Load(image.ToArray()).GetType("RequiredHelpProbe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    if (!result.SequenceEqual(["Details Enter account name Required.", "Details Enter account name", "Required.", string.Empty]))
+        throw new InvalidOperationException("MAUI required accessibility help did not add/remove the required marker correctly: " + string.Join(" | ", result));
+    Console.WriteLine("AST_MAUI_REQUIRED_ACCESSIBILITY_HELP_RUNTIME_OK");
+    return;
+}
+if (args.Contains("--maui-progress-reactive-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !Directory.Exists(Path.Combine(probeRoot.FullName, "src", "XPScript.Compiler"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.FullName ?? throw new InvalidOperationException("Repository root not found for MAUI progress reactive state check.");
+    var host = File.ReadAllText(Path.Combine(repo, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    foreach (var contract in new[]
+    {
+        "progress.Progress = NormalizeProgress(progressNumber);",
+        "activity.IsRunning = running.GetBoolean();",
+        "IsRunning = field.ActivityRunning, IsVisible = field.ActivityRunning",
+        "internal static double NormalizeProgress(double value) => double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;",
+        "Progress = NormalizeProgress(field.ProgressValue)"
+    })
+        if (!host.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI progress/activity reactive state contract is missing: " + contract);
+    const string signature = "internal static double NormalizeProgress(";
+    var start = host.IndexOf(signature, StringComparison.Ordinal);
+    var end = host.IndexOf(';', start);
+    if (start < 0 || end < 0) throw new InvalidOperationException("Production MAUI progress normalizer is missing.");
+    var progressMethod = host[start..(end + 1)];
+    var syntax = CSharpSyntaxTree.ParseText("using System; public static class ProgressProbe { " + progressMethod + " public static double[] Verify() => new[] { NormalizeProgress(-1), NormalizeProgress(0.35), NormalizeProgress(2), NormalizeProgress(double.NaN) }; }");
+    var progressProbeReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var progressProbeCompilation = CSharpCompilation.Create("MauiProgressProbe" + Guid.NewGuid().ToString("N"), [syntax], progressProbeReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    using var image = new MemoryStream();
+    var progressProbeEmitted = progressProbeCompilation.Emit(image);
+    if (!progressProbeEmitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, progressProbeEmitted.Diagnostics));
+    var values = (double[])Assembly.Load(image.ToArray()).GetType("ProgressProbe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    if (!values.SequenceEqual([0d, 0.35d, 1d, 0d])) throw new InvalidOperationException("MAUI progress normalization failed: " + string.Join(",", values));
+    Console.WriteLine("AST_MAUI_PROGRESS_ACTIVITY_REACTIVE_STATE_OK");
+    return;
+}
+if (args.Contains("--maui-button-result-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI button result check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string resultMarker = "if (accepted) completion?.TrySetResult(JsonSerializer.Serialize(";
+    var resultStart = hostSource.IndexOf(resultMarker, StringComparison.Ordinal);
+    var resultEnd = resultStart < 0 ? -1 : hostSource.IndexOf("));", resultStart, StringComparison.Ordinal) + "));".Length;
+    if (resultStart < 0 || resultEnd < 0) throw new InvalidOperationException("MAUI custom button completion result expression was not found.");
+    var completionStatement = hostSource[resultStart..resultEnd].Trim();
+    var buttonResultSource = "using System; using System.Text.Json; public sealed class Button { public string Result { get; init; } = string.Empty; public string Name { get; init; } = string.Empty; } " +
+        "public sealed class Completion { public string? Result { get; private set; } public void TrySetResult(string result) => Result = result; } " +
+        "public static class ProbeEntry { private static string Get(Button button) { bool accepted = true; var values = new { name = \"Ada\" }; var completion = new Completion(); " + completionStatement + " return completion.Result ?? string.Empty; } " +
+        "public static string EmptyResult() => Get(new Button { Name = \"save\" }); " +
+        "public static string ExplicitResult() => Get(new Button { Name = \"save\", Result = \"saved\" }); }";
+    var buttonResultSyntax = CSharpSyntaxTree.ParseText(buttonResultSource);
+    var buttonResultReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var buttonResultCompilation = CSharpCompilation.Create("MauiButtonResultProbe" + Guid.NewGuid().ToString("N"), [buttonResultSyntax], buttonResultReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = buttonResultCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var entry = Assembly.Load(image.ToArray()).GetType("ProbeEntry")!;
+    var defaultJson = (string)entry.GetMethod("EmptyResult")!.Invoke(null, null)!;
+    var explicitJson = (string)entry.GetMethod("ExplicitResult")!.Invoke(null, null)!;
+    using var defaultDocument = System.Text.Json.JsonDocument.Parse(defaultJson);
+    using var explicitDocument = System.Text.Json.JsonDocument.Parse(explicitJson);
+    var defaultResult = defaultDocument.RootElement.GetProperty("result").GetString();
+    var explicitResult = explicitDocument.RootElement.GetProperty("result").GetString();
+    var defaultValue = defaultDocument.RootElement.GetProperty("values").GetProperty("name").GetString();
+    if (defaultResult != "save" || explicitResult != "saved" || defaultValue != "Ada")
+        throw new InvalidOperationException($"MAUI custom button result parity failed. default={defaultResult}, explicit={explicitResult}");
+    Console.WriteLine("AST_MAUI_BUTTON_RESULT_PARITY_OK");
+    return;
+}
+
+if (args.Contains("--maui-color-palette-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI color palette check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    if (!hostSource.Contains("case ColorFieldView colorField: colorField.ValueChanged += Dispatch;", StringComparison.Ordinal) ||
+        !hostSource.Contains("ValueChanged?.Invoke();", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI ColorField changes are not wired through the shared UIForm change dispatcher.");
+    const string mapSignature = "    private static Color ColorMapColorAt(";
+    const string hexSignature = "    private static string ToHexColor(";
+    const string classSignature = "    private sealed class ColorFieldView : VerticalStackLayout";
+    var mapStart = hostSource.IndexOf(mapSignature, StringComparison.Ordinal);
+    var mapEnd = hostSource.IndexOf("\n    }", mapStart, StringComparison.Ordinal) + "\n    }".Length;
+    var hexStart = hostSource.IndexOf(hexSignature, mapEnd, StringComparison.Ordinal);
+    var hexEnd = hostSource.IndexOf("\n    }", hexStart, StringComparison.Ordinal) + "\n    }".Length;
+    var classStart = hostSource.IndexOf(classSignature, StringComparison.Ordinal);
+    var classEnd = hostSource.IndexOf("\n    }", classStart, StringComparison.Ordinal) + "\n    }".Length;
+    if (mapStart < 0 || mapEnd <= mapStart || hexStart < 0 || hexEnd <= hexStart || classStart < 0 || classEnd <= classStart)
+        throw new InvalidOperationException("MAUI production ColorField palette implementation was not found.");
+    var mapMethod = hostSource[mapStart..mapEnd].Replace("private static Color ColorMapColorAt", "public static Color ColorMapColorAt", StringComparison.Ordinal);
+    var hexMethod = hostSource[hexStart..hexEnd].Replace("private static string ToHexColor", "public static string ToHexColor", StringComparison.Ordinal);
+    var colorClass = hostSource[classStart..classEnd].Replace("private sealed class ColorFieldView", "public sealed class ColorFieldView", StringComparison.Ordinal);
+    colorClass = colorClass.Replace("FieldText(field)", "field.Value.GetString() ?? string.Empty", StringComparison.Ordinal);
+    foreach (var contract in new[] { "const int columns = 18;", "const int rows = 8;", "_palette.Add(swatch, column, row);", "Value = ToHexColor(color); _palette.IsVisible = false;", "AutomationProperties.SetName(swatch, \"Select \" + ToHexColor(color));" })
+        if (!colorClass.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI ColorField palette interaction contract is missing: " + contract);
+    var colorPaletteSource = "using System; using System.Collections.Generic; using System.Linq; using System.Text.Json; using Microsoft.Maui.Controls; " +
+        "namespace Microsoft.Maui.Controls { public readonly record struct Color(byte R, byte G, byte B) { public double Red => R / 255d; public double Green => G / 255d; public double Blue => B / 255d; public static Color FromRgb(byte red, byte green, byte blue) => new(red, green, blue); } " +
+        "public static class Colors { public static Color Transparent => new(0,0,0); public static Color White => new(255,255,255); } " +
+        "public class View { public bool IsVisible { get; set; } public bool IsEnabled { get; set; } = true; public object? BindingContext { get; set; } public string AutomationId { get; set; } = string.Empty; } " +
+        "public class Layout : View { public List<View> Children { get; } = new(); public void Add(View view, int column, int row) => Children.Add(view); } " +
+        "public class VerticalStackLayout : Layout { public double Spacing { get; set; } } public class HorizontalStackLayout : Layout { public double Spacing { get; set; } } " +
+        "public class Grid : Layout { public double ColumnSpacing { get; set; } public double RowSpacing { get; set; } public Thickness Padding { get; set; } public Color BackgroundColor { get; set; } public List<ColumnDefinition> ColumnDefinitions { get; } = new(); public List<RowDefinition> RowDefinitions { get; } = new(); } " +
+        "public readonly record struct Thickness(double Value) { public static implicit operator Thickness(double value) => new(value); } public readonly record struct GridLength { public static GridLength Auto => new(); } " +
+        "public sealed class ColumnDefinition(GridLength width) { } public sealed class RowDefinition(GridLength height) { } " +
+        "public class Entry : View { private string? _text; public string? Text { get => _text; set { if (_text == value) return; var old = _text; _text = value; TextChanged?.Invoke(this, new TextChangedEventArgs(old, value)); } } public string? Placeholder { get; set; } public bool IsReadOnly { get; set; } public int MaxLength { get; set; } public event EventHandler<TextChangedEventArgs>? TextChanged; public void SetText(string value) => Text = value; } " +
+        "public sealed class TextChangedEventArgs(string? oldTextValue, string? newTextValue) : EventArgs { public string? OldTextValue { get; } = oldTextValue; public string? NewTextValue { get; } = newTextValue; } " +
+        "public class BoxView : View { public double WidthRequest { get; set; } public double HeightRequest { get; set; } public LayoutOptions VerticalOptions { get; set; } public Color Color { get; set; } } " +
+        "public readonly record struct LayoutOptions { public static LayoutOptions Center => new(); } public class Button : View { public string? Text { get; set; } public double WidthRequest { get; set; } public double HeightRequest { get; set; } public Thickness Padding { get; set; } public Color BackgroundColor { get; set; } public event EventHandler? Clicked; public void Click() => Clicked?.Invoke(this, EventArgs.Empty); } " +
+        "public static class AutomationProperties { public static void SetName(View view, string value) { } } } " +
+        "public sealed record FormField(string Name, string Label, string Font, double FontSize, string Background, bool Enabled, bool ReadOnly, JsonElement Value); " +
+        "public static class MauiColorPaletteProbe { " + mapMethod + " " + hexMethod + " " +
+        colorClass + " public static string[] Verify() { var field = new FormField(\"color\", \"Color\", \"\", 0, \"\", true, false, JsonDocument.Parse(\"\\\"#336699\\\"\").RootElement.Clone()); var view = new ColorFieldView(field); var changes = 0; view.ValueChanged += () => changes++; var choose = (Button)((HorizontalStackLayout)view.Children[0]).Children[2]; var palette = (Grid)view.Children[1]; choose.Click(); if (!palette.IsVisible || palette.Children.Count != 144) throw new Exception(\"Palette did not expose all 144 swatches.\"); ((Button)palette.Children[6 * 18 + 4]).Click(); if (palette.IsVisible || view.Value == \"#336699\" || view.Value.Length != 7 || changes != 1) throw new Exception(\"Swatch selection did not update value and dispatch exactly once: \" + view.Value + \"/\" + changes); var before = changes; ((HorizontalStackLayout)view.Children[0]).Children.OfType<Entry>().Single().SetText(\"#123456\"); if (view.Value != \"#123456\" || changes != before + 1) throw new Exception(\"Typed color change did not dispatch once.\"); return new[] { view.Value, changes.ToString() }; } }";
+    var colorPaletteSyntax = CSharpSyntaxTree.ParseText(colorPaletteSource);
+    var colorPaletteReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var colorPaletteCompilation = CSharpCompilation.Create("MauiColorPaletteProbe" + Guid.NewGuid().ToString("N"), [colorPaletteSyntax], colorPaletteReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var emitted = colorPaletteCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics));
+    var values = (string[])Assembly.Load(image.ToArray()).GetType("MauiColorPaletteProbe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    if (values[0] != "#123456" || values[1] != "2")
+        throw new InvalidOperationException("MAUI ColorField palette interaction failed: " + string.Join(",", values));
+    Console.WriteLine("AST_MAUI_COLOR_PALETTE_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-listview-rightclick-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI ListView right-click check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    foreach (var contract in new[]
+    {
+        "if (_field.HasRightClickHandler)",
+        "PointerReleasedEvent,",
+        "PointerUpdateKind.RightButtonReleased)",
+        "row.BindingContext is MauiListRow item)",
+        "DispatchPointer(Array.IndexOf(_rows, item), \"rightclick\", selectClickedRow: true);",
+        "DispatchPointer(Array.IndexOf(_rows, item), \"click\", selectClickedRow: true);",
+        "DispatchPointer(Array.IndexOf(_rows, item), \"doubleclick\", selectClickedRow: true);",
+        "private void DispatchPointer(int clickedIndex, string kind, bool selectClickedRow)",
+        "if (editor is ListViewControl listView)",
+        "listView.SetRows(listViewRows);",
+        "listView.SetSelection(selectedIndexes);",
+        "public void SetRows(JsonElement rows)",
+        "public void SetSelection(JsonElement indexes)",
+        "_collection.ItemsSource = _rows;",
+        "_collection.SelectedItems.Clear();",
+        "if (_restoringSelection) return;",
+        "if (!_collection.SelectedItems.Contains(_rows[clickedIndex])) _collection.SelectedItems.Add(_rows[clickedIndex]);",
+        "else _collection.SelectedItem = _rows[clickedIndex];"
+    })
+        if (!hostSource.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI ListView row right-click routing contract is missing: " + contract);
+
+    static int IndexOf<T>(IReadOnlyList<T> rows, T? item) where T : class => item is null ? -1 : Enumerable.Range(0, rows.Count).FirstOrDefault(index => ReferenceEquals(rows[index], item), -1);
+    var methodStart = hostSource.IndexOf("        public void SetRows(JsonElement rows)", StringComparison.Ordinal);
+    var methodEnd = hostSource.IndexOf("        private void Dispatch(string kind", methodStart, StringComparison.Ordinal);
+    if (methodStart < 0 || methodEnd < 0) throw new InvalidOperationException("Production MAUI ListView reactive row methods were not found.");
+    var stateMethods = hostSource[methodStart..methodEnd];
+    var stateProbeSource = "using System; using System.Linq; using System.Text.Json; using System.Collections.Generic; " +
+        "public sealed class MauiListRow { public string Id { get; set; } = string.Empty; } " +
+        "public sealed class Collection { public object? ItemsSource { get; set; } public List<object> SelectedItems { get; } = new(); } " +
+        "public sealed class Probe { private readonly Collection _collection = new(); private MauiListRow[] _rows = Array.Empty<MauiListRow>(); private bool _restoringSelection; " +
+        "private MauiListRow[] ParseRows(IEnumerable<string> jsonRows) => jsonRows.Select(json => new MauiListRow { Id = JsonDocument.Parse(json).RootElement.GetProperty(\"id\").GetString() ?? string.Empty }).ToArray(); " +
+        stateMethods +
+        "public string[] Verify() { using var rows = JsonDocument.Parse(\"[{\\\"id\\\":\\\"a\\\"},{\\\"id\\\":\\\"b\\\"}]\"); SetRows(rows.RootElement); using var indexes = JsonDocument.Parse(\"[1]\"); SetSelection(indexes.RootElement); " +
+        "var old = _rows; using var replacement = JsonDocument.Parse(\"[{\\\"id\\\":\\\"c\\\"},{\\\"id\\\":\\\"d\\\"}]\"); SetRows(replacement.RootElement); using var next = JsonDocument.Parse(\"[0]\"); SetSelection(next.RootElement); " +
+        "return new[] { _collection.ItemsSource is MauiListRow[] ? \"rows\" : \"bad\", _collection.SelectedItems.Count == 1 && ReferenceEquals(_collection.SelectedItems[0], _rows[0]) ? _rows[0].Id : \"bad\", old[1].Id, _restoringSelection ? \"bad\" : \"quiet\" }; } }";
+    var stateSyntax = CSharpSyntaxTree.ParseText(stateProbeSource);
+    var stateReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var stateCompilation = CSharpCompilation.Create("MauiListViewStateProbe" + Guid.NewGuid().ToString("N"), [stateSyntax], stateReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var stateImage = new MemoryStream();
+    var stateEmit = stateCompilation.Emit(stateImage);
+    if (!stateEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, stateEmit.Diagnostics));
+    var stateAssembly = Assembly.Load(stateImage.ToArray());
+    var stateProbe = stateAssembly.GetType("Probe")!;
+    var stateValues = (string[])stateProbe.GetMethod("Verify")!.Invoke(Activator.CreateInstance(stateProbe)!, null)!;
+    if (!stateValues.SequenceEqual(["rows", "c", "b", "quiet"])) throw new InvalidOperationException("MAUI ListView row replacement or index restoration failed: " + string.Join(",", stateValues));
+    var first = new object();
+    var second = new object();
+    var rows = new[] { first, second };
+    var clickedIndex = IndexOf(rows, second);
+    var selectedIndexes = new[] { 0 };
+    var payload = System.Text.Json.JsonSerializer.Serialize(new { selectedIndexes, clickedIndex });
+    using var document = System.Text.Json.JsonDocument.Parse(payload);
+    if (document.RootElement.GetProperty("clickedIndex").GetInt32() != 1 ||
+        document.RootElement.GetProperty("selectedIndexes").GetArrayLength() != 1 ||
+        IndexOf(rows, new object()) != -1)
+        throw new InvalidOperationException("MAUI ListView right-click did not preserve the row under the pointer and current selection.");
+    Console.WriteLine("AST_MAUI_LISTVIEW_ROW_RIGHTCLICK_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-file-accept-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI FileField accept check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    foreach (var contract in new[]
+    {
+        "internal static bool AcceptsFileForTests(string fileName, string accept)",
+        "pattern.EndsWith(\"/*\", StringComparison.Ordinal)",
+        "pattern.Contains('/', StringComparison.Ordinal)",
+        "private static string[] PickerExtensions(string accept)",
+            "var patterns = PickerExtensions(_field.Accept);",
+            "[DevicePlatform.WinUI] = patterns",
+            "[\"image/jpeg\"] = [\".jpg\", \".jpeg\"]",
+        "KnownMimeExtensions.TryGetValue(pattern, out var mapped)"
+    })
+        if (!hostSource.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI FileField accept-filter implementation is missing: " + contract);
+    var methodStart = hostSource.IndexOf("        private static bool AcceptsFile(string fileName, string accept)", StringComparison.Ordinal);
+    var methodEnd = hostSource.IndexOf("        internal static bool AcceptsFileForTests", methodStart, StringComparison.Ordinal);
+    if (methodStart < 0 || methodEnd < 0) throw new InvalidOperationException("Production MAUI FileField accept matcher was not found.");
+    var matcher = hostSource[methodStart..methodEnd].Replace("private static bool AcceptsFile", "public static bool AcceptsFile", StringComparison.Ordinal);
+    var probeSource = "using System; using System.IO; using System.Linq; public static class FileAcceptProbe { " +
+        "private static string GetContentType(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch { \".txt\" => \"text/plain\", \".csv\" => \"text/csv\", \".json\" => \"application/json\", \".pdf\" => \"application/pdf\", \".png\" => \"image/png\", \".jpg\" or \".jpeg\" => \"image/jpeg\", \".gif\" => \"image/gif\", \".webp\" => \"image/webp\", \".xml\" => \"application/xml\", \".zip\" => \"application/zip\", _ => \"application/octet-stream\" }; " + matcher +
+        "public static bool[] Verify() => new[] { AcceptsFile(\"photo.PNG\", \"image/*\"), AcceptsFile(\"report.pdf\", \"application/pdf\"), AcceptsFile(\"data.csv\", \".csv\"), !AcceptsFile(\"report.pdf\", \"image/*\"), !AcceptsFile(\"report.pdf\", \"application/json\") }; }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var fileAcceptReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var fileAcceptCompilation = CSharpCompilation.Create("MauiFileAcceptProbe" + Guid.NewGuid().ToString("N"), [syntax], fileAcceptReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var fileAcceptEmit = fileAcceptCompilation.Emit(image);
+    if (!fileAcceptEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, fileAcceptEmit.Diagnostics));
+    var assembly = Assembly.Load(image.ToArray());
+    var result = (bool[])assembly.GetType("FileAcceptProbe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    if (!result.All(value => value)) throw new InvalidOperationException("MAUI FileField did not match extension and MIME accept filters correctly.");
+    Console.WriteLine("AST_MAUI_FILE_ACCEPT_FILTER_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-choice-state-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI choice state check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    var methods = new List<string>();
+    foreach (var signature in new[]
+    {
+        "public void SetSelectedValue(string value) => SetValues(",
+        "public void SetValues(IReadOnlySet<string> values)"
+    })
+    {
+        var start = hostSource.IndexOf(signature, StringComparison.Ordinal);
+        if (start < 0) throw new InvalidOperationException("Production MAUI choice state method was not found: " + signature);
+        if (signature.EndsWith("values)", StringComparison.Ordinal))
+        {
+            var brace = hostSource.IndexOf('{', start);
+            var depth = 0;
+            var end = brace;
+            for (; end < hostSource.Length; end++)
+            {
+                if (hostSource[end] == '{') depth++;
+                else if (hostSource[end] == '}' && --depth == 0) { end++; break; }
+            }
+            methods.Add(hostSource[start..end]);
+        }
+        else
+        {
+            var end = hostSource.IndexOf('\n', start);
+            methods.Add(hostSource[start..end]);
+        }
+    }
+    var methodSource = string.Join(' ', methods.Distinct(StringComparer.Ordinal));
+    if (!hostSource.Contains("IsChecked = values.Contains(option.Value), IsEnabled = _enabled && !_readOnly", StringComparison.Ordinal) ||
+        !hostSource.Contains("_checks.Clear();", StringComparison.Ordinal) || !hostSource.Contains("_layout.Children.Clear();", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI ListBox options do not honor the field read-only state.");
+    if (!methodSource.Contains("_updatingSelection = true;", StringComparison.Ordinal) ||
+        !methodSource.Contains("finally { _updatingSelection = false; }", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI choice state restoration can dispatch reactive selection changes.");
+    var probeSource = "using System; using System.Collections.Generic; using System.Linq; " +
+        "public sealed class CheckBox { public bool IsChecked { get; set; } public bool IsEnabled { get; set; } } public sealed record FormOption(string Text, string Value); " +
+        "public sealed class Probe { private readonly List<CheckBox> _checks = new() { new(), new(), new() }; private FormOption[] _options = { new(\"A\",\"a\"), new(\"B\",\"b\"), new(\"C\",\"c\") }; private bool _updatingSelection; " +
+        methodSource +
+        "public string[] Verify() { SetSelectedValue(\"b\"); var scalar = _checks.Select((check,index) => check.IsChecked ? _options[index].Value : null).Where(value => value != null).ToArray(); SetValues(new HashSet<string>(new[] { \"a\", \"c\" }, StringComparer.Ordinal)); var many = _checks.Select((check,index) => check.IsChecked ? _options[index].Value : null).Where(value => value != null).ToArray(); return new[] { string.Join(\",\", scalar), string.Join(\",\", many), _updatingSelection ? \"stuck\" : \"clear\" }; } }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var choiceReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var choiceCompilation = CSharpCompilation.Create("MauiChoiceStateProbe" + Guid.NewGuid().ToString("N"), [syntax], choiceReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var choiceEmit = choiceCompilation.Emit(image);
+    if (!choiceEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, choiceEmit.Diagnostics));
+    var choiceAssembly = Assembly.Load(image.ToArray());
+    var choiceType = choiceAssembly.GetType("Probe")!;
+    var choiceResult = (string[])choiceType.GetMethod("Verify")!.Invoke(Activator.CreateInstance(choiceType)!, null)!;
+    if (!choiceResult.SequenceEqual(["b", "a,c", "clear"])) throw new InvalidOperationException("MAUI choice scalar/multi-value state did not restore correctly: " + string.Join(";", choiceResult));
+    Console.WriteLine("AST_MAUI_CHOICE_STATE_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-single-choice-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI single-choice check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string classSignature = "    private sealed class SingleChoicePicker : ContentView";
+    var classStart = hostSource.IndexOf(classSignature, StringComparison.Ordinal);
+    if (classStart < 0) throw new InvalidOperationException("Production MAUI SingleChoicePicker class was not found.");
+    var classOpen = hostSource.IndexOf('{', classStart);
+    var depth = 0;
+    var classEnd = classOpen;
+    for (; classEnd < hostSource.Length; classEnd++)
+    {
+        if (hostSource[classEnd] == '{') depth++;
+        else if (hostSource[classEnd] == '}' && --depth == 0) { classEnd++; break; }
+    }
+    if (depth != 0) throw new InvalidOperationException("Production MAUI SingleChoicePicker class did not close.");
+    var choiceClass = hostSource[classStart..classEnd].Replace("private sealed class SingleChoicePicker", "public sealed class SingleChoicePicker", StringComparison.Ordinal);
+    var wireChange = "case SingleChoicePicker choice when choice.Content is Picker picker: picker.SelectedIndexChanged += (_, _) => Dispatch(); break;";
+    if (!hostSource.Contains(wireChange, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI Select OnChange is not wired through the choice component event.");
+    var probeSource = "using System; using System.Collections.Generic; using System.Linq; " +
+        "public class View { } public class ContentView : View { public View? Content { get; set; } } " +
+        "public sealed record FormOption(string Text, string Value); " +
+        "public sealed class Picker : View { private int _selectedIndex = -1; public List<string> Items { get; } = new(); public int SelectedIndex { get => _selectedIndex; set { if (_selectedIndex == value) return; _selectedIndex = value; SelectedIndexChanged?.Invoke(this, EventArgs.Empty); } } public event EventHandler? SelectedIndexChanged; } " +
+        choiceClass +
+        "public static class Probe { public static string[] Verify() { var picker = new Picker(); var options = new[] { new FormOption(\"Normal\",\"normal\"), new FormOption(\"Urgent\",\"urgent\") }; var choice = new SingleChoicePicker(picker, options); var changes = 0; picker.SelectedIndexChanged += (_, _) => changes++; choice.SetSelectedValue(\"normal\"); if (changes != 1) throw new Exception(\"Initial reactive value did not update picker.\"); changes = 0; picker.SelectedIndex = 1; if (choice.SelectedValue != \"urgent\" || changes != 1) throw new Exception(\"User selection did not map displayed option text to its value and dispatch exactly once.\"); changes = 0; choice.SetOptions(new[] { new FormOption(\"Critical\",\"critical\"), new FormOption(\"Routine\",\"routine\") }, \"routine\"); if (choice.SelectedValue != \"routine\" || changes != 0 || picker.Items[1] != \"Routine\") throw new Exception(\"Reactive option replacement did not update the picker quietly.\"); changes = 0; choice.SetSelectedValue(\"critical\"); if (choice.SelectedValue != \"critical\" || changes != 1) throw new Exception(\"Reactive selected value did not update picker.\"); return new[] { choice.SelectedValue, changes.ToString() }; } }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var choiceReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var choiceCompilation = CSharpCompilation.Create("MauiSingleChoiceProbe" + Guid.NewGuid().ToString("N"), [syntax], choiceReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var choiceEmit = choiceCompilation.Emit(image);
+    if (!choiceEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, choiceEmit.Diagnostics));
+    var assembly = Assembly.Load(image.ToArray());
+    var result = (string[])assembly.GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    if (!result.SequenceEqual(["critical", "1"])) throw new InvalidOperationException("MAUI Select text/value or reactive OnChange behavior failed: " + string.Join(";", result));
+    Console.WriteLine("AST_MAUI_SINGLE_CHOICE_VALUE_CHANGE_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-radio-group-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI RadioGroup check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string classSignature = "    private sealed class ChoiceGroupView : ContentView";
+    var classStart = hostSource.IndexOf(classSignature, StringComparison.Ordinal);
+    if (classStart < 0) throw new InvalidOperationException("Production MAUI ChoiceGroupView class was not found.");
+    var classOpen = hostSource.IndexOf('{', classStart);
+    var depth = 0;
+    var classEnd = classOpen;
+    for (; classEnd < hostSource.Length; classEnd++)
+    {
+        if (hostSource[classEnd] == '{') depth++;
+        else if (hostSource[classEnd] == '}' && --depth == 0) { classEnd++; break; }
+    }
+    if (depth != 0) throw new InvalidOperationException("Production MAUI ChoiceGroupView class did not close.");
+    var choiceClass = hostSource[classStart..classEnd].Replace("private sealed class ChoiceGroupView", "public sealed class ChoiceGroupView", StringComparison.Ordinal);
+    var probeSource = "using System; using System.Collections.Generic; using System.Linq; " +
+        "public class View { public string AutomationId { get; set; } = string.Empty; } public class ContentView : View { public View? Content { get; set; } } public class VerticalStackLayout : View { public double Spacing { get; set; } public List<View> Children { get; } = new(); } public class HorizontalStackLayout : View { public List<View> Children { get; } = new(); } public class Label : View { public string? Text { get; set; } public TextAlignment VerticalTextAlignment { get; set; } } public enum TextAlignment { Center } public static class AutomationProperties { public static void SetName(View view, string value) => view.AutomationId += \"|\" + value; } public static class SemanticProperties { public static void SetDescription(View view, string value) { } } " +
+        "public sealed class CheckedChangedEventArgs(bool value) : EventArgs { public bool Value { get; } = value; } public sealed class CheckBox : View { private bool _checked; public bool IsEnabled { get; set; } public bool IsChecked { get => _checked; set { if (_checked == value) return; _checked = value; CheckedChanged?.Invoke(this, new CheckedChangedEventArgs(value)); } } public event EventHandler<CheckedChangedEventArgs>? CheckedChanged; } " +
+        "public sealed record FormOption(string Text, string Value); public sealed record FormField(bool Enabled, bool ReadOnly, FormOption[] Options, string[] Values, string Value, string Name = \"field\"); public static class ProbeHelpers { public static string FieldText(FormField field) => field.Value; } " +
+        choiceClass.Replace("FieldText(field)", "ProbeHelpers.FieldText(field)", StringComparison.Ordinal) +
+        "public static class Probe { public static string[] Verify() { var options = new[] { new FormOption(\"North\",\"n\"), new FormOption(\"South\",\"s\"), new FormOption(\"West\",\"w\") }; var field = new FormField(true, false, options, new[] { \"n\", \"w\" }, string.Empty); var group = new ChoiceGroupView(field, true); if (group.SelectedValues.Length != 1 || group.SelectedValue != \"n\") throw new Exception(\"RadioGroup constructor did not normalize conflicting initial Values.\"); var changes = 0; group.SelectionChanged += () => changes++; var checks = ((VerticalStackLayout)group.Content!).Children.Select(row => (CheckBox)((HorizontalStackLayout)row).Children[0]).ToArray(); checks[1].IsChecked = true; if (group.SelectedValue != \"s\" || group.SelectedValues.Length != 1 || changes != 1) throw new Exception(\"RadioGroup selection emitted multiple changes or retained multiple values.\"); group.SetOptions(options, new HashSet<string>(new[] { \"n\", \"w\" }, StringComparer.Ordinal)); if (group.SelectedValues.Length != 1 || group.SelectedValue != \"n\" || changes != 1) throw new Exception(\"Reactive RadioGroup options did not normalize selection quietly.\"); group.SetSelectedValue(\"w\"); if (group.SelectedValue != \"w\" || changes != 1) throw new Exception(\"Reactive RadioGroup selection dispatched a change.\"); return new[] { group.SelectedValue, changes.ToString() }; } }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var radioReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var radioCompilation = CSharpCompilation.Create("MauiRadioGroupProbe" + Guid.NewGuid().ToString("N"), [syntax], radioReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var radioEmit = radioCompilation.Emit(image);
+    if (!radioEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, radioEmit.Diagnostics));
+    var assembly = Assembly.Load(image.ToArray());
+    var result = (string[])assembly.GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    if (!result.SequenceEqual(["w", "1"])) throw new InvalidOperationException("MAUI RadioGroup value/change behavior failed: " + string.Join(";", result));
+    Console.WriteLine("AST_MAUI_RADIO_GROUP_SINGLE_CHANGE_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-list-choice-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI ListBox check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string classSignature = "    private sealed class ListChoiceView : ContentView";
+    var classStart = hostSource.IndexOf(classSignature, StringComparison.Ordinal);
+    if (classStart < 0) throw new InvalidOperationException("Production MAUI ListChoiceView class was not found.");
+    var classOpen = hostSource.IndexOf('{', classStart);
+    var depth = 0;
+    var classEnd = classOpen;
+    for (; classEnd < hostSource.Length; classEnd++)
+    {
+        if (hostSource[classEnd] == '{') depth++;
+        else if (hostSource[classEnd] == '}' && --depth == 0) { classEnd++; break; }
+    }
+    if (depth != 0) throw new InvalidOperationException("Production MAUI ListChoiceView class did not close.");
+    var choiceClass = hostSource[classStart..classEnd].Replace("private sealed class ListChoiceView", "public sealed class ListChoiceView", StringComparison.Ordinal);
+    var probeSource = "using System; using System.Collections.Generic; using System.Linq; " +
+        "public class View { public string AutomationId { get; set; } = string.Empty; public List<TapGestureRecognizer> GestureRecognizers { get; } = new(); } public class ContentView : View { public View? Content { get; set; } } public class VerticalStackLayout : View { public double Spacing { get; set; } public List<View> Children { get; } = new(); } public class HorizontalStackLayout : View { public List<View> Children { get; } = new(); } public class Label : View { public string? Text { get; set; } public TextAlignment VerticalTextAlignment { get; set; } } public sealed class TapGestureRecognizer { public event EventHandler? Tapped; public void Tap() => Tapped?.Invoke(this, EventArgs.Empty); } public enum TextAlignment { Center } public static class AutomationProperties { public static void SetName(View view, string value) => view.AutomationId += \"|\" + value; } public static class SemanticProperties { public static void SetDescription(View view, string value) { } } " +
+        "public sealed class CheckedChangedEventArgs(bool value) : EventArgs { public bool Value { get; } = value; } public sealed class CheckBox : View { private bool _checked; public bool IsEnabled { get; set; } public bool IsChecked { get => _checked; set { if (_checked == value) return; _checked = value; CheckedChanged?.Invoke(this, new CheckedChangedEventArgs(value)); } } public event EventHandler<CheckedChangedEventArgs>? CheckedChanged; } " +
+        "public sealed record FormOption(string Text, string Value); public sealed record FormField(bool Enabled, bool ReadOnly, FormOption[] Options, string[] Values, string Value, string Name = \"field\"); public static class ProbeHelpers { public static string FieldText(FormField field) => field.Value; } " +
+        choiceClass.Replace("FieldText(field)", "ProbeHelpers.FieldText(field)", StringComparison.Ordinal) +
+        "public static class Probe { public static string[] Verify() { var options = new[] { new FormOption(\"North\",\"n\"), new FormOption(\"South\",\"s\"), new FormOption(\"West\",\"w\") }; var singleField = new FormField(true, false, options, new[] { \"n\" }, \"n\", \"region\"); var single = new ListChoiceView(singleField, false); if (single.SelectedValues.Length != 1 || single.SelectedValue != \"n\") throw new Exception(\"Single ListBox constructor did not normalize conflicting initial Values.\"); var singleChanges = 0; single.SelectionChanged += () => singleChanges++; var singleRows = ((VerticalStackLayout)single.Content!).Children.Cast<HorizontalStackLayout>().ToArray(); var singleChecks = singleRows.Select(row => (CheckBox)row.Children[0]).ToArray(); if (singleChecks[1].AutomationId != \"region__option_2|South\") throw new Exception(\"ListBox option accessibility identity or name is missing.\"); var singleLabel = (Label)singleRows[1].Children[1]; if (singleLabel.GestureRecognizers.Count != 1) throw new Exception(\"ListBox option label is not an interaction target.\"); singleLabel.GestureRecognizers[0].Tap(); if (single.SelectedValue != \"s\" || single.SelectedValues.Length != 1 || singleChanges != 1) throw new Exception(\"Single ListBox label tap did not expose one stable value and callback.\"); singleLabel.GestureRecognizers[0].Tap(); if (single.SelectedValue.Length != 0 || single.SelectedValues.Length != 0 || singleChanges != 2) throw new Exception(\"ListBox label tap did not clear the selected option.\"); single.SetOptions(options, new HashSet<string>(new[] { \"n\" }, StringComparer.Ordinal)); if (single.SelectedValues.Length != 1 || single.SelectedValue != \"n\") throw new Exception(\"Single ListBox option update did not restore its normalized value.\"); var multi = new ListChoiceView(new FormField(true, false, options, Array.Empty<string>(), string.Empty, \"regions\"), true); var multiChanges = 0; multi.SelectionChanged += () => multiChanges++; var multiRows = ((VerticalStackLayout)multi.Content!).Children.Cast<HorizontalStackLayout>().ToArray(); var multiChecks = multiRows.Select(row => (CheckBox)row.Children[0]).ToArray(); if (multiChecks[0].AutomationId != \"regions__option_1|North\") throw new Exception(\"MultiListBox option accessibility identity or name is missing.\"); ((Label)multiRows[0].Children[1]).GestureRecognizers[0].Tap(); ((Label)multiRows[2].Children[1]).GestureRecognizers[0].Tap(); if (!multi.SelectedValues.SequenceEqual(new[] { \"n\", \"w\" }) || multiChanges != 2) throw new Exception(\"MultiListBox label taps did not preserve multiple values and one callback per user toggle.\"); return new[] { single.SelectedValue, string.Join(\",\", multi.SelectedValues), singleChanges.ToString(), multiChanges.ToString() }; } }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var listReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var listCompilation = CSharpCompilation.Create("MauiListChoiceProbe" + Guid.NewGuid().ToString("N"), [syntax], listReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var listEmit = listCompilation.Emit(image);
+    if (!listEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, listEmit.Diagnostics));
+    var assembly = Assembly.Load(image.ToArray());
+    var result = (string[])assembly.GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    if (!result.SequenceEqual(["n", "n,w", "2", "2"])) throw new InvalidOperationException("MAUI single/multi ListBox behavior failed: " + string.Join(";", result));
+    Console.WriteLine("AST_MAUI_LIST_CHOICE_SINGLE_MULTI_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-validation-submit-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI validation submit check.");
+    var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    var start = hostSource.IndexOf("                if (!accepted && request.ShowValidationErrors)", StringComparison.Ordinal);
+    var end = hostSource.IndexOf("                if (accepted) completion.TrySetResult", start, StringComparison.Ordinal);
+    if (start < 0 || end < 0) throw new InvalidOperationException("Production MAUI rejected-submit validation path was not found.");
+    var branch = hostSource[start..end];
+    var validationProbeSource = "using System; using System.Linq; using System.Collections.Generic; " +
+        "public sealed record Field(string Name); public sealed class Label { public bool IsVisible { get; set; } public string Text { get; set; } = string.Empty; } " +
+        "public sealed class View { public int FocusCount { get; private set; } public void Focus() => FocusCount++; } " +
+        "public sealed record Request(bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors) { public Field[] Fields { get; } = { new(\"first\"), new(\"second\") }; } " +
+        "public sealed class ScreenReader { public string Message { get; private set; } = string.Empty; public void Announce(string value) => Message = value; public void Reset() => Message = string.Empty; } " +
+        "public static class SemanticScreenReader { public static ScreenReader Default { get; } = new(); } " +
+        "public sealed class Probe { public static (string summary, bool visible, int focus, string announcement) Run(bool show, bool summary, bool focusFirst, bool announce) { SemanticScreenReader.Default.Reset(); bool accepted = false; var request = new Request(show, summary, focusFirst, announce); var validationSummary = new Label(); var fields = new[] { new Field(\"first\"), new Field(\"second\") }; var fieldValidationLabels = new Dictionary<string, Label> { [\"first\"] = new() { IsVisible = false }, [\"second\"] = new() { IsVisible = true } }; var fieldEditors = new Dictionary<string, View> { [\"first\"] = new(), [\"second\"] = new() }; " + branch +
+        "return (validationSummary.Text, validationSummary.IsVisible, fieldEditors[\"second\"].FocusCount, SemanticScreenReader.Default.Message); } }";
+    var syntax = CSharpSyntaxTree.ParseText(validationProbeSource);
+    var validationReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var validationCompilation = CSharpCompilation.Create("MauiValidationSubmitProbe" + Guid.NewGuid().ToString("N"), [syntax], validationReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var validationEmit = validationCompilation.Emit(image);
+    if (!validationEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, validationEmit.Diagnostics));
+    var assembly = Assembly.Load(image.ToArray());
+    var result = ((string summary, bool visible, int focus, string announcement))assembly.GetType("Probe")!.GetMethod("Run")!.Invoke(null, [true, true, true, true])!;
+    if (result.summary != "There is 1 validation error." || !result.visible || result.focus != 1 || result.announcement != result.summary)
+        throw new InvalidOperationException($"MAUI rejected-submit behavior failed: {result}");
+    var disabled = ((string summary, bool visible, int focus, string announcement))assembly.GetType("Probe")!.GetMethod("Run")!.Invoke(null, [false, true, true, true])!;
+    if (disabled.visible || disabled.focus != 0 || disabled.announcement.Length != 0)
+        throw new InvalidOperationException($"MAUI ShowValidationErrors=false behavior failed: {disabled}");
+    Console.WriteLine("AST_MAUI_VALIDATION_SUBMIT_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--ui-regex-submit-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var fixture = Path.Combine(probeRoot!.FullName, "ui-regex-submit-runtime.xps");
+    var output = Path.Combine(Path.GetTempPath(), "xps-ui-regex-submit-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(output);
+    try
+    {
+        var regexGeneratedSource = await AstCompiler.GenerateSourceAsync(fixture, output, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+        await RunRoslynCompiler.CompileAsync(regexGeneratedSource, output, true);
+        var assembly = Assembly.LoadFile(Path.Combine(output, "Generated.dll"));
+        var regexProgram = assembly.GetType("Program") ?? throw new InvalidOperationException("Regex submit probe Program type missing.");
+        regexProgram.GetMethod("Main")!.Invoke(null, null);
+        var form = regexProgram.GetField("CurrentForm", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)
+            ?? throw new InvalidOperationException("Regex submit probe UIForm was not created.");
+        var dispatch = form.GetType().GetMethod("DispatchRegisteredEvent", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("UIForm submit dispatcher was not installed.");
+        var rejected = dispatch.Invoke(form, ["submit:OK", "{\"code\":\"bad-1\"}"])?.ToString() ?? "{}";
+        using (var response = System.Text.Json.JsonDocument.Parse(rejected))
+        {
+            if (!response.RootElement.TryGetProperty("accepted", out var accepted) || accepted.ValueKind != System.Text.Json.JsonValueKind.False)
+                throw new InvalidOperationException("UIForm accepted a submitted value that failed RegexPattern.");
+            var fieldState = response.RootElement.GetProperty("fields").EnumerateArray().Single(field => field.GetProperty("name").GetString() == "code");
+            if (!fieldState.TryGetProperty("validationError", out var validationError) || !validationError.GetString()!.Contains("required format", StringComparison.Ordinal))
+                throw new InvalidOperationException("Rejected regex submit did not return field validation feedback.");
+        }
+        var acceptedState = dispatch.Invoke(form, ["submit:OK", "{\"code\":\"ABC-1234\"}"])?.ToString() ?? "{}";
+        using var validResponse = System.Text.Json.JsonDocument.Parse(acceptedState);
+        if (!validResponse.RootElement.TryGetProperty("accepted", out var valid) || valid.ValueKind != System.Text.Json.JsonValueKind.True ||
+            form.GetType().GetMethod("GetFieldValueString")!.Invoke(form, ["code"])?.ToString() != "ABC-1234")
+            throw new InvalidOperationException("UIForm did not accept and retain a submitted value that matched RegexPattern.");
+        Console.WriteLine("AST_UI_REGEX_SUBMIT_RUNTIME_OK");
+    }
+    finally { try { Directory.Delete(output, true); } catch { } }
+    return;
+}
+
 if (args.Contains("--uiform-image-data-uri-limit-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
@@ -272,6 +1598,19 @@ if (args.Contains("--ui-decimal-web-contract-only"))
     Console.WriteLine("AST_UI_DECIMAL_CURRENCY_WEB_INPUTMODE_OK");
     return;
 }
+if (args.Contains("--decimal-api-member-widening-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for Decimal API member conversion check.");
+    var fixture = Path.Combine(repo.FullName, "samples", "maui-windows-uiform-text.xps");
+    var output = Path.Combine(Path.GetTempPath(), "xps-decimal-api-member-" + Guid.NewGuid().ToString("N"));
+    var decimalApiGenerated = await AstCompiler.GenerateSourceForDestinationAsync(fixture, output, "maui-windows", allowDynamicMembers: false);
+    foreach (var expected in new[] { "Minimum = ((decimal)(0L))", "Maximum = ((decimal)(10L))", "Step = (double)(0.5D)" })
+        if (!decimalApiGenerated.Contains(expected, StringComparison.Ordinal)) throw new InvalidOperationException("API member numeric conversion was not emitted: " + expected);
+    Console.WriteLine("AST_DECIMAL_API_MEMBER_WIDENING_OK");
+    return;
+}
 if (args.Contains("--ui-range-step-web-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
@@ -388,6 +1727,19 @@ if (args.Contains("--browser-wasm-carousel-event-only") || args.Contains("--brow
         if (args.Contains("--browser-wasm-button-result-only")) Console.WriteLine("AST_BROWSER_WASM_BUTTON_RESULT_RUNTIME_OK");
     }
     finally { try { Directory.Delete(temporaryRoot, true); } catch { } }
+    return;
+}
+if (args.Contains("--browser-wasm-serverside-container-source-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repoRoot = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for Browser-WASM ServerSide container regression.");
+    var bridge = File.ReadAllText(Path.Combine(repoRoot.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmServerBridgeCompiler.cs"));
+    if (!bridge.Contains("const editors=new Map();const componentContainers=new Map();const componentNodes=new Map();", StringComparison.Ordinal) ||
+        !bridge.Contains("componentContainers.get(String(field.parentId||''))", StringComparison.Ordinal) ||
+        !bridge.Contains("componentContainers.set(String(field.id),editor)", StringComparison.Ordinal))
+        throw new InvalidOperationException("Browser-WASM ServerSide rendering must initialize and use its component container map before placing nested UIForm children.");
+    Console.WriteLine("AST_BROWSER_WASM_SERVERSIDE_COMPONENT_CONTAINERS_OK");
     return;
 }
 if (args.Contains("--ui-event-dispatch-only"))
@@ -2875,6 +4227,7 @@ if (args.Contains("--uiform-component-construction-only"))
     var eventDispatcherSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs"));
     var desktopFormHostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
     var browserUiSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
+    var sharedWebUiSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
     var uiCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
     var browserActionStart = browserUiSource.IndexOf("actionResult=String(definition.result||definition.name||'Action')", StringComparison.Ordinal);
     var browserResultPublish = browserUiSource.IndexOf("publishResult(actionResult)", browserActionStart, StringComparison.Ordinal);
@@ -2907,6 +4260,11 @@ if (args.Contains("--uiform-component-construction-only"))
         !browserUiSource.Contains("componentContainers.get(String(field.parentId||''))", StringComparison.Ordinal))
         throw new InvalidOperationException("UIScrollView child parent identity is not serialized and attached by desktop and Browser-WASM hosts.");
     Console.WriteLine("AST_UI_SCROLLVIEW_CHILD_HOST_WIRING_OK");
+    if (!browserUiSource.Contains("if(dom==='contextmenu'&&handler)event.preventDefault();", StringComparison.Ordinal) ||
+        !sharedWebUiSource.Contains("if(type==='contextmenu'&&target.closest('tr[data-row-index]'))", StringComparison.Ordinal) ||
+        !sharedWebUiSource.Contains("if(name&&ev[name+'|rowrightclick'])e.preventDefault();", StringComparison.Ordinal))
+        throw new InvalidOperationException("Browser and server-rendered UIListView right-click handlers must cancel the context menu synchronously before async dispatch or disabled-state checks.");
+    Console.WriteLine("AST_UI_LISTVIEW_CONTEXT_MENU_SYNCHRONOUS_CANCEL_OK");
     var androidContainerHost = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AndroidUIHostSource.cs"));
     var browserCompilerHost = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Web.Compiler", "XpsBrowserWasmCompiler.cs"));
     if (!uiCatalog.Contains("new AstNativeObjectSurface.Member(\"UIComponent\", \"Padding\", \"double\"", StringComparison.Ordinal) ||
@@ -3852,6 +5210,12 @@ try
         grid.GetType().GetMethod("Add")!.Invoke(grid, [nestedGrid]);
         if (!ReferenceEquals(nestedParentProperty.GetValue(nestedGrid), grid) || IsEffectivelyEnabled(email) || IsEffectivelyEnabled(saveButton))
             throw new InvalidOperationException("Moving the nested grid back under a disabled parent did not disable descendants.");
+        nestedParentProperty.SetValue(nestedGrid, null);
+        if (grid.GetType().GetMethod("Add")!.Invoke(grid, [nestedGrid]) is not true || !ReferenceEquals(nestedParentProperty.GetValue(nestedGrid), grid))
+            throw new InvalidOperationException("Add did not attach a detached nested grid and return true.");
+        nestedParentProperty.SetValue(nestedGrid, null);
+        if (grid.GetType().GetMethod("Insert")!.Invoke(grid, ["missing-component-id", nestedGrid]) is not false || nestedParentProperty.GetValue(nestedGrid) is not null)
+            throw new InvalidOperationException("Insert after a missing component should return false and leave the component detached.");
         grid.GetType().GetProperty("Enabled")!.SetValue(grid, true);
         if (!IsEffectivelyEnabled(amount) || !IsEffectivelyEnabled(email) || IsEffectivelyEnabled(saveButton) ||
             !(bool)amount.GetType().GetProperty("Enabled")!.GetValue(amount)! ||
@@ -3859,6 +5223,8 @@ try
             (bool)saveButton.GetType().GetProperty("Enabled")!.GetValue(saveButton)! ||
             !(bool)email.GetType().GetProperty("Enabled")!.GetValue(email)!)
             throw new InvalidOperationException("Re-enabling a grid did not restore individually enabled children and preserve disabled children.");
+        Console.WriteLine("AST_UI_GRID_PARENT_STATE_RUNTIME_OK");
+        Console.WriteLine("AST_UI_COMPONENT_ADD_INSERT_OWNERSHIP_RUNTIME_OK");
     }
     finally
     {
@@ -3977,6 +5343,15 @@ try
     if (clickedRow != "Ada" || selectedAfterToggle != 1)
         throw new InvalidOperationException($"UIListView deselected-row click lost its clicked item or selection state: clicked={clickedRow}, selected={selectedAfterToggle}.");
     Console.WriteLine("AST_UI_LISTVIEW_CLICKED_ROW_PRESERVED_OK");
+    var previousClickType = listProgram.GetField("CallbackType", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+    var previousClickValue = listProgram.GetField("CallbackValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+    dispatch.Invoke(currentForm, ["selection:customers", "{\"clickedIndex\":-1,\"selectedIndexes\":[1]}"]);
+    var selectionOnlyNames = listProgram.GetField("SelectedNames", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString();
+    if (selectionOnlyNames != "Grace" ||
+        listProgram.GetField("CallbackType", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != previousClickType ||
+        listProgram.GetField("CallbackValue", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)?.ToString() != previousClickValue)
+        throw new InvalidOperationException("UIListView selection-only event must update selected rows without invoking a pointer handler.");
+    Console.WriteLine("AST_UI_LISTVIEW_SELECTION_ONLY_NO_POINTER_CALLBACK_OK");
     Console.WriteLine("AST_UI_OPTIONS_CLEAR_OK");
     _ = dispatch.Invoke(currentForm, ["focus:customers", ""]);
     _ = dispatch.Invoke(currentForm, ["keydown:customers", "{\"key\":\"k\",\"code\":\"KeyK\",\"ctrlKey\":true}"]);

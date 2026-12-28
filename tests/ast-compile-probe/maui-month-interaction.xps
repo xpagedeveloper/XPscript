@@ -1,0 +1,17 @@
+Sub Main()
+    Dim form As New UIForm("MAUI Month check")
+    Dim billingMonth As New UIMonth("billingMonth")
+    Dim result As String
+    billingMonth.Label = "Billing month"
+    billingMonth.OnChange = BillingMonthChanged
+    Call form.Add(billingMonth)
+    billingMonth.SelectedValue = "2026-03"
+    billingMonth.SetMonthRange(CDate("2026-01-01"), CDate("2027-12-01"))
+    result = form.ShowDialog()
+    Print "MAUI_MONTH_RESULT=" & result
+    Print "MAUI_MONTH_VALUE=" & form.GetFieldValueString("billingMonth")
+End Sub
+
+Sub BillingMonthChanged(evt As UIEventObject)
+    Print "MAUI_MONTH_CHANGE=" & CStr(evt.EventValue)
+End Sub

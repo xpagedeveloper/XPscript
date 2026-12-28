@@ -1,0 +1,42 @@
+Public CurrentForm As Variant
+
+Sub Main()
+    Dim form As New UIForm("MAUI scroll focus probe")
+    Dim first As New UIText("first")
+    Dim second As New UIText("second")
+    Dim third As New UIText("third")
+    Dim fourth As New UIText("fourth")
+    Dim fifth As New UIText("fifth")
+    Dim sixth As New UIText("sixth")
+    Dim seventh As New UIText("seventh")
+    Dim eighth As New UIText("eighth")
+    Dim ninth As New UIText("ninth")
+    Dim tenth As New UIText("tenth")
+    Dim last As New UIText("last")
+    first.Label = "First field"
+    second.Label = "Second field"
+    third.Label = "Third field"
+    fourth.Label = "Fourth field"
+    fifth.Label = "Fifth field"
+    sixth.Label = "Sixth field"
+    seventh.Label = "Seventh field"
+    eighth.Label = "Eighth field"
+    ninth.Label = "Ninth field"
+    tenth.Label = "Tenth field"
+    last.Label = "Last field"
+    Call form.Add(first)
+    Call form.Add(second)
+    Call form.Add(third)
+    Call form.Add(fourth)
+    Call form.Add(fifth)
+    Call form.Add(sixth)
+    Call form.Add(seventh)
+    Call form.Add(eighth)
+    Call form.Add(ninth)
+    Call form.Add(tenth)
+    Call form.Add(last)
+    last.Focusable = True
+    Set CurrentForm = form
+    Dim result As String
+    result = form.ShowDialog()
+End Sub

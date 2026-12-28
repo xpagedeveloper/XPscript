@@ -1,0 +1,16 @@
+Sub Main()
+    Dim form As New UIForm("MAUI Checkbox check")
+    Dim active As New UICheckBox("active")
+    Dim result As String
+    active.Label = "Active"
+    active.OnChange = ActiveChanged
+    Call form.Add(active)
+    active.SelectedValue = False
+    result = form.ShowDialog()
+    Print "MAUI_CHECKBOX_RESULT=" & result
+    Print "MAUI_CHECKBOX_VALUE=" & CStr(form.GetFieldValueString("active"))
+End Sub
+
+Sub ActiveChanged(evt As UIEventObject)
+    Print "MAUI_CHECKBOX_CHANGE=" & CStr(evt.EventValue)
+End Sub

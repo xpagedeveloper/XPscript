@@ -1,0 +1,21 @@
+Sub Main()
+    Dim form As New UIForm("MAUI container check")
+    Dim card As New UICard("detailsCard")
+    Dim cardChild As New UIText("cardChild")
+    Dim panel As New UIPanel("summaryPanel")
+    Dim panelChild As New UIText("panelChild")
+    Dim scrollRegion As New UIScrollView("historyScroll")
+    Dim scrollChild As New UIText("historyText")
+    cardChild.Label = "Card child"
+    scrollChild.Label = "Scroll child"
+    panelChild.Label = "Panel child"
+    scrollRegion.Height = 120
+    Call form.Add(card)
+    Call card.Add(cardChild)
+    Call form.Add(panel)
+    Call panel.Add(panelChild)
+    Call form.Add(scrollRegion)
+    Call scrollRegion.Add(scrollChild)
+    Dim result As String
+    result = form.ShowDialog()
+End Sub

@@ -1,0 +1,25 @@
+Public CurrentForm As Variant
+Public preview As UIWebView
+Public inspect As UIButton
+
+Sub Main()
+    Dim form As New UIForm("MAUI WebView check")
+    Set preview = New UIWebView("preview")
+    Set inspect = New UIButton("inspect")
+    preview.Html = "<!doctype html><html><head><title>First document</title></head><body><h1>First</h1></body></html>"
+    Call form.Add(preview)
+    inspect.Label = "Inspect WebView"
+    inspect.OnClick = CheckWebView
+    Call form.Add(inspect)
+    Set CurrentForm = form
+    Dim result As String
+    result = form.ShowDialog()
+End Sub
+
+Sub CheckWebView(evt As UIEventObject)
+    Print "MAUI_WEBVIEW_ADAPTER=" & preview.AdapterInfo
+    Print "MAUI_WEBVIEW_INITIAL_TITLE=" & preview.InvokeScript("document.title")
+    Print "MAUI_WEBVIEW_READY"
+    Call preview.NavigateToString("<!doctype html><html><head><title>Second document</title></head><body><h1>Second</h1></body></html>")
+    Print "MAUI_WEBVIEW_NAVIGATED_TITLE=" & preview.InvokeScript("document.title")
+End Sub

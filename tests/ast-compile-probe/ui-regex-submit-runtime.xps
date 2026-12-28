@@ -1,0 +1,10 @@
+Option Declare
+
+Dim CurrentForm As UIForm
+
+Sub Main()
+    Set CurrentForm = New UIForm("Regex submit regression")
+    Dim code As New UIText("code")
+    code.RegexPattern = "^[A-Z]{3}-[0-9]{4}$"
+    Call CurrentForm.Add(code)
+End Sub

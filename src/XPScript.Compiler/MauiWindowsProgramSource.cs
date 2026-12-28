@@ -1,0 +1,2679 @@
+internal static class MauiWindowsProgramSource
+{
+    public const string RootApplicationXaml = """
+<Application xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="Generated.MauiAppRoot">
+    <Application.Resources>
+        <ResourceDictionary />
+    </Application.Resources>
+</Application>
+""";
+
+    public const string RootPageXaml = """
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="Generated.MainPage"
+             Title="XPscript MAUI Windows">
+    <Grid />
+</ContentPage>
+""";
+
+    public const string RootShellXaml = """
+<Shell xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+       xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+       xmlns:local="clr-namespace:Generated"
+       x:Class="Generated.AppShell"
+       Title="XPscript">
+    <ShellContent Title="Home" ContentTemplate="{DataTemplate local:MainPage}" Route="MainPage" />
+</Shell>
+""";
+
+    public const string PackageManifest = """
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="com.xpagedeveloper.xpscript.generated" Publisher="CN=XPscript" Version="1.0.0.0" />
+  <Properties>
+    <DisplayName>XPscript</DisplayName>
+    <PublisherDisplayName>XPscript</PublisherDisplayName>
+    <Logo>XPscript.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.19041.0" />
+  </Dependencies>
+  <Resources><Resource Language="x-generate" /></Resources>
+  <Applications>
+    <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
+      <uap:VisualElements DisplayName="XPscript" Description="XPscript MAUI application" Square150x150Logo="XPscript.png" Square44x44Logo="XPscript.png" BackgroundColor="transparent">
+        <uap:DefaultTile Square71x71Logo="XPscript.png" Wide310x150Logo="XPscript.png" Square310x310Logo="XPscript.png" />
+        <uap:SplashScreen Image="XPscript.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+  <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
+</Package>
+""";
+
+    public const string WindowsManifest = """
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="Generated.WinUI.app" />
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/PM</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+</assembly>
+""";
+
+    public const string WindowsAppXaml = """
+<maui:MauiWinUIApplication
+    x:Class="Generated.WinUI.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:maui="using:Microsoft.Maui"
+    xmlns:local="using:Generated.WinUI">
+</maui:MauiWinUIApplication>
+""";
+
+    public const string WindowsAppCode = """
+namespace Generated.WinUI;
+
+public partial class App : Microsoft.Maui.MauiWinUIApplication
+{
+    public App() => InitializeComponent();
+    protected override MauiApp CreateMauiApp() => Generated.MauiProgram.CreateMauiApp();
+}
+""";
+
+    public const string Code = """
+using Microsoft.Maui;
+using Microsoft.Maui.Controls;
+using Microsoft.Maui.Hosting;
+using System.Text.Json;
+
+namespace Generated
+{
+public static class MauiProgram
+{
+    public static MauiApp CreateMauiApp()
+    {
+        var builder = MauiApp.CreateBuilder();
+        builder.UseMauiApp<Generated.MauiAppRoot>();
+        return builder.Build();
+    }
+}
+
+public sealed partial class MauiAppRoot : Microsoft.Maui.Controls.Application
+{
+    public MauiAppRoot() => InitializeComponent();
+    private int _xpsStarted;
+
+    protected override Microsoft.Maui.Controls.Window CreateWindow(IActivationState? activationState)
+    {
+        var window = new Microsoft.Maui.Controls.Window(new Generated.AppShell());
+        window.Activated += (_, _) =>
+        {
+            if (System.Threading.Interlocked.Exchange(ref _xpsStarted, 1) != 0) return;
+            window.Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(100), () =>
+            {
+                                _ = System.Threading.Tasks.Task.Run(() =>
+                {
+                    try { Program.__xps_maui_start(); }
+                    catch (Exception exception)
+                    {
+                        Console.Error.WriteLine("MAUI XPscript startup failed: " + exception);
+                        MainThread.BeginInvokeOnMainThread(() => window.Page = new ContentPage
+                        {
+                            Title = "XPscript startup error",
+                            Content = new ScrollView { Content = new Label { Text = exception.ToString(), Margin = 24, LineBreakMode = LineBreakMode.WordWrap } }
+                        });
+                    }
+                });
+            });
+        };
+        return window;
+    }
+}
+
+public sealed partial class AppShell : Shell
+{
+    public AppShell() => InitializeComponent();
+}
+
+public sealed partial class MainPage : ContentPage
+{
+    public MainPage() => InitializeComponent();
+}
+
+}
+
+namespace XPScript.MauiWindows
+{
+
+public static class XpsMauiFormHost
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Microsoft.Maui.Controls.Window> FormWindows = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> VisibleForms = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, View>> Editors = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, FormRequest> ActiveRequests = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, Label>> ValidationLabels = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> ApplyingActionState = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, EnabledState> EnabledStates = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, MauiWebViewControl>> WebViews = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, MauiMediaControl>> MediaViews = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<MauiCarouselView>> Carousels = new(StringComparer.Ordinal);
+    private static ContentPage? _mainPage;
+
+    public static ContentPage CreateMainPage()
+    {
+        return _mainPage ??= new Generated.MainPage();
+    }
+
+    public static string ShowDialog(string requestJson)
+    {
+        var request = JsonSerializer.Deserialize<FormRequest>(requestJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("MAUI UIForm request is invalid.");
+        var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var application = Microsoft.Maui.Controls.Application.Current ?? throw new InvalidOperationException("MAUI application is unavailable.");
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            try
+            {
+                var content = BuildContent(request, completion, out var editors, out var validationLabels);
+                var page = CreateFormPage(request, content);
+                var window = CreateFormWindow(request, page);
+                FormWindows[request.InstanceId] = window;
+                ActiveRequests[request.InstanceId] = request;
+                Editors[request.InstanceId] = editors;
+                ValidationLabels[request.InstanceId] = validationLabels;
+                application.OpenWindow(window);
+            }
+            catch (Exception ex) { completion.TrySetException(ex); }
+        });
+        try { return completion.Task.GetAwaiter().GetResult(); }
+        finally
+        {
+            VisibleForms[request.InstanceId] = false;
+            MainThread.InvokeOnMainThreadAsync(() => CloseWindow(request.InstanceId)).GetAwaiter().GetResult();
+            Editors.TryRemove(request.InstanceId, out _);
+            ValidationLabels.TryRemove(request.InstanceId, out _);
+            EnabledStates.TryRemove(request.InstanceId, out _);
+            WebViews.TryRemove(request.InstanceId, out _);
+            MediaViews.TryRemove(request.InstanceId, out _);
+            if (Carousels.TryRemove(request.InstanceId, out var carousels)) foreach (var carousel in carousels) carousel.Dispose();
+        }
+    }
+
+    public static void Show(string requestJson)
+    {
+        var request = JsonSerializer.Deserialize<FormRequest>(requestJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidOperationException("MAUI UIForm request is invalid.");
+        var application = Microsoft.Maui.Controls.Application.Current ?? throw new InvalidOperationException("MAUI application is unavailable.");
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (FormWindows.TryGetValue(request.InstanceId, out var existing))
+            {
+                application.ActivateWindow(existing);
+                return;
+            }
+            var page = CreateFormPage(request, BuildContent(request, null, out var editors, out var validationLabels));
+            var window = CreateFormWindow(request, page);
+            FormWindows[request.InstanceId] = window;
+            ActiveRequests[request.InstanceId] = request;
+            Editors[request.InstanceId] = editors;
+            ValidationLabels[request.InstanceId] = validationLabels;
+            VisibleForms[request.InstanceId] = true;
+            application.OpenWindow(window);
+        });
+    }
+
+    public static bool IsVisible(string instanceId) => VisibleForms.TryGetValue(instanceId, out var visible) && visible;
+
+    public static void Close(string instanceId)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            CloseWindow(instanceId);
+            Editors.TryRemove(instanceId, out _);
+            ValidationLabels.TryRemove(instanceId, out _);
+            EnabledStates.TryRemove(instanceId, out _);
+            WebViews.TryRemove(instanceId, out _);
+            MediaViews.TryRemove(instanceId, out _);
+            if (Carousels.TryRemove(instanceId, out var carousels)) foreach (var carousel in carousels) carousel.Dispose();
+            VisibleForms[instanceId] = false;
+        });
+    }
+
+    private static Microsoft.Maui.Controls.Window CreateFormWindow(FormRequest request, Page page)
+    {
+        var window = new Microsoft.Maui.Controls.Window(page) { Title = request.Title };
+        window.Destroying += (_, _) => CleanupForm(request.InstanceId);
+        var width = request.Width > 0 ? request.Width : 640;
+        var height = request.Height > 0 ? request.Height : 480;
+        window.Width = width;
+        window.Height = height;
+        if (!request.Resizable)
+        {
+            window.MinimumWidth = window.MaximumWidth = width;
+            window.MinimumHeight = window.MaximumHeight = height;
+        }
+        var display = DeviceDisplay.MainDisplayInfo;
+        var screenWidth = display.Width / display.Density;
+        var screenHeight = display.Height / display.Density;
+        if (request.Centered)
+        {
+            window.X = Math.Max(0, (screenWidth - window.Width) / 2);
+            window.Y = Math.Max(0, (screenHeight - window.Height) / 2);
+        }
+        else
+        {
+            if (request.Left >= 0) window.X = request.Left;
+            else if (request.Right >= 0 && request.Width > 0) window.X = Math.Max(0, screenWidth - request.Right - request.Width);
+            if (request.Top >= 0) window.Y = request.Top;
+            else if (request.Bottom >= 0 && request.Height > 0) window.Y = Math.Max(0, screenHeight - request.Bottom - request.Height);
+        }
+        return window;
+    }
+
+    private static ContentPage CreateFormPage(FormRequest request, View content)
+    {
+        var page = new ContentPage { Title = request.Title, Content = content };
+        if (!string.IsNullOrWhiteSpace(request.Background) && Color.TryParse(request.Background, out var background))
+            page.BackgroundColor = background;
+        return page;
+    }
+
+    private static void CloseWindow(string instanceId)
+    {
+        if (FormWindows.TryRemove(instanceId, out var window))
+            Microsoft.Maui.Controls.Application.Current?.CloseWindow(window);
+        CleanupForm(instanceId);
+    }
+
+    private static void CleanupForm(string instanceId)
+    {
+        FormWindows.TryRemove(instanceId, out _);
+        ActiveRequests.TryRemove(instanceId, out _);
+        Editors.TryRemove(instanceId, out _);
+        ValidationLabels.TryRemove(instanceId, out _);
+        EnabledStates.TryRemove(instanceId, out _);
+        WebViews.TryRemove(instanceId, out _);
+        MediaViews.TryRemove(instanceId, out _);
+        if (Carousels.TryRemove(instanceId, out var carousels)) foreach (var carousel in carousels) carousel.Dispose();
+        VisibleForms[instanceId] = false;
+    }
+
+    public static void FocusField(string instanceId, string fieldName)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (Editors.TryGetValue(instanceId, out var editors) && editors.TryGetValue(fieldName, out var view)) view.Focus();
+        });
+    }
+
+    public static string GetFocusedField(string instanceId)
+    {
+        if (!Editors.TryGetValue(instanceId, out var editors)) return string.Empty;
+        return editors.FirstOrDefault(pair => pair.Value.IsFocused).Key ?? string.Empty;
+    }
+
+    public static void FocusNext(string instanceId, string currentField, int direction)
+    {
+        if (!Editors.TryGetValue(instanceId, out var editors) || !ActiveRequests.TryGetValue(instanceId, out var request)) return;
+        var ordered = request.Fields.Where(field => field.Visible && field.Enabled && field.Focusable && field.IsTabStop && !field.AccessibilityHidden)
+            .OrderBy(field => field.TabIndex).ThenBy(field => field.SiblingIndex).ToArray();
+        if (ordered.Length == 0) return;
+        var index = Array.FindIndex(ordered, field => field.Name.Equals(currentField, StringComparison.OrdinalIgnoreCase));
+        index = direction > 0 ? (index + 1 + ordered.Length) % ordered.Length : (index - 1 + ordered.Length) % ordered.Length;
+        if (editors.TryGetValue(ordered[index].Name, out var view)) MainThread.BeginInvokeOnMainThread(() => view.Focus());
+    }
+
+    public static void Announce(string instanceId, string message, string priority)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        MainThread.BeginInvokeOnMainThread(() => Microsoft.Maui.Accessibility.SemanticScreenReader.Default.Announce(message));
+    }
+
+    public static void Center(string instanceId)
+    {
+        if (!FormWindows.TryGetValue(instanceId, out var window)) return;
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            var display = DeviceDisplay.MainDisplayInfo;
+            window.X = Math.Max(0, (display.Width / display.Density - window.Width) / 2);
+            window.Y = Math.Max(0, (display.Height / display.Density - window.Height) / 2);
+        });
+    }
+    public static void BringToFront(string instanceId)
+    {
+        if (!FormWindows.TryGetValue(instanceId, out var window)) return;
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            Microsoft.Maui.Controls.Application.Current?.ActivateWindow(window);
+        });
+    }
+
+    public static string WebViewCommand(string instanceId, string fieldName, string command, string? argument)
+    {
+        if (!WebViews.TryGetValue(instanceId, out var views) || !views.TryGetValue(fieldName, out var view))
+            throw new InvalidOperationException("MAUI UIForm WebView is not active: " + fieldName);
+        view.WaitForReadinessBeforeDispatch(command);
+        return MainThread.InvokeOnMainThreadAsync(() => view.Command(command, argument)).GetAwaiter().GetResult();
+    }
+
+    public static string MediaCommand(string instanceId, string fieldName, string command, string? argument)
+    {
+        if (!MediaViews.TryGetValue(instanceId, out var views) || !views.TryGetValue(fieldName, out var view))
+            throw new InvalidOperationException("MAUI UIForm media control is not active: " + fieldName);
+        return MainThread.InvokeOnMainThreadAsync(() => view.Command(command, argument)).GetAwaiter().GetResult();
+    }
+
+    private static View BuildContent(FormRequest request, TaskCompletionSource<string>? completion, out Dictionary<string, View> editors, out Dictionary<string, Label> validationLabels)
+    {
+        var fieldEditors = new Dictionary<string, View>(StringComparer.OrdinalIgnoreCase);
+        var fieldValidationLabels = new Dictionary<string, Label>(StringComparer.OrdinalIgnoreCase);
+        var fieldContainers = new Dictionary<string, View>(StringComparer.OrdinalIgnoreCase);
+        var actionButtons = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+        var webViews = new Dictionary<string, MauiWebViewControl>(StringComparer.OrdinalIgnoreCase);
+        var mediaViews = new Dictionary<string, MauiMediaControl>(StringComparer.OrdinalIgnoreCase);
+        var carouselViews = new List<MauiCarouselView>();
+        var fieldOwnEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var fieldParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var fieldIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var buttonOwnEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var buttonParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var gridOwnEnabled = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var gridParentIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        var layout = new VerticalStackLayout { Padding = 16, Spacing = 8 };
+        var validationSummary = new Label { TextColor = Colors.Red, FontSize = 13, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
+        var root = CreateGrid(Math.Max(1, request.Grids.Where(grid => grid.ParentId.Length == 0).Select(grid => grid.Columns).DefaultIfEmpty(request.GridColumns).Max()));
+        var gridViews = request.Grids.ToDictionary(grid => grid.Id, grid => CreateGrid(grid.Columns, grid.Width, grid.Height, grid.Background), StringComparer.Ordinal);
+        var gridVisibleViews = request.Grids.ToDictionary(grid => grid.Id, grid => gridViews[grid.Id], StringComparer.Ordinal);
+        EnabledStates[request.InstanceId] = new(fieldEditors, fieldContainers, actionButtons, gridViews, gridVisibleViews, fieldOwnEnabled, buttonOwnEnabled, gridOwnEnabled, fieldParentIds, buttonParentIds, gridParentIds, fieldIds);
+        WebViews[request.InstanceId] = webViews;
+        MediaViews[request.InstanceId] = mediaViews;
+        Carousels[request.InstanceId] = carouselViews;
+        var componentViews = new Dictionary<string, View>(StringComparer.Ordinal);
+        var rootLayoutOrder = new List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)>();
+        var gridLayoutOrder = new Dictionary<string, List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)>>(StringComparer.Ordinal);
+        foreach (var grid in request.Grids) gridLayoutOrder[grid.Id] = [];
+        foreach (var grid in request.Grids.OrderBy(grid => GridDepth(grid, request.Grids)))
+        {
+            gridViews[grid.Id].IsVisible = grid.Visible;
+            gridViews[grid.Id].IsEnabled = grid.Enabled;
+            gridOwnEnabled[grid.Id] = grid.OwnEnabled;
+            gridParentIds[grid.Id] = grid.ParentId;
+            AddPositioned(grid.ParentId, gridViews[grid.Id], grid.Row, grid.Column, grid.ColumnSpan, grid.RowSpan, root, gridViews, componentViews,
+                gridLayoutOrder, rootLayoutOrder, grid.SiblingIndex);
+        }
+        foreach (var field in request.Fields)
+        {
+            View editor = field.Type switch
+            {
+                "TextField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, IsPassword = field.Password, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
+                "PasswordField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, IsPassword = true, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
+                "EmailField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, Keyboard = Keyboard.Email, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
+                "UrlField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, Keyboard = Keyboard.Url, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
+                "TelField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, Keyboard = Keyboard.Telephone, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
+                "RichTextField" => new Editor { Text = FieldText(field), Placeholder = field.Placeholder, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly, AutoSize = EditorAutoSizeOption.TextChanges, MinimumHeightRequest = 120 },
+                "TextArea" => new Editor { Text = FieldText(field), Placeholder = field.Placeholder, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly, AutoSize = EditorAutoSizeOption.TextChanges, MinimumHeightRequest = 96 },
+                "CheckBox" => new CheckBox { IsChecked = FieldBoolean(field), IsEnabled = field.Enabled && !field.ReadOnly },
+                "Switch" => new Switch { IsToggled = FieldBoolean(field), IsEnabled = field.Enabled && !field.ReadOnly },
+                "NumberField" or "DecimalField" or "CurrencyField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, Keyboard = Keyboard.Numeric, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
+                "DateField" => CreateDatePicker(field),
+                "TimeField" => new TimeFieldView(field),
+                "DateTimeField" => new DateTimePickerView(field),
+                "MonthField" => CreateMonthPicker(field),
+                "ColorField" => CreateColorField(field),
+                "FileField" => new FileFieldView(field),
+                "CameraPreview" => new CameraPreviewFieldView(field, request.InstanceId),
+                "Image" => CreateImage(field),
+                "Carousel" => CreateCarousel(field, request.InstanceId, carouselViews),
+                "WebView" => CreateWebView(field),
+                "Audio" or "Video" => CreateMedia(field, request.InstanceId),
+                "Select" => CreateSingleChoice(field),
+                "LookupField" or "AutoCompleteField" => CreateSearchChoice(field, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons),
+                "ListBox" or "MultiListBox" or "MultiSelect" => CreateListChoice(field),
+                "RadioGroup" => CreateRadioGroup(field),
+                "CheckBoxGroup" => CreateCheckBoxGroup(field),
+                "ListView" => new ListViewControl(field, request.InstanceId),
+                "ProgressBar" => CreateProgressBar(field),
+                "ActivityIndicator" => new ActivityIndicator { IsRunning = field.ActivityRunning, IsVisible = field.ActivityRunning },
+                "Slider" or "RangeField" => CreateSlider(field),
+                "Separator" => new BoxView { HeightRequest = 1, BackgroundColor = Colors.Gray, HorizontalOptions = LayoutOptions.Fill },
+                "Spacer" => new BoxView { HeightRequest = 16, Opacity = 0, InputTransparent = true },
+                "Card" or "Panel" => CreatePanel(field),
+                "ScrollView" => CreateScrollView(field),
+                "Map" => CreateCapabilityMessage("Map is not available in the MAUI Windows UIForm host."),
+                "DocumentViewer" => CreateCapabilityMessage("Document viewing is not available in the MAUI Windows UIForm host."),
+                "Icon" => CreateIcon(field),
+                _ => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, IsPassword = field.Password, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly }
+            };
+            ApplyControlStyle(editor, field.Font, field.FontSize, field.Width, field.Height, field.CornerRadius);
+            var accessibleHelp = FormatAccessibilityHelp(field.AccessibleDescription, field.AccessibleHelpText, field.Required);
+            ApplyAccessibility(editor, field.AccessibleName, field.AccessibleDescription, accessibleHelp, field.AccessibilityHidden,
+                field.Focusable, field.IsTabStop, field.TabIndex);
+            editor.AutomationId = field.Name;
+            if (field.Tooltip.Length > 0) ToolTipProperties.SetText(editor, field.Tooltip);
+            editor.IsVisible = field.Visible;
+            fieldEditors.Add(field.Name, editor);
+            if (editor is MauiWebViewControl webViewControl) webViews[field.Name] = webViewControl;
+            if (editor is MauiMediaControl mediaControl) mediaViews[field.Name] = mediaControl;
+            fieldOwnEnabled[field.Name] = field.OwnEnabled;
+            fieldParentIds[field.Name] = field.ParentId;
+            fieldIds[field.Name] = field.Id;
+            if (field.Id.Length > 0 && field.Type is "Card" or "Panel" or "ScrollView") componentViews[field.Id] = editor;
+            if (field.Type is not ("LookupField" or "AutoCompleteField")) WireChangeEvent(editor, field, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
+            WireComponentEvents(editor is ListViewControl listView ? listView.NativeControl : editor, field.Name, field.HasClickHandler, field.HasDoubleClickHandler, field.HasRightClickHandler, field.HasFocusHandler, field.HasBlurHandler, field.HasKeyDownHandler, field.HasKeyUpHandler,
+                request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
+            var container = new Grid { RowSpacing = 4, Margin = new Thickness(4), Padding = Math.Max(0, field.Padding), MinimumHeightRequest = 36 };
+            container.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            container.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            container.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            if (!string.IsNullOrWhiteSpace(field.Background) && Color.TryParse(field.Background, out var fieldBackground))
+                container.BackgroundColor = fieldBackground;
+            container.IsVisible = field.Visible;
+            container.IsEnabled = field.Enabled;
+            fieldContainers[field.Name] = container;
+            if (!string.IsNullOrWhiteSpace(field.Label))
+            {
+                var label = new Label { Text = field.Label, AutomationId = field.Name + "__label" };
+                ApplyTypography(label, field.Font, field.FontSize);
+                if (field.AccessibleName.Length > 0) AutomationProperties.SetName(label, field.AccessibleName);
+                container.Add(label, 0, 0);
+            }
+            container.Add(editor, 0, 1);
+            var validationLabel = new Label { Text = string.Empty, TextColor = Colors.Red, FontSize = 12, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
+            fieldValidationLabels[field.Name] = validationLabel;
+            container.Add(validationLabel, 0, 2);
+            AddPositioned(field.ParentId, container, field.Row, field.Column, field.ColumnSpan, field.RowSpan, root, gridViews, componentViews,
+                gridLayoutOrder, rootLayoutOrder, field.SiblingIndex);
+        }
+        foreach (var button in request.Buttons)
+        {
+            var action = new Button { Text = string.IsNullOrWhiteSpace(button.Label) ? button.Name : button.Label, IsEnabled = button.Enabled, IsVisible = button.Visible };
+            ApplyControlStyle(action, button.Font, button.FontSize, button.Width, button.Height, button.CornerRadius);
+            action.AutomationId = button.Name;
+            actionButtons[button.Name] = action;
+            buttonOwnEnabled[button.Name] = button.OwnEnabled;
+            buttonParentIds[button.Name] = button.ParentId;
+            WireComponentEvents(action, button.Name, button.HasClickHandler, button.HasDoubleClickHandler, button.HasRightClickHandler, button.HasFocusHandler, button.HasBlurHandler, button.HasKeyDownHandler, button.HasKeyUpHandler,
+                request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
+            action.Clicked += (_, _) =>
+            {
+                var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+                var dispatch = adapter?.GetMethod("DispatchButton", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                var dispatchResult = dispatch?.Invoke(null, [request.InstanceId, button.Name, JsonSerializer.Serialize(ReadEditorValues(request, fieldEditors))]) as string;
+                var values = ReadEditorValues(request, fieldEditors);
+                var accepted = true;
+                if (!string.IsNullOrWhiteSpace(dispatchResult))
+                {
+                    using var response = JsonDocument.Parse(dispatchResult);
+                    if (response.RootElement.TryGetProperty("accepted", out var result) && result.ValueKind == JsonValueKind.False) accepted = false;
+                    if (response.RootElement.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String)
+                        ApplyActionState(state.GetString() ?? string.Empty, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
+                }
+                if (accepted) completion?.TrySetResult(JsonSerializer.Serialize(new { result = button.Result.Length > 0 ? button.Result : button.Name, values }));
+            };
+            AddPositioned(button.ParentId, action, button.Row, button.Column, button.ColumnSpan, button.RowSpan, root, gridViews, componentViews,
+                gridLayoutOrder, rootLayoutOrder, button.SiblingIndex);
+        }
+        ApplyImplicitRows(root, rootLayoutOrder);
+        foreach (var (gridId, children) in gridLayoutOrder)
+            if (gridViews.TryGetValue(gridId, out var grid)) ApplyImplicitRows(grid, children);
+        foreach (var definition in request.Grids)
+        {
+            if (definition.FontSize <= 0 && string.IsNullOrWhiteSpace(definition.Font)) continue;
+            if (!gridViews.TryGetValue(definition.Id, out var grid)) continue;
+            foreach (var view in grid.Children.OfType<View>().SelectMany(DescendantViews).Distinct())
+            {
+                var field = request.Fields.FirstOrDefault(candidate => candidate.Name.Equals(view.AutomationId, StringComparison.OrdinalIgnoreCase));
+                var button = request.Buttons.FirstOrDefault(candidate => candidate.Name.Equals(view.AutomationId, StringComparison.OrdinalIgnoreCase));
+                if (field is not null && (field.FontSize > 0 || !string.IsNullOrWhiteSpace(field.Font)) ||
+                    button is not null && (button.FontSize > 0 || !string.IsNullOrWhiteSpace(button.Font))) continue;
+                ApplyControlStyle(view, definition.Font, definition.FontSize, 0, 0, 0);
+            }
+        }
+        layout.Children.Add(root);
+        if (completion is not null && request.ValidationSummary) layout.Children.Add(validationSummary);
+        if (completion is not null && request.ShowDefaultButtons)
+        {
+            var buttons = new HorizontalStackLayout { Spacing = 12 };
+            buttons.Children.Add(new Button { Text = "OK", Command = new Command(() =>
+            {
+                var values = ReadEditorValues(request, fieldEditors);
+                var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+                var dispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                var state = dispatch?.Invoke(null, [request.InstanceId, "submit:OK", JsonSerializer.Serialize(values)]) as string;
+                var accepted = true;
+                if (!string.IsNullOrWhiteSpace(state))
+                {
+                    using var response = JsonDocument.Parse(state);
+                    if (response.RootElement.TryGetProperty("accepted", out var result) && result.ValueKind == JsonValueKind.False) accepted = false;
+                    if (response.RootElement.TryGetProperty("state", out var actionState) && actionState.ValueKind == JsonValueKind.String)
+                        ApplyActionState(actionState.GetString() ?? string.Empty, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
+                }
+                if (!accepted && request.ShowValidationErrors)
+                {
+                    var invalidField = request.Fields.FirstOrDefault(field => fieldValidationLabels.TryGetValue(field.Name, out var error) && error.IsVisible);
+                    if (request.ValidationSummary)
+                    {
+                        var errorCount = fieldValidationLabels.Values.Count(error => error.IsVisible);
+                        validationSummary.Text = errorCount == 1 ? "There is 1 validation error." : $"There are {errorCount} validation errors.";
+                        validationSummary.IsVisible = errorCount > 0;
+                        if (request.AnnounceValidationErrors && errorCount > 0)
+                            SemanticScreenReader.Default.Announce(validationSummary.Text);
+                    }
+                    if (request.FocusFirstError && invalidField is not null && fieldEditors.TryGetValue(invalidField.Name, out var invalidEditor)) invalidEditor.Focus();
+                }
+                if (accepted) completion.TrySetResult(JsonSerializer.Serialize(new { result = "OK", values }));
+            }) });
+            buttons.Children.Add(new Button { Text = "Cancel", Command = new Command(() => completion.TrySetResult("{\"result\":\"Cancel\"}")) });
+            layout.Children.Add(buttons);
+        }
+        editors = fieldEditors;
+        validationLabels = fieldValidationLabels;
+        return new ScrollView { Content = layout };
+    }
+
+    private static IEnumerable<View> DescendantViews(View view)
+    {
+        yield return view;
+        IEnumerable<View> children = view switch
+        {
+            Layout layout => layout.Children.OfType<View>(),
+            Border { Content: View content } => new[] { content },
+            ContentView { Content: View content } => new[] { content },
+            ScrollView { Content: View content } => [content],
+            _ => Array.Empty<View>()
+        };
+        foreach (var child in children)
+            foreach (var descendant in DescendantViews(child)) yield return descendant;
+    }
+
+    private static void ApplyActionState(string stateJson, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> actionButtons)
+    {
+        if (string.IsNullOrWhiteSpace(stateJson)) return;
+        EnabledStates.TryGetValue(request.InstanceId, out var enabledState);
+        ApplyingActionState.AddOrUpdate(request.InstanceId, 1, static (_, count) => count + 1);
+        try
+        {
+            using var state = JsonDocument.Parse(stateJson);
+            if (!state.RootElement.TryGetProperty("fields", out var fields) || fields.ValueKind != JsonValueKind.Array) return;
+            foreach (var field in fields.EnumerateArray())
+            {
+                if (!field.TryGetProperty("name", out var nameElement) || nameElement.ValueKind != JsonValueKind.String) continue;
+                var name = nameElement.GetString() ?? string.Empty;
+                var definition = request.Fields.FirstOrDefault(candidate => candidate.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (definition is null) continue;
+                if (validationLabels.TryGetValue(name, out var label))
+                {
+                    var message = field.TryGetProperty("validationError", out var errorElement) && errorElement.ValueKind == JsonValueKind.String ? errorElement.GetString() ?? string.Empty : string.Empty;
+                    if (message.Length == 0 && definition.RegexPattern.Length > 0 && editors.TryGetValue(name, out var validationEditor))
+                    {
+                        var validationValue = SerializeEditorEventValue(validationEditor, definition);
+                        if (validationValue.Length > 0)
+                        {
+                            try
+                            {
+                                if (!System.Text.RegularExpressions.Regex.IsMatch(validationValue, definition.RegexPattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)))
+                                    message = definition.Label.Length == 0 ? $"{definition.Name} does not match the required format." : $"{definition.Label} does not match the required format.";
+                            }
+                            catch (RegexMatchTimeoutException)
+                            {
+                                message = definition.Label.Length == 0 ? $"{definition.Name} could not be validated in time." : $"{definition.Label} could not be validated in time.";
+                            }
+                        }
+                    }
+                    label.Text = message;
+                    label.IsVisible = message.Length > 0;
+                    if (editors.TryGetValue(name, out var validationTarget))
+                    {
+                        if (message.Length == 0) AutomationProperties.SetHelpText(validationTarget, definition.AccessibleHelpText.Length == 0 ? null : definition.AccessibleHelpText);
+                        else
+                        {
+                            var combinedHelp = FormatAccessibilityHelp(definition.AccessibleDescription, definition.AccessibleHelpText, definition.Required) + " " + message;
+                            AutomationProperties.SetHelpText(validationTarget, combinedHelp);
+                        }
+                    }
+                }
+                if (!editors.TryGetValue(name, out var editor)) continue;
+                if (field.TryGetProperty("accessibleName", out var accessibleName) || field.TryGetProperty("accessibleDescription", out _) ||
+                    field.TryGetProperty("accessibleHelpText", out _) || field.TryGetProperty("accessibilityHidden", out _) ||
+                    field.TryGetProperty("focusable", out _) || field.TryGetProperty("isTabStop", out _) || field.TryGetProperty("tabIndex", out _))
+                {
+                    var nameValue = field.TryGetProperty("accessibleName", out accessibleName) && accessibleName.ValueKind == JsonValueKind.String ? accessibleName.GetString() ?? string.Empty : definition.AccessibleName;
+                    var descriptionValue = field.TryGetProperty("accessibleDescription", out var description) && description.ValueKind == JsonValueKind.String ? description.GetString() ?? string.Empty : definition.AccessibleDescription;
+                    var helpValue = field.TryGetProperty("accessibleHelpText", out var help) && help.ValueKind == JsonValueKind.String ? help.GetString() ?? string.Empty : definition.AccessibleHelpText;
+                    var requiredValue = field.TryGetProperty("required", out var required) && required.ValueKind is JsonValueKind.True or JsonValueKind.False ? required.GetBoolean() : definition.Required;
+                    helpValue = field.TryGetProperty("required", out required) && required.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        ? FormatAccessibilityHelp(definition.AccessibleDescription, definition.AccessibleHelpText, required.GetBoolean())
+                        : FormatAccessibilityHelp(descriptionValue, helpValue, requiredValue);
+                    var hiddenValue = field.TryGetProperty("accessibilityHidden", out var hidden) && hidden.ValueKind is JsonValueKind.True or JsonValueKind.False ? hidden.GetBoolean() : definition.AccessibilityHidden;
+                    var focusableValue = field.TryGetProperty("focusable", out var focusable) && focusable.ValueKind is JsonValueKind.True or JsonValueKind.False ? focusable.GetBoolean() : definition.Focusable;
+                    var tabStopValue = field.TryGetProperty("isTabStop", out var isTabStop) && isTabStop.ValueKind is JsonValueKind.True or JsonValueKind.False ? isTabStop.GetBoolean() : definition.IsTabStop;
+                    var tabIndexValue = field.TryGetProperty("tabIndex", out var tabIndex) && tabIndex.TryGetInt32(out var parsedTabIndex) ? parsedTabIndex : definition.TabIndex;
+                    ApplyAccessibility(editor, nameValue, descriptionValue, helpValue, hiddenValue, focusableValue, tabStopValue, tabIndexValue, attachHandler: false);
+                }
+                if (editor is ListViewControl listView)
+                {
+                    if (field.TryGetProperty("listViewRows", out var listViewRows) && listViewRows.ValueKind == JsonValueKind.Array)
+                        listView.SetRows(listViewRows);
+                    if (field.TryGetProperty("selectedIndexes", out var selectedIndexes) && selectedIndexes.ValueKind == JsonValueKind.Array)
+                        listView.SetSelection(selectedIndexes);
+                }
+                if (field.TryGetProperty("label", out var fieldLabel) && fieldLabel.ValueKind == JsonValueKind.String &&
+                    enabledState is not null && enabledState.FieldContainers.TryGetValue(name, out var labelContainer))
+                {
+                    var renderedLabel = (labelContainer as Layout)?.Children.OfType<Label>().FirstOrDefault();
+                    if (renderedLabel is not null) renderedLabel.Text = fieldLabel.GetString() ?? string.Empty;
+                }
+                if (field.TryGetProperty("maxLength", out var maxLength) && maxLength.ValueKind == JsonValueKind.Number && maxLength.TryGetInt32(out var maxLengthValue))
+                {
+                    var limit = maxLengthValue > 0 ? maxLengthValue : int.MaxValue;
+                    if (editor is Entry lengthEntry) lengthEntry.MaxLength = limit;
+                    if (editor is Editor lengthEditor) lengthEditor.MaxLength = limit;
+                }
+                if (editor is Entry numericEntry && definition.Type is ("NumberField" or "DecimalField" or "CurrencyField"))
+                {
+                    var minimum = field.TryGetProperty("minimum", out var minimumValue) && minimumValue.ValueKind == JsonValueKind.Number && minimumValue.TryGetDouble(out var parsedMinimum) ? parsedMinimum : (double?)null;
+                    var maximum = field.TryGetProperty("maximum", out var maximumValue) && maximumValue.ValueKind == JsonValueKind.Number && maximumValue.TryGetDouble(out var parsedMaximum) ? parsedMaximum : (double?)null;
+                    numericEntry.Text = ClampNumericText(numericEntry.Text, minimum, maximum);
+                }
+                if (editor is DatePicker datePicker)
+                {
+                    if (field.TryGetProperty("dateMinimum", out var dateMinimum) && dateMinimum.ValueKind == JsonValueKind.String && TryParseDate(dateMinimum.GetString() ?? string.Empty, out var parsedMinimumDate)) datePicker.MinimumDate = parsedMinimumDate.Date;
+                    if (field.TryGetProperty("dateMaximum", out var dateMaximum) && dateMaximum.ValueKind == JsonValueKind.String && TryParseDate(dateMaximum.GetString() ?? string.Empty, out var parsedMaximumDate)) datePicker.MaximumDate = parsedMaximumDate.Date;
+                    datePicker.Date = ClampDate(datePicker.Date, datePicker.MinimumDate, datePicker.MaximumDate);
+                }                if (editor is RangeControlView rangeControl &&
+                    field.TryGetProperty("minimum", out var rangeMinimum) && rangeMinimum.ValueKind == JsonValueKind.Number && rangeMinimum.TryGetDouble(out var parsedRangeMinimum) &&
+                    field.TryGetProperty("maximum", out var rangeMaximum) && rangeMaximum.ValueKind == JsonValueKind.Number && rangeMaximum.TryGetDouble(out var parsedRangeMaximum))
+                {
+                    var step = field.TryGetProperty("step", out var rangeStep) && rangeStep.ValueKind == JsonValueKind.Number && rangeStep.TryGetDouble(out var parsedStep) ? parsedStep : (double?)null;
+                    rangeControl.SetBounds(parsedRangeMinimum, parsedRangeMaximum, step);
+                }
+                if (field.TryGetProperty("visible", out var visible) && visible.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    editor.IsVisible = visible.GetBoolean();
+                    if (enabledState is not null && enabledState.FieldContainers.TryGetValue(name, out var fieldContainer)) fieldContainer.IsVisible = visible.GetBoolean();
+                }
+                if (field.TryGetProperty("ownEnabled", out var ownEnabled) && ownEnabled.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null) enabledState.FieldOwnEnabled[name] = ownEnabled.GetBoolean();
+                if (field.TryGetProperty("readOnly", out var readOnly) && readOnly.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    if (editor is Entry entry) entry.IsReadOnly = readOnly.GetBoolean();
+                    if (editor is Editor textArea) textArea.IsReadOnly = readOnly.GetBoolean();
+                    if (editor is MonthFieldView monthField) monthField.SetReadOnly(readOnly.GetBoolean());
+                }
+                if (field.TryGetProperty("value", out var value)) ApplyFieldValue(editor, definition, value);
+                if (field.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array) ApplySelectedValues(editor, values);
+                if (field.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array) ApplyOptions(editor, definition, options);
+                if (editor is MauiCarouselView carousel && field.TryGetProperty("carouselIndex", out var carouselIndex) && carouselIndex.TryGetInt32(out var carouselValue)) carousel.SetIndex(carouselValue);
+                if (editor is ProgressBar progress && field.TryGetProperty("progressValue", out var progressValue) && progressValue.TryGetDouble(out var progressNumber)) progress.Progress = NormalizeProgress(progressNumber);
+                if (editor is ActivityIndicator activity && field.TryGetProperty("activityRunning", out var running) && running.ValueKind is JsonValueKind.True or JsonValueKind.False) activity.IsRunning = running.GetBoolean();
+            }
+            if (state.RootElement.TryGetProperty("grids", out var grids) && grids.ValueKind == JsonValueKind.Array)
+                foreach (var grid in grids.EnumerateArray())
+                {
+                    if (!grid.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String || !gridViews.TryGetValue(id.GetString() ?? string.Empty, out var view)) continue;
+                    var gridId = id.GetString() ?? string.Empty;
+                    var gridDefinition = request.Grids.FirstOrDefault(candidate => candidate.Id.Equals(gridId, StringComparison.Ordinal));
+                    if (grid.TryGetProperty("width", out var width)) view.WidthRequest = width.ValueKind == JsonValueKind.Number && width.TryGetDouble(out var gridWidth) && gridWidth > 0 ? gridWidth : -1;
+                    if (grid.TryGetProperty("height", out var height)) view.HeightRequest = height.ValueKind == JsonValueKind.Number && height.TryGetDouble(out var gridHeight) && gridHeight > 0 ? gridHeight : -1;
+                    if (grid.TryGetProperty("font", out var font) && grid.TryGetProperty("fontSize", out var fontSize) && gridDefinition is not null)
+                    {
+                        var gridFont = font.ValueKind == JsonValueKind.String ? font.GetString() ?? string.Empty : string.Empty;
+                        var gridFontSize = fontSize.ValueKind == JsonValueKind.Number && fontSize.TryGetDouble(out var parsedGridFontSize) ? parsedGridFontSize : 0;
+                        foreach (var child in view.Children.OfType<View>().SelectMany(DescendantViews).Distinct())
+                        {
+                            var fieldDefinition = request.Fields.FirstOrDefault(candidate => candidate.Name.Equals(child.AutomationId, StringComparison.OrdinalIgnoreCase));
+                            var buttonDefinition = request.Buttons.FirstOrDefault(candidate => candidate.Name.Equals(child.AutomationId, StringComparison.OrdinalIgnoreCase));
+                            if (fieldDefinition is not null && (fieldDefinition.FontSize > 0 || !string.IsNullOrWhiteSpace(fieldDefinition.Font)) ||
+                                buttonDefinition is not null && (buttonDefinition.FontSize > 0 || !string.IsNullOrWhiteSpace(buttonDefinition.Font))) continue;
+                            ApplyControlStyle(child, gridFont, gridFontSize, 0, 0, 0);
+                        }
+                    }
+                    if (grid.TryGetProperty("visible", out var visible) && visible.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null && enabledState.GridVisible.TryGetValue(id.GetString() ?? string.Empty, out var gridVisible)) gridVisible.IsVisible = visible.GetBoolean();
+                    if (grid.TryGetProperty("ownEnabled", out var ownEnabled) && ownEnabled.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null) enabledState.GridOwnEnabled[gridId] = ownEnabled.GetBoolean();
+                }
+            if (state.RootElement.TryGetProperty("buttons", out var buttons) && buttons.ValueKind == JsonValueKind.Array)
+                foreach (var button in buttons.EnumerateArray())
+                {
+                    if (!button.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String || !actionButtons.TryGetValue(name.GetString() ?? string.Empty, out var view)) continue;
+                    if (button.TryGetProperty("visible", out var visible) && visible.ValueKind is JsonValueKind.True or JsonValueKind.False) view.IsVisible = visible.GetBoolean();
+                    if (button.TryGetProperty("ownEnabled", out var ownEnabled) && ownEnabled.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null) enabledState.ButtonOwnEnabled[name.GetString() ?? string.Empty] = ownEnabled.GetBoolean();
+                    if (button.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String) view.Text = label.GetString() ?? string.Empty;
+                }
+            ApplyOwnEnabledState(enabledState);
+        }
+        catch (JsonException) { }
+        finally
+        {
+            if (ApplyingActionState.AddOrUpdate(request.InstanceId, 0, static (_, count) => Math.Max(0, count - 1)) == 0)
+                ApplyingActionState.TryRemove(request.InstanceId, out _);
+        }
+    }
+
+    private static void ApplyFieldValue(View editor, FormField field, JsonElement value)
+    {
+        var text = value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString();
+        switch (editor)
+        {
+            case Entry entry: entry.Text = text; break;
+            case Editor textArea: textArea.Text = text; break;
+            case CheckBox check: check.IsChecked = FieldBoolean(value); break;
+            case Switch toggle: toggle.IsToggled = FieldBoolean(value); break;
+            case SingleChoicePicker choice: choice.SetSelectedValue(text); break;
+            case ListChoiceView listChoice when field.MultiSelect: listChoice.SetValues(text.Split('\u001f', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal)); break;
+            case ListChoiceView listChoice: listChoice.SetSelectedValue(text); break;
+            case ChoiceGroupView choiceGroup when field.MultiSelect || field.Type == "CheckBoxGroup": choiceGroup.SetValues(text.Split('\u001f', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal)); break;
+            case ChoiceGroupView choiceGroup: choiceGroup.SetSelectedValue(text); break;
+            case DatePicker datePicker when TryParseDate(text, out var date): datePicker.Date = date; break;
+            case TimeFieldView timeField when TimeSpan.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var time): timeField.SetValue(time); break;
+            case DateTimePickerView dateTimePicker when DateTime.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var dateTime): dateTimePicker.SetValue(dateTime); break;
+            case MonthFieldView monthField: monthField.Value = text; break;
+            case RangeControlView range when double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number): range.SetValue(number); break;
+            case ColorFieldView color: color.Value = text; break;
+        }
+    }
+
+    private static void ApplyOwnEnabledState(EnabledState? state)
+    {
+        if (state is null) return;
+        bool IsParentEnabled(string parentId)
+        {
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            while (parentId.Length > 0 && visited.Add(parentId))
+            {
+                var grid = state.GridViews.FirstOrDefault(pair => pair.Key.Equals(parentId, StringComparison.Ordinal));
+                if (!grid.Equals(default(KeyValuePair<string, Grid>)))
+                {
+                    if (!state.GridOwnEnabled.GetValueOrDefault(parentId, true)) return false;
+                    parentId = state.GridParentIds.GetValueOrDefault(parentId, string.Empty);
+                    continue;
+                }
+                var parentField = state.FieldIds.FirstOrDefault(pair => pair.Value.Equals(parentId, StringComparison.Ordinal));
+                if (!parentField.Equals(default(KeyValuePair<string, string>)))
+                {
+                    if (!state.FieldOwnEnabled.GetValueOrDefault(parentField.Key, true)) return false;
+                    parentId = state.FieldParentIds.GetValueOrDefault(parentField.Key, string.Empty);
+                    continue;
+                }
+                break;
+            }
+            return true;
+        }
+
+        foreach (var (name, editor) in state.Editors)
+        {
+            var enabled = state.FieldOwnEnabled.GetValueOrDefault(name, true) && IsParentEnabled(state.FieldParentIds.GetValueOrDefault(name, string.Empty));
+            editor.IsEnabled = enabled;
+            if (editor is MonthFieldView monthField) monthField.SetEnabled(enabled);
+            if (editor is MauiCarouselView carousel) carousel.SetEnabled(enabled);
+        }
+        foreach (var (name, container) in state.FieldContainers)
+            container.IsEnabled = state.FieldOwnEnabled.GetValueOrDefault(name, true) && IsParentEnabled(state.FieldParentIds.GetValueOrDefault(name, string.Empty));
+        foreach (var (name, button) in state.Buttons)
+            button.IsEnabled = state.ButtonOwnEnabled.GetValueOrDefault(name, true) && IsParentEnabled(state.ButtonParentIds.GetValueOrDefault(name, string.Empty));
+        foreach (var (id, grid) in state.GridViews)
+            grid.IsEnabled = state.GridOwnEnabled.GetValueOrDefault(id, true) && IsParentEnabled(state.GridParentIds.GetValueOrDefault(id, string.Empty));
+    }
+
+    private sealed class EnabledState(
+        Dictionary<string, View> editors,
+        Dictionary<string, View> fieldContainers,
+        Dictionary<string, Button> buttons,
+        Dictionary<string, Grid> gridViews,
+        Dictionary<string, Grid> gridVisible,
+        Dictionary<string, bool> fieldOwnEnabled,
+        Dictionary<string, bool> buttonOwnEnabled,
+        Dictionary<string, bool> gridOwnEnabled,
+        Dictionary<string, string> fieldParentIds,
+        Dictionary<string, string> buttonParentIds,
+        Dictionary<string, string> gridParentIds,
+        Dictionary<string, string> fieldIds)
+    {
+        public Dictionary<string, View> Editors { get; } = editors;
+        public Dictionary<string, View> FieldContainers { get; } = fieldContainers;
+        public Dictionary<string, Button> Buttons { get; } = buttons;
+        public Dictionary<string, Grid> GridViews { get; } = gridViews;
+        public Dictionary<string, Grid> GridVisible { get; } = gridVisible;
+        public Dictionary<string, bool> FieldOwnEnabled { get; } = fieldOwnEnabled;
+        public Dictionary<string, bool> ButtonOwnEnabled { get; } = buttonOwnEnabled;
+        public Dictionary<string, bool> GridOwnEnabled { get; } = gridOwnEnabled;
+        public Dictionary<string, string> FieldParentIds { get; } = fieldParentIds;
+        public Dictionary<string, string> ButtonParentIds { get; } = buttonParentIds;
+        public Dictionary<string, string> GridParentIds { get; } = gridParentIds;
+        public Dictionary<string, string> FieldIds { get; } = fieldIds;
+    }
+
+    private static void WireChangeEvent(View editor, FormField field, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
+    {
+        if (!field.HasChangeHandler || ApplyingActionState.TryGetValue(request.InstanceId, out var applying) && applying > 0) return;
+        void Dispatch() => DispatchFieldEvent("change", field.Name, request, editors, validationLabels, gridViews, buttons);
+        switch (editor)
+        {
+            case Entry entry: entry.TextChanged += (_, _) => Dispatch(); break;
+            case Editor textArea: textArea.TextChanged += (_, _) => Dispatch(); break;
+            case CheckBox check: check.CheckedChanged += (_, _) => Dispatch(); break;
+            case Switch toggle: toggle.Toggled += (_, _) => Dispatch(); break;
+            case DatePicker datePicker: datePicker.DateSelected += (_, _) => Dispatch(); break;
+            case MonthFieldView monthField: monthField.ValueChanged += Dispatch; break;
+            case TimeFieldView timeField: timeField.ValueChanged += Dispatch; break;
+            case DateTimePickerView dateTimePicker: dateTimePicker.ValueChanged += Dispatch; break;
+            case ColorFieldView colorField: colorField.ValueChanged += Dispatch; break;
+            case RangeControlView range: range.ValueChanged += Dispatch; break;
+            case SingleChoicePicker choice when choice.Content is Picker picker: picker.SelectedIndexChanged += (_, _) => Dispatch(); break;
+            case ListChoiceView list: list.SelectionChanged += Dispatch; break;
+            case ChoiceGroupView group: group.SelectionChanged += Dispatch; break;
+        }
+    }
+
+    private static void DispatchFieldEvent(string kind, string name, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
+    {
+        var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+        var dispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        var submitted = kind is "change" or "search"
+            ? SerializeEditorEventValue(editors.GetValueOrDefault(name), request.Fields.First(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            : JsonSerializer.Serialize(ReadEditorValues(request, editors));
+        var state = dispatch?.Invoke(null, [request.InstanceId, kind + ":" + name, submitted]) as string;
+        ApplyActionState(state ?? string.Empty, request, editors, validationLabels, gridViews, buttons);
+        if (kind == "change")
+        {
+            var definition = request.Fields.First(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (definition.AccessibleLive.Equals("Polite", StringComparison.OrdinalIgnoreCase) || definition.AccessibleLive.Equals("Assertive", StringComparison.OrdinalIgnoreCase))
+            {
+                var value = ReadEditorValue(editors.GetValueOrDefault(name), definition);
+                var announcement = definition.Label.Length > 0 ? definition.Label + ": " + value : name + ": " + value;
+                MainThread.BeginInvokeOnMainThread(() => Microsoft.Maui.Accessibility.SemanticScreenReader.Default.Announce(announcement));
+            }
+        }
+    }
+
+    private static void WireComponentEvents(View view, string name, bool click, bool doubleClick, bool rightClick, bool focus, bool blur, bool keyDown, bool keyUp,
+        FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
+    {
+        void Dispatch(string kind, object? payload = null) => DispatchFieldEvent(kind, name, request, editors, validationLabels, gridViews, buttons, payload);
+        if (click) view.GestureRecognizers.Add(new TapGestureRecognizer { NumberOfTapsRequired = 1, Command = new Command(() => Dispatch("click")) });
+        if (doubleClick) view.GestureRecognizers.Add(new TapGestureRecognizer { NumberOfTapsRequired = 2, Command = new Command(() => Dispatch("doubleclick")) });
+        if (focus) view.Focused += (_, _) => Dispatch("focus");
+        if (blur) view.Unfocused += (_, _) => Dispatch("blur");
+        if (!rightClick && !keyDown && !keyUp) return;
+        void AttachNativeInputHandlers()
+        {
+            if (view.Handler?.PlatformView is not Microsoft.UI.Xaml.UIElement nativeElement) return;
+            if (rightClick)
+            {
+                nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.PointerReleasedEvent,
+                    new Microsoft.UI.Xaml.Input.PointerEventHandler((_, args) =>
+                    {
+                        var point = args.GetCurrentPoint(nativeElement);
+                        if (args.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse &&
+                            Equals(point.Properties.PointerUpdateKind, Windows.UI.Input.PointerUpdateKind.RightButtonReleased))
+                            Dispatch("rightclick");
+                    }), true);
+            }
+            if (keyDown)
+                nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.KeyDownEvent,
+                    new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) => Dispatch("keydown", CreateKeyPayload(args))), true);
+            if (keyUp)
+                nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.KeyUpEvent,
+                    new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) => Dispatch("keyup", CreateKeyPayload(args))), true);
+        }
+        view.HandlerChanged += (_, _) => AttachNativeInputHandlers();
+        AttachNativeInputHandlers();
+    }
+
+    private static object CreateKeyPayload(Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
+    {
+        var modifiers = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control);
+        var alt = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Menu);
+        var shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift);
+        var meta = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.LeftWindows) |
+                   Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.RightWindows);
+        return new
+        {
+            key = args.Key.ToString(),
+            code = args.OriginalKey.ToString(),
+            altKey = alt.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down),
+            ctrlKey = modifiers.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down),
+            shiftKey = shift.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down),
+            metaKey = meta.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)
+        };
+    }
+
+    private static void DispatchFieldEvent(string kind, string name, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons, object? payload)
+    {
+        var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+        var dispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        var submitted = kind is "keydown" or "keyup" ? JsonSerializer.Serialize(payload ?? new { key = string.Empty }) :
+            kind == "change" ? SerializeEditorEventValue(editors.GetValueOrDefault(name), request.Fields.First(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) :
+            JsonSerializer.Serialize(ReadEditorValues(request, editors));
+        var state = dispatch?.Invoke(null, [request.InstanceId, kind + ":" + name, submitted]) as string;
+        ApplyActionState(state ?? string.Empty, request, editors, validationLabels, gridViews, buttons);
+    }
+
+    private static string SerializeEditorEventValue(View? editor, FormField field)
+    {
+        var value = ReadEditorValue(editor, field);
+        return value is Array ? JsonSerializer.Serialize(value) : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+    }
+
+    private static void ApplySelectedValues(View editor, JsonElement values)
+    {
+        var selected = values.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString() ?? string.Empty).ToHashSet(StringComparer.Ordinal);
+        if (editor is ListChoiceView list) list.SetValues(selected);
+        else if (editor is ChoiceGroupView group) group.SetValues(selected);
+    }
+
+    private static void ApplyOptions(View editor, FormField field, JsonElement options)
+    {
+        var parsed = options.EnumerateArray().Select(option => new FormOption(
+            option.TryGetProperty("tag", out var tag) ? tag.GetString() ?? string.Empty : option.TryGetProperty("text", out var text) ? text.GetString() ?? string.Empty : string.Empty,
+            option.TryGetProperty("value", out var value) ? value.GetString() ?? string.Empty : string.Empty)).ToArray();
+        var selected = ReadEditorValue(editor, field);
+        var selectedValues = selected switch { string scalar when scalar.Length > 0 => new HashSet<string>([scalar], StringComparer.Ordinal), string[] many => many.ToHashSet(StringComparer.Ordinal), _ => new HashSet<string>(StringComparer.Ordinal) };
+        if (editor is SingleChoicePicker single) single.SetOptions(parsed, selectedValues.FirstOrDefault() ?? string.Empty);
+        else if (editor is SearchChoiceView search) search.SetOptions(parsed, selectedValues.FirstOrDefault() ?? string.Empty);
+        else if (editor is ListChoiceView list) list.SetOptions(parsed, selectedValues);
+        else if (editor is ChoiceGroupView group) group.SetOptions(parsed, selectedValues);
+    }
+
+    private static Grid CreateGrid(int columns, double width = 0, double height = 0, string background = "")
+    {
+        var grid = new Grid { ColumnSpacing = 0, RowSpacing = 8 };
+        if (width > 0) grid.WidthRequest = width;
+        if (height > 0) grid.HeightRequest = height;
+        if (!string.IsNullOrWhiteSpace(background) && Color.TryParse(background, out var parsedBackground)) grid.BackgroundColor = parsedBackground;
+        for (var index = 0; index < Math.Clamp(columns, 1, 64); index++) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        return grid;
+    }
+
+    private static void ApplyControlStyle(View view, string font, double fontSize, double width, double height, double cornerRadius)
+    {
+        if (width > 0) view.WidthRequest = width;
+        if (height > 0) view.HeightRequest = height;
+        switch (view)
+        {
+            case Button button:
+                if (fontSize > 0) button.FontSize = fontSize;
+                if (font.Length > 0) button.FontFamily = font;
+                if (cornerRadius > 0) button.CornerRadius = (int)Math.Clamp(Math.Round(cornerRadius), 0, 1000);
+                break;
+            case Label label:
+                if (fontSize > 0) label.FontSize = fontSize;
+                if (font.Length > 0) label.FontFamily = font;
+                break;
+            case Entry entry:
+                if (fontSize > 0) entry.FontSize = fontSize;
+                if (font.Length > 0) entry.FontFamily = font;
+                break;
+            case Editor editor:
+                if (fontSize > 0) editor.FontSize = fontSize;
+                if (font.Length > 0) editor.FontFamily = font;
+                break;
+            case Picker picker:
+                if (fontSize > 0) picker.FontSize = fontSize;
+                if (font.Length > 0) picker.FontFamily = font;
+                break;
+            case DatePicker picker:
+                if (fontSize > 0) picker.FontSize = fontSize;
+                if (font.Length > 0) picker.FontFamily = font;
+                break;
+            case TimePicker picker:
+                if (fontSize > 0) picker.FontSize = fontSize;
+                if (font.Length > 0) picker.FontFamily = font;
+                break;
+            case TimeFieldView timeField when timeField.Content is TimePicker picker:
+                if (fontSize > 0) picker.FontSize = fontSize;
+                if (font.Length > 0) picker.FontFamily = font;
+                break;
+        }
+    }
+
+    private static void ApplyTypography(Label label, string font, double fontSize)
+    {
+        if (fontSize > 0) label.FontSize = fontSize;
+        if (font.Length > 0) label.FontFamily = font;
+    }
+
+    internal static string FormatAccessibilityHelp(string description, string helpText, bool required)
+    {
+        var parts = new List<string>(3);
+        if (description.Length > 0) parts.Add(description);
+        if (helpText.Length > 0) parts.Add(helpText);
+        if (required) parts.Add("Required.");
+        return string.Join(" ", parts);
+    }
+
+    private static void ApplyAccessibility(View view, string name, string description, string helpText, bool hidden, bool focusable, bool isTabStop, int tabIndex, bool attachHandler = true)
+    {
+        if (name.Length > 0) AutomationProperties.SetName(view, name);
+        if (description.Length > 0) SemanticProperties.SetHint(view, description);
+        if (helpText.Length > 0) AutomationProperties.SetHelpText(view, helpText);
+        AutomationProperties.SetIsInAccessibleTree(view, !hidden);
+        void ApplyNativeFocusProperties()
+        {
+            if (view.Handler?.PlatformView is Microsoft.UI.Xaml.FrameworkElement nativeView)
+            {
+                nativeView.IsTabStop = focusable && isTabStop && !hidden;
+                nativeView.AllowFocusOnInteraction = focusable && !hidden;
+                nativeView.TabIndex = tabIndex;
+            }
+        }
+        if (attachHandler) view.HandlerChanged += (_, _) => ApplyNativeFocusProperties();
+        ApplyNativeFocusProperties();
+    }
+
+    private static void AddPositioned(string parentId, View view, int row, int column, int columnSpan, int rowSpan, Grid root, Dictionary<string, Grid> gridViews, Dictionary<string, View> componentViews,
+        Dictionary<string, List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)>> gridLayoutOrder,
+        List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)> rootLayoutOrder, int siblingIndex)
+    {
+        if (parentId.Length > 0 && componentViews.TryGetValue(parentId, out var componentParent))
+        {
+            var content = componentParent switch
+            {
+                Border { Content: VerticalStackLayout stack } => stack,
+                ScrollView scroll when scroll.Content is VerticalStackLayout stack => stack,
+                _ => null
+            };
+            if (content is not null)
+            {
+                content.Children.Add(view);
+                return;
+            }
+        }
+        var grid = parentId.Length > 0 && gridViews.TryGetValue(parentId, out var parent) ? parent : root;
+        var targetRow = row > 0 ? row - 1 : -1;
+        var targetColumn = column > 0 ? column - 1 : 0;
+        while (grid.ColumnDefinitions.Count <= targetColumn) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        var childOrder = parentId.Length > 0 && gridLayoutOrder.TryGetValue(parentId, out var nested) ? nested : rootLayoutOrder;
+        var targetColumnSpan = column > 0 ? Math.Clamp(columnSpan, 1, 64) : Math.Max(1, grid.ColumnDefinitions.Count);
+        childOrder.Add((siblingIndex, view, targetRow, targetColumn, targetColumnSpan, Math.Clamp(rowSpan, 1, 64)));
+    }
+
+    private static void ApplyImplicitRows(Grid grid, List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)> children)
+    {
+        var ordered = children.OrderBy(item => item.Order).ToArray();
+        var nextRow = 0;
+        var reservedRows = ordered.Where(item => item.Row >= 0)
+            .SelectMany(item => Enumerable.Range(item.Row, item.RowSpan))
+            .ToHashSet();
+        foreach (var item in ordered)
+        {
+            var row = item.Row;
+            if (row < 0)
+            {
+                while (reservedRows.Contains(nextRow)) nextRow++;
+                row = nextRow;
+            }
+            nextRow = Math.Max(nextRow, row + item.RowSpan);
+            while (grid.RowDefinitions.Count <= row) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            grid.Add(item.View, item.Column, row);
+            Grid.SetColumnSpan(item.View, item.ColumnSpan);
+            Grid.SetRowSpan(item.View, item.RowSpan);
+        }
+    }
+
+    private static int GridDepth(FormGrid grid, FormGrid[] grids)
+    {
+        var depth = 0;
+        var parentId = grid.ParentId;
+        while (parentId.Length > 0 && depth < grids.Length)
+        {
+            var parent = grids.FirstOrDefault(candidate => candidate.Id.Equals(parentId, StringComparison.Ordinal));
+            if (parent is null) break;
+            depth++;
+            parentId = parent.ParentId;
+        }
+        return depth;
+    }
+
+    private static string SerializeValues(FormRequest request, Dictionary<string, View> editors)
+    {
+        var values = ReadEditorValues(request, editors);
+        return JsonSerializer.Serialize(new { result = "OK", values });
+    }
+
+    private static Dictionary<string, object?> ReadEditorValues(FormRequest request, Dictionary<string, View> editors) => request.Fields.ToDictionary(field => field.Name,
+        field => editors.TryGetValue(field.Name, out var editor) ? ReadEditorValue(editor, field) : null,
+        StringComparer.OrdinalIgnoreCase);
+
+    private static string FieldText(FormField field) => field.Value.ValueKind switch
+    {
+        JsonValueKind.String => field.Value.GetString() ?? string.Empty,
+        JsonValueKind.Number => field.Value.GetRawText(),
+        JsonValueKind.True => "true",
+        JsonValueKind.False => "false",
+        JsonValueKind.Null or JsonValueKind.Undefined => string.Empty,
+        _ => field.Value.GetRawText()
+    };
+
+    private static bool FieldBoolean(FormField field) => FieldBoolean(field.Value);
+
+    private static bool FieldBoolean(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.True => true,
+        JsonValueKind.Number => value.TryGetDouble(out var number) && number != 0,
+        JsonValueKind.String => (value.GetString() ?? string.Empty).Equals("true", StringComparison.OrdinalIgnoreCase) || value.GetString() == "1",
+        _ => false
+    };
+
+    private static object? ReadEditorValue(View editor, FormField field) => editor switch
+    {
+        Entry entry when field.Type is "NumberField" or "DecimalField" or "CurrencyField" && decimal.TryParse(entry.Text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var number) => number,
+        Entry entry => entry.Text ?? string.Empty,
+        Editor textArea => textArea.Text ?? string.Empty,
+        CheckBox checkBox => checkBox.IsChecked,
+        ColorFieldView colorField => colorField.Value,
+        FileFieldView fileField => fileField.Value,
+        CameraPreviewFieldView cameraPreview => cameraPreview.Value,
+        Switch toggle => toggle.IsToggled,
+        RangeControlView range when field.Type is "Slider" or "RangeField" => range.Value,
+        ProgressBar progress => progress.Progress,
+        DatePicker datePicker => (datePicker.Date ?? DateTime.Today).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        TimeFieldView timeField => timeField.Value.ToString("hh\\:mm\\:ss", System.Globalization.CultureInfo.InvariantCulture),
+        DateTimePickerView dateTimePicker => dateTimePicker.Value.ToString("yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+        MonthFieldView monthField => monthField.Value,
+        SingleChoicePicker choicePicker => choicePicker.SelectedValue,
+        ChoiceGroupView choiceGroup when field.MultiSelect || field.Type == "CheckBoxGroup" => choiceGroup.SelectedValues,
+        ChoiceGroupView choiceGroup => choiceGroup.SelectedValue,
+        ListChoiceView listChoice when field.MultiSelect => listChoice.SelectedValues,
+        ListChoiceView listChoice => listChoice.SelectedValue,
+        ListViewControl listView => listView.SelectedRows.Select(row => (object?)row.ToJson()).ToArray(),
+        _ => null
+    };
+
+    private static View CreateSingleChoice(FormField field)
+    {
+        var picker = new Picker { Title = field.Placeholder, IsEnabled = field.Enabled };
+        foreach (var option in field.Options) picker.Items.Add(option.Text);
+        var selected = Array.FindIndex(field.Options, option => option.Value.Equals(FieldText(field), StringComparison.Ordinal));
+        if (selected >= 0) picker.SelectedIndex = selected;
+        picker.SelectedIndexChanged += (_, _) => { };
+        return new SingleChoicePicker(picker, field.Options);
+    }
+
+    private static View CreateSearchChoice(FormField field, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
+    {
+        var picker = new SearchChoiceView(field);
+        if (field.HasSearchHandler)
+            picker.SearchRequested += async (query, token) => await DispatchSearchEvent(field, query, token, request, editors, validationLabels, gridViews, buttons);
+        picker.SelectionChanged += () =>
+        {
+            if (!field.HasChangeHandler || ApplyingActionState.TryGetValue(request.InstanceId, out var applying) && applying > 0) return;
+            DispatchFieldEvent("change", field.Name, request, editors, validationLabels, gridViews, buttons);
+        };
+        return picker;
+    }
+
+    private static async Task DispatchSearchEvent(FormField field, string query, CancellationToken token, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
+    {
+        if (query.Length < field.SearchMinimumCharacters) return;
+        try { await Task.Delay(250, token); }
+        catch (OperationCanceledException) { return; }
+        if (token.IsCancellationRequested) return;
+        var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+        var dispatch = adapter?.GetMethod("TryDispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        var state = dispatch?.Invoke(null, [request.InstanceId, "search:" + field.Name, query]) as string;
+        if (!string.IsNullOrWhiteSpace(state))
+        {
+            using var response = JsonDocument.Parse(state);
+            if (response.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
+            {
+                if (validationLabels.TryGetValue(field.Name, out var label)) { label.Text = error.GetString() ?? string.Empty; label.IsVisible = label.Text.Length > 0; }
+                return;
+            }
+        }
+        ApplyActionState(state ?? string.Empty, request, editors, validationLabels, gridViews, buttons);
+    }
+
+    private static View CreateListChoice(FormField field) => new ListChoiceView(field, field.Type is "MultiListBox" or "MultiSelect");
+    private static View CreateRadioGroup(FormField field) => new ChoiceGroupView(field, radio: true);
+    private static View CreateCheckBoxGroup(FormField field) => new ChoiceGroupView(field, radio: false);
+
+    private static View CreateImage(FormField field)
+    {
+        var image = new Image { Source = ResolveImageSource(field.ImageSource), Aspect = Aspect.AspectFit, IsEnabled = field.Enabled };
+        SemanticProperties.SetDescription(image, field.ImageAltText);
+        return image;
+    }
+
+    private static View CreateWebView(FormField field)
+    {
+        var view = new WebView { HeightRequest = 280, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.Fill, IsEnabled = field.Enabled };
+        if (!string.IsNullOrWhiteSpace(field.WebViewHtml)) view.Source = new HtmlWebViewSource { Html = field.WebViewHtml };
+        else view.Source = new UrlWebViewSource { Url = ResolveWebViewSource(field.WebViewSource) };
+        var control = new MauiWebViewControl(view, field);
+        if (!string.IsNullOrWhiteSpace(field.WebViewUserAgent))
+            view.HandlerChanged += (_, _) => control.ApplyUserAgent();
+        return control;
+    }
+
+    private static View CreateMedia(FormField field, string instanceId)
+    {
+        var control = new MauiMediaControl(field, instanceId);
+        return control;
+    }
+
+    private static View CreateCarousel(FormField field, string instanceId, List<MauiCarouselView> carousels)
+    {
+        var carousel = new MauiCarouselView(field, instanceId);
+        carousels.Add(carousel);
+        return carousel;
+    }
+
+    private static string ResolveWebViewSource(string source)
+    {
+        var normalized = string.IsNullOrWhiteSpace(source) ? "about:blank" : source.Trim();
+        if (Uri.TryCreate(normalized, UriKind.Absolute, out var absolute))
+        {
+            if (absolute.Scheme is "http" or "https" or "about" or "data") return absolute.AbsoluteUri;
+            throw new InvalidOperationException("MAUI UIForm WebView accepts only HTTP, HTTPS, about, and data URLs.");
+        }
+        var relative = normalized.Replace('/', Path.DirectorySeparatorChar);
+        if (relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Any(segment => segment == ".."))
+            throw new InvalidOperationException("MAUI UIForm WebView asset paths cannot contain '..'.");
+        var fullPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, relative));
+        var basePath = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!fullPath.StartsWith(basePath, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI UIForm WebView asset path is outside the application directory.");
+        if (!File.Exists(fullPath)) throw new FileNotFoundException("MAUI UIForm WebView asset was not found.", fullPath);
+        return new Uri(fullPath).AbsoluteUri;
+    }
+
+    private sealed class MauiWebViewControl : ContentView
+    {
+        private readonly WebView _view;
+        private readonly TaskCompletionSource<bool> _webViewReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private string _source;
+        private string _html;
+        private string _userAgent;
+        private string _background;
+        public MauiWebViewControl(WebView view, FormField field)
+        {
+            _view = view;
+            _source = field.WebViewSource;
+            _html = field.WebViewHtml;
+            _userAgent = field.WebViewUserAgent;
+            _background = field.WebViewBackground;
+            Content = view;
+            if (!string.IsNullOrWhiteSpace(_background) && Color.TryParse(_background, out var color)) BackgroundColor = color;
+            view.HandlerChanged += (_, _) => AttachWebViewReadiness();
+            AttachWebViewReadiness();
+        }
+        private void AttachWebViewReadiness()
+        {
+            if (_view.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.WebView2 nativeView) return;
+            if (nativeView.CoreWebView2 is not null) { _webViewReady.TrySetResult(true); return; }
+            nativeView.CoreWebView2Initialized += (_, args) =>
+            {
+                if (args.Exception is null && nativeView.CoreWebView2 is not null) _webViewReady.TrySetResult(true);
+                else _webViewReady.TrySetException(args.Exception ?? new InvalidOperationException("WebView2 initialization completed without a CoreWebView2 instance."));
+            };
+        }
+        public void ApplyUserAgent()
+        {
+            if (string.IsNullOrWhiteSpace(_userAgent) || _view.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.WebView2 nativeView) return;
+            nativeView.CoreWebView2Initialized += (_, _) => nativeView.CoreWebView2.Settings.UserAgent = _userAgent;
+            if (nativeView.CoreWebView2 is not null) nativeView.CoreWebView2.Settings.UserAgent = _userAgent;
+        }
+        internal static void WaitForReadinessBeforeDispatch(Task<bool> readiness, string command, bool isMainThread)
+        {
+            if (!RequiresCoreWebView2(command) || readiness.IsCompleted) return;
+            if (isMainThread)
+                throw new InvalidOperationException("MAUI UIForm WebView2 is still initializing on the UI thread; retry this command after initialization.");
+            try { readiness.WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult(); }
+            catch (TimeoutException exception) { throw new TimeoutException("MAUI UIForm WebView2 did not initialize within 15 seconds.", exception); }
+        }
+        public void WaitForReadinessBeforeDispatch(string command) => WaitForReadinessBeforeDispatch(_webViewReady.Task, command, MainThread.IsMainThread);
+        private static bool RequiresCoreWebView2(string command) => command.ToLowerInvariant() is
+            "back" or "forward" or "cangoback" or "cangoforward" or "script" or "copy" or "cut" or "paste" or
+            "selectall" or "undo" or "redo" or "stop" or "print" or "pdf" or "cookies:get" or "cookies:set" or
+            "cookies:delete" or "cookies:clear";
+        public string Command(string command, string? argument)
+        {
+            switch (command.ToLowerInvariant())
+            {
+                case "source": return _source;
+                case "navigate":
+                    _source = ResolveWebViewSource(argument ?? "about:blank"); _html = string.Empty;
+                    _view.Source = new UrlWebViewSource { Url = _source }; return _source;
+                case "html":
+                    _html = argument ?? string.Empty; _view.Source = new HtmlWebViewSource { Html = _html }; return "true";
+                case "back": return WithCoreWebView2(core => { if (core.CanGoBack) core.GoBack(); return core.CanGoBack.ToString().ToLowerInvariant(); });
+                case "forward": return WithCoreWebView2(core => { if (core.CanGoForward) core.GoForward(); return core.CanGoForward.ToString().ToLowerInvariant(); });
+                case "cangoback": return WithCoreWebView2(core => core.CanGoBack.ToString().ToLowerInvariant());
+                case "cangoforward": return WithCoreWebView2(core => core.CanGoForward.ToString().ToLowerInvariant());
+                case "script": return WithCoreWebView2(core => core.ExecuteScriptAsync(argument ?? string.Empty).GetAwaiter().GetResult());
+                case "adapterinfo": return "WebView2 (MAUI Windows)";
+                case "copy": return ExecuteEditCommand("copy");
+                case "cut": return ExecuteEditCommand("cut");
+                case "paste": return ExecuteEditCommand("paste");
+                case "selectall": return ExecuteEditCommand("selectAll");
+                case "undo": return ExecuteEditCommand("undo");
+                case "redo": return ExecuteEditCommand("redo");
+                case "refresh": _view.Reload(); return "true";
+                case "stop": return WithCoreWebView2(core => { core.Stop(); return "true"; });
+                case "print": return WithCoreWebView2(core => { core.ShowPrintUI(Microsoft.Web.WebView2.Core.CoreWebView2PrintDialogKind.Browser); return "true"; });
+                case "pdf": return WithCoreWebView2(core =>
+                {
+                    if (string.IsNullOrWhiteSpace(argument)) throw new ArgumentException("WebView PrintToPdf requires a file path.");
+                    var path = Path.GetFullPath(argument);
+                    var settings = core.Environment.CreatePrintSettings();
+                    if (!core.PrintToPdfAsync(path, settings).GetAwaiter().GetResult()) throw new IOException("WebView did not write the PDF file.");
+                    return path;
+                });
+                case "cookies:get": return WithCoreWebView2(core =>
+                {
+                    var uri = _view.Source is UrlWebViewSource urlSource ? urlSource.Url : string.Empty;
+                    var cookies = core.CookieManager.GetCookiesAsync(uri ?? string.Empty).GetAwaiter().GetResult();
+                    return JsonSerializer.Serialize(cookies.Select(cookie => new
+                    {
+                        cookie.Name,
+                        cookie.Value,
+                        cookie.Domain,
+                        cookie.Path,
+                        secure = cookie.IsSecure,
+                        httpOnly = cookie.IsHttpOnly,
+                        expires = cookie.Expires <= 0 ? null : DateTimeOffset.FromUnixTimeSeconds((long)cookie.Expires).ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+                    }));
+                });
+                case "cookies:set": return WithCoreWebView2(core =>
+                {
+                    using var document = JsonDocument.Parse(argument ?? "{}");
+                    var cookie = CreateCookie(core.CookieManager, document.RootElement, includeValue: true);
+                    core.CookieManager.AddOrUpdateCookie(cookie);
+                    return "true";
+                });
+                case "cookies:delete": return WithCoreWebView2(core =>
+                {
+                    using var document = JsonDocument.Parse(argument ?? "{}");
+                    var cookie = CreateCookie(core.CookieManager, document.RootElement, includeValue: false);
+                    core.CookieManager.DeleteCookie(cookie);
+                    return "true";
+                });
+                case "cookies:clear": return WithCoreWebView2(core =>
+                {
+                    var uri = _view.Source is UrlWebViewSource urlSource ? urlSource.Url : string.Empty;
+                    var cookies = core.CookieManager.GetCookiesAsync(uri ?? string.Empty).GetAwaiter().GetResult();
+                    foreach (var cookie in cookies) core.CookieManager.DeleteCookie(cookie);
+                    return "true";
+                });
+                case "platformhandle": throw new NotSupportedException("MAUI UIForm WebView PlatformHandle is not available on Windows.");
+                case "useragent:get": return _userAgent;
+                case "useragent:set": _userAgent = argument ?? string.Empty; ApplyUserAgent(); return _userAgent;
+                case "background:get": return _background;
+                case "background:set":
+                    _background = argument ?? string.Empty;
+                    if (!string.IsNullOrWhiteSpace(_background) && Color.TryParse(_background, out var parsed)) BackgroundColor = parsed;
+                    return _background;
+                default: throw new NotSupportedException($"MAUI UIForm WebView command '{command}' is not supported on Windows.");
+            }
+        }
+        private string WithCoreWebView2(Func<Microsoft.Web.WebView2.Core.CoreWebView2, string> action)
+        {
+            if (!_webViewReady.Task.IsCompleted)
+                throw new InvalidOperationException("MAUI UIForm WebView2 command was dispatched before readiness was confirmed.");
+            _webViewReady.Task.GetAwaiter().GetResult();
+            if (_view.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.WebView2 nativeView || nativeView.CoreWebView2 is null)
+                throw new InvalidOperationException("MAUI UIForm WebView2 initialization completed without a CoreWebView2 instance.");
+            return action(nativeView.CoreWebView2);
+        }
+        private string ExecuteEditCommand(string command) => WithCoreWebView2(core =>
+            core.ExecuteScriptAsync("document.execCommand(" + JsonSerializer.Serialize(command) + ")").GetAwaiter().GetResult());
+        private static Microsoft.Web.WebView2.Core.CoreWebView2Cookie CreateCookie(
+            Microsoft.Web.WebView2.Core.CoreWebView2CookieManager manager, JsonElement root, bool includeValue)
+        {
+            static string Read(JsonElement value, string name, string fallback = "") =>
+                value.TryGetProperty(name, out var property) ? property.GetString() ?? fallback : fallback;
+            var name = Read(root, "name");
+            var domain = Read(root, "domain");
+            var path = Read(root, "path", "/");
+            if (name.Length == 0 || domain.Length == 0) throw new ArgumentException("WebView cookies require name and domain.");
+            return manager.CreateCookie(name, includeValue ? Read(root, "value") : string.Empty, domain, path.Length == 0 ? "/" : path);
+        }
+    }
+
+    private sealed class MauiCarouselView : ContentView, IDisposable
+    {
+        private readonly FormField _field;
+        private readonly string _instanceId;
+        private readonly Image _image = new() { Aspect = Aspect.AspectFit, HeightRequest = 220, HorizontalOptions = LayoutOptions.Fill };
+        private readonly Label _counter = new() { HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center };
+        private readonly Button _previous = new() { Text = "‹", AutomationId = "carousel-previous" };
+        private readonly Button _next = new() { Text = "›", AutomationId = "carousel-next" };
+        private readonly IDispatcherTimer? _timer;
+        private int _index;
+        private bool _enabled;
+
+        public MauiCarouselView(FormField field, string instanceId)
+        {
+            _field = field;
+            _instanceId = instanceId;
+            _enabled = field.Enabled;
+            _index = field.CarouselSources.Length == 0 ? 0 : Math.Clamp(field.CarouselIndex, 0, field.CarouselSources.Length - 1);
+            _previous.Clicked += (_, _) => Move(-1);
+            _next.Clicked += (_, _) => Move(1);
+            var controls = new HorizontalStackLayout { HorizontalOptions = LayoutOptions.Center, Spacing = 16, Children = { _previous, _counter, _next } };
+            Content = new VerticalStackLayout { Spacing = 4, Children = { _image, controls } };
+            Update();
+            if (field.CarouselAutoAdvance > 0 && field.CarouselSources.Length > 1)
+            {
+                _timer = Dispatcher.CreateTimer();
+                _timer.Interval = TimeSpan.FromMilliseconds(field.CarouselAutoAdvance);
+                _timer.IsRepeating = true;
+                _timer.Tick += (_, _) => Move(1);
+                _timer.Start();
+            }
+        }
+
+        private void Move(int direction)
+        {
+            if (_field.CarouselSources.Length == 0) return;
+            var next = _index + direction;
+            if (next < 0) next = _field.CarouselLoop ? _field.CarouselSources.Length - 1 : 0;
+            if (next >= _field.CarouselSources.Length) next = _field.CarouselLoop ? 0 : _field.CarouselSources.Length - 1;
+            if (next == _index) return;
+            _index = next;
+            Update();
+            if (!_field.HasChangeHandler) return;
+            var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+            var dispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            dispatch?.Invoke(null, [_instanceId, "change:" + _field.Name, System.Text.Json.JsonSerializer.Serialize(_index)]);
+        }
+
+        private void Update()
+        {
+            _image.Source = _field.CarouselSources.Length == 0 ? null : ResolveImageSource(_field.CarouselSources[_index]);
+            _image.IsVisible = _field.CarouselSources.Length > 0;
+            _counter.Text = _field.CarouselSources.Length == 0 ? "No carousel items" : $"{_index + 1} / {_field.CarouselSources.Length}";
+            _previous.IsEnabled = _enabled && (_field.CarouselLoop || _index > 0);
+            _next.IsEnabled = _enabled && (_field.CarouselLoop || _index < _field.CarouselSources.Length - 1);
+        }
+
+        public void SetEnabled(bool enabled) { _enabled = enabled; Update(); }
+
+        public void SetIndex(int index)
+        {
+            if (_field.CarouselSources.Length == 0) return;
+            _index = Math.Clamp(index, 0, _field.CarouselSources.Length - 1);
+            Update();
+        }
+
+        public void Dispose() => _timer?.Stop();
+    }
+
+    private sealed class MauiMediaControl : ContentView
+    {
+        private readonly WebView _view;
+        private readonly FormField _field;
+        private readonly string _instanceId;
+        private readonly string _tag;
+        private string _source;
+        private bool _ready;
+        private bool _messageAttached;
+        private long _position;
+        private long _duration;
+        private bool _isPlaying;
+
+        public MauiMediaControl(FormField field, string instanceId)
+        {
+            _field = field;
+            _instanceId = instanceId;
+            _tag = field.Type == "Video" ? "video" : "audio";
+            _source = string.IsNullOrWhiteSpace(field.MediaSource) ? string.Empty : ResolveMediaSource(field.MediaSource, field.Type);
+            _view = new WebView { HeightRequest = field.Type == "Video" ? 280 : 72, HorizontalOptions = LayoutOptions.Fill, IsEnabled = field.Enabled };
+            _view.Source = new HtmlWebViewSource { Html = BuildHtml() };
+            _view.HandlerChanged += (_, _) => ApplyMediaProperties();
+            Content = _view;
+        }
+
+        public string Command(string command, string? argument)
+        {
+            switch (command.ToLowerInvariant())
+            {
+                case "source":
+                    _source = string.IsNullOrWhiteSpace(argument) ? string.Empty : ResolveMediaSource(argument, _field.Type);
+                    _ready = false;
+                    _view.Source = new HtmlWebViewSource { Html = BuildHtml() };
+                    return _source;
+                case "play": Execute("document.querySelector('" + _tag + "').play();", "true"); return "true";
+                case "pause": Execute("document.querySelector('" + _tag + "').pause();", "true"); return "true";
+                case "stop": return Execute("(()=>{const m=document.querySelector('" + _tag + "');m.pause();m.currentTime=0;return 'true'})()", "true");
+                case "position":
+                    if (argument is not null && long.TryParse(argument, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var milliseconds))
+                    { _position = Math.Max(0, milliseconds); Execute("document.querySelector('" + _tag + "').currentTime=" + (_position / 1000d).ToString("R", System.Globalization.CultureInfo.InvariantCulture) + ";", "true"); }
+                    return Query("Math.round(document.querySelector('" + _tag + "').currentTime*1000)", _position.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                case "autoplay": return SetBoolean("autoplay", argument, _field.MediaAutoPlay);
+                case "loop": return SetBoolean("loop", argument, _field.MediaLoop);
+                case "muted": return SetBoolean("muted", argument, _field.MediaMuted);
+                case "volume": return SetNumber("volume", argument, 1, 0, 1);
+                case "rate": return SetNumber("playbackRate", argument, 1, 0.0625, 16);
+                case "position:get": return Query("Math.round(document.querySelector('" + _tag + "').currentTime*1000)", _position.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                case "duration": return Query("Number.isFinite(document.querySelector('" + _tag + "').duration)?Math.round(document.querySelector('" + _tag + "').duration*1000):0", _duration.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                case "isplaying": return Query("String(!document.querySelector('" + _tag + "').paused)", _isPlaying.ToString().ToLowerInvariant());
+                default: throw new NotSupportedException("MAUI UIForm media command is not supported: " + command);
+            }
+        }
+
+        private string SetBoolean(string property, string? argument, bool fallback)
+        {
+            var value = bool.TryParse(argument, out var parsed) ? parsed : fallback;
+            Execute("document.querySelector('" + _tag + "')." + property + "=" + value.ToString().ToLowerInvariant() + ";", "true");
+            return value.ToString().ToLowerInvariant();
+        }
+
+        private string SetNumber(string property, string? argument, double fallback, double minimum, double maximum)
+        {
+            if (argument is null) return Query("document.querySelector('" + _tag + "')." + property, fallback.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+            if (!double.TryParse(argument, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value) || value < minimum || value > maximum)
+                throw new InvalidOperationException("UIForm media " + property + " value is outside the supported range.");
+            Execute("document.querySelector('" + _tag + "')." + property + "=" + value.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + ";", "true");
+            return value.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private string Query(string script, string fallback)
+        {
+            if (!_ready || _view.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.WebView2 nativeView || nativeView.CoreWebView2 is null) return fallback;
+            try
+            {
+                var result = nativeView.CoreWebView2.ExecuteScriptAsync(script).GetAwaiter().GetResult();
+                using var json = JsonDocument.Parse(result);
+                return json.RootElement.ValueKind == JsonValueKind.String ? json.RootElement.GetString() ?? fallback : json.RootElement.ToString();
+            }
+            catch { return fallback; }
+        }
+
+        private string Execute(string script, string fallback)
+        {
+            if (!_ready || _view.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.WebView2 nativeView || nativeView.CoreWebView2 is null) return fallback;
+            try { return nativeView.CoreWebView2.ExecuteScriptAsync(script).GetAwaiter().GetResult(); }
+            catch { return fallback; }
+        }
+
+        private void ApplyMediaProperties()
+        {
+            if (_view.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.WebView2 nativeView) return;
+            void Apply()
+            {
+                if (nativeView.CoreWebView2 is null) return;
+                _ready = true;
+                if (!_messageAttached)
+                {
+                    _messageAttached = true;
+                    nativeView.CoreWebView2.WebMessageReceived += (_, args) =>
+                    {
+                        try
+                        {
+                            using var message = JsonDocument.Parse(args.WebMessageAsJson);
+                            var root = message.RootElement;
+                            if (!root.TryGetProperty("kind", out var kindElement) || !root.TryGetProperty("field", out var fieldElement)) return;
+                            var kind = kindElement.GetString() ?? string.Empty;
+                            var name = fieldElement.GetString() ?? string.Empty;
+                            var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+                            if (kind == "xps-media")
+                            {
+                                var eventName = root.GetProperty("event").GetString() ?? string.Empty;
+                                var value = root.GetProperty("value").GetRawText();
+                                adapter?.GetMethod("DispatchComponentEvent", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+                                    ?.Invoke(null, [_instanceId, eventName, name, value]);
+                            }
+                            else if (kind == "xps-media-state")
+                            {
+                                _position = root.GetProperty("position").GetInt64();
+                                _duration = root.GetProperty("duration").GetInt64();
+                                _isPlaying = root.GetProperty("isPlaying").GetBoolean();
+                            }
+                        }
+                        catch (JsonException) { }
+                    };
+                }
+                nativeView.CoreWebView2.Settings.IsScriptEnabled = true;
+                _ = nativeView.CoreWebView2.ExecuteScriptAsync("(()=>{const m=document.querySelector('" + _tag + "');m.autoplay=" + _field.MediaAutoPlay.ToString().ToLowerInvariant() + ";m.loop=" + _field.MediaLoop.ToString().ToLowerInvariant() + ";m.muted=" + _field.MediaMuted.ToString().ToLowerInvariant() + ";})()");
+            }
+            nativeView.CoreWebView2Initialized += (_, _) => Apply();
+            Apply();
+        }
+
+        private string BuildHtml()
+        {
+            if (string.IsNullOrWhiteSpace(_source)) return "<html><body></body></html>";
+            var tag = _tag;
+            var fieldName = JsonSerializer.Serialize(_field.Name);
+            var source = System.Net.WebUtility.HtmlEncode(_source);
+            var label = System.Net.WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(_field.Label) ? _field.Name : _field.Label);
+            return "<html><body style=\"margin:0;background:transparent;display:flex;align-items:center;justify-content:center\"><" + tag + " controls playsinline preload=\"metadata\" aria-label=\"" + label + "\" style=\"max-width:100%;width:100%;max-height:100%\" src=\"" + source + "\"></" + tag + "><script>(()=>{const m=document.querySelector('" + tag + "');const field=" + fieldName + ";for(const type of ['play','pause','ended','error'])m.addEventListener(type,()=>{const duration=Number.isFinite(m.duration)?Math.round(m.duration*1000):null;const value=type==='error'?{message:m.error?.message||'Media playback error.',position:Math.round(m.currentTime*1000),duration,isPlaying:!m.paused}:{position:Math.round(m.currentTime*1000),duration,isPlaying:!m.paused};window.chrome.webview.postMessage(JSON.stringify({kind:'xps-media',field,event:type,value}));});m.addEventListener('timeupdate',()=>window.chrome.webview.postMessage(JSON.stringify({kind:'xps-media-state',field,position:Math.round(m.currentTime*1000),duration:Number.isFinite(m.duration)?Math.round(m.duration*1000):0,isPlaying:!m.paused})));})();</script></body></html>";
+        }
+
+        private static string ResolveMediaSource(string source, string type)
+        {
+            var value = (source ?? string.Empty).Trim();
+            if (value.Length == 0) throw new InvalidOperationException("UIForm media source is empty.");
+            if (Uri.TryCreate(value, UriKind.Absolute, out var uri))
+            {
+                if (uri.Scheme is "http" or "https") return uri.AbsoluteUri;
+                if (uri.Scheme == "data" && uri.OriginalString.StartsWith("data:" + (type == "Audio" ? "audio/" : "video/"), StringComparison.OrdinalIgnoreCase)) return uri.OriginalString;
+                if (uri.IsFile) value = uri.LocalPath;
+                else throw new InvalidOperationException("UIForm media source scheme is not supported on MAUI Windows.");
+            }
+            var relative = value.Replace('\\', '/');
+            if (relative.Split('/', StringSplitOptions.RemoveEmptyEntries).Any(segment => segment == "..")) throw new InvalidOperationException("UIForm media path may not contain '..'.");
+            var rooted = Path.IsPathRooted(relative);
+            var path = rooted ? Path.GetFullPath(relative) : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, relative));
+            var basePath = Path.GetFullPath(AppContext.BaseDirectory);
+            if (!rooted && !path.StartsWith(basePath, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("UIForm media path is outside the application directory.");
+            if (!File.Exists(path)) throw new FileNotFoundException("UIForm media asset was not found.", path);
+            var info = new FileInfo(path);
+            if (info.LinkTarget is not null || (info.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidOperationException("UIForm media assets may not resolve through symbolic links or reparse points.");
+            return new Uri(path).AbsoluteUri;
+        }
+    }
+
+    private static View CreateMonthPicker(FormField field)
+    {
+        return new MonthFieldView(field);
+    }
+
+    private sealed class MonthFieldView : HorizontalStackLayout
+    {
+        private readonly Picker _month = new() { Title = "Month", WidthRequest = 132 };
+        private readonly Entry _year = new() { Keyboard = Keyboard.Numeric, WidthRequest = 96, MaxLength = 4 };
+        private int _minimumMonth = 1;
+        private int _minimumYear = 1;
+        private int _maximumMonth = 12;
+        private int _maximumYear = 9999;
+        private bool _updating;
+        private bool _fieldEnabled = true;
+        private bool _readOnly;
+        public event Action? ValueChanged;
+        public string Value
+        {
+            get => int.TryParse(_year.Text, out var year) && _month.SelectedIndex >= 0
+                ? year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture) + "-" + (_month.SelectedIndex + 1).ToString("00", System.Globalization.CultureInfo.InvariantCulture)
+                : string.Empty;
+            set
+            {
+                if (!TryParseMonth(value, out var year, out var month)) return;
+                _updating = true;
+                _year.Text = year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture);
+                _month.SelectedIndex = month - 1;
+                ApplyMonthBounds();
+                _updating = false;
+            }
+        }
+        public MonthFieldView(FormField field)
+        {
+            Spacing = 8;
+            _month.ItemsSource = System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.MonthNames.Take(12).ToArray();
+            if (TryParseMonth(field.MonthMinimum, out var minimumYear, out var minimumMonth)) { _minimumYear = minimumYear; _minimumMonth = minimumMonth; }
+            if (TryParseMonth(field.MonthMaximum, out var maximumYear, out var maximumMonth)) { _maximumYear = maximumYear; _maximumMonth = maximumMonth; }
+            _year.TextChanged += (_, _) => { ApplyMonthBounds(); if (!_updating) ValueChanged?.Invoke(); };
+            _month.SelectedIndexChanged += (_, _) => { ApplyMonthBounds(); if (!_updating) ValueChanged?.Invoke(); };
+            Children.Add(_month);
+            Children.Add(_year);
+            var initial = TryParseMonth(FieldText(field), out _, out _) ? FieldText(field) : DateTime.Today.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+            _updating = true;
+            SetMonthSelection(initial);
+            _updating = false;
+        }
+        private void SetMonthSelection(string value)
+        {
+            if (!TryParseMonth(value, out var year, out var month)) return;
+            _year.Text = year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture);
+            _month.SelectedIndex = month - 1;
+            ApplyMonthBounds();
+            if (_month.SelectedIndex < 0) _month.SelectedIndex = Math.Clamp(month - 1, 0, 11);
+        }
+        public void SetReadOnly(bool readOnly) { _readOnly = readOnly; ApplyEnabledState(); }
+        public void SetEnabled(bool enabled) { _fieldEnabled = enabled; ApplyEnabledState(); }
+        private void ApplyEnabledState()
+        {
+            _year.IsEnabled = _fieldEnabled && !_readOnly;
+            _year.IsReadOnly = _readOnly;
+            var validYear = int.TryParse(_year.Text, out var year) && year >= _minimumYear && year <= _maximumYear;
+            _month.IsEnabled = _fieldEnabled && !_readOnly && validYear;
+            ApplyMonthBounds();
+        }
+        private void ApplyMonthBounds()
+        {
+            if (!int.TryParse(_year.Text, out var year)) return;
+            var minimum = year == _minimumYear ? _minimumMonth - 1 : 0;
+            var maximum = year == _maximumYear ? _maximumMonth - 1 : 11;
+            if (year < _minimumYear || year > _maximumYear) maximum = -1;
+            _month.IsEnabled = _fieldEnabled && !_readOnly && maximum >= minimum;
+            if (maximum < 0) return;
+            if (_month.SelectedIndex < minimum) _month.SelectedIndex = minimum;
+            if (_month.SelectedIndex > maximum) _month.SelectedIndex = maximum;
+        }
+        private static bool TryParseMonth(string value, out int year, out int month)
+        {
+            year = month = 0;
+            var parts = value.Split('-', StringSplitOptions.TrimEntries);
+            return parts.Length == 2 && int.TryParse(parts[0], out year) && int.TryParse(parts[1], out month) && year is >= 1 and <= 9999 && month is >= 1 and <= 12;
+        }
+    }
+
+    private static RangeControlView CreateSlider(FormField field) => new(field);
+
+    private sealed class RangeControlView : ContentView
+    {
+        private readonly Slider _slider;
+        private double _step;
+        private bool _updating;
+        public event Action? ValueChanged;
+        public double Value => _slider.Value;
+
+        public RangeControlView(FormField field)
+        {
+            var minimum = field.RangeMinimum;
+            var maximum = field.RangeMaximum > minimum ? field.RangeMaximum : minimum + 1;
+            _step = field.RangeStep;
+            _slider = new Slider { Minimum = minimum, Maximum = maximum, Value = SnapValue(field.RangeValue, minimum, maximum, _step), MinimumTrackColor = Colors.DodgerBlue, IsEnabled = field.Enabled && !field.ReadOnly };
+            _slider.ValueChanged += (_, _) => { if (!_updating) ValueChanged?.Invoke(); };
+            _slider.HandlerChanged += (_, _) => ApplyNativeStep();
+            ApplyNativeStep();
+            Content = _slider;
+        }
+
+        public void SetValue(double value)
+        {
+            _updating = true;
+            try { _slider.Value = SnapValue(value, _slider.Minimum, _slider.Maximum, _step); }
+            finally { _updating = false; }
+        }
+
+        private void ApplyNativeStep()
+        {
+            if (_step > 0 && _slider.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.Slider nativeSlider)
+            {
+                nativeSlider.StepFrequency = _step;
+                nativeSlider.SnapsTo = Microsoft.UI.Xaml.Controls.Primitives.SliderSnapsTo.StepValues;
+            }
+        }
+
+        public void SetBounds(double minimum, double maximum, double? step = null)
+        {
+            if (step is not null && double.IsFinite(step.Value) && step.Value > 0) _step = step.Value;
+            if (NormalizeRange(_slider.Value, minimum, maximum, _step) is not { } normalized) return;
+            _updating = true;
+            try
+            {
+                _slider.Minimum = normalized[0];
+                _slider.Maximum = normalized[1];
+                _slider.Value = normalized[2];
+                if (_slider.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.Slider nativeSlider && _step > 0)
+                {
+                    nativeSlider.StepFrequency = _step;
+                    nativeSlider.SnapsTo = Microsoft.UI.Xaml.Controls.Primitives.SliderSnapsTo.StepValues;
+                }
+            }
+            finally { _updating = false; }
+        }
+    }
+
+    internal static double SnapValue(double value, double minimum, double maximum, double step)
+    {
+        var bounded = Math.Clamp(value, minimum, maximum);
+        if (!double.IsFinite(step) || step <= 0) return bounded;
+        return Math.Clamp(minimum + Math.Round((bounded - minimum) / step, MidpointRounding.AwayFromZero) * step, minimum, maximum);
+    }
+
+    internal static double[]? NormalizeRange(double current, double minimum, double maximum, double step = 0)
+    {
+        if (!double.IsFinite(current) || !double.IsFinite(minimum) || !double.IsFinite(maximum) || maximum <= minimum) return null;
+        return [minimum, maximum, SnapValue(current, minimum, maximum, step)];
+    }
+
+    private static View CreateColorField(FormField field) => new ColorFieldView(field);
+
+    private static string ClampNumericText(string? text, double? minimum, double? maximum)
+    {
+        var value = text ?? string.Empty;
+        if (!double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed)) return value;
+        if (minimum is not null && parsed < minimum.Value) return minimum.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (maximum is not null && parsed > maximum.Value) return maximum.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return value;
+    }
+
+    private sealed class FileFieldView : VerticalStackLayout
+    {
+        private readonly FormField _field;
+        private readonly Label _name = new() { VerticalTextAlignment = TextAlignment.Center };
+        private readonly Label _error = new() { TextColor = Colors.Red, FontSize = 12, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
+        private readonly Button _choose = new() { Text = "Choose file" };
+        private readonly List<JsonElement> _files = [];
+        public object Value => _field.Multiple ? _files.ToArray() : _files.FirstOrDefault();
+        public FileFieldView(FormField field)
+        {
+            _field = field;
+            Spacing = 6;
+            _choose.IsEnabled = field.Enabled && !field.ReadOnly;
+            _choose.Clicked += async (_, _) => await ChooseFilesAsync();
+            Children.Add(_choose);
+            Children.Add(_name);
+            Children.Add(_error);
+        }
+
+        private async Task ChooseFilesAsync()
+        {
+            try
+            {
+                var options = new PickOptions { PickerTitle = "Choose file" };
+                if (!string.IsNullOrWhiteSpace(_field.Accept))
+                {
+                    var patterns = PickerExtensions(_field.Accept);
+                    if (patterns.Length > 0) options.FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>> { [DevicePlatform.WinUI] = patterns });
+                }
+                var picked = _field.Multiple ? await FilePicker.Default.PickMultipleAsync(options) : [await FilePicker.Default.PickAsync(options)];
+                if (picked is null) return;
+                var parsed = new List<JsonElement>();
+                foreach (var file in picked)
+                {
+                    if (file is null) continue;
+                    if (!AcceptsFile(file.FileName, _field.Accept)) throw new InvalidOperationException($"File '{file.FileName}' does not match the configured Accept types.");
+                    await using var input = await file.OpenReadAsync();
+                    await using var output = new MemoryStream();
+                    var buffer = new byte[81920];
+                    while (true)
+                    {
+                        var read = await input.ReadAsync(buffer);
+                        if (read == 0) break;
+                        if (output.Length + read > _field.MaxFileBytes) throw new InvalidOperationException($"File '{file.FileName}' exceeds the configured {_field.MaxFileBytes} byte limit.");
+                        await output.WriteAsync(buffer.AsMemory(0, read));
+                    }
+                    var bytes = output.ToArray();
+                    parsed.Add(JsonSerializer.SerializeToElement(new { fileName = Path.GetFileName(file.FileName), contentType = GetContentType(file.FileName), length = bytes.LongLength, base64 = Convert.ToBase64String(bytes) }));
+                }
+                if (parsed.Count == 0) return;
+                _files.Clear();
+                _files.AddRange(parsed);
+                _name.Text = string.Join(", ", parsed.Select(item => item.GetProperty("fileName").GetString()));
+                _error.Text = string.Empty;
+                _error.IsVisible = false;
+            }
+            catch (Exception exception)
+            {
+                _error.Text = exception.Message;
+                _error.IsVisible = true;
+            }
+        }
+
+        private static bool AcceptsFile(string fileName, string accept)
+        {
+            if (string.IsNullOrWhiteSpace(accept)) return true;
+            var extension = Path.GetExtension(fileName);
+            var contentType = GetContentType(fileName);
+            return accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(pattern => pattern.StartsWith(".", StringComparison.Ordinal) && extension.Equals(pattern, StringComparison.OrdinalIgnoreCase) ||
+                                pattern.EndsWith("/*", StringComparison.Ordinal) && contentType.StartsWith(pattern[..^1], StringComparison.OrdinalIgnoreCase) ||
+                                pattern.Contains('/', StringComparison.Ordinal) && pattern.Equals(contentType, StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal static bool AcceptsFileForTests(string fileName, string accept) => AcceptsFile(fileName, accept);
+
+        private static string[] PickerExtensions(string accept)
+        {
+            var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pattern in accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (pattern.StartsWith(".", StringComparison.Ordinal) && pattern.Length > 1) extensions.Add(pattern);
+                else if (pattern.EndsWith("/*", StringComparison.Ordinal))
+                {
+                    foreach (var (mime, knownExtensions) in KnownMimeExtensions)
+                        if (mime.StartsWith(pattern[..^1], StringComparison.OrdinalIgnoreCase)) extensions.UnionWith(knownExtensions);
+                }
+                else if (KnownMimeExtensions.TryGetValue(pattern, out var mapped)) extensions.UnionWith(mapped);
+            }
+            return extensions.ToArray();
+        }
+
+        private static readonly IReadOnlyDictionary<string, string[]> KnownMimeExtensions = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["text/plain"] = [".txt", ".text"], ["text/csv"] = [".csv"], ["text/html"] = [".html", ".htm"],
+            ["application/json"] = [".json"], ["application/pdf"] = [".pdf"], ["application/xml"] = [".xml"],
+            ["application/zip"] = [".zip"], ["image/png"] = [".png"], ["image/jpeg"] = [".jpg", ".jpeg"],
+            ["image/gif"] = [".gif"], ["image/webp"] = [".webp"], ["image/bmp"] = [".bmp"],
+            ["image/svg+xml"] = [".svg"], ["audio/mpeg"] = [".mp3"], ["audio/wav"] = [".wav"],
+            ["video/mp4"] = [".mp4"], ["video/webm"] = [".webm"]
+        };
+
+        private static string GetContentType(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
+        {
+            ".txt" => "text/plain", ".csv" => "text/csv", ".json" => "application/json", ".pdf" => "application/pdf",
+            ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif", ".webp" => "image/webp",
+            ".xml" => "application/xml", ".zip" => "application/zip", _ => "application/octet-stream"
+        };
+    }
+
+    private sealed class CameraPreviewFieldView : VerticalStackLayout
+    {
+        private readonly FormField _field;
+        private readonly string _instanceId;
+        private readonly Button _choose;
+        private readonly Label _path = new() { VerticalTextAlignment = TextAlignment.Center };
+        private readonly Label _error = new() { TextColor = Colors.Red, FontSize = 12, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
+        public string Value { get; private set; }
+        public CameraPreviewFieldView(FormField field, string instanceId)
+        {
+            _field = field;
+            _instanceId = instanceId;
+            Value = FieldText(field);
+            Spacing = 6;
+            _choose = new Button { Text = string.IsNullOrWhiteSpace(field.Label) ? "Choose image" : field.Label, IsEnabled = field.Enabled && !field.ReadOnly };
+            _path.Text = Value;
+            _choose.Clicked += async (_, _) => await ChooseImageAsync();
+            Children.Add(_choose);
+            Children.Add(_path);
+            Children.Add(_error);
+        }
+
+        private async Task ChooseImageAsync()
+        {
+            try
+            {
+                var options = new PickOptions
+                {
+                    PickerTitle = string.IsNullOrWhiteSpace(_field.Label) ? "Choose image" : _field.Label,
+                    FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
+                    {
+                        [DevicePlatform.WinUI] = [".png", ".jpg", ".jpeg", ".webp"]
+                    })
+                };
+                var picked = await FilePicker.Default.PickAsync(options);
+                if (picked is null) return;
+                if (!new[] { ".png", ".jpg", ".jpeg", ".webp" }.Any(extension => picked.FileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("Selected file is not a supported image.");
+                Value = picked.FullPath;
+                _path.Text = Value;
+                _error.Text = string.Empty;
+                _error.IsVisible = false;
+                var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+                adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+                    ?.Invoke(null, [_instanceId, "change:" + _field.Name, JsonSerializer.Serialize(Value)]);
+            }
+            catch (Exception exception)
+            {
+                _error.Text = exception.Message;
+                _error.IsVisible = true;
+            }
+        }
+    }
+
+    internal static double NormalizeProgress(double value) => double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
+
+    private static View CreateProgressBar(FormField field)
+    {
+        if (field.ProgressIndeterminate) return new ActivityIndicator { IsRunning = true, IsVisible = field.Visible, IsEnabled = field.Enabled };
+        return new ProgressBar { Progress = NormalizeProgress(field.ProgressValue), IsVisible = field.Visible, IsEnabled = field.Enabled };
+    }
+
+    private sealed class ColorFieldView : VerticalStackLayout
+    {
+        private readonly BoxView _preview;
+        private readonly Entry _entry;
+        private readonly Grid _palette;
+        public event Action? ValueChanged;
+        public string Value { get => _entry.Text ?? string.Empty; set { _entry.Text = value; _preview.Color = TryParseHexColor(value) ?? Colors.Transparent; } }
+        public ColorFieldView(FormField field)
+        {
+            Spacing = 4;
+            _entry = new Entry { Text = FieldText(field), Placeholder = "#RRGGBB", IsEnabled = field.Enabled && !field.ReadOnly, IsReadOnly = field.ReadOnly, MaxLength = 7 };
+            _preview = new BoxView { WidthRequest = 32, HeightRequest = 32, VerticalOptions = LayoutOptions.Center };
+            var choose = new Button { Text = "Choose color", IsEnabled = field.Enabled && !field.ReadOnly, AutomationId = field.Name + "-choose-color" };
+            _palette = new Grid { IsVisible = false, ColumnSpacing = 2, RowSpacing = 2, Padding = 4, BackgroundColor = Colors.White };
+            const int columns = 18;
+            const int rows = 8;
+            for (var column = 0; column < columns; column++) _palette.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+            for (var row = 0; row < rows; row++) _palette.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            for (var row = 0; row < rows; row++)
+            for (var column = 0; column < columns; column++)
+            {
+                var color = ColorMapColorAt(columns, rows, column, row);
+                var swatch = new Button { WidthRequest = 24, HeightRequest = 24, Padding = 0, BackgroundColor = color, AutomationId = field.Name + "-color-" + row.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-" + column.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+                AutomationProperties.SetName(swatch, "Select " + ToHexColor(color));
+                swatch.Clicked += (_, _) => { Value = ToHexColor(color); _palette.IsVisible = false; };
+                _palette.Add(swatch, column, row);
+            }
+            choose.Clicked += (_, _) => _palette.IsVisible = !_palette.IsVisible;
+            _preview.Color = TryParseHexColor(_entry.Text) ?? Colors.Transparent;
+            _entry.TextChanged += (_, args) =>
+            {
+                _preview.Color = TryParseHexColor(args.NewTextValue) ?? Colors.Transparent;
+                ValueChanged?.Invoke();
+            };
+            var editorRow = new HorizontalStackLayout { Spacing = 8, Children = { _preview, _entry, choose } };
+            Children.Add(editorRow);
+            Children.Add(_palette);
+        }
+    }
+
+    private static Color ColorMapColorAt(int width, int height, int x, int y)
+    {
+        var hue = width <= 1 ? 0d : (double)x / (width - 1) * 360d;
+        var saturation = height <= 1 ? 1d : (double)y / (height - 1);
+        var chroma = saturation;
+        var segment = hue / 60d;
+        var intermediate = chroma * (1d - Math.Abs(segment % 2d - 1d));
+        var (red, green, blue) = segment switch
+        {
+            < 1d => (chroma, intermediate, 0d), < 2d => (intermediate, chroma, 0d),
+            < 3d => (0d, chroma, intermediate), < 4d => (0d, intermediate, chroma),
+            < 5d => (intermediate, 0d, chroma), _ => (chroma, 0d, intermediate)
+        };
+        return Color.FromRgb((byte)Math.Round(red * 255d), (byte)Math.Round(green * 255d), (byte)Math.Round(blue * 255d));
+    }
+
+    private static string ToHexColor(Color color)
+        => $"#{(int)Math.Round(color.Red * 255d):X2}{(int)Math.Round(color.Green * 255d):X2}{(int)Math.Round(color.Blue * 255d):X2}";
+
+    private static Color? TryParseHexColor(string? value)
+    {
+        if (value is null || value.Length != 7 || value[0] != '#' || !uint.TryParse(value.AsSpan(1), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var rgb)) return null;
+        return Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+    }
+
+    private static View CreatePanel(FormField field)
+        => new Border
+        {
+            Padding = field.Padding > 0 ? field.Padding : 12,
+            Stroke = Colors.LightGray,
+            StrokeThickness = 1,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = (int)Math.Clamp(Math.Round(field.CornerRadius), 0, 1000) },
+            BackgroundColor = !string.IsNullOrWhiteSpace(field.Background) && Color.TryParse(field.Background, out var background) ? background : Colors.Transparent,
+            Content = new VerticalStackLayout { Spacing = 8, MinimumHeightRequest = 24 }
+        };
+
+    private static View CreateScrollView(FormField field)
+        => new ScrollView
+        {
+            IsEnabled = field.Enabled,
+            HeightRequest = field.Height > 0 ? field.Height : -1,
+            MaximumHeightRequest = field.Height > 0 ? field.Height : 320,
+            Content = new VerticalStackLayout { Spacing = 4, MinimumHeightRequest = 24 }
+        };
+
+    private static View CreateCapabilityMessage(string message)
+    {
+        var label = new Label { Text = message, LineBreakMode = LineBreakMode.WordWrap };
+        SemanticProperties.SetDescription(label, message);
+        return label;
+    }
+
+    private static View CreateIcon(FormField field)
+    {
+        var label = new Label
+        {
+            Text = string.IsNullOrWhiteSpace(field.IconName) ? field.Label : field.IconName,
+            FontSize = 20,
+            HorizontalTextAlignment = TextAlignment.Center,
+            VerticalTextAlignment = TextAlignment.Center,
+            InputTransparent = true
+        };
+        var accessibleName = string.IsNullOrWhiteSpace(field.IconAccessibleName) ? field.Label : field.IconAccessibleName;
+        SemanticProperties.SetDescription(label, accessibleName);
+        if (field.IconAccessibilityHidden || accessibleName.Length == 0)
+            AutomationProperties.SetIsInAccessibleTree(label, false);
+        return label;
+    }
+
+    private sealed class ListViewControl : ContentView
+    {
+        private readonly CollectionView _collection;
+        private readonly FormField _field;
+        private readonly string _instanceId;
+        private MauiListRow[] _rows;
+        private bool _restoringSelection;
+        public MauiListRow[] SelectedRows => _collection.SelectedItems.OfType<MauiListRow>().ToArray();
+        public View NativeControl => _collection;
+        public ListViewControl(FormField field, string instanceId)
+        {
+            _field = field;
+            _instanceId = instanceId;
+            _rows = ParseRows(field.ListRows);
+            _collection = new CollectionView { SelectionMode = field.MultiSelect ? SelectionMode.Multiple : SelectionMode.Single, ItemsSource = _rows, IsEnabled = field.Enabled };
+            var listLayout = new Grid { RowSpacing = 0 };
+            listLayout.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            listLayout.RowDefinitions.Add(new RowDefinition(GridLength.Star));
+            var header = new Grid { ColumnSpacing = 8, BackgroundColor = Colors.LightGray, Padding = new Thickness(6) };
+            foreach (var column in field.ListColumns)
+            {
+                header.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+                var heading = new Label { Text = column.Text, FontAttributes = FontAttributes.Bold, VerticalTextAlignment = TextAlignment.Center };
+                Grid.SetColumn(heading, header.ColumnDefinitions.Count - 1);
+                header.Children.Add(heading);
+            }
+            Grid.SetRow(header, 0);
+            listLayout.Children.Add(header);
+            Grid.SetRow(_collection, 1);
+            listLayout.Children.Add(_collection);
+            listLayout.MinimumHeightRequest = 120;
+            listLayout.MaximumHeightRequest = 480;
+            _collection.ItemTemplate = new DataTemplate(() =>
+            {
+                var row = new Grid { ColumnSpacing = 8, Padding = new Thickness(6) };
+                for (var index = 0; index < field.ListColumns.Length; index++)
+                {
+                    row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+                    var label = new Label { VerticalTextAlignment = TextAlignment.Center, LineBreakMode = LineBreakMode.TailTruncation };
+                    label.SetBinding(Label.TextProperty, new Binding($"Cells[{index}]"));
+                    Grid.SetColumn(label, index);
+                    row.Children.Add(label);
+                }
+                if (_field.HasClickHandler)
+                {
+                    row.GestureRecognizers.Add(new TapGestureRecognizer
+                    {
+                        NumberOfTapsRequired = 1,
+                        Command = new Command(() =>
+                        {
+                            if (row.BindingContext is MauiListRow item) DispatchPointer(Array.IndexOf(_rows, item), "click", selectClickedRow: true);
+                        })
+                    });
+                }
+                if (_field.HasDoubleClickHandler)
+                {
+                    void AttachDoubleTap()
+                    {
+                        if (row.Handler?.PlatformView is Microsoft.UI.Xaml.UIElement nativeRow)
+                        {
+                            nativeRow.AddHandler(Microsoft.UI.Xaml.UIElement.DoubleTappedEvent,
+                                new Microsoft.UI.Xaml.Input.DoubleTappedEventHandler((_, _) =>
+                                {
+                                    if (row.BindingContext is MauiListRow item) DispatchPointer(Array.IndexOf(_rows, item), "doubleclick", selectClickedRow: true);
+                                }), true);
+                        }
+                    }
+                    row.HandlerChanged += (_, _) => AttachDoubleTap();
+                    AttachDoubleTap();
+                }
+                if (_field.HasRightClickHandler)
+                {
+                    void AttachRightClick()
+                    {
+                        if (row.Handler?.PlatformView is Microsoft.UI.Xaml.UIElement nativeRow)
+                        {
+                            nativeRow.AddHandler(Microsoft.UI.Xaml.UIElement.PointerReleasedEvent,
+                                new Microsoft.UI.Xaml.Input.PointerEventHandler((_, args) =>
+                                {
+                                    var point = args.GetCurrentPoint(nativeRow);
+                                    if (args.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse &&
+                                        Equals(point.Properties.PointerUpdateKind, Windows.UI.Input.PointerUpdateKind.RightButtonReleased) &&
+                                        row.BindingContext is MauiListRow item)
+                                        DispatchPointer(Array.IndexOf(_rows, item), "rightclick", selectClickedRow: true);
+                                }), true);
+                        }
+                    }
+                    row.HandlerChanged += (_, _) => AttachRightClick();
+                    AttachRightClick();
+                }
+                return row;
+            });
+            _collection.SelectionChanged += (_, args) =>
+            {
+                if (_restoringSelection) return;
+                var selectedIndexes = _rows.Select((row, index) => (row, index)).Where(item => args.CurrentSelection.Contains(item.row)).Select(item => item.index).ToArray();
+                Dispatch("selection", new { selectedIndexes, clickedIndex = -1 });
+            };
+            foreach (var index in field.SelectedIndexes)
+                if (index >= 0 && index < _rows.Length) _collection.SelectedItems.Add(_rows[index]);
+            Content = listLayout;
+        }
+        private MauiListRow[] ParseRows(IEnumerable<string> jsonRows)
+            => jsonRows.Select(json =>
+            {
+                try
+                {
+                    using var document = JsonDocument.Parse(json);
+                    var cells = _field.ListColumns.Select(column => document.RootElement.TryGetProperty(column.Value, out var value) ? value.ToString() : string.Empty).ToArray();
+                    var data = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+                    return new MauiListRow(cells, data);
+                }
+                catch (JsonException) { return new MauiListRow(_field.ListColumns.Select(_ => string.Empty).ToArray(), new System.Text.Json.Nodes.JsonObject()); }
+            }).ToArray();
+        public void SetRows(JsonElement rows)
+        {
+            if (rows.ValueKind != JsonValueKind.Array) return;
+            var serialized = rows.EnumerateArray().Select(row => row.GetRawText()).ToArray();
+            _restoringSelection = true;
+            try
+            {
+                _rows = ParseRows(serialized);
+                _collection.ItemsSource = _rows;
+            }
+            finally { _restoringSelection = false; }
+        }
+        public void SetSelection(JsonElement indexes)
+        {
+            if (indexes.ValueKind != JsonValueKind.Array) return;
+            _restoringSelection = true;
+            try
+            {
+                _collection.SelectedItems.Clear();
+                foreach (var index in indexes.EnumerateArray())
+                    if (index.TryGetInt32(out var value) && value >= 0 && value < _rows.Length && !_collection.SelectedItems.Contains(_rows[value]))
+                        _collection.SelectedItems.Add(_rows[value]);
+            }
+            finally { _restoringSelection = false; }
+        }
+        private void Dispatch(string kind, object payload)
+        {
+            var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+            var method = adapter?.GetMethod("DispatchComponentEvent", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            method?.Invoke(null, [_instanceId, kind, _field.Name, JsonSerializer.Serialize(payload)]);
+        }
+        private void DispatchPointer(int clickedIndex, string kind, bool selectClickedRow)
+        {
+            if (clickedIndex < 0 || clickedIndex >= _rows.Length) return;
+            if (selectClickedRow)
+            {
+                if (_field.MultiSelect)
+                {
+                    if (!_collection.SelectedItems.Contains(_rows[clickedIndex])) _collection.SelectedItems.Add(_rows[clickedIndex]);
+                }
+                else _collection.SelectedItem = _rows[clickedIndex];
+            }
+            var selectedIndexes = _collection.SelectedItems.OfType<MauiListRow>()
+                .Select(row => Array.IndexOf(_rows, row)).Where(index => index >= 0).ToArray();
+            Dispatch(kind, new { selectedIndexes, clickedIndex });
+        }
+    }
+
+    private sealed class MauiListRow(string[] cells, System.Text.Json.Nodes.JsonObject data)
+    {
+        public string[] Cells { get; } = cells;
+        public System.Text.Json.Nodes.JsonObject ToJson() => (System.Text.Json.Nodes.JsonObject)data.DeepClone();
+    }
+
+    private sealed class SingleChoicePicker : ContentView
+    {
+        private readonly Picker _picker;
+        private FormOption[] _options;
+        public string SelectedValue => _picker.SelectedIndex >= 0 && _picker.SelectedIndex < _options.Length ? _options[_picker.SelectedIndex].Value : string.Empty;
+        public SingleChoicePicker(Picker picker, FormOption[] options) { _picker = picker; _options = options; Content = picker; }
+        public void SetSelectedValue(string selected) => _picker.SelectedIndex = Array.FindIndex(_options, option => option.Value.Equals(selected, StringComparison.Ordinal));
+        public void SetOptions(FormOption[] options, string selected)
+        {
+            _options = options;
+            _picker.Items.Clear();
+            foreach (var option in options) _picker.Items.Add(option.Text);
+            _picker.SelectedIndex = Array.FindIndex(options, option => option.Value.Equals(selected, StringComparison.Ordinal));
+        }
+    }
+
+    private sealed class SearchChoiceView : VerticalStackLayout
+    {
+        private readonly Entry _query;
+        private readonly Picker _picker;
+        private FormOption[] _options;
+        private CancellationTokenSource? _searchCancellation;
+        private bool _updatingOptions;
+        public event Func<string, CancellationToken, Task>? SearchRequested;
+        public event Action? SelectionChanged;
+        public string SelectedValue => _picker.SelectedIndex >= 0 && _picker.SelectedIndex < _options.Length ? _options[_picker.SelectedIndex].Value : _query.Text ?? string.Empty;
+        public SearchChoiceView(FormField field)
+        {
+            Spacing = 6;
+            _options = field.Options;
+            _query = new Entry { Text = FieldText(field), Placeholder = field.Placeholder, IsEnabled = field.Enabled && !field.ReadOnly, IsReadOnly = field.ReadOnly };
+            _picker = new Picker { Title = field.Placeholder, IsEnabled = field.Enabled && !field.ReadOnly };
+            SetOptions(field.Options, FieldText(field));
+            _query.TextChanged += async (_, args) =>
+            {
+                _searchCancellation?.Cancel();
+                _searchCancellation?.Dispose();
+                _searchCancellation = new CancellationTokenSource();
+                var token = _searchCancellation.Token;
+                var handler = SearchRequested;
+                if (!_updatingOptions && handler is not null) await handler(args.NewTextValue ?? string.Empty, token);
+            };
+            _picker.SelectedIndexChanged += (_, _) =>
+            {
+                if (_picker.SelectedIndex < 0) return;
+                _updatingOptions = true;
+                _query.Text = SelectedValue;
+                _updatingOptions = false;
+                SelectionChanged?.Invoke();
+            };
+            Children.Add(_query);
+            Children.Add(_picker);
+        }
+        public void SetOptions(FormOption[] options, string selected)
+        {
+            _updatingOptions = true;
+            _options = options;
+            _picker.Items.Clear();
+            foreach (var option in options) _picker.Items.Add(option.Text);
+            _picker.SelectedIndex = Array.FindIndex(options, option => option.Value.Equals(selected, StringComparison.Ordinal));
+            _updatingOptions = false;
+        }
+    }
+
+    private sealed class ListChoiceView : ContentView
+    {
+        private readonly List<CheckBox> _checks = [];
+        private readonly VerticalStackLayout _layout = new() { Spacing = 6 };
+        private FormOption[] _options;
+        private readonly bool _multiple;
+        private readonly bool _enabled;
+        private readonly bool _readOnly;
+        private readonly string _fieldName;
+        private bool _updatingSelection;
+        public event Action? SelectionChanged;
+        public string SelectedValue => _checks.Select((check, index) => (check, index)).Where(item => item.check.IsChecked).Select(item => _options[item.index].Value).FirstOrDefault() ?? string.Empty;
+        public string[] SelectedValues => _checks.Select((check, index) => (check, index)).Where(item => item.check.IsChecked).Select(item => _options[item.index].Value).ToArray();
+        public void SetOptions(FormOption[] options, IReadOnlySet<string> values)
+        {
+            var wasUpdatingSelection = _updatingSelection;
+            _updatingSelection = true;
+            try
+            {
+            _options = options;
+            _checks.Clear();
+            _layout.Children.Clear();
+            foreach (var option in options)
+            {
+                var index = _checks.Count + 1;
+                var check = new CheckBox { IsChecked = values.Contains(option.Value), IsEnabled = _enabled && !_readOnly };
+                check.AutomationId = _fieldName + "__option_" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                AutomationProperties.SetName(check, option.Text);
+                SemanticProperties.SetDescription(check, option.Text);
+                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
+                _checks.Add(check);
+                var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center };
+                var tapOption = new TapGestureRecognizer();
+                tapOption.Tapped += (_, _) => { if (check.IsEnabled) check.IsChecked = !check.IsChecked; };
+                optionLabel.GestureRecognizers.Add(tapOption);
+                _layout.Children.Add(new HorizontalStackLayout { Children = { check, optionLabel } });
+                if (!_multiple) check.CheckedChanged += (_, args) =>
+                {
+                    if (!args.Value) return;
+                    var wasUpdatingSelection = _updatingSelection;
+                    _updatingSelection = true;
+                    try { for (var index = 0; index < _checks.Count; index++) if (!ReferenceEquals(_checks[index], check)) _checks[index].IsChecked = false; }
+                    finally { _updatingSelection = wasUpdatingSelection; }
+                };
+            }
+            }
+            finally { _updatingSelection = wasUpdatingSelection; }
+        }
+        public ListChoiceView(FormField field, bool multiple)
+        {
+            Content = _layout;
+            _options = field.Options;
+            _multiple = multiple;
+            _enabled = field.Enabled;
+            _readOnly = field.ReadOnly;
+            _fieldName = field.Name;
+            var selected = field.Values.Length > 0 ? field.Values.ToHashSet(StringComparer.Ordinal) : FieldText(field).Split('\u001f', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+            foreach (var option in _options)
+            {
+                var index = _checks.Count + 1;
+                var check = new CheckBox { IsChecked = selected.Contains(option.Value), IsEnabled = field.Enabled && !field.ReadOnly };
+                check.AutomationId = field.Name + "__option_" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                AutomationProperties.SetName(check, option.Text);
+                SemanticProperties.SetDescription(check, option.Text);
+                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
+                _checks.Add(check);
+                var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center };
+                var tapOption = new TapGestureRecognizer();
+                tapOption.Tapped += (_, _) => { if (check.IsEnabled) check.IsChecked = !check.IsChecked; };
+                optionLabel.GestureRecognizers.Add(tapOption);
+                _layout.Children.Add(new HorizontalStackLayout { Children = { check, optionLabel } });
+                if (!multiple) check.CheckedChanged += (_, args) =>
+                {
+                    if (!args.Value) return;
+                    var wasUpdatingSelection = _updatingSelection;
+                    _updatingSelection = true;
+                    try { for (var index = 0; index < _checks.Count; index++) if (!ReferenceEquals(_checks[index], check)) _checks[index].IsChecked = false; }
+                    finally { _updatingSelection = wasUpdatingSelection; }
+                };
+            }
+        }
+        public void SetSelectedValue(string value) => SetValues(value.Length == 0 ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>([value], StringComparer.Ordinal));
+        public void SetValues(IReadOnlySet<string> values)
+        {
+            _updatingSelection = true;
+            try { for (var index = 0; index < _checks.Count; index++) _checks[index].IsChecked = values.Contains(_options[index].Value); }
+            finally { _updatingSelection = false; }
+        }
+    }
+
+    private sealed class ChoiceGroupView : ContentView
+    {
+        private readonly List<CheckBox> _checks = [];
+        private readonly VerticalStackLayout _layout = new() { Spacing = 6 };
+        private FormOption[] _options;
+        private readonly bool _radio;
+        private readonly bool _enabled;
+        private readonly bool _readOnly;
+        private bool _updatingSelection;
+        public event Action? SelectionChanged;
+        public string SelectedValue => _checks.Select((check, index) => (check, index)).Where(item => item.check.IsChecked).Select(item => _options[item.index].Value).FirstOrDefault() ?? string.Empty;
+        public string[] SelectedValues => _checks.Select((check, index) => (check, index)).Where(item => item.check.IsChecked).Select(item => _options[item.index].Value).ToArray();
+        public void SetOptions(FormOption[] options, IReadOnlySet<string> values)
+        {
+            if (_radio)
+            {
+                var firstSelected = options.FirstOrDefault(option => values.Contains(option.Value))?.Value;
+                values = firstSelected is null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>([firstSelected], StringComparer.Ordinal);
+            }
+            var wasUpdatingSelection = _updatingSelection;
+            _updatingSelection = true;
+            try
+            {
+            _options = options;
+            _checks.Clear();
+            _layout.Children.Clear();
+            foreach (var option in options)
+            {
+                var check = new CheckBox { IsChecked = values.Contains(option.Value), IsEnabled = _enabled && !_readOnly };
+                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
+                _checks.Add(check);
+                _layout.Children.Add(new HorizontalStackLayout { Children = { check, new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center } } });
+                if (_radio) check.CheckedChanged += (_, args) =>
+                {
+                    if (!args.Value) return;
+                    var wasUpdatingSelection = _updatingSelection;
+                    _updatingSelection = true;
+                    try { for (var index = 0; index < _checks.Count; index++) if (!ReferenceEquals(_checks[index], check)) _checks[index].IsChecked = false; }
+                    finally { _updatingSelection = wasUpdatingSelection; }
+                };
+            }
+            }
+            finally { _updatingSelection = wasUpdatingSelection; }
+        }
+        public ChoiceGroupView(FormField field, bool radio)
+        {
+            Content = _layout;
+            _radio = radio;
+            _enabled = field.Enabled;
+            _readOnly = field.ReadOnly;
+            _options = field.Options;
+            var selected = field.Values.Length > 0 ? field.Values.ToHashSet(StringComparer.Ordinal) : FieldText(field).Split('\u001f', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+            if (_radio)
+            {
+                var firstSelected = _options.FirstOrDefault(option => selected.Contains(option.Value) || option.Value.Equals(FieldText(field), StringComparison.Ordinal))?.Value;
+                selected = firstSelected is null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>([firstSelected], StringComparer.Ordinal);
+            }
+            foreach (var option in _options)
+            {
+                var check = new CheckBox { IsChecked = selected.Contains(option.Value) || option.Value.Equals(FieldText(field), StringComparison.Ordinal), IsEnabled = field.Enabled && !field.ReadOnly };
+                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
+                _checks.Add(check);
+                _layout.Children.Add(new HorizontalStackLayout { Children = { check, new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center } } });
+                if (radio) check.CheckedChanged += (_, args) =>
+                {
+                    if (!args.Value) return;
+                    var wasUpdatingSelection = _updatingSelection;
+                    _updatingSelection = true;
+                    try { for (var index = 0; index < _checks.Count; index++) if (!ReferenceEquals(_checks[index], check)) _checks[index].IsChecked = false; }
+                    finally { _updatingSelection = wasUpdatingSelection; }
+                };
+            }
+        }
+        public void SetSelectedValue(string value) => SetValues(value.Length == 0 ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>([value], StringComparer.Ordinal));
+        public void SetValues(IReadOnlySet<string> values)
+        {
+            _updatingSelection = true;
+            try { for (var index = 0; index < _checks.Count; index++) _checks[index].IsChecked = values.Contains(_options[index].Value); }
+            finally { _updatingSelection = false; }
+        }
+    }
+
+    private static DatePicker CreateDatePicker(FormField field)
+    {
+        var picker = new DatePicker { IsEnabled = field.Enabled && !field.ReadOnly };
+        if (TryParseDate(field.DateMinimum, out var minimum)) picker.MinimumDate = minimum.Date;
+        if (TryParseDate(field.DateMaximum, out var maximum)) picker.MaximumDate = maximum.Date;
+        var date = TryParseDate(FieldText(field), out var initial) ? initial.Date : DateTime.Today;
+        picker.Date = ClampDate(date, picker.MinimumDate, picker.MaximumDate);
+        return picker;
+    }
+
+    internal static DateTime ClampDate(DateTime value, DateTime minimum, DateTime maximum)
+    {
+        var date = value.Date;
+        if (minimum != DateTime.MinValue && date < minimum.Date) date = minimum.Date;
+        if (maximum != DateTime.MaxValue && date > maximum.Date) date = maximum.Date;
+        return date;
+    }
+
+    private sealed class TimeFieldView : ContentView
+    {
+        private readonly TimePicker _picker = new();
+        private readonly TimeSpan? _minimum;
+        private readonly TimeSpan? _maximum;
+        private bool _normalizing;
+        public event Action? ValueChanged;
+        public TimeSpan Value => _picker.Time ?? TimeSpan.Zero;
+        public TimeFieldView(FormField field)
+        {
+            _minimum = TimeSpan.TryParse(field.TimeMinimum, System.Globalization.CultureInfo.InvariantCulture, out var minimum) ? minimum : null;
+            _maximum = TimeSpan.TryParse(field.TimeMaximum, System.Globalization.CultureInfo.InvariantCulture, out var maximum) ? maximum : null;
+            _picker.IsEnabled = field.Enabled && !field.ReadOnly;
+            Content = _picker;
+            _picker.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName != TimePicker.TimeProperty.PropertyName || _normalizing) return;
+                var normalized = Clamp(Value, _minimum, _maximum);
+                if (normalized != Value)
+                {
+                    _normalizing = true;
+                    try { _picker.Time = normalized; }
+                    finally { _normalizing = false; }
+                }
+                ValueChanged?.Invoke();
+            };
+            SetValue(TimeSpan.TryParse(FieldText(field), System.Globalization.CultureInfo.InvariantCulture, out var initial) ? initial : TimeSpan.Zero);
+        }
+        public void SetValue(TimeSpan value) => _picker.Time = Clamp(value, _minimum, _maximum);
+        internal static TimeSpan Clamp(TimeSpan value, TimeSpan? minimum, TimeSpan? maximum)
+        {
+            if (minimum is not null && value < minimum.Value) return minimum.Value;
+            if (maximum is not null && value > maximum.Value) return maximum.Value;
+            return value;
+        }
+    }
+
+    private static bool TryParseDate(string value, out DateTime date) => DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out date);
+
+    private static ImageSource? ResolveImageSource(string source)
+    {
+        if (string.IsNullOrWhiteSpace(source)) return null;
+        if (Uri.TryCreate(source, UriKind.Absolute, out var uri))
+        {
+            if (uri.Scheme is "http" or "https") return ImageSource.FromUri(uri);
+            if (uri.IsFile) return ImageSource.FromFile(uri.LocalPath);
+        }
+        if (source.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+        {
+            var comma = source.IndexOf(',');
+            if (comma > 0)
+            {
+                try { return ImageSource.FromStream(() => new MemoryStream(Convert.FromBase64String(source[(comma + 1)..]))); }
+                catch (FormatException) { return null; }
+            }
+        }
+        return ImageSource.FromFile(source);
+    }
+
+    private sealed class DateTimePickerView : VerticalStackLayout
+    {
+        private readonly DatePicker _date = new();
+        private readonly TimePicker _time = new();
+        private readonly DateTime? _minimum;
+        private readonly DateTime? _maximum;
+        private bool _normalizing;
+        public event Action? ValueChanged;
+        public DateTime Value => ((_date.Date ?? DateTime.Today).Date + ((TimeSpan?)_time.Time ?? TimeSpan.Zero));
+        public DateTimePickerView(FormField field)
+        {
+            var parsed = DateTime.TryParse(FieldText(field), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out var dateTime) ? dateTime : DateTime.Now;
+            _minimum = TryParseDate(field.DateTimeMinimum, out var minimumDate) ? minimumDate : null;
+            _maximum = TryParseDate(field.DateTimeMaximum, out var maximumDate) ? maximumDate : null;
+            if (_minimum is not null) _date.MinimumDate = _minimum.Value.Date;
+            if (_maximum is not null) _date.MaximumDate = _maximum.Value.Date;
+            _date.IsEnabled = field.Enabled && !field.ReadOnly;
+            _time.IsEnabled = field.Enabled && !field.ReadOnly;
+            Children.Add(_date);
+            Children.Add(_time);
+            _date.DateSelected += (_, _) =>
+            {
+                if (_normalizing) return;
+                Normalize();
+                ValueChanged?.Invoke();
+            };
+            _time.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName != TimePicker.TimeProperty.PropertyName || _normalizing) return;
+                Normalize();
+                ValueChanged?.Invoke();
+            };
+            SetValue(parsed);
+        }
+        public void SetValue(DateTime value)
+        {
+            Apply(Clamp(value, _minimum, _maximum));
+        }
+        private void Normalize()
+        {
+            if (_normalizing) return;
+            var value = Value;
+            var clamped = Clamp(value, _minimum, _maximum);
+            if (clamped == value) return;
+            Apply(clamped);
+        }
+        private void Apply(DateTime value)
+        {
+            try
+            {
+                _normalizing = true;
+                _date.Date = value.Date;
+                _time.Time = value.TimeOfDay;
+            }
+            finally { _normalizing = false; }
+        }
+        internal static DateTime Clamp(DateTime value, DateTime? minimum, DateTime? maximum)
+        {
+            if (minimum is not null && value < minimum.Value) return minimum.Value;
+            if (maximum is not null && value > maximum.Value) return maximum.Value;
+            return value;
+        }
+    }
+
+    private sealed record FormRequest(string InstanceId, string Title, FormField[] Fields, FormButton[] Buttons, FormGrid[] Grids,
+        int GridColumns, double Width, double Height, bool Resizable, bool Centered, int Top, int Left, int Right, int Bottom, bool ShowDefaultButtons, string Background,
+        bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors);
+    private sealed record FormOption(string Text, string Value);
+    private sealed record FormField(string Name, string Id, string ParentId, string Label, string Type, JsonElement Value, string[] Values, bool Visible, bool Enabled, bool OwnEnabled, FormOption[] Options, string Placeholder, bool Password, bool ReadOnly, bool Required, string RegexPattern, bool MultiSelect, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, FormOption[] ListColumns, string[] ListRows, int[] SelectedIndexes, string IconName, string IconAccessibleName, bool IconAccessibilityHidden, string ImageSource, string ImageAltText, string[] CarouselSources, int CarouselIndex, bool CarouselLoop, int CarouselAutoAdvance, string WebViewSource, string WebViewHtml, string WebViewUserAgent, string WebViewBackground, string MediaSource, bool MediaAutoPlay, bool MediaLoop, bool MediaMuted, string OnPlayHandler, string OnPauseHandler, string OnEndedHandler, string OnErrorHandler, string MonthMinimum, string MonthMaximum, double ProgressValue, bool ProgressIndeterminate, bool ActivityRunning, double RangeValue, double RangeMinimum, double RangeMaximum, double RangeStep, string DateMinimum, string DateMaximum, string TimeMinimum, string TimeMaximum, string DateTimeMinimum, string DateTimeMaximum, string Accept, long MaxFileBytes, bool Multiple, bool HasChangeHandler, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, double Padding, string Background, string Tooltip, string AccessibleName, string AccessibleLive, string AccessibleDescription, string AccessibleHelpText, bool AccessibilityHidden, bool Focusable, bool IsTabStop, int TabIndex, bool HasSearchHandler, int SearchMinimumCharacters);
+    private sealed record FormButton(string Name, string Id, string ParentId, string Label, string Result, bool Visible, bool Enabled, bool OwnEnabled, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius);
+    private sealed record FormGrid(string Name, string Id, string ParentId, int Columns, bool Enabled, bool OwnEnabled, bool Visible, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, string Font, double FontSize, double Width, double Height, string Background);
+}
+}
+""";
+}

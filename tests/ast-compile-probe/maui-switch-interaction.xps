@@ -1,0 +1,16 @@
+Sub Main()
+    Dim form As New UIForm("MAUI Switch check")
+    Dim notifications As New UISwitch("notifications")
+    Dim result As String
+    notifications.Label = "Notifications"
+    notifications.OnChange = NotificationsChanged
+    Call form.Add(notifications)
+    notifications.SelectedValue = False
+    result = form.ShowDialog()
+    Print "MAUI_SWITCH_RESULT=" & result
+    Print "MAUI_SWITCH_VALUE=" & CStr(form.GetFieldValueString("notifications"))
+End Sub
+
+Sub NotificationsChanged(evt As UIEventObject)
+    Print "MAUI_SWITCH_CHANGE=" & CStr(evt.EventValue)
+End Sub

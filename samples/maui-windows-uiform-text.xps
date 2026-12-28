@@ -1,0 +1,239 @@
+' First MAUI Windows UIForm control smoke sample.
+Sub Main()
+    Dim form As New UIForm("MAUI text input")
+    Dim name As New UIText("name")
+    Dim password As New UIPassword("password")
+    Dim notes As New UITextArea("notes")
+    Dim emailAddress As New UIEmail("emailAddress")
+    Dim website As New UIUrl("website")
+    Dim phone As New UITel("phone")
+    Dim richNotes As New UIRichText("richNotes")
+    Dim enabled As New UICheckBox("enabled")
+    Dim notifications As New UISwitch("notifications")
+    Dim age As New UINumber("age")
+    Dim rating As New UIRange("rating")
+    Dim progress As New UIProgressBar("progress")
+    Dim waiting As New UIActivityIndicator("waiting")
+    Dim billingMonth As New UIMonth("billingMonth")
+    Dim divider As New UISeparator("divider")
+    Dim breathingRoom As New UISpacer("breathingRoom")
+    Dim meetingDate As New UIDate("meetingDate")
+    Dim startTime As New UITime("startTime")
+    Dim startsAt As New UIDateTime("startsAt")
+    Dim priority As New UIComboBox("priority")
+    Dim tags As New UIMultiListBox("tags")
+    Dim delivery As New UIRadioButton("delivery")
+    Dim alerts As New UICheckBoxGroup("alerts")
+    Dim details As UIFormGrid
+    Dim location As New UIText("location")
+    Dim save As New UIButton("save")
+    Dim appointments As New UIListView("appointments")
+    Dim logo As New UIImage("logo")
+    Dim attachment As New UIFile("attachment")
+    Dim camera As New UICameraPreview("camera")
+    Dim lookup As New UILookup("lookup")
+    Dim preview As New UIWebView("preview")
+    Dim map As New UIMap("map")
+    Dim document As New UIDocumentViewer("document")
+    Dim icon As New UIIcon("statusIcon")
+    Dim slides As New UICarousel("slides")
+    Dim slideOne As New XPImage(32, 32, "#336699")
+    Dim slideTwo As New XPImage(32, 32, "#ff9900")
+    Dim audio As New UIAudio("audio")
+    Dim video As New UIVideo("video")
+    Dim card As New UICard("detailsCard")
+    Dim cardChild As New UIText("cardChild")
+    Dim scrollRegion As New UIScrollView("historyScroll")
+    Dim history As New UIText("historyText")
+    Dim rows As New XPJsonArray
+    Dim row As XPJsonObject
+    name.Label = "Name"
+    Call form.AddGridColumns(3)
+    card.Padding = 18
+    card.CornerRadius = 9
+    card.Background = "#EEF4FF"
+    cardChild.Label = "Card child"
+    scrollRegion.Height = 180
+    history.Label = "History inside scroll region"
+    name.Padding = 6
+    name.Background = "#F0F6FF"
+    name.AccessibleLive = "Polite"
+    name.RegexPattern = "^[A-Za-z ]{2,40}$"
+    name.MaxLength = 40
+    name.OnChange = NameChanged
+    slides.Label = "Slides"
+    slides.Source = Array(slideOne, slideTwo)
+    slides.CarouselIndex = 0
+    slides.CarouselLoop = True
+    slides.CarouselAutoAdvance = 3000
+    slides.OnChange = SlidesChanged
+    password.Label = "Password"
+    notes.Label = "Notes"
+    emailAddress.Label = "Email address"
+    website.Label = "Website"
+    phone.Label = "Telephone"
+    richNotes.Label = "Rich notes"
+    enabled.Label = "Enabled"
+    notifications.Label = "Notifications"
+    age.Label = "Age"
+    rating.Label = "Rating"
+    rating.Minimum = 0
+    rating.Maximum = 10
+    rating.Step = 0.5
+    rating.OnChange = RatingChanged
+    progress.Value = 0.6
+    waiting.IsRunning = True
+    billingMonth.Label = "Billing month"
+    Call billingMonth.SetMonthRange(CDate("2026-01-01"), CDate("2026-12-01"))
+    billingMonth.OnChange = BillingMonthChanged
+    meetingDate.Label = "Meeting date"
+    startTime.Label = "Start time"
+    Call startTime.SetTimeRange(CDate("2026-01-01T09:00:00"), CDate("2026-01-01T17:00:00"))
+    startsAt.Label = "Starts at"
+    Call startsAt.SetDateTimeRange(CDate("2026-01-01T08:30:00"), CDate("2026-12-31T17:30:00"))
+    priority.Label = "Priority"
+    tags.Label = "Tags"
+    delivery.Label = "Delivery"
+    alerts.Label = "Alerts"
+    location.Label = "Location"
+    save.Label = "Save"
+    form.ShowDefaultButtons = False
+    form.Background = "#FFF9EE"
+    save.Handler = "SaveAppointment"
+    save.OnClick = SaveClicked
+    Set row = rows.AppendObject()
+    Call row.Set("subject", "Planning")
+    Call row.Set("owner", "Ada")
+    Set row = rows.AppendObject()
+    Call row.Set("subject", "Review")
+    Call row.Set("owner", "Lin")
+    appointments.Label = "Appointments"
+    appointments.Data = rows
+    appointments.MultiSelect = True
+    Call appointments.AddColumn("subject", "Subject")
+    Call appointments.AddColumn("owner", "Owner")
+    appointments.OnClick = AppointmentClicked
+    logo.ImageSource = "https://example.com/logo.png"
+    logo.ImageAltText = "Company logo"
+    attachment.Label = "Attachment"
+    attachment.Accept = ".txt,.pdf"
+    attachment.MaxFileBytes = 1048576
+    camera.Label = "Choose photo"
+    lookup.Label = "Customer lookup"
+    lookup.Placeholder = "Search customers"
+    lookup.OnSearch = "FindCustomers"
+    lookup.RemoteSearchMinChars = 2
+    preview.Label = "Preview"
+    preview.Source = "about:blank"
+    map.Label = "Map unavailable on desktop"
+    document.Label = "Document preview unavailable on desktop"
+    icon.IconName = "★"
+    icon.AccessibleName = "Status"
+    audio.Label = "Audio preview"
+    audio.Source = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA="
+    audio.OnPlay = "MediaEvent"
+    audio.OnPause = "MediaEvent"
+    audio.OnEnded = "MediaEvent"
+    audio.OnError = "MediaEvent"
+    video.Label = "Video preview"
+    video.OnPlay = "MediaEvent"
+    video.OnPause = "MediaEvent"
+    video.OnEnded = "MediaEvent"
+    video.OnError = "MediaEvent"
+    Call priority.AddOption("Normal", "normal")
+    Call priority.AddOption("Urgent", "urgent")
+    Call tags.AddOption("Planning", "plan")
+    Call tags.AddOption("Review", "review")
+    Call delivery.AddOption("Remote", "remote")
+    Call delivery.AddOption("On site", "onsite")
+    Call alerts.AddOption("Email", "email")
+    Call alerts.AddOption("SMS", "sms")
+    Call form.Add(name)
+    Call form.Add(password)
+    Call form.Add(notes)
+    Call form.Add(emailAddress)
+    Call form.Add(website)
+    Call form.Add(phone)
+    Call form.Add(richNotes)
+    Call form.Add(enabled)
+    Call form.Add(notifications)
+    Call form.Add(age)
+    Call form.Add(rating)
+    Call form.Add(progress)
+    Call form.Add(waiting)
+    Call form.Add(billingMonth)
+    Call form.Add(divider)
+    Call form.Add(breathingRoom)
+    Call form.Add(meetingDate)
+    Call form.Add(startTime)
+    Call form.Add(startsAt)
+    Call form.Add(priority)
+    Call form.Add(tags)
+    Call form.Add(delivery)
+    Call form.Add(alerts)
+    Set details = form.AddGrid("details", 2)
+    details.Font = "Arial"
+    details.FontSize = 14
+    details.Width = 560
+    details.Height = 120
+    details.Background = "#F4F4F4"
+    Call details.Add(location)
+    Call form.Add(save)
+    Call form.Add(appointments)
+    Call form.Add(logo)
+    Call form.Add(attachment)
+    Call form.Add(camera)
+    Call form.Add(lookup)
+    Call form.Add(preview)
+    Call form.Add(map)
+    Call form.Add(document)
+    Call form.Add(icon)
+    Call form.Add(slides)
+    Call form.Add(audio)
+    Call form.Add(video)
+    Call form.Add(card)
+    Call card.Add(cardChild)
+    Call form.Add(scrollRegion)
+    Call scrollRegion.Add(history)
+    Dim result As String
+    result = form.ShowDialog()
+    Print "MAUI_RESULT=" & result
+    Print "MAUI_NAME=" & form.GetFieldValueString("name")
+End Sub
+
+Sub SaveAppointment()
+End Sub
+
+Sub AppointmentClicked(eventObject As UIEventObject)
+End Sub
+
+Sub NameChanged(evt As UIEventObject)
+    Print "MAUI_CHANGE=" & evt.EventType & "|" & evt.EventId & "|" & CStr(evt.EventValue)
+End Sub
+
+Sub SaveClicked(evt As UIEventObject)
+    Print "MAUI_CLICK=" & evt.EventType & "|" & evt.EventId
+End Sub
+
+Sub SlidesChanged(evt As UIEventObject)
+    Print "MAUI_SLIDES=" & CStr(evt.EventValue)
+End Sub
+
+Sub RatingChanged(evt As UIEventObject)
+    Print "MAUI_RATING=" & CStr(evt.EventValue)
+End Sub
+
+Function FindCustomers(query As String) As XPJsonArray
+    Dim matches As New XPJsonArray
+    Dim customer As XPJsonObject
+    Set customer = matches.AppendObject()
+    Call customer.Set("tag", "Ada Lovelace")
+    Call customer.Set("value", "ada")
+    FindCustomers = matches
+End Function
+
+Sub BillingMonthChanged(eventObject As UIEventObject)
+End Sub
+
+Sub MediaEvent(eventObject As UIEventObject)
+End Sub

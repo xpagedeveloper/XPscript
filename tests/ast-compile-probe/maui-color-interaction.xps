@@ -1,0 +1,16 @@
+Sub Main()
+    Dim form As New UIForm("MAUI Color check")
+    Dim color As New UIColor("color")
+    Dim result As String
+    color.Label = "Color"
+    color.OnChange = ColorChanged
+    Call form.Add(color)
+    color.SelectedValue = "#336699"
+    result = form.ShowDialog()
+    Print "MAUI_COLOR_RESULT=" & result
+    Print "MAUI_COLOR_VALUE=" & form.GetFieldValueString("color")
+End Sub
+
+Sub ColorChanged(evt As UIEventObject)
+    Print "MAUI_COLOR_CHANGE=" & CStr(evt.EventValue)
+End Sub

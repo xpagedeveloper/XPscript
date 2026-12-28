@@ -1,0 +1,17 @@
+Sub Main()
+    Dim form As New UIForm("MAUI Date check")
+    Dim meeting As New UIDate("meeting")
+    meeting.Label = "Meeting date"
+    meeting.OnChange = MeetingChanged
+    Call form.Add(meeting)
+    meeting.SelectedValue = CDate("2026-06-15")
+    meeting.SetDateRange(CDate("2026-01-01"), CDate("2026-12-31"))
+    Dim result As String
+    result = form.ShowDialog()
+    Print "MAUI_DATE_RESULT=" & result
+    Print "MAUI_DATE_VALUE=" & form.GetFieldValueString("meeting")
+End Sub
+
+Sub MeetingChanged(evt As UIEventObject)
+    Print "MAUI_DATE_CHANGE=" & CStr(evt.EventValue)
+End Sub

@@ -1,0 +1,19 @@
+Sub Main()
+    Dim form As New UIForm("MAUI Slider check")
+    Dim rating As New UIRange("rating")
+    Dim result As String
+    rating.Label = "Rating"
+    rating.Minimum = 0
+    rating.Maximum = 10
+    rating.Step = 0.5
+    rating.Value = 2
+    rating.OnChange = RatingChanged
+    Call form.Add(rating)
+    result = form.ShowDialog()
+    Print "MAUI_SLIDER_RESULT=" & result
+    Print "MAUI_SLIDER_VALUE=" & form.GetFieldValueString("rating")
+End Sub
+
+Sub RatingChanged(evt As UIEventObject)
+    Print "MAUI_SLIDER_CHANGE=" & CStr(evt.EventValue)
+End Sub

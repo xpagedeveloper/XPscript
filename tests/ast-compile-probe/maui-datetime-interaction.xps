@@ -1,0 +1,17 @@
+Sub Main()
+    Dim form As New UIForm("MAUI DateTime check")
+    Dim startsAt As New UIDateTime("startsAt")
+    Dim result As String
+    startsAt.Label = "Starts at"
+    startsAt.OnChange = StartsAtChanged
+    Call form.Add(startsAt)
+    startsAt.SelectedValue = CDate("2026-06-15T09:00:00")
+    startsAt.SetDateTimeRange(CDate("2026-01-01T08:00:00"), CDate("2026-12-31T18:00:00"))
+    result = form.ShowDialog()
+    Print "MAUI_DATETIME_RESULT=" & result
+    Print "MAUI_DATETIME_VALUE=" & form.GetFieldValueString("startsAt")
+End Sub
+
+Sub StartsAtChanged(evt As UIEventObject)
+    Print "MAUI_DATETIME_CHANGE=" & CStr(evt.EventValue)
+End Sub
