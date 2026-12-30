@@ -822,7 +822,7 @@ public static class XpsMauiFormHost
                         validationSummary.Text = errorCount == 1 ? "There is 1 validation error." : $"There are {errorCount} validation errors.";
                         validationSummary.IsVisible = errorCount > 0;
                         if (request.AnnounceValidationErrors && errorCount > 0)
-                            SemanticScreenReader.Default.Announce(validationSummary.Text);
+                            Announce(request.InstanceId, validationSummary.Text, "Assertive");
                     }
                     if (request.FocusFirstError && invalidField is not null && fieldEditors.TryGetValue(invalidField.Name, out var invalidEditor))
                         MainThread.BeginInvokeOnMainThread(async () =>

@@ -2276,6 +2276,8 @@ if (args.Contains("--maui-announcement-priority-runtime-only"))
         throw new InvalidOperationException("MAUI announcement label does not apply the mapped native live-region priority.");
     if (!host.Contains("Announce(request.InstanceId, announcement, definition.AccessibleLive);", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI field AccessibleLive changes do not use the priority-aware announcement path.");
+    if (!host.Contains("Announce(request.InstanceId, validationSummary.Text, \"Assertive\");", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI validation summaries do not use the assertive live-region announcement path.");
     Console.WriteLine("AST_MAUI_ANNOUNCEMENT_PRIORITY_RUNTIME_OK");
     return;
 }
@@ -3046,11 +3048,11 @@ if (args.Contains("--maui-validation-submit-runtime-only"))
         "public static class Task { public static System.Threading.Tasks.Task Delay(int milliseconds) => System.Threading.Tasks.Task.CompletedTask; } " +
         "public sealed record Field(string Name); public sealed class Label { public bool IsVisible { get; set; } public string Text { get; set; } = string.Empty; } " +
         "public sealed class View { public int FocusCount { get; private set; } public bool Focus() { FocusCount++; return true; } } " +
-        "public sealed record Request(bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors) { public Field[] Fields { get; } = { new(\"first\"), new(\"second\") }; } " +
+        "public sealed record Request(bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors) { public string InstanceId { get; } = \"probe\"; public Field[] Fields { get; } = { new(\"first\"), new(\"second\") }; } " +
         "public sealed class ScreenReader { public string Message { get; private set; } = string.Empty; public void Announce(string value) => Message = value; public void Reset() => Message = string.Empty; } " +
         "public static class SemanticScreenReader { public static ScreenReader Default { get; } = new(); } " +
-        "public sealed class Probe { public static (string summary, bool visible, int firstFocus, int secondFocus, string announcement) Run(bool show, bool summary, bool focusFirst, bool announce, int initialErrors) { SemanticScreenReader.Default.Reset(); bool accepted = false; var request = new Request(show, summary, focusFirst, announce); var validationSummary = new Label(); var fields = new[] { new Field(\"first\"), new Field(\"second\") }; var fieldValidationLabels = new Dictionary<string, Label> { [\"first\"] = new() { IsVisible = initialErrors >= 1 }, [\"second\"] = new() { IsVisible = initialErrors >= 2 } }; var fieldEditors = new Dictionary<string, View> { [\"first\"] = new(), [\"second\"] = new() }; " + branch +
-        "return (validationSummary.Text, validationSummary.IsVisible, fieldEditors[\"first\"].FocusCount, fieldEditors[\"second\"].FocusCount, SemanticScreenReader.Default.Message); } }";
+        "public static class Probe { public static string LastAnnouncement = string.Empty; public static string LastPriority = string.Empty; public static void Announce(string instanceId, string message, string priority) { LastAnnouncement = message; LastPriority = priority; } public static (string summary, bool visible, int firstFocus, int secondFocus, string announcement, string priority) Run(bool show, bool summary, bool focusFirst, bool announce, int initialErrors) { SemanticScreenReader.Default.Reset(); LastAnnouncement = string.Empty; LastPriority = string.Empty; bool accepted = false; var request = new Request(show, summary, focusFirst, announce); var validationSummary = new Label(); var fields = new[] { new Field(\"first\"), new Field(\"second\") }; var fieldValidationLabels = new Dictionary<string, Label> { [\"first\"] = new() { IsVisible = initialErrors >= 1 }, [\"second\"] = new() { IsVisible = initialErrors >= 2 } }; var fieldEditors = new Dictionary<string, View> { [\"first\"] = new(), [\"second\"] = new() }; " + branch +
+        "return (validationSummary.Text, validationSummary.IsVisible, fieldEditors[\"first\"].FocusCount, fieldEditors[\"second\"].FocusCount, LastAnnouncement, LastPriority); } }";
     var syntax = CSharpSyntaxTree.ParseText(validationProbeSource);
     var validationReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
     var validationCompilation = CSharpCompilation.Create("MauiValidationSubmitProbe" + Guid.NewGuid().ToString("N"), [syntax], validationReferences,
@@ -3059,16 +3061,16 @@ if (args.Contains("--maui-validation-submit-runtime-only"))
     var validationEmit = validationCompilation.Emit(image);
     if (!validationEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, validationEmit.Diagnostics));
     var assembly = Assembly.Load(image.ToArray());
-    var result = ((string summary, bool visible, int firstFocus, int secondFocus, string announcement))assembly.GetType("Probe")!.GetMethod("Run")!.Invoke(null, [true, true, true, true, 1])!;
-    if (result.summary != "There is 1 validation error." || !result.visible || result.firstFocus != 1 || result.secondFocus != 0 || result.announcement != result.summary)
+    var result = ((string summary, bool visible, int firstFocus, int secondFocus, string announcement, string priority))assembly.GetType("Probe")!.GetMethod("Run")!.Invoke(null, [true, true, true, true, 1])!;
+    if (result.summary != "There is 1 validation error." || !result.visible || result.firstFocus != 1 || result.secondFocus != 0 || result.announcement != result.summary || result.priority != "Assertive")
         throw new InvalidOperationException($"MAUI rejected-submit behavior failed: {result}");
-    var multiple = ((string summary, bool visible, int firstFocus, int secondFocus, string announcement))assembly.GetType("Probe")!.GetMethod("Run")!.Invoke(null, [true, true, true, true, 2])!;
-    if (multiple.summary != "There are 2 validation errors." || !multiple.visible || multiple.firstFocus != 1 || multiple.secondFocus != 0 || multiple.announcement != multiple.summary)
+    var multiple = ((string summary, bool visible, int firstFocus, int secondFocus, string announcement, string priority))assembly.GetType("Probe")!.GetMethod("Run")!.Invoke(null, [true, true, true, true, 2])!;
+    if (multiple.summary != "There are 2 validation errors." || !multiple.visible || multiple.firstFocus != 1 || multiple.secondFocus != 0 || multiple.announcement != multiple.summary || multiple.priority != "Assertive")
         throw new InvalidOperationException($"MAUI multiple-error summary/focus behavior failed: {multiple}");
-    var cleared = ((string summary, bool visible, int firstFocus, int secondFocus, string announcement))assembly.GetType("Probe")!.GetMethod("Run")!.Invoke(null, [true, true, true, true, 0])!;
+    var cleared = ((string summary, bool visible, int firstFocus, int secondFocus, string announcement, string priority))assembly.GetType("Probe")!.GetMethod("Run")!.Invoke(null, [true, true, true, true, 0])!;
     if (cleared.visible || cleared.firstFocus != 0 || cleared.secondFocus != 0 || cleared.announcement.Length != 0)
         throw new InvalidOperationException($"MAUI cleared-error summary/focus behavior failed: {cleared}");
-    var disabled = ((string summary, bool visible, int firstFocus, int secondFocus, string announcement))assembly.GetType("Probe")!.GetMethod("Run")!.Invoke(null, [false, true, true, true, 2])!;
+    var disabled = ((string summary, bool visible, int firstFocus, int secondFocus, string announcement, string priority))assembly.GetType("Probe")!.GetMethod("Run")!.Invoke(null, [false, true, true, true, 2])!;
     if (disabled.visible || disabled.firstFocus != 0 || disabled.secondFocus != 0 || disabled.announcement.Length != 0)
         throw new InvalidOperationException($"MAUI ShowValidationErrors=false behavior failed: {disabled}");
     Console.WriteLine("AST_MAUI_VALIDATION_SUBMIT_RUNTIME_OK");
