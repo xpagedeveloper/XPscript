@@ -365,6 +365,10 @@ static void VerifyCarousel(AutomationElement window, StringBuilder output)
     WaitForOutputContaining(output, "MAUI_CAROUSEL_CHANGE=0", "native Carousel previous event");
     if (!next.Current.IsEnabled) throw new InvalidOperationException("MAUI Carousel next button did not re-enable after moving from the last item.");
     if (carousel.Current.AutomationId != "slides") throw new InvalidOperationException("MAUI Carousel root AutomationId changed.");
+    Click(ByName(window, "OK"));
+    var submitted = WaitForOutputContainingAll(output, 0, ["MAUI_CAROUSEL_VALUE=0", "MAUI_CAROUSEL_RESULT=OK"]);
+    if (!submitted.Contains("MAUI_CAROUSEL_VALUE=0", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI Carousel submit did not preserve the selected first slide. Output: " + submitted);
     Console.WriteLine("AST_MAUI_NATIVE_CAROUSEL_NAVIGATION_EVENTS_OK");
 }
 

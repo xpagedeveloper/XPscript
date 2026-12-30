@@ -1845,6 +1845,7 @@ public static class XpsMauiFormHost
         ChoiceGroupView choiceGroup => choiceGroup.SelectedValue,
         ListChoiceView listChoice when field.MultiSelect => listChoice.SelectedValues,
         ListChoiceView listChoice => listChoice.SelectedValue,
+        MauiCarouselView carousel => carousel.SelectedIndex,
         ListViewControl listView => listView.SelectedRows.Select(row => (object?)row.ToJson()).ToArray(),
         _ => null
     };
@@ -2181,6 +2182,7 @@ public static class XpsMauiFormHost
         private readonly IDispatcherTimer? _timer;
         private int _index;
         private bool _enabled;
+        public int SelectedIndex => _index;
 
         public MauiCarouselView(FormField field, string instanceId)
         {

@@ -11,6 +11,7 @@ Sub Main()
     Dim slideOne As New XPImage(32, 32, "#336699")
     Dim slideTwo As New XPImage(32, 32, "#ff9900")
     Dim logo As New UIImage("logo")
+    Dim selectedSlide As String
     cardChild.Label = "Card child"
     scrollChild.Label = "Scroll child"
     panelChild.Label = "Panel child"
@@ -39,6 +40,9 @@ Sub Main()
     Call form.Add(logo)
     Dim result As String
     result = form.ShowDialog()
+    selectedSlide = CStr(form.GetFieldValue("slides"))
+    Print "MAUI_CAROUSEL_RESULT=" & result
+    Print "MAUI_CAROUSEL_VALUE=" & selectedSlide
     Print "AST_MAUI_NATIVE_CAROUSEL_FIXTURE_COMPILE_OK"
 End Sub
 
