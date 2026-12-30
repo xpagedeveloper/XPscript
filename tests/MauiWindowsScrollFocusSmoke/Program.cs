@@ -505,9 +505,12 @@ static void VerifyImage(AutomationElement window)
     var image = ById(window, "logo");
     var name = image.Current.Name;
     var help = image.Current.HelpText;
+    var bounds = image.Current.BoundingRectangle;
+    if (image.Current.IsOffscreen || bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0)
+        throw new InvalidOperationException($"MAUI UIImage is not exposed as a visible native control; offscreen={image.Current.IsOffscreen}, bounds={bounds}.");
     if (!name.Contains("Blue product logo", StringComparison.OrdinalIgnoreCase) && !help.Contains("Blue product logo", StringComparison.OrdinalIgnoreCase))
         throw new InvalidOperationException($"MAUI UIImage did not expose ImageAltText through its native accessible name/help text; name='{name}', help='{help}'.");
-    Console.WriteLine("AST_MAUI_NATIVE_IMAGE_ALT_TEXT_OK|name=" + name + "|help=" + help);
+    Console.WriteLine("AST_MAUI_NATIVE_IMAGE_VISIBLE_ALT_TEXT_OK|bounds=" + bounds + "|name=" + name + "|help=" + help);
 }
 
 static void VerifyScalarSubmit(AutomationElement window, StringBuilder output)

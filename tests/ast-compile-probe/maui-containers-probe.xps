@@ -23,6 +23,8 @@ Sub Main()
     logo.Label = "Product logo"
     logo.Source = slideOne
     logo.ImageAltText = "Blue product logo"
+    logo.Width = 160
+    logo.Height = 100
     paddedField.Padding = 14
     scrollRegion.Height = 120
     card.Width = 280
