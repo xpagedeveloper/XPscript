@@ -127,6 +127,7 @@ static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
     lock (output) before = output.ToString();
     var save = ById(window, "save");
     var middle = ById(window, "middle");
+    var middleInserted = ById(window, "middleInserted");
     var disabled = ById(window, "disabled");
     var name = ById(window, "name");
     if (disabled.Current.IsEnabled || !disabled.Current.IsOffscreen && disabled.Current.BoundingRectangle.IsEmpty)
@@ -157,18 +158,23 @@ static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
     WaitForFocused(window, middle, "TabIndex 10 -> 20");
     WaitForOutputContaining(output, "MAUI_FOCUS=onfocus|middle", "native and XPscript focus middle");
     SendKey(0x09);
+    WaitForFocused(window, middleInserted, "equal TabIndex insertion order middle -> middleInserted");
+    SendKey(0x09);
     WaitForFocused(window, name, "TabIndex 20 -> 40");
     var focusBlur = WaitForOutputContainingAll(output, before.Length,
         ["MAUI_FOCUS=onfocus|middle", "MAUI_FOCUS=onblur|middle", "MAUI_FOCUS=onfocus|name"]);
     if (!focusBlur.Contains("MAUI_FOCUS=onblur|middle", StringComparison.Ordinal))
         throw new InvalidOperationException("Leaving middle did not dispatch its OnBlur callback: " + focusBlur);
     SendKey(0x09, 0x10);
-    WaitForFocused(window, middle, "Shift+TabIndex 40 -> 20");
+    WaitForFocused(window, middleInserted, "Shift+TabIndex 40 -> inserted TabIndex 20");
+    SendKey(0x09, 0x10);
+    WaitForFocused(window, middle, "Shift+TabIndex tie order middleInserted -> middle");
     var reverseFocusBlur = WaitForOutputContainingAll(output, before.Length,
         ["MAUI_FOCUS=onblur|name", "MAUI_FOCUS=onfocus|middle"]);
     if (!reverseFocusBlur.Contains("MAUI_FOCUS=onblur|name", StringComparison.Ordinal))
         throw new InvalidOperationException("Leaving name in reverse traversal did not dispatch its OnBlur callback: " + reverseFocusBlur);
     Console.WriteLine("AST_MAUI_NATIVE_FOCUS_BLUR_EVENTS_OK");
+    Console.WriteLine("AST_MAUI_NATIVE_EQUAL_TABINDEX_INSERT_ORDER_OK");
     SendKey(0x09, 0x10);
     WaitForFocused(window, save, "Shift+TabIndex 20 -> 10");
     Console.WriteLine("AST_MAUI_NATIVE_DISABLED_TAB_SKIP_OK");

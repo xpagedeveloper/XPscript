@@ -2,12 +2,15 @@ Sub Main()
     Dim form As New UIForm("MAUI keyboard shortcuts", 480, 240, False)
     Dim name As New UIText("name")
     Dim middle As New UIText("middle")
+    Dim middleInserted As New UIText("middleInserted")
     Dim disabled As New UIText("disabled")
     Dim save As New UIButton("save")
     name.Label = "Name"
     name.TabIndex = 40
     middle.Label = "Middle priority"
     middle.TabIndex = 20
+    middleInserted.Label = "Inserted middle priority"
+    middleInserted.TabIndex = 20
     disabled.Label = "Disabled field"
     disabled.TabIndex = 30
     disabled.Enabled = False
@@ -25,6 +28,7 @@ Sub Main()
     Call form.Add(middle)
     Call form.Add(disabled)
     Call form.Add(save)
+    If Not form.Insert("middle", middleInserted) Then Error 5, "Could not insert tied TabIndex field after middle"
     Call form.ShowDialog()
 End Sub
 
