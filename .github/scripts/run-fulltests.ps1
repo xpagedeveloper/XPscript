@@ -1486,6 +1486,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   if ($runMauiNativeUi) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowCloseSmoke/MauiWindowCloseSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiCloseOutput 'Generated.exe')) @('AST_MAUI_NATIVE_MAIN_CLOSE_SHUTS_CHILD_WINDOWS_OK') 'MAUI native main-window closes modal/modeless children'
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'Generated.exe'),'button-result') @('AST_MAUI_BUTTON_NATIVE_RESULT_OK|result=saved') 'MAUI native custom button result and modal close'
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'ListBox'),'cancel') @('AST_MAUI_NATIVE_CANCEL_RESULT_OK') 'MAUI native modal Cancel result'
   }
   $mauiKeyboardOutput = Join-Path $mauiFixtureOutput 'KeyboardShortcuts'
   $mauiKeyboardCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/maui-windows-keyboard-shortcuts.xps','--platform','maui-windows','-o',$mauiKeyboardOutput,'--debug','--runtime','false') 300000 'MAUI keyboard focus and shortcut fixture compile'

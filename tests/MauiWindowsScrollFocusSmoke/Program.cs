@@ -6,7 +6,7 @@ using System.Text;
 using System.Windows.Automation;
 using System.Runtime.InteropServices;
 
-if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listview|listview-rightclick|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
+if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|cancel|hotkey|listview|listview-rightclick|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
 var suppliedPath = Path.GetFullPath(args[0]);
 var executable = Directory.Exists(suppliedPath) ? Path.Combine(suppliedPath, "Generated.exe") : suppliedPath;
 var mode = args.Length == 2 ? args[1].ToLowerInvariant() : "scroll";
@@ -17,6 +17,7 @@ executable = mode switch
 {
     "hotkey" when executableDirectoryName != "KeyboardShortcuts" => Path.Combine(fixtureDirectory, "KeyboardShortcuts", "Generated.exe"),
     "button" or "button-result" when executableDirectoryName != "Button" => Path.Combine(fixtureDirectory, "Button", "Generated.exe"),
+    "cancel" when executableDirectoryName != "ListBox" => Path.Combine(fixtureDirectory, "ListBox", "Generated.exe"),
         "webview" when executableDirectoryName != "WebView" => Path.Combine(fixtureDirectory, "WebView", "Generated.exe"),
     "text-inputs" when executableDirectoryName != "TextInputs" => Path.Combine(fixtureDirectory, "TextInputs", "Generated.exe"),
     "listbox" or "listbox-keyboard" when !File.Exists(executable) => Path.Combine(fixtureDirectory, "ListBox", "Generated.exe"),
@@ -48,7 +49,7 @@ try
         "checkbox" => "active", "switch" => "notifications", "slider" => "rating", "text" => "name",
         "text-inputs" => "password",
         "initial-focus" => "email",
-        "button" => "save", "button-result" => "finish", "hotkey" => "save", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
+        "button" => "save", "button-result" => "finish", "hotkey" => "save", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
         "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
     var window = WaitForFormWindow(process, requiredControl, output);
@@ -67,6 +68,7 @@ try
         case "text-inputs": ChangeTextInputs(window, output); break;
         case "button": ClickCustomButton(process, window, output); break;
         case "button-result": ClickCustomButtonResult(window, output); break;
+        case "cancel": ClickCancel(window, output); break;
         case "hotkey": TriggerSaveHotKey(window, output); break;
         case "listview": VerifyListView(window, output); break;
         case "listview-doubleclick": VerifyListViewDoubleClick(window, output); break;
@@ -882,6 +884,19 @@ static void ClickCustomButtonResult(AutomationElement window, StringBuilder outp
     if (IsWindow(windowHandle))
         throw new TimeoutException($"Finish InvokePattern returned but the modal window remained open; custom result completion did not close the dialog (window=0x{windowHandle:X}, output={output}).");
     Console.WriteLine("AST_MAUI_BUTTON_NATIVE_RESULT_OK|result=saved");
+}
+
+static void ClickCancel(AutomationElement window, StringBuilder output)
+{
+    var windowHandle = (nint)window.Current.NativeWindowHandle;
+    Click(ByName(window, "Cancel"));
+    var result = WaitForOutput(output, 0, "MAUI_LISTBOX_RESULT=");
+    if (!result.Contains("MAUI_LISTBOX_RESULT=Cancel", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI UIForm Cancel did not return the Cancel result: " + result);
+    var deadline = DateTime.UtcNow.AddSeconds(5);
+    while (DateTime.UtcNow < deadline && IsWindow(windowHandle)) Thread.Sleep(100);
+    if (IsWindow(windowHandle)) throw new TimeoutException($"MAUI UIForm Cancel left the modal window open: hwnd=0x{windowHandle:X}.");
+    Console.WriteLine("AST_MAUI_NATIVE_CANCEL_RESULT_OK");
 }
 
 static void ChangeListBox(Process process, AutomationElement window, StringBuilder output)
