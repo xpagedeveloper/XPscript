@@ -144,6 +144,11 @@ URL; set/delete require the shared name/domain/path arguments. Cookie changes
 use the WebView2 profile. Clipboard editing, adapter info, and the native
 platform handle are not yet implemented by the MAUI host.
 
+On MAUI Windows, `InvokeScript` returns a string representation of the
+JavaScript result: strings are returned without JSON quotes, booleans as
+`true` or `false`, numbers and objects as JSON text, and `null` as an empty
+string.
+
 Create a `UIVideo` component with a YouTube embed URL in `Source` to show a YouTube player on desktop, web, WASM and mobile. Set `RunOnLoad = True` to request autoplay; browser/device autoplay policies still apply.
 
 `PlaybackPosition` and `Duration` use milliseconds on every host. Media event

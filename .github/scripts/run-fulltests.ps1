@@ -1547,6 +1547,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_DISPOSAL_RUNTIME_OK' 'MAUI lookup cleanup on form close'
   Invoke-MauiRegression '--maui-search-dispatch-runtime-only' 'AST_MAUI_SEARCH_DISPATCH_ERROR_STALE_RUNTIME_OK' 'MAUI lookup provider errors and stale response cancellation'
   Invoke-MauiRegression '--maui-webview-settings-runtime-only' 'AST_MAUI_WEBVIEW_SETTINGS_RUNTIME_OK' 'MAUI WebView settings'
+  Invoke-MauiRegression '--maui-webview-settings-runtime-only' 'AST_MAUI_WEBVIEW_SCRIPT_RESULT_NORMALIZATION_OK' 'MAUI WebView InvokeScript result normalization'
   Invoke-MauiRegression '--maui-filefield-empty-value-runtime-only' 'AST_MAUI_FILEFIELD_EMPTY_VALUE_RUNTIME_OK' 'MAUI FileField empty values'
   Invoke-MauiRegression '--maui-filefield-picker-commit-runtime-only' 'AST_MAUI_FILEFIELD_PICKER_COMMIT_RUNTIME_OK' 'MAUI FileField picker cancellation and validated commit'
   $mauiWindowLifecycle = Invoke-Bounded 'dotnet' @('run','--project','./tests/MauiWindowLifecycleProbe/MauiWindowLifecycleProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'MAUI dialog and main-window lifecycle runtime'
@@ -1579,6 +1580,7 @@ if (Should-Run 'platform') {
   Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK' 'MAUI reactive lookup values'
   Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_DISPOSAL_RUNTIME_OK' 'MAUI lookup cleanup on form close'
   Invoke-MauiRegression '--maui-webview-settings-runtime-only' 'AST_MAUI_WEBVIEW_SETTINGS_RUNTIME_OK' 'MAUI WebView settings'
+  Invoke-MauiRegression '--maui-webview-settings-runtime-only' 'AST_MAUI_WEBVIEW_SCRIPT_RESULT_NORMALIZATION_OK' 'MAUI WebView InvokeScript result normalization'
   Write-Host 'BEGIN AST ServerSide source directive and web compiler regression'
   $serverSideSyntax = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--serverside-directive-parser-only','--debug') $compileTimeoutMilliseconds 'AST ServerSide source directive parsing'
   if ($serverSideSyntax.ExitCode -ne 0 -or $serverSideSyntax.TimedOut -or $serverSideSyntax.Output -notmatch 'AST_SOURCE_DIRECTIVE_PARSE_OK' -or $serverSideSyntax.Output -notmatch 'AST_INCLUDE_DIRECTIVE_EXPANSION_OK') { throw "AST ServerSide directive or Include regression failed (tests/ast-compile-probe/Program.cs).`n$($serverSideSyntax.Output)" }

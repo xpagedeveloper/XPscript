@@ -1268,11 +1268,25 @@ if (args.Contains("--maui-webview-settings-runtime-only"))
     var hostEnd = hostSource.IndexOf("\n    private sealed class MauiMediaControl", hostStart, StringComparison.Ordinal);
     if (hostStart < 0 || hostEnd < 0) throw new InvalidOperationException("Production MAUI WebView control was not found.");
     var classSource = hostSource[hostStart..hostEnd];
+    const string normalizeScriptSignature = "        internal static string NormalizeScriptResult(string? jsonResult)";
+    var normalizeScriptStart = classSource.IndexOf(normalizeScriptSignature, StringComparison.Ordinal);
+    var normalizeScriptOpen = normalizeScriptStart < 0 ? -1 : classSource.IndexOf('{', normalizeScriptStart);
+    var normalizeScriptDepth = 0;
+    var normalizeScriptEnd = normalizeScriptOpen;
+    for (; normalizeScriptEnd >= 0 && normalizeScriptEnd < classSource.Length; normalizeScriptEnd++)
+    {
+        if (classSource[normalizeScriptEnd] == '{') normalizeScriptDepth++;
+        else if (classSource[normalizeScriptEnd] == '}' && --normalizeScriptDepth == 0) { normalizeScriptEnd++; break; }
+    }
+    if (normalizeScriptStart < 0 || normalizeScriptDepth != 0) throw new InvalidOperationException("Production MAUI WebView script result normalizer was not found or did not close.");
+    var normalizeScriptMethod = classSource[normalizeScriptStart..normalizeScriptEnd]
+        .Replace("internal static string NormalizeScriptResult", "public static string NormalizeScriptResult", StringComparison.Ordinal);
     const string editSignature = "        private string ExecuteEditCommand(string command) => WithCoreWebView2(core =>";
     var editStart = classSource.IndexOf(editSignature, StringComparison.Ordinal);
     var editEnd = editStart < 0 ? -1 : classSource.IndexOf("\n        internal static string PreparePrintPdfPath", editStart, StringComparison.Ordinal);
     if (editStart < 0 || editEnd < 0) throw new InvalidOperationException("Production MAUI WebView edit command helper was not found or did not close.");
-    var editHelper = classSource[editStart..editEnd].Replace("private string ExecuteEditCommand", "public string ExecuteEditCommand", StringComparison.Ordinal);
+    var editHelper = classSource[editStart..editEnd].Replace("private string ExecuteEditCommand", "public string ExecuteEditCommand", StringComparison.Ordinal)
+        .Replace(classSource[normalizeScriptStart..normalizeScriptEnd], string.Empty, StringComparison.Ordinal);
     var commandStart = classSource.IndexOf("        public string Command(string command, string? argument)", StringComparison.Ordinal);
     var commandOpen = commandStart < 0 ? -1 : classSource.IndexOf('{', commandStart);
     var depth = 0;
@@ -1284,6 +1298,8 @@ if (args.Contains("--maui-webview-settings-runtime-only"))
     }
     if (commandStart < 0 || depth != 0) throw new InvalidOperationException("Production MAUI WebView command switch was not found or did not close.");
     var command = classSource[commandStart..commandEnd];
+    if (!command.Contains("case \"script\": return WithCoreWebView2(core => NormalizeScriptResult(core.ExecuteScriptAsync(argument ?? string.Empty).GetAwaiter().GetResult()));", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI WebView script command does not normalize the WebView2 JSON result before returning it.");
     const string printPathSignature = "        internal static string PreparePrintPdfPath(string? path)";
     var printPathStart = classSource.IndexOf(printPathSignature, StringComparison.Ordinal);
     var printPathOpen = printPathStart < 0 ? -1 : classSource.IndexOf('{', printPathStart);
@@ -1306,7 +1322,7 @@ if (args.Contains("--maui-webview-settings-runtime-only"))
             if (start < 0 || end < 0) throw new InvalidOperationException("MAUI WebView settings switch arm missing: " + marker);
             return command[start..end].Trim();
         }).ToArray();
-    var probeSource = "using System; using System.IO; using System.Text.Json; using System.Threading.Tasks; public sealed class Core { public string LastScript=string.Empty; public Task<string> ExecuteScriptAsync(string script){LastScript=script;return Task.FromResult(\"false\");} } public sealed class Probe { " + printPathHelper + " " + editHelper + " private readonly Core _core=new(); private string WithCoreWebView2(Func<Core,string> action)=>action(_core); private string _userAgent=\"initial-agent\"; private string _background=\"#FFFFFF\"; private string BackgroundColor=\"#FFFFFF\"; private static class Color { public static bool TryParse(string value,out string parsed){ parsed=value; return value.StartsWith(\"#\",StringComparison.Ordinal) && value.Length is 7 or 9; } } private void ApplyUserAgent(){} public string Command(string command,string? argument){ switch(command){ " +
+    var probeSource = "using System; using System.IO; using System.Text.Json; using System.Threading.Tasks; public sealed class Core { public string LastScript=string.Empty; public Task<string> ExecuteScriptAsync(string script){LastScript=script;return Task.FromResult(\"false\");} } public sealed class Probe { " + normalizeScriptMethod + " " + printPathHelper + " " + editHelper + " private readonly Core _core=new(); private string WithCoreWebView2(Func<Core,string> action)=>action(_core); private string _userAgent=\"initial-agent\"; private string _background=\"#FFFFFF\"; private string BackgroundColor=\"#FFFFFF\"; private static class Color { public static bool TryParse(string value,out string parsed){ parsed=value; return value.StartsWith(\"#\",StringComparison.Ordinal) && value.Length is 7 or 9; } } private void ApplyUserAgent(){} public string Command(string command,string? argument){ switch(command){ " +
         string.Join(" ", settingsCases) + " default: return \"unsupported\"; } } " +
         @"public string[] Verify(){ var initialAgent=Command(""useragent:get"",null); var setAgent=Command(""useragent:set"",""agent-test""); var clearedAgent=Command(""useragent:set"",null); var initialBackground=Command(""background:get"",null); var setBackground=Command(""background:set"",""#123456""); var appliedBackground=BackgroundColor; var invalidRejected=false; try { Command(""background:set"",""not-a-color""); } catch (ArgumentException) { invalidRejected=true; } var keptBackground=BackgroundColor; var clearedBackground=Command(""background:set"",null); var editResults=new[]{ExecuteEditCommand(""copy""),ExecuteEditCommand(""cut""),ExecuteEditCommand(""paste""),ExecuteEditCommand(""selectAll""),ExecuteEditCommand(""undo""),ExecuteEditCommand(""redo"")}; var editCalls=String.Join(""|"",editResults)+""|""+_core.LastScript; var root=Path.Combine(Path.GetTempPath(),""xps-maui-pdf-probe-""+Guid.NewGuid().ToString(""N"")); var nested=Path.Combine(root,""missing"",""nested"",""out.pdf""); var pdfPath=PreparePrintPdfPath(nested); var directoryCreated=Directory.Exists(Path.GetDirectoryName(pdfPath)); Directory.Delete(root,true); var blankRejected=false; try { PreparePrintPdfPath(string.Empty); } catch (ArgumentException) { blankRejected=true; } return new[]{initialAgent,setAgent,clearedAgent,initialBackground,setBackground,appliedBackground,invalidRejected.ToString(),keptBackground,clearedBackground,Command(""background:get"",null),String.Join(""|"",editResults),_core.LastScript,pdfPath,directoryCreated.ToString(),blankRejected.ToString()}; } }";
     var syntax = CSharpSyntaxTree.ParseText(probeSource);
@@ -1322,6 +1338,24 @@ if (args.Contains("--maui-webview-settings-runtime-only"))
         values[10] != "true|true|true|true|true|true" || values[11] != "document.execCommand(\"redo\")" ||
         !values[12].EndsWith(Path.Combine("missing", "nested", "out.pdf"), StringComparison.OrdinalIgnoreCase) || values[13] != "True" || values[14] != "True")
         throw new InvalidOperationException("MAUI WebView settings commands changed semantics: " + string.Join("|", values));
+    var normalizeScriptResult = probeType.GetMethod("NormalizeScriptResult")!;
+    var scriptResults = new[]
+    {
+        ("\"First document\"", "First document"),
+        ("true", "true"),
+        ("false", "false"),
+        ("42", "42"),
+        ("{\"title\":\"First document\"}", "{\"title\":\"First document\"}"),
+        ("null", ""),
+        ("undefined", "undefined"),
+        ("", "")
+    };
+    foreach (var (jsonResult, expectedResult) in scriptResults)
+    {
+        var actualResult = (string)normalizeScriptResult.Invoke(null, [jsonResult])!;
+        if (actualResult != expectedResult)
+            throw new InvalidOperationException($"MAUI WebView InvokeScript result normalization changed for {jsonResult}: '{actualResult}' expected '{expectedResult}'.");
+    }
     var pdfArmStart = command.IndexOf("                case \"pdf\":", StringComparison.Ordinal);
     var pdfArmEnd = command.IndexOf("\n                case \"cookies:get\":", pdfArmStart, StringComparison.Ordinal);
     if (pdfArmStart < 0 || pdfArmEnd <= pdfArmStart) throw new InvalidOperationException("Production MAUI WebView PDF command arm was not found.");
@@ -1336,6 +1370,7 @@ if (args.Contains("--maui-webview-settings-runtime-only"))
     var pdfCommandResults = (string[])Assembly.Load(pdfCommandImage.ToArray()).GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
     if (!pdfCommandResults.SequenceEqual(["True", "True", "True"])) throw new InvalidOperationException("MAUI WebView PDF command path, settings, or failure behavior changed: " + string.Join("|", pdfCommandResults));
     Console.WriteLine("AST_MAUI_WEBVIEW_PDF_COMMAND_RUNTIME_OK");
+    Console.WriteLine("AST_MAUI_WEBVIEW_SCRIPT_RESULT_NORMALIZATION_OK");
     Console.WriteLine("AST_MAUI_WEBVIEW_SETTINGS_RUNTIME_OK");
     return;
 }

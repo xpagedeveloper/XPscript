@@ -2046,7 +2046,7 @@ public static class XpsMauiFormHost
                 case "forward": return WithCoreWebView2(core => { if (!core.CanGoForward) return "false"; core.GoForward(); return "true"; });
                 case "cangoback": return WithCoreWebView2(core => core.CanGoBack.ToString().ToLowerInvariant());
                 case "cangoforward": return WithCoreWebView2(core => core.CanGoForward.ToString().ToLowerInvariant());
-                case "script": return WithCoreWebView2(core => core.ExecuteScriptAsync(argument ?? string.Empty).GetAwaiter().GetResult());
+                case "script": return WithCoreWebView2(core => NormalizeScriptResult(core.ExecuteScriptAsync(argument ?? string.Empty).GetAwaiter().GetResult()));
                 case "adapterinfo": return "WebView2 (MAUI Windows)";
                 case "copy": return ExecuteEditCommand("copy");
                 case "cut": return ExecuteEditCommand("cut");
@@ -2131,6 +2131,24 @@ public static class XpsMauiFormHost
             core.ExecuteScriptAsync("document.execCommand(" + JsonSerializer.Serialize(command) + ")").GetAwaiter().GetResult();
             return "true";
         });
+        internal static string NormalizeScriptResult(string? jsonResult)
+        {
+            if (string.IsNullOrEmpty(jsonResult)) return string.Empty;
+            try
+            {
+                using var document = JsonDocument.Parse(jsonResult);
+                var root = document.RootElement;
+                if (root.ValueKind == JsonValueKind.String) return root.GetString() ?? string.Empty;
+                if (root.ValueKind == JsonValueKind.Null || root.ValueKind == JsonValueKind.Undefined) return string.Empty;
+                if (root.ValueKind == JsonValueKind.True) return "true";
+                if (root.ValueKind == JsonValueKind.False) return "false";
+                return root.ToString();
+            }
+            catch (JsonException)
+            {
+                return jsonResult;
+            }
+        }
         internal static string PreparePrintPdfPath(string? path)
         {
             if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("WebView PrintToPdf requires a file path.");
