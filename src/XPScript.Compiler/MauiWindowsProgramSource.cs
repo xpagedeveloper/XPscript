@@ -1463,9 +1463,11 @@ public static class XpsMauiFormHost
 
     private static void ApplyOptions(View editor, FormField field, JsonElement options)
     {
-        var parsed = options.EnumerateArray().Select(option => new FormOption(
-            option.TryGetProperty("tag", out var tag) ? tag.GetString() ?? string.Empty : option.TryGetProperty("text", out var text) ? text.GetString() ?? string.Empty : string.Empty,
-            option.TryGetProperty("value", out var value) ? value.GetString() ?? string.Empty : string.Empty)).ToArray();
+        var parsed = options.EnumerateArray().Select(option => option.ValueKind == JsonValueKind.Object
+            ? new FormOption(option.TryGetProperty("tag", out var tag) ? tag.GetString() ?? string.Empty : string.Empty,
+                option.TryGetProperty("value", out var value) ? value.GetString() ?? string.Empty : string.Empty)
+            : new FormOption(option.ValueKind == JsonValueKind.String ? option.GetString() ?? string.Empty : string.Empty,
+                option.ValueKind == JsonValueKind.String ? option.GetString() ?? string.Empty : string.Empty)).ToArray();
         var selected = ReadEditorValue(editor, field);
         var selectedValues = selected switch { string scalar when scalar.Length > 0 => new HashSet<string>([scalar], StringComparer.Ordinal), string[] many => many.ToHashSet(StringComparer.Ordinal), _ => new HashSet<string>(StringComparer.Ordinal) };
         if (editor is SingleChoicePicker single) single.SetOptions(parsed, selectedValues.FirstOrDefault() ?? string.Empty);
