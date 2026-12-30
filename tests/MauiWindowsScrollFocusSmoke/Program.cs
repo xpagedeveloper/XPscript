@@ -265,8 +265,10 @@ static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
 static void VerifyReactiveEnabled(AutomationElement window, StringBuilder output)
 {
     var target = ById(window, "target");
-    var readOnly = ById(window, "readOnlyTarget");
+    var nestedTarget = ById(window, "nestedTarget");
     var toggle = ById(window, "toggle");
+    var nestedButton = ById(window, "nestedButton");
+    var readOnly = ById(window, "readOnlyTarget");
     if (window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "hiddenField")) is not null)
         throw new InvalidOperationException("MAUI UIHidden was exposed as a visible native UI Automation descendant.");
     WaitForOutputContaining(output, "MAUI_HIDDEN_VALUE=hidden payload", "UIHidden value preservation");
@@ -286,13 +288,25 @@ static void VerifyReactiveEnabled(AutomationElement window, StringBuilder output
     Click(toggle);
     WaitForOutputContaining(output, "MAUI_REACTIVE_ENABLED=False", "reactive target disable callback");
     WaitForProperty(() => target.Current.IsEnabled, false, "reactively disabled target");
+    WaitForOutputContaining(output, "MAUI_CONTAINER_ENABLED=False", "reactive container disable callback");
+    WaitForProperty(() => nestedTarget.Current.IsEnabled, false, "reactively disabled nested field");
+    WaitForProperty(() => nestedButton.Current.IsEnabled, false, "reactively disabled nested button");
     WaitForOutputContaining(output, "MAUI_REACTIVE_VISIBLE=False", "reactive target hide callback");
     WaitForProperty(() => target.Current.IsOffscreen, true, "reactively hidden target");
+    WaitForOutputContaining(output, "MAUI_CONTAINER_VISIBLE=False", "reactive container hide callback");
+    WaitForProperty(() => nestedTarget.Current.IsOffscreen, true, "reactively hidden nested field");
+    WaitForProperty(() => nestedButton.Current.IsOffscreen, true, "reactively hidden nested button");
     Click(toggle);
     WaitForOutputContaining(output, "MAUI_REACTIVE_ENABLED=True", "reactive target re-enable callback");
     WaitForProperty(() => target.Current.IsEnabled, true, "reactively re-enabled target");
     WaitForOutputContaining(output, "MAUI_REACTIVE_VISIBLE=True", "reactive target show callback");
     WaitForProperty(() => target.Current.IsOffscreen, false, "reactively shown target");
+    WaitForOutputContaining(output, "MAUI_CONTAINER_ENABLED=True", "reactive container restore callback");
+    WaitForProperty(() => nestedTarget.Current.IsEnabled, true, "reactively re-enabled nested field");
+    WaitForProperty(() => nestedButton.Current.IsEnabled, true, "reactively re-enabled nested button");
+    WaitForOutputContaining(output, "MAUI_CONTAINER_VISIBLE=True", "reactive container show callback");
+    WaitForProperty(() => nestedTarget.Current.IsOffscreen, false, "reactively shown nested field");
+    WaitForProperty(() => nestedButton.Current.IsOffscreen, false, "reactively shown nested button");
     Console.WriteLine("AST_MAUI_NATIVE_REACTIVE_ENABLED_TOGGLE_OK");
 }
 

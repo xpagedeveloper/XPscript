@@ -3,10 +3,16 @@ Dim readOnlyTarget As UIText
 Dim isEnabled As Boolean
 Dim isVisible As Boolean
 Dim hiddenField As UIHidden
+Dim container As UIGrid
+Dim nestedTarget As UIText
+Dim nestedButton As UIButton
 
 Sub Main()
     Dim form As New UIForm("MAUI reactive enabled state")
     Dim toggle As New UIButton("toggle")
+    Set container = New UIGrid("container")
+    Set nestedTarget = New UIText("nestedTarget")
+    Set nestedButton = New UIButton("nestedButton")
     Set target = New UIText("target")
     Set readOnlyTarget = New UIText("readOnlyTarget")
     Set hiddenField = New UIHidden("hiddenField")
@@ -14,12 +20,17 @@ Sub Main()
     isVisible = True
     target.Label = "Reactive target"
     readOnlyTarget.Label = "Read-only target"
+    nestedTarget.Label = "Nested target"
+    nestedButton.Label = "Nested button"
     toggle.Label = "Toggle target enabled"
     toggle.OnClick = ToggleEnabled
+    Call form.Add(toggle)
+    Call form.Add(container)
+    Call container.Add(nestedTarget)
+    Call container.Add(nestedButton)
     Call form.Add(target)
     Call form.Add(readOnlyTarget)
     Call form.Add(hiddenField)
-    Call form.Add(toggle)
     hiddenField.SelectedValue = "hidden payload"
     readOnlyTarget.SelectedValue = "locked value"
     readOnlyTarget.ReadOnly = True
@@ -34,4 +45,8 @@ Sub ToggleEnabled(evt As UIEventObject)
     isVisible = Not isVisible
     target.Visible = isVisible
     Print "MAUI_REACTIVE_VISIBLE=" & CStr(isVisible)
+    container.Enabled = isEnabled
+    container.Visible = isVisible
+    Print "MAUI_CONTAINER_ENABLED=" & CStr(isEnabled)
+    Print "MAUI_CONTAINER_VISIBLE=" & CStr(isVisible)
 End Sub
