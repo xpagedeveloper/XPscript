@@ -1582,7 +1582,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiInitialFocusOutput 'Generated.exe'),'initial-focus') @('AST_MAUI_NATIVE_INITIAL_FOCUS_OK|email') 'MAUI native UIForm InitialFocus on first activation'
   }
   if ($runMauiNativeUi) {
-    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'TextInputs'),'text-inputs') @('AST_MAUI_NATIVE_PASSWORD_TEXTAREA_SUBMIT_OK') 'MAUI native password masking and multiline TextArea submit'
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'TextInputs'),'text-inputs') @('AST_MAUI_NATIVE_PASSWORD_TEXTAREA_EMAIL_URL_TEL_SUBMIT_OK') 'MAUI native password masking and multiline TextArea submit'
   }
   if ($runMauiNativeUi) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiValidationOutput 'Generated.exe'),'validation') @('AST_MAUI_NATIVE_VALIDATION_REJECT_CORRECT_SUBMIT_OK') 'MAUI native validation reject, correction, and resubmit'

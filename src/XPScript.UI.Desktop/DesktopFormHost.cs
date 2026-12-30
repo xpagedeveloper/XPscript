@@ -1497,6 +1497,9 @@ public static class DesktopFormHost
                 ".txt" => "text/plain", ".pdf" => "application/pdf", ".json" => "application/json",
                 ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif",
                 ".webp" => "image/webp", ".csv" => "text/csv", ".xml" => "application/xml",
+                ".text" => "text/plain", ".htm" or ".html" => "text/html", ".zip" => "application/zip",
+                ".bmp" => "image/bmp", ".svg" => "image/svg+xml", ".mp3" => "audio/mpeg", ".wav" => "audio/wav",
+                ".mp4" => "video/mp4", ".webm" => "video/webm",
                 _ => "application/octet-stream"
             };
             var accepted = field.Accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

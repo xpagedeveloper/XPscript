@@ -750,6 +750,7 @@ if (args.Contains("--maui-event-value-serialization-runtime-only"))
     while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
     var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI event serialization check.");
     var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    var desktopSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
     const string contract = "return value is Array ? JsonSerializer.Serialize(value) : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;";
     if (!hostSource.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("Production MAUI event serialization contract was not found.");
     var eventMethod = "public static string Serialize(object? value) => " + contract.Replace("return ", "", StringComparison.Ordinal);
@@ -2814,6 +2815,7 @@ if (args.Contains("--maui-file-accept-runtime-only"))
     while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
     var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI FileField accept check.");
     var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    var desktopSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
     foreach (var contract in new[]
     {
         "internal static bool AcceptsFileForTests(string fileName, string accept)",
@@ -2854,8 +2856,20 @@ if (args.Contains("--maui-file-accept-runtime-only"))
     var pickerExtensions = hostSource[pickerExtensionsStart..mimeMapStart].Replace("private static string[] PickerExtensions", "public static string[] PickerExtensions", StringComparison.Ordinal);
     var mimeMap = hostSource[mimeMapStart..contentTypeStart];
     var getContentType = hostSource[contentTypeStart..contentTypeEnd].Replace("private static string GetContentType", "public static string GetContentType", StringComparison.Ordinal);
-    var probeSource = "using System; using System.IO; using System.Linq; using System.Collections.Generic; public static class FileAcceptProbe { " + matcher + pickerExtensions + mimeMap + getContentType +
-        "public static bool[] Verify() => new[] { AcceptsFile(\"photo.PNG\", \"image/*\"), AcceptsFile(\"report.pdf\", \"application/pdf\"), AcceptsFile(\"data.csv\", \".csv\"), AcceptsFile(\"vector.svg\", \"image/*\"), AcceptsFile(\"track.mp3\", \"audio/mpeg\"), AcceptsFile(\"movie.webm\", \"video/*\"), !AcceptsFile(\"report.pdf\", \"image/*\"), !AcceptsFile(\"report.pdf\", \"application/json\"), PickerExtensions(\"image/*\").Contains(\".svg\"), PickerExtensions(\"audio/mpeg\").Contains(\".mp3\"), PickerExtensions(\"video/*\").Contains(\".webm\"), GetContentType(\"vector.svg\") == \"image/svg+xml\", GetContentType(\"track.mp3\") == \"audio/mpeg\", GetContentType(\"movie.webm\") == \"video/webm\" }; }";
+    const string desktopMatcherSignature = "    private static bool AcceptsDesktopFileSelection(DesktopFormField field, IEnumerable<string> paths)";
+    var desktopMatcherStart = desktopSource.IndexOf(desktopMatcherSignature, StringComparison.Ordinal);
+    var desktopMatcherOpen = desktopMatcherStart < 0 ? -1 : desktopSource.IndexOf('{', desktopMatcherStart);
+    var desktopMatcherDepth = 0;
+    var desktopMatcherEnd = desktopMatcherOpen;
+    for (; desktopMatcherEnd >= 0 && desktopMatcherEnd < desktopSource.Length; desktopMatcherEnd++)
+    {
+        if (desktopSource[desktopMatcherEnd] == '{') desktopMatcherDepth++;
+        else if (desktopSource[desktopMatcherEnd] == '}' && --desktopMatcherDepth == 0) { desktopMatcherEnd++; break; }
+    }
+    if (desktopMatcherStart < 0 || desktopMatcherDepth != 0) throw new InvalidOperationException("Production Desktop FileField accept matcher was not found or did not close.");
+    var desktopMatcher = desktopSource[desktopMatcherStart..desktopMatcherEnd].Replace("private static bool AcceptsDesktopFileSelection(DesktopFormField field, IEnumerable<string> paths)", "public static bool AcceptsDesktopFileSelection(string accept, IEnumerable<string> paths)", StringComparison.Ordinal).Replace("field.Accept", "accept", StringComparison.Ordinal);
+    var probeSource = "using System; using System.IO; using System.Linq; using System.Collections.Generic; public sealed class DesktopFormField { public string Accept {get;set;}=string.Empty; } public static class FileAcceptProbe { " + matcher + pickerExtensions + mimeMap + getContentType + desktopMatcher +
+        "public static bool[] Verify() => new[] { AcceptsFile(\"photo.PNG\", \"image/*\"), AcceptsFile(\"report.pdf\", \"application/pdf\"), AcceptsFile(\"data.csv\", \".csv\"), AcceptsFile(\"vector.svg\", \"image/*\"), AcceptsFile(\"track.mp3\", \"audio/mpeg\"), AcceptsFile(\"movie.webm\", \"video/*\"), !AcceptsFile(\"report.pdf\", \"image/*\"), !AcceptsFile(\"report.pdf\", \"application/json\"), PickerExtensions(\"image/*\").Contains(\".svg\"), PickerExtensions(\"audio/mpeg\").Contains(\".mp3\"), PickerExtensions(\"video/*\").Contains(\".webm\"), GetContentType(\"vector.svg\") == \"image/svg+xml\", GetContentType(\"track.mp3\") == \"audio/mpeg\", GetContentType(\"movie.webm\") == \"video/webm\", AcceptsDesktopFileSelection(\"image/*\", new[] { \"vector.svg\", \"photo.bmp\" }), AcceptsDesktopFileSelection(\"audio/mpeg\", new[] { \"track.mp3\" }), AcceptsDesktopFileSelection(\"video/*\", new[] { \"movie.webm\" }), AcceptsDesktopFileSelection(\"text/html\", new[] { \"page.html\" }), AcceptsDesktopFileSelection(\"application/zip\", new[] { \"archive.zip\" }), !AcceptsDesktopFileSelection(\"image/*\", new[] { \"report.pdf\" }) }; }";
     var syntax = CSharpSyntaxTree.ParseText(probeSource);
     var fileAcceptReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
     var fileAcceptCompilation = CSharpCompilation.Create("MauiFileAcceptProbe" + Guid.NewGuid().ToString("N"), [syntax], fileAcceptReferences,
