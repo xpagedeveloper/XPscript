@@ -105,6 +105,16 @@ static void VerifyProgressAndActivity(AutomationElement window)
         throw new InvalidOperationException($"MAUI ProgressBar exposed native value {progressValue.Value}, expected 0.6.");
 
     Console.WriteLine($"AST_MAUI_NATIVE_PROGRESS_ACTIVITY_VISIBLE_OK|progressValue={(progressValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "uia-unavailable")}");
+    foreach (var element in new[] { progress, waiting })
+    {
+        var current = element.Current;
+        var knownPatterns = new[] { InvokePattern.Pattern, RangeValuePattern.Pattern, ValuePattern.Pattern, TogglePattern.Pattern, ExpandCollapsePattern.Pattern };
+        var supportedPatterns = knownPatterns.Where(pattern => element.TryGetCurrentPattern(pattern, out _)).Select(pattern => pattern.ProgrammaticName);
+        Console.WriteLine($"MAUI_NATIVE_CONTROL|id={current.AutomationId}|type={current.ControlType.ProgrammaticName}|name={current.Name}|offscreen={current.IsOffscreen}|bounds={current.BoundingRectangle}|enabled={current.IsEnabled}|uiaPatterns={string.Join(",", supportedPatterns)}");
+    }
+    if (!string.Equals(waiting.Current.Name.Trim(), "Busy", StringComparison.Ordinal) || waiting.Current.ControlType != ControlType.ProgressBar)
+        throw new InvalidOperationException($"MAUI running ActivityIndicator accessible state was not exposed: type={waiting.Current.ControlType.ProgrammaticName}, name='{waiting.Current.Name}'.");
+    Console.WriteLine("AST_MAUI_NATIVE_ACTIVITY_BUSY_ACCESSIBILITY_OK");
 }
 
 static AutomationElement WaitForFormWindow(Process process, string? requiredControl, StringBuilder output)
