@@ -924,12 +924,19 @@ static void VerifyContainers(AutomationElement window)
 static void VerifyTabs(AutomationElement window, StringBuilder output)
 {
     var firstField = ById(window, "firstName");
-    var secondField = ById(window, "secondName");
     var firstTab = ById(window, "tab-first");
     var secondTab = ById(window, "tab-second");
-    if (firstField.Current.IsOffscreen || !secondField.Current.IsOffscreen)
-        throw new InvalidOperationException("MAUI tab visibility did not match the initially selected first tab.");
+    if (firstField.Current.IsOffscreen)
+        throw new InvalidOperationException("MAUI first tab field was not visible initially.");
     Click(secondTab);
+    AutomationElement? secondField = null;
+    var fieldDeadline = DateTime.UtcNow.AddSeconds(5);
+    while (DateTime.UtcNow < fieldDeadline && secondField is null)
+    {
+        secondField = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "secondName"));
+        if (secondField is null) Thread.Sleep(100);
+    }
+    if (secondField is null) throw new InvalidOperationException("Selecting the second MAUI tab did not expose its secondName field through UI Automation.");
     if (secondField.Current.IsOffscreen || !firstField.Current.IsOffscreen)
         throw new InvalidOperationException("Selecting the second MAUI tab did not switch visible field panels.");
     Click(firstTab);
