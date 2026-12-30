@@ -292,7 +292,6 @@ static void VerifyReactiveEnabled(AutomationElement window, StringBuilder output
     Console.WriteLine("AST_MAUI_NATIVE_REACTIVE_ENABLED_TOGGLE_OK");
 }
 
-
 static void SendKey(byte key, byte modifier = 0)
 {
     const uint keyUp = 0x0002;
