@@ -372,7 +372,8 @@ public static class XpsMauiFormHost
     {
         FormWindows.TryRemove(instanceId, out _);
         ActiveRequests.TryRemove(instanceId, out _);
-        Editors.TryRemove(instanceId, out _);
+        if (Editors.TryRemove(instanceId, out var editors))
+            foreach (var editor in editors.Values.OfType<IDisposable>()) editor.Dispose();
         ValidationLabels.TryRemove(instanceId, out _);
         EnabledStates.TryRemove(instanceId, out _);
         WebViews.TryRemove(instanceId, out _);
@@ -3200,13 +3201,14 @@ public static class XpsMauiFormHost
         }
     }
 
-    private sealed class SearchChoiceView : VerticalStackLayout
+    private sealed class SearchChoiceView : VerticalStackLayout, IDisposable
     {
         private readonly Entry _query;
         private readonly Picker _picker;
         private FormOption[] _options;
         private CancellationTokenSource? _searchCancellation;
         private bool _updatingOptions;
+        private bool _disposed;
         public event Func<string, CancellationToken, Task>? SearchRequested;
         public event Action? SelectionChanged;
         public string SelectedValue => _picker.SelectedIndex >= 0 && _picker.SelectedIndex < _options.Length ? _options[_picker.SelectedIndex].Value : _query.Text ?? string.Empty;
@@ -3224,6 +3226,7 @@ public static class XpsMauiFormHost
             SetOptions(field.Options, FieldText(field));
             _query.TextChanged += async (_, args) =>
             {
+                if (_disposed) return;
                 _searchCancellation?.Cancel();
                 _searchCancellation?.Dispose();
                 _searchCancellation = new CancellationTokenSource();
@@ -3257,6 +3260,14 @@ public static class XpsMauiFormHost
             _updatingOptions = false;
         }
         public void SetSelectedValue(string value) => SetOptions(_options, value);
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _searchCancellation?.Cancel();
+            _searchCancellation?.Dispose();
+            _searchCancellation = null;
+        }
     }
 
     private sealed class ListChoiceView : ContentView
