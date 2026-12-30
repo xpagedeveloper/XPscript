@@ -797,13 +797,19 @@ static void ChangeTextInputs(AutomationElement window, StringBuilder output)
     if (multilineEditor is null)
         throw new InvalidOperationException("MAUI TextArea did not expose an editable native UI Automation value.");
     SetValue(multilineEditor, "first line\nsecond line");
+    SetValue(ById(window, "email"), "person@example.com");
+    SetValue(ById(window, "website"), "https://example.com");
+    SetValue(ById(window, "phone"), "+1 555 0100");
     Click(ByName(window, "OK"));
-    var submitted = WaitForOutput(output, before.Length, "MAUI_TEXTAREA_VALUE=first line");
+    var submitted = WaitForOutput(output, before.Length, "MAUI_TEL_VALUE=+1 555 0100");
     var normalized = submitted.Replace("\r\n", "\n", StringComparison.Ordinal);
     if (!normalized.Contains("MAUI_PASSWORD_VALUE=secret-42", StringComparison.Ordinal) ||
-        !normalized.Contains("MAUI_TEXTAREA_VALUE=first line\nsecond line", StringComparison.Ordinal))
-        throw new InvalidOperationException("MAUI Password/TextArea values did not survive submit: " + submitted);
-    Console.WriteLine("AST_MAUI_NATIVE_PASSWORD_TEXTAREA_SUBMIT_OK");
+        !normalized.Contains("MAUI_TEXTAREA_VALUE=first line\nsecond line", StringComparison.Ordinal) ||
+        !normalized.Contains("MAUI_EMAIL_VALUE=person@example.com", StringComparison.Ordinal) ||
+        !normalized.Contains("MAUI_URL_VALUE=https://example.com", StringComparison.Ordinal) ||
+        !normalized.Contains("MAUI_TEL_VALUE=+1 555 0100", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI text and specialized input values did not survive submit: " + submitted);
+    Console.WriteLine("AST_MAUI_NATIVE_PASSWORD_TEXTAREA_EMAIL_URL_TEL_SUBMIT_OK");
 }
 
 static void ClickCustomButton(Process process, AutomationElement window, StringBuilder output)

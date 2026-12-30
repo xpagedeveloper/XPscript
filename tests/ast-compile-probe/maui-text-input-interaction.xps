@@ -2,13 +2,25 @@ Sub Main()
     Dim form As New UIForm("MAUI text input check")
     Dim password As New UIPassword("password")
     Dim notes As New UITextArea("notes")
+    Dim email As New UIEmail("email")
+    Dim website As New UIUrl("website")
+    Dim phone As New UITel("phone")
     Dim result As String
     password.Label = "Password"
     notes.Label = "Notes"
+    email.Label = "Email"
+    website.Label = "Website"
+    phone.Label = "Phone"
     Call form.Add(password)
     Call form.Add(notes)
+    Call form.Add(email)
+    Call form.Add(website)
+    Call form.Add(phone)
     result = form.ShowDialog()
     Print "MAUI_TEXT_INPUT_RESULT=" & result
     Print "MAUI_PASSWORD_VALUE=" & form.GetFieldValueString("password")
     Print "MAUI_TEXTAREA_VALUE=" & form.GetFieldValueString("notes")
+    Print "MAUI_EMAIL_VALUE=" & form.GetFieldValueString("email")
+    Print "MAUI_URL_VALUE=" & form.GetFieldValueString("website")
+    Print "MAUI_TEL_VALUE=" & form.GetFieldValueString("phone")
 End Sub
