@@ -267,6 +267,10 @@ static void VerifyReactiveEnabled(AutomationElement window, StringBuilder output
     var target = ById(window, "target");
     var readOnly = ById(window, "readOnlyTarget");
     var toggle = ById(window, "toggle");
+    if (window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "hiddenField")) is not null)
+        throw new InvalidOperationException("MAUI UIHidden was exposed as a visible native UI Automation descendant.");
+    WaitForOutputContaining(output, "MAUI_HIDDEN_VALUE=hidden payload", "UIHidden value preservation");
+    Console.WriteLine("AST_MAUI_NATIVE_HIDDEN_VALUE_PRESERVED_OK");
     if (!readOnly.TryGetCurrentPattern(ValuePattern.Pattern, out var readOnlyValueObject))
         throw new InvalidOperationException("MAUI read-only field did not expose ValuePattern.");
     var readOnlyValue = (ValuePattern)readOnlyValueObject;
