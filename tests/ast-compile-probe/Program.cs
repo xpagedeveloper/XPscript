@@ -2574,13 +2574,16 @@ if (args.Contains("--maui-listview-rightclick-runtime-only"))
     var stateMethods = hostSource[methodStart..methodEnd];
     var stateProbeSource = "using System; using System.Linq; using System.Text.Json; using System.Collections.Generic; " +
         "public sealed class MauiListRow(string[] cells, System.Text.Json.Nodes.JsonObject data) { public string[] Cells { get; } = cells; public System.Text.Json.Nodes.JsonObject Data { get; } = data; public string Id => Data[\"id\"]?.GetValue<string>() ?? string.Empty; } " +
-        "public sealed record FormColumn(string Value); public sealed class FormField { public FormColumn[] ListColumns { get; } = [new FormColumn(\"id\")]; } " +
+        "public sealed record FormColumn(string Value); public sealed class FormField { public FormColumn[] ListColumns { get; } = [new FormColumn(\"id\"), new FormColumn(\"name\"), new FormColumn(\"score\")]; } " +
         "public sealed class Collection { public object? ItemsSource { get; set; } public List<object> SelectedItems { get; } = new(); } " +
         "public sealed class Probe { private readonly Collection _collection = new(); private MauiListRow[] _rows = Array.Empty<MauiListRow>(); private MauiListRow[] _displayRows = Array.Empty<MauiListRow>(); private bool _restoringSelection; private bool _filterEnabled; private bool _sortable; private bool _sortAscending; private string _sortColumn = string.Empty; private string _filterText = string.Empty; private readonly FormField _field = new(); private MauiListRow[] SelectedRows => _collection.SelectedItems.OfType<MauiListRow>().ToArray(); " +
         stateMethods +
-        "public string[] Verify() { using var rows = JsonDocument.Parse(\"[{\\\"id\\\":\\\"a\\\"},{\\\"id\\\":\\\"b\\\"}]\"); SetRows(rows.RootElement); using var indexes = JsonDocument.Parse(\"[1]\"); SetSelection(indexes.RootElement); " +
-        "var old = _rows; using var replacement = JsonDocument.Parse(\"[{\\\"id\\\":\\\"c\\\"},{\\\"id\\\":\\\"d\\\"}]\"); SetRows(replacement.RootElement); using var next = JsonDocument.Parse(\"[0]\"); SetSelection(next.RootElement); " +
-        "return new[] { _collection.ItemsSource is MauiListRow[] ? \"rows\" : \"bad\", _collection.SelectedItems.Count == 1 && ReferenceEquals(_collection.SelectedItems[0], _rows[0]) ? _rows[0].Id : \"bad\", old[1].Id, _restoringSelection ? \"bad\" : \"quiet\" }; } }";
+        "public string[] Verify() { using var rows = JsonDocument.Parse(\"[{\\\"id\\\":\\\"a\\\",\\\"name\\\":\\\"Beta\\\",\\\"score\\\":10},{\\\"id\\\":\\\"b\\\",\\\"name\\\":\\\"alpha\\\",\\\"score\\\":2},{\\\"id\\\":\\\"c\\\",\\\"name\\\":\\\"Gamma\\\",\\\"score\\\":1}]\"); SetRows(rows.RootElement); using var indexes = JsonDocument.Parse(\"[2]\"); SetSelection(indexes.RootElement); " +
+        "var old = _rows; _sortable = true; _sortColumn = \"score\"; _sortAscending = true; RefreshRows(); var sorted = ((MauiListRow[])_collection.ItemsSource!).Select(row => row.Id).ToArray(); var selectedAfterSort = SelectedRows.Single().Id; " +
+        "_filterEnabled = true; _filterText = \"  AMM  \"; RefreshRows(); var filtered = ((MauiListRow[])_collection.ItemsSource!).Select(row => row.Id).ToArray(); var selectedAfterFilter = SelectedRows.Single().Id; " +
+        "_filterText = \"alpha\"; RefreshRows(); var filteredSelectionCleared = _collection.SelectedItems.Count == 0; " +
+        "using var replacement = JsonDocument.Parse(\"[{\\\"id\\\":\\\"d\\\",\\\"name\\\":\\\"Delta\\\",\\\"score\\\":4}]\"); SetRows(replacement.RootElement); using var next = JsonDocument.Parse(\"[0]\"); SetSelection(next.RootElement); " +
+        "return new[] { _collection.ItemsSource is MauiListRow[] ? \"rows\" : \"bad\", _collection.SelectedItems.Count == 1 && ReferenceEquals(_collection.SelectedItems[0], _rows[0]) ? _rows[0].Id : \"bad\", old[2].Id, _restoringSelection ? \"bad\" : \"quiet\", string.Join(\",\", sorted), selectedAfterSort, string.Join(\",\", filtered), selectedAfterFilter, filteredSelectionCleared ? \"cleared\" : \"bad\" }; } }";
     var stateSyntax = CSharpSyntaxTree.ParseText(stateProbeSource);
     var stateReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
     var stateCompilation = CSharpCompilation.Create("MauiListViewStateProbe" + Guid.NewGuid().ToString("N"), [stateSyntax], stateReferences,
@@ -2591,7 +2594,7 @@ if (args.Contains("--maui-listview-rightclick-runtime-only"))
     var stateAssembly = Assembly.Load(stateImage.ToArray());
     var stateProbe = stateAssembly.GetType("Probe")!;
     var stateValues = (string[])stateProbe.GetMethod("Verify")!.Invoke(Activator.CreateInstance(stateProbe)!, null)!;
-    if (!stateValues.SequenceEqual(["rows", "c", "b", "quiet"])) throw new InvalidOperationException("MAUI ListView row replacement or index restoration failed: " + string.Join(",", stateValues));
+    if (!stateValues.SequenceEqual(["rows", "d", "c", "quiet", "c,b,a", "c", "c", "c", "cleared"])) throw new InvalidOperationException("MAUI ListView row replacement, sorting, filtering, or selection preservation failed: " + string.Join(",", stateValues));
     var rowStart = hostSource.IndexOf("    private sealed class MauiListRow(string[] cells, System.Text.Json.Nodes.JsonObject data)", StringComparison.Ordinal);
     var rowEnd = hostSource.IndexOf("\n    private sealed class SingleChoicePicker", rowStart, StringComparison.Ordinal);
     if (rowStart < 0 || rowEnd < 0) throw new InvalidOperationException("Production MAUI ListView row JSON implementation was not found.");
@@ -2657,6 +2660,7 @@ if (args.Contains("--maui-listview-rightclick-runtime-only"))
     }
     Console.WriteLine("AST_MAUI_LISTVIEW_POINTER_DISPATCH_RUNTIME_OK");
     Console.WriteLine("AST_MAUI_LISTVIEW_ROW_RIGHTCLICK_RUNTIME_OK");
+    Console.WriteLine("AST_MAUI_LISTVIEW_SORT_FILTER_SELECTION_RUNTIME_OK");
     return;
 }
 

@@ -1465,7 +1465,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   Invoke-MauiRegression '--maui-button-result-runtime-only' 'AST_MAUI_BUTTON_RESULT_PARITY_OK' 'MAUI button result mapping'
   Invoke-MauiRegression '--maui-access-key-runtime-only' 'AST_MAUI_ACCESS_KEY_DISPATCH_RUNTIME_OK' 'MAUI native button AccessKey dispatch and enabled state'
   Invoke-MauiRegression '--maui-color-palette-runtime-only' 'AST_MAUI_COLOR_PALETTE_RUNTIME_OK' 'MAUI color palette mapping'
-  Invoke-MauiRegression '--maui-listview-rightclick-runtime-only' 'AST_MAUI_LISTVIEW_ROW_RIGHTCLICK_RUNTIME_OK' 'MAUI ListView pointer selection dispatch'
+  Invoke-MauiRegression '--maui-listview-rightclick-runtime-only' 'AST_MAUI_LISTVIEW_ROW_RIGHTCLICK_RUNTIME_OK' 'MAUI ListView pointer selection, sorting, and filtering' @('AST_MAUI_LISTVIEW_SORT_FILTER_SELECTION_RUNTIME_OK')
   Invoke-MauiRegression '--maui-file-accept-runtime-only' 'AST_MAUI_FILE_ACCEPT_FILTER_RUNTIME_OK' 'MAUI FileField accept filters'
   Invoke-MauiRegression '--maui-choice-state-runtime-only' 'AST_MAUI_CHOICE_STATE_RUNTIME_OK' 'MAUI choice state submission' @('AST_MAUI_CHOICE_OPTIONS_REFRESH_RUNTIME_OK')
   Invoke-MauiRegression '--ui-regex-submit-runtime-only' 'AST_UI_REGEX_SUBMIT_RUNTIME_OK' 'MAUI-backed UIForm regex reject and accept submit cycle'
