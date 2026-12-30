@@ -266,6 +266,8 @@ static void VerifyReactiveEnabled(AutomationElement window, StringBuilder output
 {
     var target = ById(window, "target");
     var nestedTarget = ById(window, "nestedTarget");
+    var wideField = ById(window, "wideField");
+    var lowerField = ById(window, "lowerField");
     var toggle = ById(window, "toggle");
     var nestedButton = ById(window, "nestedButton");
     var readOnly = ById(window, "readOnlyTarget");
@@ -284,6 +286,12 @@ static void VerifyReactiveEnabled(AutomationElement window, StringBuilder output
     if (!readOnlyEditRejected || readOnlyValue.Current.Value != "locked value")
         throw new InvalidOperationException("Windows UI Automation changed the MAUI read-only field value.");
     Console.WriteLine("AST_MAUI_NATIVE_READONLY_FIELD_OK");
+    var wideBounds = wideField.Current.BoundingRectangle;
+    var lowerBounds = lowerField.Current.BoundingRectangle;
+    if (wideBounds.IsEmpty || lowerBounds.IsEmpty || wideBounds.Width <= lowerBounds.Width || wideBounds.Top >= lowerBounds.Top)
+        throw new InvalidOperationException($"MAUI native grid spans/order did not match the two-column row layout: wide={wideBounds}; lower={lowerBounds}.");
+    Console.WriteLine($"MAUI_GRID_BOUNDS|wide={wideBounds}|lower={lowerBounds}");
+    Console.WriteLine("AST_MAUI_NATIVE_GRID_SPAN_ORDER_OK");
     if (!target.Current.IsEnabled) throw new InvalidOperationException("Reactive enabled fixture target was not initially enabled.");
     Click(toggle);
     WaitForOutputContaining(output, "MAUI_REACTIVE_ENABLED=False", "reactive target disable callback");

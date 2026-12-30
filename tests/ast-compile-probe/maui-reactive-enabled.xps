@@ -6,13 +6,17 @@ Dim hiddenField As UIHidden
 Dim container As UIGrid
 Dim nestedTarget As UIText
 Dim nestedButton As UIButton
+Dim wideField As UIText
+Dim lowerField As UIText
 
 Sub Main()
     Dim form As New UIForm("MAUI reactive enabled state")
     Dim toggle As New UIButton("toggle")
-    Set container = New UIGrid("container")
+    Set container = form.AddGrid("container", 2)
     Set nestedTarget = New UIText("nestedTarget")
     Set nestedButton = New UIButton("nestedButton")
+    Set wideField = New UIText("wideField")
+    Set lowerField = New UIText("lowerField")
     Set target = New UIText("target")
     Set readOnlyTarget = New UIText("readOnlyTarget")
     Set hiddenField = New UIHidden("hiddenField")
@@ -22,12 +26,20 @@ Sub Main()
     readOnlyTarget.Label = "Read-only target"
     nestedTarget.Label = "Nested target"
     nestedButton.Label = "Nested button"
+    wideField.Label = "Wide grid field"
+    lowerField.Label = "Lower grid field"
     toggle.Label = "Toggle target enabled"
     toggle.OnClick = ToggleEnabled
     Call form.Add(toggle)
-    Call form.Add(container)
     Call container.Add(nestedTarget)
     Call container.Add(nestedButton)
+    Call container.Add(wideField)
+    Call container.Add(lowerField)
+    wideField.Position.Row = 1
+    wideField.Position.Column = 1
+    wideField.Position.ColumnSpan = 2
+    lowerField.Position.Row = 2
+    lowerField.Position.Column = 1
     Call form.Add(target)
     Call form.Add(readOnlyTarget)
     Call form.Add(hiddenField)
