@@ -3812,8 +3812,13 @@ public static class XpsMauiFormHost
         public WeekFieldView(FormField field)
         {
             Spacing = 8;
+            var accessibleName = field.AccessibleName.Length > 0 ? field.AccessibleName : field.Label;
             _year.Placeholder = "Year";
+            _year.AutomationId = field.Name + "__year";
+            AutomationProperties.SetName(_year, accessibleName.Length > 0 ? accessibleName + " year" : "Year");
             _week.Placeholder = "Week";
+            _week.AutomationId = field.Name + "__week";
+            AutomationProperties.SetName(_week, accessibleName.Length > 0 ? accessibleName + " week" : "Week");
             _enabled = field.Enabled;
             _readOnly = field.ReadOnly;
             Children.Add(_year);
