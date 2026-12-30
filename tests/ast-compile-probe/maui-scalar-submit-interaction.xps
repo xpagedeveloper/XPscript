@@ -3,6 +3,8 @@ Sub Main()
     Dim accepted As New UICheckBox("accepted")
     Dim notifications As New UISwitch("notifications")
     Dim rating As New UIRange("rating")
+    Dim quantity As New UINumber("quantity")
+    Dim amount As New UIDecimal("amount")
     accepted.Label = "Accepted"
     notifications.Label = "Notifications"
     rating.Label = "Rating"
@@ -13,10 +15,14 @@ Sub Main()
     Call form.Add(accepted)
     Call form.Add(notifications)
     Call form.Add(rating)
+    Call form.Add(quantity)
+    Call form.Add(amount)
     Dim result As String
     result = form.ShowDialog()
     Print "MAUI_SCALAR_RESULT=" & result
     Print "MAUI_SCALAR_ACCEPTED=" & CStr(form.GetFieldValueString("accepted"))
     Print "MAUI_SCALAR_NOTIFICATIONS=" & CStr(form.GetFieldValueString("notifications"))
     Print "MAUI_SCALAR_RATING=" & CStr(form.GetFieldValueString("rating"))
+    Print "MAUI_SCALAR_QUANTITY=" & CStr(form.GetFieldValueString("quantity"))
+    Print "MAUI_SCALAR_AMOUNT=" & CStr(form.GetFieldValueString("amount"))
 End Sub

@@ -397,6 +397,8 @@ static void VerifyScalarSubmit(AutomationElement window, StringBuilder output)
     if (!notifications.TryGetCurrentPattern(TogglePattern.Pattern, out var switchPattern)) throw new InvalidOperationException("MAUI Switch did not expose TogglePattern.");
     ((TogglePattern)acceptedPattern).Toggle();
     ((TogglePattern)switchPattern).Toggle();
+    SetValue(ById(window, "quantity"), "17");
+    SetValue(ById(window, "amount"), "23.75");
     var nativeSlider = rating.TryGetCurrentPattern(RangeValuePattern.Pattern, out var rangePattern)
         ? rating
         : rating.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Slider));
@@ -412,13 +414,16 @@ static void VerifyScalarSubmit(AutomationElement window, StringBuilder output)
     if (range.Current.Minimum != 0 || range.Current.Maximum != 10) throw new InvalidOperationException($"MAUI RangeField bounds changed: {range.Current.Minimum}..{range.Current.Maximum}.");
     range.SetValue(7.3);
     Click(ByName(window, "OK"));
-    var submitted = WaitForOutput(output, 0, "MAUI_SCALAR_RATING=");
+    var submitted = WaitForOutput(output, 0, "MAUI_SCALAR_AMOUNT=");
+    var amountLine = submitted.Split("MAUI_SCALAR_AMOUNT=", StringSplitOptions.None).Last().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+    if (!double.TryParse(amountLine, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out var submittedAmount) || Math.Abs(submittedAmount - 23.75) > 0.001)
+        throw new InvalidOperationException($"MAUI DecimalField did not submit the native value 23.75 in the current culture. Output: {submitted}");
     var ratingLine = submitted.Split("MAUI_SCALAR_RATING=", StringSplitOptions.None).Last().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
     if (!double.TryParse(ratingLine, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out var submittedRating) || Math.Abs(submittedRating - 7.5) > 0.001)
         throw new InvalidOperationException($"MAUI RangeField did not submit its configured 0.5 step-aligned value after native input. Output: {submitted}");
-    foreach (var expected in new[] { "MAUI_SCALAR_ACCEPTED=True", "MAUI_SCALAR_NOTIFICATIONS=True" })
+    foreach (var expected in new[] { "MAUI_SCALAR_ACCEPTED=True", "MAUI_SCALAR_NOTIFICATIONS=True", "MAUI_SCALAR_QUANTITY=17" })
         if (!submitted.Contains(expected, StringComparison.Ordinal)) throw new InvalidOperationException($"MAUI scalar submit did not preserve '{expected}'. Output: {submitted}");
-    Console.WriteLine("AST_MAUI_NATIVE_SCALAR_MULTI_CONTROL_SUBMIT_OK");
+    Console.WriteLine("AST_MAUI_NATIVE_SCALAR_NUMBER_DECIMAL_SUBMIT_OK");
 }
 
 static void SetText(AutomationElement element, string value)
