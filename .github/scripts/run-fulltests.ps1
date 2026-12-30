@@ -1525,7 +1525,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   if ($runMauiNativeUi) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'ListBox'),'listbox-keyboard') @('AST_MAUI_LISTBOX_NATIVE_KEYBOARD_SINGLE_MULTI_SUBMIT_OK') 'MAUI native keyboard ListBox and MultiListBox selection/submit'
   }
-  Invoke-MauiRegression '--maui-submit-value-runtime-only' 'AST_MAUI_SUBMIT_VALUE_TYPES_RUNTIME_OK' 'MAUI submit value serialization'
+  Invoke-MauiRegression '--maui-submit-value-runtime-only' 'AST_MAUI_SUBMIT_VALUE_TYPES_RUNTIME_OK' 'MAUI submit value serialization' @('AST_MAUI_LISTVIEW_SELECTED_ROWS_SUBMIT_JSON_OK')
   Invoke-MauiRegression '--maui-window-position-runtime-only' 'AST_MAUI_WINDOW_POSITION_WORKAREA_DPI_RUNTIME_OK' 'MAUI window working-area placement and DPI conversion'
   Invoke-MauiRegression '--maui-form-values-runtime-only' 'AST_MAUI_FORM_VALUES_JSON_RUNTIME_OK' 'MAUI form values JSON assembly'
   Invoke-MauiRegression '--maui-hints-reactive-runtime-only' 'AST_MAUI_HINTS_REACTIVE_RUNTIME_OK' 'MAUI reactive text/search placeholders and tooltips'
