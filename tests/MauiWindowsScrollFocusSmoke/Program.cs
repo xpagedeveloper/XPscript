@@ -244,11 +244,28 @@ static void VerifyWebView(AutomationElement window, StringBuilder output)
 {
     string before;
     lock (output) before = output.ToString();
-    Click(ById(window, "inspect"));
-    var observed = WaitForOutputContainingAll(output, before.Length,
-        ["MAUI_WEBVIEW_ADAPTER=WebView2 (MAUI Windows)", "MAUI_WEBVIEW_INITIAL_TITLE=First document", "MAUI_WEBVIEW_READY", "MAUI_WEBVIEW_NAVIGATED_TITLE=Second document"]);
+    var inspect = ById(window, "inspect");
+    Click(inspect);
+    var firstDocument = WaitForOutputContainingAll(output, before.Length,
+        ["MAUI_WEBVIEW_ADAPTER=WebView2 (MAUI Windows)", "MAUI_WEBVIEW_INITIAL_TITLE=First document", "MAUI_WEBVIEW_READY"]);
+    var observed = firstDocument;
+    var navigationDeadline = DateTime.UtcNow.AddSeconds(12);
+    while (DateTime.UtcNow < navigationDeadline)
+    {
+        Click(inspect);
+        var titleDeadline = DateTime.UtcNow.AddMilliseconds(250);
+        while (DateTime.UtcNow < titleDeadline)
+        {
+            lock (output) observed = output.ToString();
+            if (observed.Contains("MAUI_WEBVIEW_NAVIGATED_TITLE=Second document", StringComparison.Ordinal)) break;
+            Thread.Sleep(50);
+        }
+        if (observed.Contains("MAUI_WEBVIEW_NAVIGATED_TITLE=Second document", StringComparison.Ordinal)) break;
+    }
     if (!observed.Contains("MAUI_WEBVIEW_ADAPTER=WebView2 (MAUI Windows)", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI WebView did not report the expected WebView2 adapter: " + observed);
+    if (!observed.Contains("MAUI_WEBVIEW_NAVIGATED_TITLE=Second document", StringComparison.Ordinal))
+        throw new TimeoutException("MAUI WebView did not finish NavigateToString within 12 seconds. Output: " + observed);
     Console.WriteLine("AST_MAUI_NATIVE_WEBVIEW_HTML_SCRIPT_NAVIGATION_OK");
 }
 

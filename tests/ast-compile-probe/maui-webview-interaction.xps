@@ -1,6 +1,7 @@
 Public CurrentForm As Variant
 Public preview As UIWebView
 Public inspect As UIButton
+Public inspectCount As Integer
 
 Sub Main()
     Dim form As New UIForm("MAUI WebView check")
@@ -17,9 +18,13 @@ Sub Main()
 End Sub
 
 Sub CheckWebView(evt As UIEventObject)
-    Print "MAUI_WEBVIEW_ADAPTER=" & preview.AdapterInfo
-    Print "MAUI_WEBVIEW_INITIAL_TITLE=" & preview.InvokeScript("document.title")
-    Print "MAUI_WEBVIEW_READY"
-    Call preview.NavigateToString("<!doctype html><html><head><title>Second document</title></head><body><h1>Second</h1></body></html>")
-    Print "MAUI_WEBVIEW_NAVIGATED_TITLE=" & preview.InvokeScript("document.title")
+    inspectCount = inspectCount + 1
+    If inspectCount = 1 Then
+        Print "MAUI_WEBVIEW_ADAPTER=" & preview.AdapterInfo
+        Print "MAUI_WEBVIEW_INITIAL_TITLE=" & preview.InvokeScript("document.title")
+        Print "MAUI_WEBVIEW_READY"
+        Call preview.NavigateToString("<!doctype html><html><head><title>Second document</title></head><body><h1>Second</h1></body></html>")
+    Else
+        Print "MAUI_WEBVIEW_NAVIGATED_TITLE=" & preview.InvokeScript("document.title")
+    End If
 End Sub
