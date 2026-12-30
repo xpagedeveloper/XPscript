@@ -2245,9 +2245,9 @@ public static class XpsMauiFormHost
                     _isPlaying = false;
                     _view.Source = new HtmlWebViewSource { Html = BuildHtml() };
                     return _source;
-                case "play": Execute("document.querySelector('" + _tag + "').play();", "true"); return "true";
-                case "pause": Execute("document.querySelector('" + _tag + "').pause();", "true"); return "true";
-                case "stop": return Execute("(()=>{const m=document.querySelector('" + _tag + "');m.pause();m.currentTime=0;return 'true'})()", "true");
+                case "play": _isPlaying = true; Execute("document.querySelector('" + _tag + "').play();", "true"); return "true";
+                case "pause": _isPlaying = false; Execute("document.querySelector('" + _tag + "').pause();", "true"); return "true";
+                case "stop": _isPlaying = false; _position = 0; return Execute("(()=>{const m=document.querySelector('" + _tag + "');m.pause();m.currentTime=0;return 'true'})()", "true");
                 case "position":
                     if (argument is not null && long.TryParse(argument, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var milliseconds))
                     { _position = Math.Max(0, milliseconds); Execute("document.querySelector('" + _tag + "').currentTime=" + (_position / 1000d).ToString("R", System.Globalization.CultureInfo.InvariantCulture) + ";", "true"); }
