@@ -1836,6 +1836,31 @@ if (args.Contains("--maui-request-runtime-only"))
     return;
 }
 
+if (args.Contains("--maui-initial-focus-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI initial-focus check.");
+    var host = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string signature = "    private static bool TryApplyInitialFocus(View editor, ref int applied)";
+    var start = host.IndexOf(signature, StringComparison.Ordinal);
+    var end = start < 0 ? -1 : host.IndexOf("\n    }", start, StringComparison.Ordinal);
+    if (start < 0 || end < 0) throw new InvalidOperationException("Production MAUI initial-focus helper was not found.");
+    var helper = host[start..(end + "\n    }".Length)].Replace("private static bool TryApplyInitialFocus", "public static bool TryApplyInitialFocus", StringComparison.Ordinal);
+    var probeSource = "using System.Threading; public sealed class View { public bool IsVisible { get; set; } = true; public bool IsEnabled { get; set; } = true; public bool FocusResult { get; set; } = true; public int FocusCalls { get; private set; } public bool Focus() { FocusCalls++; return FocusResult; } } public static class Probe { " + helper + " public static bool Verify() { var view = new View(); var applied = 0; view.IsVisible = false; if (TryApplyInitialFocus(view, ref applied) || applied != 0 || view.FocusCalls != 0) return false; view.IsVisible = true; view.IsEnabled = false; if (TryApplyInitialFocus(view, ref applied) || applied != 0 || view.FocusCalls != 0) return false; view.IsEnabled = true; view.FocusResult = false; if (TryApplyInitialFocus(view, ref applied) || applied != 0 || view.FocusCalls != 1) return false; view.FocusResult = true; if (!TryApplyInitialFocus(view, ref applied) || applied != 1 || view.FocusCalls != 2) return false; if (TryApplyInitialFocus(view, ref applied) || applied != 1 || view.FocusCalls != 2) return false; return true; } }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var initialFocusReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var initialFocusCompilation = CSharpCompilation.Create("MauiInitialFocusProbe" + Guid.NewGuid().ToString("N"), [syntax], initialFocusReferences,
+        new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+    using var image = new MemoryStream();
+    var initialFocusEmit = initialFocusCompilation.Emit(image);
+    if (!initialFocusEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, initialFocusEmit.Diagnostics));
+    var succeeded = (bool)Assembly.Load(image.ToArray()).GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    if (!succeeded) throw new InvalidOperationException("MAUI InitialFocus did not retry unavailable targets and stop after focus succeeds.");
+    Console.WriteLine("AST_MAUI_INITIAL_FOCUS_RETRY_RUNTIME_OK");
+    return;
+}
+
 if (args.Contains("--maui-numeric-clamp-runtime-only"))
 {
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
