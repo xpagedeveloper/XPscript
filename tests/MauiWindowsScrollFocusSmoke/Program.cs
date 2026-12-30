@@ -6,7 +6,7 @@ using System.Text;
 using System.Windows.Automation;
 using System.Runtime.InteropServices;
 
-if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
+if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listview|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
 var suppliedPath = Path.GetFullPath(args[0]);
 var executable = Directory.Exists(suppliedPath) ? Path.Combine(suppliedPath, "Generated.exe") : suppliedPath;
 var mode = args.Length == 2 ? args[1].ToLowerInvariant() : "scroll";
@@ -21,6 +21,7 @@ executable = mode switch
     "text-inputs" when executableDirectoryName != "TextInputs" => Path.Combine(fixtureDirectory, "TextInputs", "Generated.exe"),
     "listbox" or "listbox-keyboard" when !File.Exists(executable) => Path.Combine(fixtureDirectory, "ListBox", "Generated.exe"),
     "scalar-submit" when executableDirectoryName != "ScalarSubmit" => Path.Combine(fixtureDirectory, "ScalarSubmit", "Generated.exe"),
+    "listview" when executableDirectoryName != "ListView" => Path.Combine(fixtureDirectory, "ListView", "Generated.exe"),
     _ => executable
 };
 var currentForeground = GetForegroundWindow();
@@ -44,7 +45,7 @@ try
         "checkbox" => "active", "switch" => "notifications", "slider" => "rating", "text" => "name",
         "text-inputs" => "password",
         "initial-focus" => "email",
-        "button" => "save", "button-result" => "finish", "hotkey" => "save", "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
+        "button" => "save", "button-result" => "finish", "hotkey" => "save", "listview" => "customers", "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
         "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
     var window = WaitForFormWindow(process, requiredControl, output);
@@ -64,6 +65,7 @@ try
         case "button": ClickCustomButton(process, window, output); break;
         case "button-result": ClickCustomButtonResult(window, output); break;
         case "hotkey": TriggerSaveHotKey(window, output); break;
+        case "listview": VerifyListView(window, output); break;
         case "listbox-keyboard": ChangeListBox(process, window, output); break;
         case "webview": VerifyWebView(window, output); break;
         case "validation": VerifyValidation(window, output); break;
@@ -1083,6 +1085,42 @@ static void VerifyScrollBounds(AutomationElement window)
         throw new InvalidOperationException($"MAUI native ScrollView field layout did not match the configured 120-DIP viewport plus field label: field={viewportBounds}; label={labelBounds}; child={childBounds}.");
     Console.WriteLine($"MAUI_SCROLL_FIELD_LAYOUT|field={viewportBounds}|label={labelBounds}|child={childBounds}");
     Console.WriteLine("AST_MAUI_NATIVE_SCROLL_FIELD_LAYOUT_OK");
+}
+
+static void VerifyListView(AutomationElement window, StringBuilder output)
+{
+    var list = ById(window, "customers");
+    var nodes = list.FindAll(TreeScope.Element | TreeScope.Descendants, Condition.TrueCondition)
+        .Cast<AutomationElement>()
+        .Select(element =>
+        {
+            var current = element.Current;
+            var rowPatterns = new[] { InvokePattern.Pattern, SelectionItemPattern.Pattern, SelectionPattern.Pattern, ScrollItemPattern.Pattern, ValuePattern.Pattern };
+            var patterns = string.Join(",", rowPatterns.Where(pattern => element.TryGetCurrentPattern(pattern, out _)).Select(pattern => pattern.ProgrammaticName));
+            return (Element: element, Text: $"id='{current.AutomationId}',name='{current.Name}',type='{current.ControlType.ProgrammaticName}',bounds={current.BoundingRectangle},offscreen={current.IsOffscreen},patterns=[{patterns}]");
+        }).ToArray();
+    foreach (var node in nodes) Console.WriteLine("MAUI_LISTVIEW_NODE|" + node.Text);
+    var rows = nodes.Where(node => node.Element.Current.ControlType == ControlType.ListItem &&
+        (node.Element.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Kalle")) is not null ||
+         node.Element.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Anna")) is not null)).ToArray();
+    if (rows.Length != 2) throw new InvalidOperationException("MAUI UIListView did not expose both native data rows through UI Automation: " + string.Join(" | ", nodes.Select(node => node.Text)));
+    var kalle = rows.Single(node => node.Element.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Kalle")) is not null).Element;
+    var anna = rows.Single(node => node.Element.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Anna")) is not null).Element;
+    if (!kalle.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var kallePattern) || !anna.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var annaPattern))
+        throw new InvalidOperationException("MAUI UIListView data rows did not expose SelectionItemPattern.");
+    ((SelectionItemPattern)kallePattern).Select();
+    ((SelectionItemPattern)annaPattern).AddToSelection();
+    if (!((SelectionItemPattern)kallePattern).Current.IsSelected || !((SelectionItemPattern)annaPattern).Current.IsSelected)
+        throw new InvalidOperationException("MAUI UIListView did not retain both requested native row selections.");
+    ClickAtCenter(kalle);
+    var click = WaitForOutput(output, 0, "MAUI_LIST_CLICK=onclick:");
+    if (!click.Contains("Kalle", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI UIListView row click did not pass the clicked row payload: " + click);
+    Click(ByName(window, "OK"));
+    var submitted = WaitForOutputContainingAll(output, 0, ["MAUI_LIST_RESULT=OK", "MAUI_LIST_SELECTED="]);
+    if (!submitted.Contains("Kalle", StringComparison.Ordinal) || !submitted.Contains("Anna", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI UIListView form submission did not include both selected rows: " + submitted);
+    Console.WriteLine("AST_MAUI_NATIVE_LISTVIEW_MULTISELECT_CLICK_SUBMIT_OK");
 }
 
 [StructLayout(LayoutKind.Sequential)]

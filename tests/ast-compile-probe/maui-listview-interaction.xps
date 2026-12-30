@@ -1,0 +1,32 @@
+Sub Main()
+    Dim form As New UIForm("List view")
+    Dim list As New UIListView("customers")
+    Dim rows As New XPJsonArray
+    Dim first As New XPJsonObject
+    Dim second As New XPJsonObject
+    Call first.Set("id", "1001")
+    Call first.Set("name", "Kalle")
+    Call first.Set("city", "Stockholm")
+    Call second.Set("id", "1002")
+    Call second.Set("name", "Anna")
+    Call second.Set("city", "Gothenburg")
+    Call rows.Add(first)
+    Call rows.Add(second)
+    list.Label = "Customer list"
+    list.BindData(rows)
+    list.MultiSelect = True
+    Call list.SetSortable(True)
+    Call list.SetFilterEnabled(True)
+    Call list.AddColumn("name", "Name")
+    Call list.AddColumn("city", "City")
+    list.OnClick = CustomerClicked
+    Call form.Add(list)
+    Dim result As String
+    result = form.ShowDialog()
+    Print "MAUI_LIST_RESULT=" & result
+    Print "MAUI_LIST_SELECTED=" & form.GetFieldValue("customers").Stringify()
+End Sub
+
+Sub CustomerClicked(evt As UIEventObject)
+    Print "MAUI_LIST_CLICK=" & evt.EventType & ":" & evt.EventValue.Stringify()
+End Sub
