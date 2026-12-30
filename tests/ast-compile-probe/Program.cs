@@ -59,7 +59,9 @@ if (args.Contains("--maui-windows-source-only"))
             throw new InvalidOperationException("MAUI UIDocumentViewer does not resolve local document paths with traversal and reparse-point guards.");
         if (!adapterSource.Contains("form.AnnounceValidationErrors, form.InitialFocus)", StringComparison.Ordinal) ||
             !hostSource.Contains("window.Activated += (_, _) =>", StringComparison.Ordinal) ||
-            !hostSource.Contains("initialEditor.Focus();", StringComparison.Ordinal) ||
+            !hostSource.Contains("TryApplyInitialFocus(initialEditor, ref initialFocusApplied)", StringComparison.Ordinal) ||
+            !hostSource.Contains("if (Volatile.Read(ref applied) != 0 || !editor.IsVisible || !editor.IsEnabled || !editor.Focus()) return false;", StringComparison.Ordinal) ||
+            !hostSource.Contains("return Interlocked.Exchange(ref applied, 1) == 0;", StringComparison.Ordinal) ||
             !hostSource.Contains("request.FocusFirstError && request.InitialFocus.Length == 0", StringComparison.Ordinal))
             throw new InvalidOperationException("MAUI UIForm InitialFocus is not forwarded/applied with Desktop-compatible precedence over invalid-field focus.");
         if (!adapterSource.Contains("field.AccessibleDescription, field.AccessibleHelpText, field.AccessibilityHidden, field.Focusable, field.IsTabStop, field.TabIndex, field.AccessKey,", StringComparison.Ordinal) ||
@@ -1792,7 +1794,10 @@ if (args.Contains("--maui-request-runtime-only"))
     var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
     while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
     var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI request runtime check.");
-        var fixture = Path.Combine(probeRoot!.FullName, "ui-grid-enabled-state.xps");
+    var initialFocusFixture = File.ReadAllText(Path.Combine(probeRoot!.FullName, "maui-initial-focus-interaction.xps"));
+    if (!initialFocusFixture.Contains("form.InitialFocus = \"email\"", StringComparison.Ordinal) || !initialFocusFixture.Contains("Call form.Show(False)", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI native InitialFocus fixture must configure email and show the form.");
+    var fixture = Path.Combine(probeRoot!.FullName, "ui-grid-enabled-state.xps");
     var output = Path.Combine(Path.GetTempPath(), "xps-maui-request-runtime-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(output);
     try
@@ -1825,6 +1830,7 @@ if (args.Contains("--maui-request-runtime-only"))
         Console.WriteLine("AST_MAUI_DEFAULT_GRID_COLUMNS_RUNTIME_OK");
         Console.WriteLine("AST_MAUI_TAB_REQUEST_RUNTIME_OK");
         Console.WriteLine("AST_MAUI_PASSWORD_REQUEST_REDACTION_AND_SUBMIT_OK");
+        Console.WriteLine("AST_MAUI_INITIAL_FOCUS_NATIVE_FIXTURE_CONTRACT_OK");
     }
     finally { try { Directory.Delete(output, true); } catch { } }
     return;

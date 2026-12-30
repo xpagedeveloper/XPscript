@@ -309,12 +309,7 @@ public static class XpsMauiFormHost
         window.Activated += (_, _) =>
         {
             if (request.InitialFocus.Length == 0 || Volatile.Read(ref initialFocusApplied) != 0 || !Editors.TryGetValue(request.InstanceId, out var editors) || !editors.TryGetValue(request.InitialFocus, out var initialEditor)) return;
-            window.Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(75), () =>
-            {
-                if (Interlocked.Exchange(ref initialFocusApplied, 1) != 0) return;
-                if (!initialEditor.IsVisible || !initialEditor.IsEnabled) return;
-                initialEditor.Focus();
-            });
+            window.Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(75), () => TryApplyInitialFocus(initialEditor, ref initialFocusApplied));
         };
         var width = request.Width > 0 ? request.Width : 640;
         var height = request.Height > 0 ? request.Height : 480;
@@ -326,6 +321,12 @@ public static class XpsMauiFormHost
             window.MinimumHeight = window.MaximumHeight = height;
         }
         return window;
+    }
+
+    private static bool TryApplyInitialFocus(View editor, ref int applied)
+    {
+        if (Volatile.Read(ref applied) != 0 || !editor.IsVisible || !editor.IsEnabled || !editor.Focus()) return false;
+        return Interlocked.Exchange(ref applied, 1) == 0;
     }
 
     private static void ApplyWindowPosition(Microsoft.Maui.Controls.Window window, FormRequest request)

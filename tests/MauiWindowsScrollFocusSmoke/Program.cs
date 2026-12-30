@@ -6,7 +6,7 @@ using System.Text;
 using System.Windows.Automation;
 using System.Runtime.InteropServices;
 
-if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listbox|listbox-keyboard|validation|carousel|image|scalar-submit|containers|tabs|scroll]");
+if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listbox|listbox-keyboard|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|scroll]");
 var suppliedPath = Path.GetFullPath(args[0]);
 var executable = Directory.Exists(suppliedPath) ? Path.Combine(suppliedPath, "Generated.exe") : suppliedPath;
 var mode = args.Length == 2 ? args[1].ToLowerInvariant() : "scroll";
@@ -42,6 +42,7 @@ try
         "date" => "meeting", "time" => "start", "datetime" => "startsAt", "month" => "billingMonth",
         "checkbox" => "active", "switch" => "notifications", "slider" => "rating", "text" => "name",
         "text-inputs" => "password",
+        "initial-focus" => "email",
         "button" => "save", "button-result" => "finish", "hotkey" => "save", "listbox" => "region", "listbox-keyboard" => "region__option_1", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
     "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "color" => "color-choose-color", "image" => "logo", _ => null
     };
@@ -69,6 +70,7 @@ try
         case "scalar-submit": VerifyScalarSubmit(window, output); break;
         case "containers": VerifyContainers(window); break;
         case "tabs": VerifyTabs(window, output); break;
+        case "initial-focus": VerifyInitialFocus(window); break;
         case "scroll": VerifyScroll(window); break;
         default: throw new ArgumentException($"Unknown MAUI UI Automation mode: {mode}");
     }
@@ -224,6 +226,15 @@ static AutomationElement ById(AutomationElement window, string id) =>
 static AutomationElement ByName(AutomationElement window, string name) =>
     window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name))
     ?? throw new InvalidOperationException($"MAUI automation element '{name}' was not found.");
+
+static void VerifyInitialFocus(AutomationElement window)
+{
+    var email = ById(window, "email");
+    var code = ById(window, "code");
+    if (!email.Current.HasKeyboardFocus || code.Current.HasKeyboardFocus)
+        throw new InvalidOperationException($"MAUI UIForm.InitialFocus did not focus email on first activation. emailFocused={email.Current.HasKeyboardFocus}; codeFocused={code.Current.HasKeyboardFocus}; foreground=0x{GetForegroundWindow():X}.");
+    Console.WriteLine("AST_MAUI_NATIVE_INITIAL_FOCUS_OK|email");
+}
 
 static void VerifyValidation(AutomationElement window, StringBuilder output)
 {

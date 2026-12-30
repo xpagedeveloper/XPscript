@@ -1,0 +1,11 @@
+Sub Main()
+    Dim form As New UIForm("MAUI initial focus")
+    Dim code As New UIText("code")
+    Dim email As New UIText("email")
+    form.InitialFocus = "email"
+    code.Label = "Code"
+    email.Label = "Email"
+    Call form.Add(code)
+    Call form.Add(email)
+    Call form.Show(False)
+End Sub

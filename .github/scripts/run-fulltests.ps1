@@ -1445,7 +1445,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   Invoke-MauiRegression '--maui-time-serialization-runtime-only' 'AST_MAUI_TIME_SERIALIZATION_RUNTIME_OK' 'MAUI time serialization'
   Invoke-MauiRegression '--maui-event-value-serialization-runtime-only' 'AST_MAUI_EVENT_VALUE_SERIALIZATION_RUNTIME_OK' 'MAUI event payload serialization'
   Invoke-MauiRegression '--maui-key-event-payload-runtime-only' 'AST_MAUI_KEY_EVENT_PAYLOAD_RUNTIME_OK' 'MAUI key event payload and modifier flags'
-  Invoke-MauiRegression '--maui-request-runtime-only' 'AST_MAUI_PASSWORD_REQUEST_REDACTION_AND_SUBMIT_OK' 'MAUI request/value/redaction contracts' @('AST_MAUI_TAB_REQUEST_RUNTIME_OK')
+  Invoke-MauiRegression '--maui-request-runtime-only' 'AST_MAUI_PASSWORD_REQUEST_REDACTION_AND_SUBMIT_OK' 'MAUI request/value/redaction contracts' @('AST_MAUI_TAB_REQUEST_RUNTIME_OK','AST_MAUI_INITIAL_FOCUS_NATIVE_FIXTURE_CONTRACT_OK')
   Invoke-MauiRegression '--maui-numeric-clamp-runtime-only' 'AST_MAUI_NUMERIC_CLAMP_RUNTIME_OK' 'MAUI numeric field bounds'
   Invoke-MauiRegression '--maui-single-choice-runtime-only' 'AST_MAUI_SINGLE_CHOICE_VALUE_CHANGE_RUNTIME_OK' 'MAUI Select value/change behavior'
   Invoke-MauiRegression '--maui-radio-group-runtime-only' 'AST_MAUI_RADIO_GROUP_SINGLE_CHANGE_RUNTIME_OK' 'MAUI RadioGroup and CheckBoxGroup selection behavior'
@@ -1515,6 +1515,12 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   if ($mauiTabsCompile.ExitCode -ne 0 -or $mauiTabsCompile.TimedOut -or $mauiTabsCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiTabsCompile.Output -notmatch [regex]::Escape((Join-Path $mauiTabsOutput 'Generated.exe'))) { throw "MAUI tabs fixture compilation failed (tests/ast-compile-probe/maui-tabs-interaction.xps).`n$($mauiTabsCompile.Output)" }
   if ($runMauiNativeUi) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiTabsOutput 'Generated.exe'),'tabs') @('AST_MAUI_NATIVE_TABS_SWITCH_AND_SUBMIT_OK') 'MAUI native tabs switch and values submit'
+  }
+  $mauiInitialFocusOutput = Join-Path $mauiFixtureOutput 'InitialFocus'
+  $mauiInitialFocusCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-initial-focus-interaction.xps','--platform','maui-windows','-o',$mauiInitialFocusOutput,'--debug','--runtime','false') 300000 'MAUI InitialFocus native fixture compile'
+  if ($mauiInitialFocusCompile.ExitCode -ne 0 -or $mauiInitialFocusCompile.TimedOut -or $mauiInitialFocusCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiInitialFocusCompile.Output -notmatch [regex]::Escape((Join-Path $mauiInitialFocusOutput 'Generated.exe'))) { throw "MAUI InitialFocus fixture compilation failed (tests/ast-compile-probe/maui-initial-focus-interaction.xps).`n$($mauiInitialFocusCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiInitialFocusOutput 'Generated.exe'),'initial-focus') @('AST_MAUI_NATIVE_INITIAL_FOCUS_OK|email') 'MAUI native UIForm InitialFocus on first activation'
   }
   if ($runMauiNativeUi) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'TextInputs'),'text-inputs') @('AST_MAUI_NATIVE_PASSWORD_TEXTAREA_SUBMIT_OK') 'MAUI native password masking and multiline TextArea submit'
