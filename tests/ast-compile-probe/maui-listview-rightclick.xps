@@ -1,0 +1,20 @@
+Sub Main()
+    Dim form As New UIForm("List view right click")
+    Dim list As New UIListView("customers")
+    Dim rows As New XPJsonArray
+    Dim first As New XPJsonObject
+    Call first.Set("name", "Kalle")
+    Call first.Set("city", "Stockholm")
+    Call rows.Add(first)
+    list.Label = "Customer list"
+    list.BindData(rows)
+    list.OnRightClick = CustomerRightClicked
+    Call list.AddColumn("name", "Name")
+    Call list.AddColumn("city", "City")
+    Call form.Add(list)
+    Call form.ShowDialog()
+End Sub
+
+Sub CustomerRightClicked(evt As UIEventObject)
+    Print "MAUI_LIST_RIGHTCLICK=" & evt.EventType & ":" & evt.EventValue.Stringify()
+End Sub

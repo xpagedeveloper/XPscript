@@ -6,7 +6,7 @@ using System.Text;
 using System.Windows.Automation;
 using System.Runtime.InteropServices;
 
-if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listview|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
+if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listview|listview-rightclick|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
 var suppliedPath = Path.GetFullPath(args[0]);
 var executable = Directory.Exists(suppliedPath) ? Path.Combine(suppliedPath, "Generated.exe") : suppliedPath;
 var mode = args.Length == 2 ? args[1].ToLowerInvariant() : "scroll";
@@ -22,6 +22,7 @@ executable = mode switch
     "listbox" or "listbox-keyboard" when !File.Exists(executable) => Path.Combine(fixtureDirectory, "ListBox", "Generated.exe"),
     "scalar-submit" when executableDirectoryName != "ScalarSubmit" => Path.Combine(fixtureDirectory, "ScalarSubmit", "Generated.exe"),
     "listview" when executableDirectoryName != "ListView" => Path.Combine(fixtureDirectory, "ListView", "Generated.exe"),
+    "listview-rightclick" when executableDirectoryName != "ListViewRightClick" => Path.Combine(fixtureDirectory, "ListViewRightClick", "Generated.exe"),
     "listview-sort-filter" when executableDirectoryName != "ListViewSortFilter" => Path.Combine(fixtureDirectory, "ListViewSortFilter", "Generated.exe"),
     "listview-doubleclick" when executableDirectoryName != "ListViewDoubleClick" => Path.Combine(fixtureDirectory, "ListViewDoubleClick", "Generated.exe"),
     _ => executable
@@ -47,7 +48,7 @@ try
         "checkbox" => "active", "switch" => "notifications", "slider" => "rating", "text" => "name",
         "text-inputs" => "password",
         "initial-focus" => "email",
-        "button" => "save", "button-result" => "finish", "hotkey" => "save", "listview" or "listview-doubleclick" or "listview-sort-filter" => "customers", "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
+        "button" => "save", "button-result" => "finish", "hotkey" => "save", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
         "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
     var window = WaitForFormWindow(process, requiredControl, output);
@@ -70,6 +71,7 @@ try
         case "listview": VerifyListView(window, output); break;
         case "listview-doubleclick": VerifyListViewDoubleClick(window, output); break;
         case "listview-sort-filter": VerifyListViewSortFilter(window); break;
+        case "listview-rightclick": VerifyListViewRightClick(window, output); break;
         case "listbox-keyboard": ChangeListBox(process, window, output); break;
         case "webview": VerifyWebView(window, output); break;
         case "validation": VerifyValidation(window, output); break;
@@ -1139,6 +1141,39 @@ static void VerifyListViewDoubleClick(AutomationElement window, StringBuilder ou
     if (!doubleClick.Contains("Anna", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI UIListView double-click did not pass the clicked row payload: " + doubleClick);
     Console.WriteLine("AST_MAUI_NATIVE_LISTVIEW_DOUBLECLICK_ROW_JSON_OK");
+}
+
+static void VerifyListViewRightClick(AutomationElement window, StringBuilder output)
+{
+    var list = ById(window, "customers");
+    var row = list.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem))
+        .Cast<AutomationElement>()
+        .Single(element => element.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Kalle")) is not null);
+    RightClickAtCenter(row);
+    Thread.Sleep(250);
+    var rightClick = WaitForOutput(output, 0, "MAUI_LIST_RIGHTCLICK=onrightclick:");
+    if (!rightClick.Contains("Kalle", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI UIListView right-click did not pass the clicked row payload: " + rightClick);
+    Console.WriteLine("AST_MAUI_NATIVE_LISTVIEW_RIGHTCLICK_ROW_JSON_OK");
+}
+
+static void RightClickAtCenter(AutomationElement element)
+{
+    var bounds = element.Current.BoundingRectangle;
+    var x = checked((int)Math.Round(bounds.Left + bounds.Width / 2));
+    var y = checked((int)Math.Round(bounds.Top + bounds.Height / 2));
+    if (!SetCursorPos(x, y))
+        throw new InvalidOperationException($"Could not move the pointer to MAUI UIListView row at ({x},{y}). Win32Error={Marshal.GetLastWin32Error()}.");
+    const uint rightDown = 0x0008;
+    const uint rightUp = 0x0010;
+    var inputs = new[]
+    {
+        new NativeInput { Type = 0, Data = new NativeInputUnion { Mouse = new NativeMouseInput { Flags = rightDown } } },
+        new NativeInput { Type = 0, Data = new NativeInputUnion { Mouse = new NativeMouseInput { Flags = rightUp } } }
+    };
+    var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeInput>());
+    if (sent != inputs.Length)
+        throw new InvalidOperationException($"Windows SendInput accepted {sent} of {inputs.Length} right-click events for MAUI UIListView row. Win32Error={Marshal.GetLastWin32Error()}.");
 }
 
 static void VerifyListViewSortFilter(AutomationElement window)
