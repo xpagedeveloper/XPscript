@@ -265,7 +265,19 @@ static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
 static void VerifyReactiveEnabled(AutomationElement window, StringBuilder output)
 {
     var target = ById(window, "target");
+    var readOnly = ById(window, "readOnlyTarget");
     var toggle = ById(window, "toggle");
+    if (!readOnly.TryGetCurrentPattern(ValuePattern.Pattern, out var readOnlyValueObject))
+        throw new InvalidOperationException("MAUI read-only field did not expose ValuePattern.");
+    var readOnlyValue = (ValuePattern)readOnlyValueObject;
+    if (!readOnlyValue.Current.IsReadOnly || readOnlyValue.Current.Value != "locked value")
+        throw new InvalidOperationException("MAUI read-only field did not expose a protected initial value and IsReadOnly state.");
+    var readOnlyEditRejected = false;
+    try { readOnlyValue.SetValue("changed value"); }
+    catch (InvalidOperationException) { readOnlyEditRejected = true; }
+    if (!readOnlyEditRejected || readOnlyValue.Current.Value != "locked value")
+        throw new InvalidOperationException("Windows UI Automation changed the MAUI read-only field value.");
+    Console.WriteLine("AST_MAUI_NATIVE_READONLY_FIELD_OK");
     if (!target.Current.IsEnabled) throw new InvalidOperationException("Reactive enabled fixture target was not initially enabled.");
     Click(toggle);
     WaitForOutputContaining(output, "MAUI_REACTIVE_ENABLED=False", "reactive target disable callback");

@@ -1,4 +1,5 @@
 Dim target As UIText
+Dim readOnlyTarget As UIText
 Dim isEnabled As Boolean
 Dim isVisible As Boolean
 
@@ -6,13 +7,18 @@ Sub Main()
     Dim form As New UIForm("MAUI reactive enabled state")
     Dim toggle As New UIButton("toggle")
     Set target = New UIText("target")
+    Set readOnlyTarget = New UIText("readOnlyTarget")
     isEnabled = True
     isVisible = True
     target.Label = "Reactive target"
+    readOnlyTarget.Label = "Read-only target"
     toggle.Label = "Toggle target enabled"
     toggle.OnClick = ToggleEnabled
     Call form.Add(target)
+    Call form.Add(readOnlyTarget)
     Call form.Add(toggle)
+    readOnlyTarget.SelectedValue = "locked value"
+    readOnlyTarget.ReadOnly = True
     Call form.Show(False)
 End Sub
 
