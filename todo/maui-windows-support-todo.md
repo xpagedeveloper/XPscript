@@ -98,6 +98,7 @@ The explicit headless selector `./.github/scripts/run-fulltests.ps1 -Suite platf
 - The local `platform-maui-headless` FullTest passed after the native DateTime/Time picker test additions. This gate explicitly reports `native UI not verified`; native evidence is tracked separately.
 - WeekField native check attempt on the unlocked desktop: the app window appeared, but its UIA tree exposed only the custom content bridge and no WeekField/editor descendants. Marked native Week interaction **unsolved** and removed the unproductive fixture/harness experiment. Existing ISO week production runtime probe remains passing.
 - Focused WebView rerun compiled successfully, rendered its app window, then failed at UIA lookup for `inspect` (`MAUI automation element 'inspect' was not found`). The existing WebView interaction remains **unsolved**; the harness closed the fixture app.
+- Focused destination smoke on 2026-12-30 compiled `samples/maui-windows-uiform-text.xps` for both `maui-windows` and the default desktop destination. The non-MAUI generated output did not contain `XpsMauiFormHost` (`MAUI_DESTINATION_ISOLATION_FOCUSED_OK`). This supplements the permanent source/destination probes; no native UI claim follows from it.
 
 ### Native verification queue (priority order)
 
