@@ -1,0 +1,13 @@
+Sub Main()
+    Dim form As New UIForm("Progress activity")
+    Dim progress As New UIProgressBar("progress")
+    Dim waiting As New UIActivityIndicator("waiting")
+    progress.Label = "Upload progress"
+    progress.Value = 0.6
+    waiting.Label = "Working"
+    waiting.IsRunning = True
+    Call form.Add(progress)
+    Call form.Add(waiting)
+    Dim result As String
+    result = form.ShowDialog()
+End Sub

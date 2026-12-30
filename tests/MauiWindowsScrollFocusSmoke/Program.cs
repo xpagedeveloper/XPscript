@@ -6,7 +6,7 @@ using System.Text;
 using System.Windows.Automation;
 using System.Runtime.InteropServices;
 
-if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|scroll]");
+if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll]");
 var suppliedPath = Path.GetFullPath(args[0]);
 var executable = Directory.Exists(suppliedPath) ? Path.Combine(suppliedPath, "Generated.exe") : suppliedPath;
 var mode = args.Length == 2 ? args[1].ToLowerInvariant() : "scroll";
@@ -45,7 +45,7 @@ try
         "text-inputs" => "password",
         "initial-focus" => "email",
         "button" => "save", "button-result" => "finish", "hotkey" => "save", "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
-    "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "color" => "color-choose-color", "image" => "logo", _ => null
+        "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
     var window = WaitForFormWindow(process, requiredControl, output);
     switch (mode)
@@ -73,10 +73,12 @@ try
         case "containers": VerifyContainers(window); break;
         case "tabs": VerifyTabs(window, output); break;
         case "initial-focus": VerifyInitialFocus(window); break;
+        case "progress": VerifyProgressAndActivity(window); break;
         case "scroll": VerifyScroll(window); break;
         default: throw new ArgumentException($"Unknown MAUI UI Automation mode: {mode}");
     }
 }
+
 finally
 {
     if (!process.HasExited)
@@ -85,6 +87,24 @@ finally
         if (!process.WaitForExit(3000)) process.Kill(true);
         process.WaitForExit(3000);
     }
+}
+
+static void VerifyProgressAndActivity(AutomationElement window)
+{
+    var progress = ById(window, "progress");
+    var waiting = ById(window, "waiting");
+    if (progress.Current.IsOffscreen || progress.Current.BoundingRectangle.IsEmpty)
+        throw new InvalidOperationException($"MAUI ProgressBar has no visible native bounds: offscreen={progress.Current.IsOffscreen}, bounds={progress.Current.BoundingRectangle}.");
+    if (waiting.Current.IsOffscreen || waiting.Current.BoundingRectangle.IsEmpty)
+        throw new InvalidOperationException($"MAUI ActivityIndicator has no visible native bounds: offscreen={waiting.Current.IsOffscreen}, bounds={waiting.Current.BoundingRectangle}.");
+
+    var progressValue = progress.TryGetCurrentPattern(RangeValuePattern.Pattern, out var rangeObject)
+        ? ((RangeValuePattern)rangeObject).Current.Value
+        : (double?)null;
+    if (progressValue is not null && Math.Abs(progressValue.Value - 0.6) > 0.01)
+        throw new InvalidOperationException($"MAUI ProgressBar exposed native value {progressValue.Value}, expected 0.6.");
+
+    Console.WriteLine($"AST_MAUI_NATIVE_PROGRESS_ACTIVITY_VISIBLE_OK|progressValue={(progressValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "uia-unavailable")}");
 }
 
 static AutomationElement WaitForFormWindow(Process process, string? requiredControl, StringBuilder output)
