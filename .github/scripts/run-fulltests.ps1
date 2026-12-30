@@ -1428,7 +1428,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   Invoke-MauiRegression '--maui-windows-source-only' 'AST_MAUI_WEEKFIELD_ISO_RUNTIME_OK' 'MAUI WeekField ISO parsing, child accessibility IDs/names, state, and change callback'
   Invoke-MauiRegression '--maui-media-source-runtime-only' 'AST_MAUI_MEDIA_SOURCE_RUNTIME_OK' 'MAUI Audio/Video source validation and path safety'
   Invoke-MauiRegression '--maui-image-source-runtime-only' 'AST_MAUI_IMAGE_SOURCE_SIZE_PATH_POLICY_RUNTIME_OK' 'MAUI UIImage byte source, size, and path safety'
-  Invoke-MauiRegression '--maui-media-html-runtime-only' 'AST_MAUI_MEDIA_STATE_MESSAGE_RUNTIME_OK' 'MAUI Audio/Video state message handling' @('AST_MAUI_MEDIA_COMMAND_CACHE_STATE_RUNTIME_OK')
+  Invoke-MauiRegression '--maui-media-html-runtime-only' 'AST_MAUI_MEDIA_STATE_MESSAGE_RUNTIME_OK' 'MAUI Audio/Video state message, disposal, command, and HTML events' @('AST_MAUI_MEDIA_DISPOSAL_RUNTIME_OK','AST_MAUI_MEDIA_COMMAND_CACHE_STATE_RUNTIME_OK','AST_MAUI_MEDIA_HTML_EVENTS_RUNTIME_OK')
   Invoke-MauiRegression '--maui-carousel-runtime-only' 'AST_MAUI_CAROUSEL_NAVIGATION_RUNTIME_OK' 'MAUI Carousel navigation, dispatch, enabled state, and auto-advance'
   Invoke-MauiRegression '--maui-webview-path-runtime-only' 'AST_MAUI_WEBVIEW_DOCUMENT_PATH_RUNTIME_OK' 'MAUI WebView and DocumentViewer local path safety'
   Invoke-MauiRegression '--maui-webview-navigation-runtime-only' 'AST_MAUI_WEBVIEW_NAVIGATION_HTML_RUNTIME_OK' 'MAUI WebView navigation, HTML, and app-local source resolution'

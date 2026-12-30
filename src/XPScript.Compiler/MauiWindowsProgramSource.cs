@@ -2242,7 +2242,7 @@ public static class XpsMauiFormHost
         public void Dispose() => _timer?.Stop();
     }
 
-    private sealed class MauiMediaControl : ContentView
+    private sealed class MauiMediaControl : ContentView, IDisposable
     {
         private readonly WebView _view;
         private readonly FormField _field;
@@ -2251,6 +2251,10 @@ public static class XpsMauiFormHost
         private string _source;
         private bool _ready;
         private bool _messageAttached;
+        private bool _disposed;
+        private Microsoft.Web.WebView2.Core.CoreWebView2? _messageCore;
+        private Microsoft.Web.WebView2.Core.CoreWebView2? _navigationCore;
+        private EventHandler<Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs>? _messageHandler;
         private long _position;
         private long _duration;
         private bool _isPlaying;
@@ -2263,9 +2267,11 @@ public static class XpsMauiFormHost
             _source = string.IsNullOrWhiteSpace(field.MediaSource) ? string.Empty : ResolveMediaSource(field.MediaSource, field.Type);
             _view = new WebView { HeightRequest = field.Type == "Video" ? 280 : 72, HorizontalOptions = LayoutOptions.Fill, IsEnabled = field.Enabled };
             _view.Source = new HtmlWebViewSource { Html = BuildHtml() };
-            _view.HandlerChanged += (_, _) => ApplyMediaProperties();
+            _view.HandlerChanged += OnViewHandlerChanged;
             Content = _view;
         }
+
+        private void OnViewHandlerChanged(object? sender, EventArgs args) => ApplyMediaProperties();
 
         public string Command(string command, string? argument)
         {
@@ -2336,16 +2342,18 @@ public static class XpsMauiFormHost
 
         private void ApplyMediaProperties()
         {
-            if (_view.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.WebView2 nativeView) return;
+            if (_disposed || _view.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.WebView2 nativeView) return;
             void Apply()
             {
-                if (nativeView.CoreWebView2 is null) return;
+                if (_disposed || nativeView.CoreWebView2 is null) return;
                 _ready = true;
-                if (!_messageAttached)
+                if (!ReferenceEquals(_messageCore, nativeView.CoreWebView2))
                 {
-                    _messageAttached = true;
-                    nativeView.CoreWebView2.WebMessageReceived += (_, args) =>
+                    DetachMessageHandler();
+                    _messageCore = nativeView.CoreWebView2;
+                    _messageHandler = (_, args) =>
                     {
+                        if (_disposed) return;
                         try
                         {
                             using var message = JsonDocument.Parse(args.WebMessageAsJson);
@@ -2353,6 +2361,7 @@ public static class XpsMauiFormHost
                             if (!root.TryGetProperty("kind", out var kindElement) || !root.TryGetProperty("field", out var fieldElement)) return;
                             var kind = kindElement.GetString() ?? string.Empty;
                             var name = fieldElement.GetString() ?? string.Empty;
+                            if (!name.Equals(_field.Name, StringComparison.OrdinalIgnoreCase)) return;
                             var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
                             if (kind == "xps-media")
                             {
@@ -2373,10 +2382,16 @@ public static class XpsMauiFormHost
                         }
                         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException) { }
                     };
+                    _messageCore.WebMessageReceived += _messageHandler;
+                    _messageAttached = true;
                 }
                 nativeView.CoreWebView2.Settings.IsScriptEnabled = true;
-                nativeView.CoreWebView2.NavigationCompleted -= OnMediaDocumentNavigationCompleted;
-                nativeView.CoreWebView2.NavigationCompleted += OnMediaDocumentNavigationCompleted;
+                if (!ReferenceEquals(_navigationCore, nativeView.CoreWebView2))
+                {
+                    if (_navigationCore is not null) _navigationCore.NavigationCompleted -= OnMediaDocumentNavigationCompleted;
+                    _navigationCore = nativeView.CoreWebView2;
+                    _navigationCore.NavigationCompleted += OnMediaDocumentNavigationCompleted;
+                }
                 ApplyCurrentDocumentProperties(nativeView.CoreWebView2);
             }
             nativeView.CoreWebView2Initialized += (_, _) => Apply();
@@ -2391,7 +2406,28 @@ public static class XpsMauiFormHost
 
         private void ApplyCurrentDocumentProperties(Microsoft.Web.WebView2.Core.CoreWebView2 core)
         {
+            if (_disposed) return;
             _ = core.ExecuteScriptAsync("(()=>{const m=document.querySelector('" + _tag + "');if(!m)return;m.autoplay=" + _field.MediaAutoPlay.ToString().ToLowerInvariant() + ";m.loop=" + _field.MediaLoop.ToString().ToLowerInvariant() + ";m.muted=" + _field.MediaMuted.ToString().ToLowerInvariant() + "})()");
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _ready = false;
+            DetachMessageHandler();
+            if (_navigationCore is not null) _navigationCore.NavigationCompleted -= OnMediaDocumentNavigationCompleted;
+            _navigationCore = null;
+            _view.HandlerChanged -= OnViewHandlerChanged;
+        }
+
+        private void DetachMessageHandler()
+        {
+            if (_messageCore is not null && _messageHandler is not null)
+                _messageCore.WebMessageReceived -= _messageHandler;
+            _messageCore = null;
+            _messageHandler = null;
+            _messageAttached = false;
         }
 
         private string BuildHtml()
