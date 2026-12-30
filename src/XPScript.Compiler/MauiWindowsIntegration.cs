@@ -344,12 +344,12 @@ internal static class XPScriptUIMauiAdapter
             tab.SelectedBackground, tab.SelectedFontColor, tab.SelectedFont, tab.SelectedFontSize, tab.SelectedBold)).ToArray();
         return new FormRequest(form.InstanceId, form.Title, fields, buttons, grids, Math.Max(1, form.GridColumns), form.Width, form.Height, form.Resizable,
             form.Centered, form.Top, form.Left, form.Right, form.Bottom, form.ShowDefaultButtons, form.Background, tabs, form.ActiveTab, form.TabPlacement,
-            form.ShowValidationErrors, form.ValidationSummary, form.FocusFirstError, form.AnnounceValidationErrors);
+            form.ShowValidationErrors, form.ValidationSummary, form.FocusFirstError, form.AnnounceValidationErrors, form.InitialFocus);
     }
 
     private sealed record FormRequest(string InstanceId, string Title, FormField[] Fields, FormButton[] Buttons, FormGrid[] Grids,
         int GridColumns, double Width, double Height, bool Resizable, bool Centered, int Top, int Left, int Right, int Bottom, bool ShowDefaultButtons, string Background,
-        FormTab[] Tabs, string ActiveTab, string TabPlacement, bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors);
+        FormTab[] Tabs, string ActiveTab, string TabPlacement, bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors, string InitialFocus);
     private sealed record FormTab(string Name, string Label, string Background, string FontColor, string Font, double FontSize, bool Bold,
         string SelectedBackground, string SelectedFontColor, string SelectedFont, double SelectedFontSize, bool SelectedBold);
     private sealed record FormOption(string Text, string Value);

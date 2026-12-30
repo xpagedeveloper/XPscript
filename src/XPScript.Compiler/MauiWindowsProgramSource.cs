@@ -303,8 +303,19 @@ public static class XpsMauiFormHost
     private static Microsoft.Maui.Controls.Window CreateFormWindow(FormRequest request, Page page)
     {
         var window = new Microsoft.Maui.Controls.Window(page) { Title = request.Title };
+        var initialFocusApplied = 0;
         window.Destroying += (_, _) => CleanupForm(request.InstanceId);
         window.Created += (_, _) => ApplyWindowPosition(window, request);
+        window.Activated += (_, _) =>
+        {
+            if (request.InitialFocus.Length == 0 || Volatile.Read(ref initialFocusApplied) != 0 || !Editors.TryGetValue(request.InstanceId, out var editors) || !editors.TryGetValue(request.InitialFocus, out var initialEditor)) return;
+            window.Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(75), () =>
+            {
+                if (Interlocked.Exchange(ref initialFocusApplied, 1) != 0) return;
+                if (!initialEditor.IsVisible || !initialEditor.IsEnabled) return;
+                initialEditor.Focus();
+            });
+        };
         var width = request.Width > 0 ? request.Width : 640;
         var height = request.Height > 0 ? request.Height : 480;
         window.Width = width;
@@ -828,7 +839,7 @@ public static class XpsMauiFormHost
                         if (request.AnnounceValidationErrors && errorCount > 0)
                             Announce(request.InstanceId, validationSummary.Text, "Assertive");
                     }
-                    if (request.FocusFirstError && invalidField is not null && fieldEditors.TryGetValue(invalidField.Name, out var invalidEditor))
+                    if (request.FocusFirstError && request.InitialFocus.Length == 0 && invalidField is not null && fieldEditors.TryGetValue(invalidField.Name, out var invalidEditor))
                         MainThread.BeginInvokeOnMainThread(async () =>
                         {
                             await Task.Delay(75);
@@ -3840,7 +3851,7 @@ public static class XpsMauiFormHost
 
     private sealed record FormRequest(string InstanceId, string Title, FormField[] Fields, FormButton[] Buttons, FormGrid[] Grids,
         int GridColumns, double Width, double Height, bool Resizable, bool Centered, int Top, int Left, int Right, int Bottom, bool ShowDefaultButtons, string Background,
-        FormTab[] Tabs, string ActiveTab, string TabPlacement, bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors);
+        FormTab[] Tabs, string ActiveTab, string TabPlacement, bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors, string InitialFocus);
     private sealed record FormTab(string Name, string Label, string Background, string FontColor, string Font, double FontSize, bool Bold,
         string SelectedBackground, string SelectedFontColor, string SelectedFont, double SelectedFontSize, bool SelectedBold);
     private sealed record FormOption(string Text, string Value);

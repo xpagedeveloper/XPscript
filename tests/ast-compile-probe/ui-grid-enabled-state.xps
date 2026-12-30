@@ -12,6 +12,7 @@ Public CurrentTabs As Variant
 
 Sub Main()
     Dim form As New UIForm("Grid enabled")
+    form.InitialFocus = "email"
     Dim grid As New UIGrid("details")
     Dim nested As New UIGrid("nested")
     Dim openGrid As New UIGrid("open")
