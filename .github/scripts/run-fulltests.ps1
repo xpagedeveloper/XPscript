@@ -1494,6 +1494,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   $mauiContainerSource = Get-Content './tests/ast-compile-probe/maui-containers-probe.xps' -Raw
   if ($mauiContainerSource -notmatch 'AST_MAUI_NATIVE_CAROUSEL_FIXTURE_COMPILE_OK') { throw 'MAUI container fixture source is missing its Carousel/Image contract marker (tests/ast-compile-probe/maui-containers-probe.xps).' }
   if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiContainerOutput 'Generated.exe'),'containers') @('AST_MAUI_NATIVE_CONTAINER_CHILD_BOUNDS_OK') 'MAUI native container child bounds'
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiContainerOutput 'Generated.exe'),'carousel') @('AST_MAUI_NATIVE_CAROUSEL_NAVIGATION_EVENTS_OK') 'MAUI native Carousel navigation and change events'
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiContainerOutput 'Generated.exe'),'image') @('AST_MAUI_NATIVE_IMAGE_ALT_TEXT_OK') 'MAUI native UIImage alt text'
   }

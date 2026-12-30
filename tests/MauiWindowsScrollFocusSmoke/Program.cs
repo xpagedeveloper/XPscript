@@ -929,9 +929,24 @@ static string WaitForOutputContainingAll(StringBuilder output, int minimumLength
 
 static void VerifyContainers(AutomationElement window)
 {
-    foreach (var id in new[] { "cardChild", "panelChild", "historyText" }) _ = ById(window, id);
-    Console.WriteLine("AST_MAUI_CONTAINER_CHILDREN_INTERACTION_OK|children-present");
+    var detailsCard = ById(window, "detailsCard").Current.BoundingRectangle;
+    var cardChild = ById(window, "cardChild").Current.BoundingRectangle;
+    var summaryPanel = ById(window, "summaryPanel").Current.BoundingRectangle;
+    var panelChild = ById(window, "panelChild").Current.BoundingRectangle;
+    if (detailsCard.IsEmpty || cardChild.IsEmpty || summaryPanel.IsEmpty || panelChild.IsEmpty ||
+        !Contains(detailsCard, cardChild) || !Contains(summaryPanel, panelChild))
+        throw new InvalidOperationException($"MAUI native container child escaped its parent bounds: card={detailsCard}; cardChild={cardChild}; panel={summaryPanel}; panelChild={panelChild}.");
+    Console.WriteLine($"MAUI_CONTAINER_BOUNDS|detailsCard={detailsCard}|cardChild={cardChild}|summaryPanel={summaryPanel}|panelChild={panelChild}");
+    foreach (var id in new[] { "historyScroll", "historyText" })
+    {
+        var element = ById(window, id);
+        Console.WriteLine($"MAUI_CONTAINER_BOUNDS|{id}|{element.Current.BoundingRectangle}");
+    }
+    Console.WriteLine("AST_MAUI_NATIVE_CONTAINER_CHILD_BOUNDS_OK");
 }
+
+static bool Contains(System.Windows.Rect parent, System.Windows.Rect child) =>
+    child.Left >= parent.Left && child.Top >= parent.Top && child.Right <= parent.Right && child.Bottom <= parent.Bottom;
 
 static void VerifyTabs(AutomationElement window, StringBuilder output)
 {
