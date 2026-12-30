@@ -47,7 +47,7 @@ try
     var requiredControl = mode switch
     {
         "date" => "meeting", "time" => "start", "datetime" => "startsAt", "month" => "billingMonth",
-        "checkbox" => "active", "switch" => "notifications", "slider" => "rating", "text" => "name",
+        "checkbox" => "active", "switch" => "notifications", "slider" => executableDirectoryName == "Range" ? "range" : "rating", "text" => "name",
         "text-inputs" => "password",
         "initial-focus" => "email",
         "button" => "save", "button-result" => "finish", "hotkey" => "save", "reactive-enabled" => "target", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
@@ -848,7 +848,8 @@ static void ChangeSlider(AutomationElement window, StringBuilder output)
 {
     string before;
     lock (output) before = output.ToString();
-    var slider = ById(window, "rating");
+    var sliderId = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "range")) is null ? "rating" : "range";
+    var slider = ById(window, sliderId);
     var pattern = slider.TryGetCurrentPattern(RangeValuePattern.Pattern, out var direct) ? direct : null;
     if (pattern is null)
     {
@@ -862,6 +863,14 @@ static void ChangeSlider(AutomationElement window, StringBuilder output)
     var range = (RangeValuePattern)pattern;
     range.SetValue(Math.Min(range.Current.Maximum, range.Current.Value + Math.Max(1, (range.Current.Maximum - range.Current.Minimum) / 3)));
     var selected = range.Current.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var changed = WaitForOutputContaining(output, "MAUI_RANGE_CHANGE=", "native RangeField OnChange event");
+    var changedValues = changed.Split("MAUI_RANGE_CHANGE=", StringSplitOptions.RemoveEmptyEntries)
+        .SelectMany(line => line.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        .Select(line => double.TryParse(line, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out var value) ? value : double.NaN)
+        .Where(double.IsFinite)
+        .ToArray();
+    if (!changedValues.Any(value => Math.Abs(value - double.Parse(selected, System.Globalization.CultureInfo.InvariantCulture)) <= 0.0001))
+        throw new InvalidOperationException($"RangeField OnChange did not report the native selected value '{selected}'. Output: {changed}");
     Click(ByName(window, "OK"));
     var captured = WaitForOutput(output, before.Length, "MAUI_SLIDER_VALUE=");
     var actual = captured.Split("MAUI_SLIDER_VALUE=", StringSplitOptions.None).Last().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
@@ -870,6 +879,7 @@ static void ChangeSlider(AutomationElement window, StringBuilder output)
         Math.Abs(actualValue - selectedValue) > 0.0001)
         throw new InvalidOperationException($"Slider submit did not preserve selected value '{selected}'. Output: {captured}");
     Console.WriteLine("AST_MAUI_SLIDER_INTERACTION_OK|value=" + selected);
+    Console.WriteLine("AST_MAUI_RANGEFIELD_NATIVE_CHANGE_EVENT_OK|value=" + selected);
 }
 
 static void ChangeText(AutomationElement window, StringBuilder output)

@@ -13,6 +13,7 @@ Sub Main()
     Call form.Add(range)
     result = form.ShowDialog()
     Print "MAUI_RANGE_RESULT=" & result
+    Print "MAUI_SLIDER_VALUE=" & form.GetFieldValueString("range")
 End Sub
 
 Sub RangeChanged(evt As UIEventObject)

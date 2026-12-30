@@ -1537,6 +1537,12 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   if ($runMauiNativeUi) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiScalarOutput 'Generated.exe'),'scalar-submit') @('AST_MAUI_NATIVE_SCALAR_NUMBER_DECIMAL_SUBMIT_OK') 'MAUI native Checkbox, Switch, Number, Decimal, and RangeField submit round trip'
   }
+  $mauiRangeOutput = Join-Path $mauiFixtureOutput 'Range'
+  $mauiRangeCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-range-interaction.xps','--platform','maui-windows','-o',$mauiRangeOutput,'--debug','--runtime','false') 300000 'MAUI RangeField native OnChange and submit fixture compile'
+  if ($mauiRangeCompile.ExitCode -ne 0 -or $mauiRangeCompile.TimedOut -or $mauiRangeCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiRangeCompile.Output -notmatch [regex]::Escape((Join-Path $mauiRangeOutput 'Generated.exe'))) { throw "MAUI RangeField fixture compilation failed (tests/ast-compile-probe/maui-range-interaction.xps).`n$($mauiRangeCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiRangeOutput 'Generated.exe'),'slider') @('AST_MAUI_RANGEFIELD_NATIVE_CHANGE_EVENT_OK') 'MAUI native RangeField OnChange and submitted value'
+  }
   foreach ($fixture in @(@{Name='Button';Source='./tests/ast-compile-probe/maui-button-interaction.xps'},@{Name='ListBox';Source='./tests/ast-compile-probe/maui-listbox-interaction.xps'},@{Name='TextInputs';Source='./tests/ast-compile-probe/maui-text-input-interaction.xps'})) {
     $fixtureOutput = Join-Path $mauiFixtureOutput $fixture.Name
     $fixtureCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$fixture.Source,'--platform','maui-windows','-o',$fixtureOutput,'--debug','--runtime','false') 300000 "MAUI $($fixture.Name) native interaction fixture compile"
