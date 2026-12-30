@@ -21,10 +21,10 @@ Sub CheckWebView(evt As UIEventObject)
     inspectCount = inspectCount + 1
     If inspectCount = 1 Then
         Print "MAUI_WEBVIEW_ADAPTER=" & preview.AdapterInfo
-        Print "MAUI_WEBVIEW_INITIAL_TITLE=" & preview.InvokeScript("document.title")
+        Print "MAUI_WEBVIEW_INITIAL_TITLE_OK=" & preview.InvokeScript("document.title === 'First document'")
         Print "MAUI_WEBVIEW_READY"
         Call preview.NavigateToString("<!doctype html><html><head><title>Second document</title></head><body><h1>Second</h1></body></html>")
     Else
-        Print "MAUI_WEBVIEW_NAVIGATED_TITLE=" & preview.InvokeScript("document.title")
+        Print "MAUI_WEBVIEW_NAVIGATED_TITLE_OK=" & preview.InvokeScript("document.title === 'Second document'")
     End If
 End Sub
