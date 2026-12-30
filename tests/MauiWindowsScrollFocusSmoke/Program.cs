@@ -522,8 +522,11 @@ static void ChangePicker(Process process, AutomationElement window, string id, s
             {
                 flyout = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "TimePickerFlyoutPresenter"));
                 if (flyout is not null) break;
-                flyout = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "HourLoopingSelector"));
-                if (flyout is not null) break;
+                if (root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "HourLoopingSelector")) is not null)
+                {
+                    flyout = root;
+                    break;
+                }
             }
             if (flyout is null) Thread.Sleep(150);
         }
@@ -548,9 +551,10 @@ static void ChangePicker(Process process, AutomationElement window, string id, s
         Click(dateChild);
         AutomationElement? calendar = null;
         foreach (AutomationElement root in AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id)))
-            if (root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Calendar)) is not null) { calendar = root; break; }
+            if (root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "DatePickerFlyoutPresenter")) is not null) { calendar = root; break; }
         if (calendar is null) throw new InvalidOperationException("MAUI DateTimeField calendar flyout was not found.");
-        var day = calendar.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem), new PropertyCondition(AutomationElement.NameProperty, "20")));
+        var day = calendar.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), new PropertyCondition(AutomationElement.NameProperty, "Saturday, June 20, 2026")));
+        day ??= calendar.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem), new PropertyCondition(AutomationElement.NameProperty, "20")));
         if (day is null) throw new InvalidOperationException("DateTimeField calendar day 20 was not found.");
         Click(day);
         var timeButton = picker.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "FlyoutButton"));
