@@ -127,7 +127,10 @@ static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
     lock (output) before = output.ToString();
     var save = ById(window, "save");
     var middle = ById(window, "middle");
+    var disabled = ById(window, "disabled");
     var name = ById(window, "name");
+    if (disabled.Current.IsEnabled || !disabled.Current.IsOffscreen && disabled.Current.BoundingRectangle.IsEmpty)
+        throw new InvalidOperationException($"Disabled MAUI focus fixture state was not exposed as disabled: {disabled.Current.IsEnabled}; bounds={disabled.Current.BoundingRectangle}.");
     var windowHandle = (nint)window.Current.NativeWindowHandle;
     var validWindow = IsWindow(windowHandle);
     var activationDeadline = DateTime.UtcNow.AddSeconds(5);
@@ -160,6 +163,7 @@ static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
     WaitForFocused(window, middle, "Shift+TabIndex 40 -> 20");
     SendKey(0x09, 0x10);
     WaitForFocused(window, save, "Shift+TabIndex 20 -> 10");
+    Console.WriteLine("AST_MAUI_NATIVE_DISABLED_TAB_SKIP_OK");
     const byte control = 0x11;
     const byte s = 0x53;
     SendKey(s, control);

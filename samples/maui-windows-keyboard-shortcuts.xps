@@ -2,11 +2,15 @@ Sub Main()
     Dim form As New UIForm("MAUI keyboard shortcuts", 480, 240, False)
     Dim name As New UIText("name")
     Dim middle As New UIText("middle")
+    Dim disabled As New UIText("disabled")
     Dim save As New UIButton("save")
     name.Label = "Name"
     name.TabIndex = 40
     middle.Label = "Middle priority"
     middle.TabIndex = 20
+    disabled.Label = "Disabled field"
+    disabled.TabIndex = 30
+    disabled.Enabled = False
     save.Label = "Save"
     save.TabIndex = 10
     save.HotKey = "Ctrl+S"
@@ -17,6 +21,7 @@ Sub Main()
     middle.OnFocus = FocusChanged
     Call form.Add(name)
     Call form.Add(middle)
+    Call form.Add(disabled)
     Call form.Add(save)
     Call form.ShowDialog()
 End Sub
