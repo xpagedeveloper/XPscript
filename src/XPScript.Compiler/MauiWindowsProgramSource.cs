@@ -2783,6 +2783,7 @@ public static class XpsMauiFormHost
         private readonly BoxView _preview;
         private readonly Entry _entry;
         private readonly Grid _palette;
+        private bool _settingPaletteValue;
         public event Action? ValueChanged;
         public string Value { get => _entry.Text ?? string.Empty; set { _entry.Text = value; _preview.Color = TryParseHexColor(value) ?? Colors.Transparent; } }
         public ColorFieldView(FormField field)
@@ -2802,7 +2803,14 @@ public static class XpsMauiFormHost
                 var color = ColorMapColorAt(columns, rows, column, row);
                 var swatch = new Button { WidthRequest = 24, HeightRequest = 24, Padding = 0, BackgroundColor = color, AutomationId = field.Name + "-color-" + row.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-" + column.ToString(System.Globalization.CultureInfo.InvariantCulture) };
                 AutomationProperties.SetName(swatch, "Select " + ToHexColor(color));
-                swatch.Clicked += (_, _) => { Value = ToHexColor(color); _palette.IsVisible = false; };
+                swatch.Clicked += (_, _) =>
+                {
+                    _settingPaletteValue = true;
+                    try { Value = ToHexColor(color); }
+                    finally { _settingPaletteValue = false; }
+                    _palette.IsVisible = false;
+                    ValueChanged?.Invoke();
+                };
                 _palette.Add(swatch, column, row);
             }
             choose.Clicked += (_, _) => _palette.IsVisible = !_palette.IsVisible;
@@ -2810,7 +2818,7 @@ public static class XpsMauiFormHost
             _entry.TextChanged += (_, args) =>
             {
                 _preview.Color = TryParseHexColor(args.NewTextValue) ?? Colors.Transparent;
-                ValueChanged?.Invoke();
+                if (!_settingPaletteValue) ValueChanged?.Invoke();
             };
             var editorRow = new HorizontalStackLayout { Spacing = 8, Children = { _preview, _entry, choose } };
             Children.Add(editorRow);

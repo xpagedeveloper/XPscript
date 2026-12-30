@@ -2503,7 +2503,7 @@ if (args.Contains("--maui-color-palette-runtime-only"))
     var hexMethod = hostSource[hexStart..hexEnd].Replace("private static string ToHexColor", "public static string ToHexColor", StringComparison.Ordinal);
     var colorClass = hostSource[classStart..classEnd].Replace("private sealed class ColorFieldView", "public sealed class ColorFieldView", StringComparison.Ordinal);
     colorClass = colorClass.Replace("FieldText(field)", "field.Value.GetString() ?? string.Empty", StringComparison.Ordinal);
-    foreach (var contract in new[] { "const int columns = 18;", "const int rows = 8;", "_palette.Add(swatch, column, row);", "Value = ToHexColor(color); _palette.IsVisible = false;", "AutomationProperties.SetName(swatch, \"Select \" + ToHexColor(color));" })
+    foreach (var contract in new[] { "const int columns = 18;", "const int rows = 8;", "_palette.Add(swatch, column, row);", "_settingPaletteValue = true;", "_palette.IsVisible = false;", "ValueChanged?.Invoke();", "if (!_settingPaletteValue) ValueChanged?.Invoke();", "AutomationProperties.SetName(swatch, \"Select \" + ToHexColor(color));" })
         if (!colorClass.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("MAUI ColorField palette interaction contract is missing: " + contract);
     var colorPaletteSource = "using System; using System.Collections.Generic; using System.Linq; using System.Text.Json; using Microsoft.Maui.Controls; " +
         "namespace Microsoft.Maui.Controls { public readonly record struct Color(byte R, byte G, byte B) { public double Red => R / 255d; public double Green => G / 255d; public double Blue => B / 255d; public static Color FromRgb(byte red, byte green, byte blue) => new(red, green, blue); } " +
