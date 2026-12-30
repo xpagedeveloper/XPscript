@@ -1,0 +1,22 @@
+Sub Main()
+    Dim form As New UIForm("MAUI scalar submit check")
+    Dim accepted As New UICheckBox("accepted")
+    Dim notifications As New UISwitch("notifications")
+    Dim rating As New UIRange("rating")
+    accepted.Label = "Accepted"
+    notifications.Label = "Notifications"
+    rating.Label = "Rating"
+    rating.Minimum = 0
+    rating.Maximum = 10
+    rating.Step = 0.5
+    rating.Value = 2
+    Call form.Add(accepted)
+    Call form.Add(notifications)
+    Call form.Add(rating)
+    Dim result As String
+    result = form.ShowDialog()
+    Print "MAUI_SCALAR_RESULT=" & result
+    Print "MAUI_SCALAR_ACCEPTED=" & CStr(form.GetFieldValueString("accepted"))
+    Print "MAUI_SCALAR_NOTIFICATIONS=" & CStr(form.GetFieldValueString("notifications"))
+    Print "MAUI_SCALAR_RATING=" & CStr(form.GetFieldValueString("rating"))
+End Sub

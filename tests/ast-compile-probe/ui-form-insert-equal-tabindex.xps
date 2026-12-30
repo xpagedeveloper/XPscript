@@ -1,0 +1,20 @@
+Sub Main()
+    Dim form As New UIForm("Equal TabIndex insertion")
+    Dim anchor As New UIText("anchor")
+    Dim afterAnchor As New UIText("afterAnchor")
+    Dim inserted As New UIText("inserted")
+
+    anchor.TabIndex = 20
+    afterAnchor.TabIndex = 20
+    inserted.TabIndex = 20
+
+    Call form.Add(anchor)
+    Call form.Add(afterAnchor)
+    If Not form.Insert("anchor", inserted) Then Error 5, "UIForm.Insert failed for an existing anchor"
+
+    form.Focus("anchor")
+    form.FocusNext()
+    If form.InitialFocus <> "inserted" Then Error 5, "Inserted field did not follow its equal-TabIndex anchor"
+
+    Print "UIFORM_INSERT_EQUAL_TABINDEX_ORDER_OK"
+End Sub

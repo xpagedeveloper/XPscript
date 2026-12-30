@@ -1,0 +1,29 @@
+Sub Main()
+    Dim form As New UIForm("MAUI tab interaction")
+    Dim tabs As Variant
+    Dim firstTab As Variant
+    Dim firstName As New UIText("firstName")
+    Dim secondName As New UIText("secondName")
+    Dim initialValues As New XPJsonObject
+    Dim result As String
+
+    Set tabs = form.AddTabContainer("pages")
+    Set firstTab = tabs.AddTab("first", "First")
+    Call tabs.AddTab("second", "Second")
+    firstTab.SelectedBold = True
+    tabs.TabPlacement = "Bottom"
+    Call tabs.SetVisibleTab("first")
+    firstName.TabName = "first"
+    firstName.Label = "First name"
+    secondName.TabName = "second"
+    secondName.Label = "Second name"
+    Call form.Add(firstName)
+    Call form.Add(secondName)
+    Call initialValues.Set("firstName", "one")
+    Call initialValues.Set("secondName", "two")
+    Call form.BindData(initialValues)
+    result = form.ShowDialog()
+    Print "MAUI_TABS_RESULT=" & result
+    Print "MAUI_TABS_FIRST=" & CStr(form.GetFieldValueString("firstName"))
+    Print "MAUI_TABS_SECOND=" & CStr(form.GetFieldValueString("secondName"))
+End Sub

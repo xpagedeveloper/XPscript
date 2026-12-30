@@ -25,6 +25,9 @@ public sealed class CompilerDriver
 
     public static IReadOnlyCollection<string> SupportedRuntimes => SupportedRuntimeIdentifiers;
 
+    public static bool IsSupportedRuntime(string value) =>
+        SupportedRuntimeIdentifiers.Contains(value, StringComparer.OrdinalIgnoreCase);
+
     public static string CurrentRuntimeIdentifier()
     {
         var architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch

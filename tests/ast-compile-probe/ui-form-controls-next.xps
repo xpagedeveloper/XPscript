@@ -49,9 +49,12 @@ Sub Main()
     Dim rich As New UIRichText("rich")
 
     field.Label = "Text"
+    field.TabIndex = 1
     field.Width = 240
     field.Height = 36
     directButton.Label = "Direct button"
+    directButton.TabIndex = 2
+    directButton.HotKey = "Ctrl+S"
     directButton.OnClick = "Save"
     directButton.Width = 180
     directButton.Height = 42

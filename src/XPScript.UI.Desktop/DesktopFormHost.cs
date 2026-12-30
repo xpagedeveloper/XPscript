@@ -24,6 +24,13 @@ public static class DesktopFormHost
     private static bool _initialized;
     private static Window? _testWindow;
 
+    internal static IReadOnlyList<T> OrderTabTargets<T>(IEnumerable<(T Target, int TabIndex, int Order, bool Eligible)> targets)
+        => targets.Where(target => target.Eligible)
+            .OrderBy(target => target.TabIndex)
+            .ThenBy(target => target.Order)
+            .Select(target => target.Target)
+            .ToArray();
+
     internal static Window? GetWindowForTests() => _testWindow;
 
     internal static int ListViewRowIndexAt(ListBox list, Point position)
@@ -78,10 +85,13 @@ public static class DesktopFormHost
         var fieldEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var buttonEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var footerButtons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
+        KeyboardNavigation.SetTabNavigation(footerButtons, KeyboardNavigationMode.Continue);
         var panel = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
+        KeyboardNavigation.SetTabNavigation(panel, KeyboardNavigationMode.Continue);
         if (!string.IsNullOrWhiteSpace(request.BootImage)) panel.Children.Add(DesktopImageHost.Create(request.BootImage, string.Empty));
         if (!string.IsNullOrWhiteSpace(request.BootText)) panel.Children.Add(new TextBlock { Text = request.BootText, FontSize = 20, HorizontalAlignment = HorizontalAlignment.Center });
         var fieldsGrid = CreateFieldsGrid(request.GridColumns);
+        KeyboardNavigation.SetTabNavigation(fieldsGrid, KeyboardNavigationMode.Continue);
         var validationText = new TextBlock { IsVisible = false, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Red };
 
         var gridPanels = new Dictionary<string, StackPanel>(StringComparer.OrdinalIgnoreCase);
@@ -90,12 +100,14 @@ public static class DesktopFormHost
         foreach (var definition in request.Grids)
         {
             var explicitGrid = CreateFieldsGrid(definition.Columns);
+            KeyboardNavigation.SetTabNavigation(explicitGrid, KeyboardNavigationMode.Continue);
             var gridId = definition.Id.Length > 0 ? definition.Id : definition.Name;
             if (definition.Width is > 0) explicitGrid.Width = definition.Width.Value;
             if (definition.Height is > 0) explicitGrid.Height = definition.Height.Value;
             gridContents[gridId] = explicitGrid;
             gridChildControls[gridId] = [];
             var gridPanel = new StackPanel { Spacing = 4, Margin = new Thickness(4), IsEnabled = definition.Enabled, IsVisible = definition.Visible };
+            KeyboardNavigation.SetTabNavigation(gridPanel, KeyboardNavigationMode.Continue);
             gridPanels[gridId] = gridPanel;
             gridPanel.Children.Add(explicitGrid);
         }
@@ -129,6 +141,7 @@ public static class DesktopFormHost
         {
             if (field.Type.Equals("HiddenField", StringComparison.OrdinalIgnoreCase)) continue;
             var fieldPanel = new StackPanel { Spacing = 4, Margin = new Thickness(4), IsVisible = field.Visible };
+            KeyboardNavigation.SetTabNavigation(fieldPanel, KeyboardNavigationMode.Continue);
             fieldPanels[field.Name] = fieldPanel;
             if (!string.IsNullOrWhiteSpace(field.Label))
             {
@@ -731,6 +744,35 @@ public static class DesktopFormHost
         };
         window.AddHandler(InputElement.KeyDownEvent, (_, args) =>
         {
+            if (args.Key == Key.Tab && args.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift)
+            {
+                var fieldTargets = new List<(Control Target, int TabIndex, int Order, bool Eligible)>();
+                for (var index = 0; index < request.Fields.Count; index++)
+                {
+                    var field = request.Fields[index];
+                    if (editors.TryGetValue(field.Name, out var editor))
+                        fieldTargets.Add((editor, editor.TabIndex, field.ComponentOrder, editor.IsVisible && editor.IsEnabled && editor.Focusable && editor.IsTabStop));
+                }
+                var buttonTargets = new List<(Control Target, int TabIndex, int Order, bool Eligible)>();
+                for (var index = 0; index < request.Buttons.Count; index++)
+                {
+                    var definition = request.Buttons[index];
+                    if (customButtons.TryGetValue(definition.Name, out var button))
+                        buttonTargets.Add((button, button.TabIndex, definition.ComponentOrder, button.IsVisible && button.IsEnabled && button.Focusable && button.IsTabStop));
+                }
+                var defaultTargets = new[]
+                {
+                    (Target: (Control)ok, TabIndex: ok.TabIndex, Order: int.MaxValue - 1, Eligible: ok.IsVisible && ok.IsEnabled && ok.Focusable && ok.IsTabStop),
+                    (Target: (Control)cancel, TabIndex: cancel.TabIndex, Order: int.MaxValue, Eligible: cancel.IsVisible && cancel.IsEnabled && cancel.Focusable && cancel.IsTabStop)
+                };
+                var focusTargets = OrderTabTargets(fieldTargets.Concat(buttonTargets).Concat(defaultTargets));
+                var currentIndex = Enumerable.Range(0, focusTargets.Count).FirstOrDefault(index => ReferenceEquals(focusTargets[index], window.FocusManager.GetFocusedElement()), -1);
+                var direction = args.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1;
+                var nextIndex = focusTargets.Count == 0 ? -1 : (currentIndex + direction + focusTargets.Count) % focusTargets.Count;
+                if (nextIndex >= 0) focusTargets[nextIndex].Focus(NavigationMethod.Tab, args.KeyModifiers);
+                args.Handled = true;
+                return;
+            }
             foreach (var definition in request.Buttons)
             {
                 if (!definition.Enabled || !definition.Visible || definition.HotKey.Length == 0 || !buttonActions.TryGetValue(definition.Name, out var activate)) continue;
@@ -739,7 +781,7 @@ public static class DesktopFormHost
                 activate();
                 break;
             }
-        }, RoutingStrategies.Tunnel);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         if (!string.IsNullOrWhiteSpace(request.Background))
             window.Background = Brush.Parse(request.Background);
         ApplyPosition(window, request);
@@ -1010,8 +1052,7 @@ public static class DesktopFormHost
             "CameraPreview" => new Button { Content = field.Label.Length == 0 ? "Choose image" : field.Label, HorizontalAlignment = HorizontalAlignment.Left },
             "FileField" => new Button { Content = field.Label.Length == 0 ? "Choose file" : field.Label, HorizontalAlignment = HorizontalAlignment.Left },
             "Map" => CreateCapabilityMessage("Map is not available in the desktop UIForm host."),
-            "DocumentViewer" => CreateCapabilityMessage("Document viewing is not available in the desktop UIForm host."),
-            "WebView" => DesktopWebViewHost.Create(instanceId, field.Name, field.WebViewSource, field.WebViewHtml, field.WebViewUserAgent, field.WebViewBackground),
+            "DocumentViewer" or "WebView" => DesktopWebViewHost.Create(instanceId, field.Name, field.WebViewSource, field.WebViewHtml, field.WebViewUserAgent, field.WebViewBackground, field.Type == "DocumentViewer"),
             "Audio" or "Video" => DesktopMediaHost.Create(instanceId, field),
             _ => field.Password ? new TextBox { Text = string.Empty, PasswordChar = '•' } : new TextBox { Text = value }
         };
@@ -1422,7 +1463,7 @@ public static class DesktopFormHost
         if (editor is ComboBox comboBox) return JsonSerializer.SerializeToElement(comboBox.IsEditable && comboBox.SelectedItem is not DesktopFormOption ? comboBox.Text ?? string.Empty : (comboBox.SelectedItem as DesktopFormOption)?.Value ?? string.Empty);
         if (editor is ListBox listBox)
         {
-            if (field.Type == "MultiListBox")
+            if (field.Type is "MultiListBox" or "MultiSelect")
             {
                 var selectedItems = listBox.SelectedItems;
                 var selected = selectedItems is null
@@ -1432,6 +1473,9 @@ public static class DesktopFormHost
             }
             return JsonSerializer.SerializeToElement((listBox.SelectedItem as DesktopFormOption)?.Value ?? string.Empty);
         }
+        if (field.Type is "MultiSelect" or "CheckBoxGroup" && editor is StackPanel choicePanel)
+            return JsonSerializer.SerializeToElement(choicePanel.Children.OfType<CheckBox>().Where(item => item.IsChecked == true)
+                .Select(item => item.Tag?.ToString() ?? string.Empty).Where(item => item.Length > 0).ToArray());
         if (editor is StackPanel radioPanel)
         {
             var selected = radioPanel.Children.OfType<RadioButton>().FirstOrDefault(x => x.IsChecked == true)?.Tag?.ToString() ?? string.Empty;

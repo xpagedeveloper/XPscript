@@ -1,6 +1,7 @@
 Public CurrentForm As Variant
 Public ChoiceEventType As String
 Public ButtonEventType As String
+Public ButtonEventId As String
 Public KeyEventType As String
 Public KeyEventId As String
 Public KeyEventKey As String
@@ -54,6 +55,7 @@ End Sub
 
 Sub ButtonClicked(evt As UIEventObject)
     ButtonEventType = evt.EventType
+    ButtonEventId = evt.EventId
 End Sub
 
 Sub KeyPressed(evt As UIEventObject)

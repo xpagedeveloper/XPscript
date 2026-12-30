@@ -43,6 +43,11 @@ Sub Main()
     Call markets.AddOption("Denmark")
     markets.OnChange = MarketsChanged
     Call form.Add(markets)
+    Dim slides As New UICarousel("slides")
+    Call slides.AddSource("data:image/png;base64,AA==")
+    Call slides.AddSource("data:image/png;base64,AQ==")
+    slides.OnChange = CarouselChanged
+    Call form.Add(slides)
     Dim product As New UIAutoComplete("product")
     product.OnSearch = FindProducts
     product.OnChange = RecordChange
@@ -69,6 +74,10 @@ End Sub
 
 Sub MarketsChanged(evt As UIEventObject)
     Print "WASM_BROWSER_MULTISELECT_CHANGE_OK|" & CStr(evt.ValueCount) & "|" & evt.GetValue(0) & "|" & evt.GetValue(1)
+End Sub
+
+Sub CarouselChanged(evt As UIEventObject)
+    Print "WASM_BROWSER_CAROUSEL_ON_CHANGE_OK|" & evt.EventType & "|" & CStr(evt.EventValue)
 End Sub
 
 Sub SaveForm()
@@ -136,11 +145,13 @@ End Sub
     var spreadsheetBoundaryPassed = false;
     var autocompleteChangePayload = string.Empty;
     var multiSelectChangePayload = string.Empty;
+    var carouselChangePayload = string.Empty;
     page.Console += (_, message) =>
     {
         if (message.Text == "WASM_SPREADSHEET_BOUNDARY_OK") spreadsheetBoundaryPassed = true;
         if (message.Text.StartsWith("WASM_BROWSER_AUTOCOMPLETE_ON_CHANGE_OK|", StringComparison.Ordinal)) autocompleteChangePayload = message.Text;
         if (message.Text.StartsWith("WASM_BROWSER_MULTISELECT_CHANGE_OK|", StringComparison.Ordinal)) multiSelectChangePayload = message.Text;
+        if (message.Text.StartsWith("WASM_BROWSER_CAROUSEL_ON_CHANGE_OK|", StringComparison.Ordinal)) carouselChangePayload = message.Text;
         if (message.Type is "error" or "warning") Console.WriteLine($"BROWSER_CONSOLE_{message.Type.ToUpperInvariant()}: {message.Text}");
     };
     page.PageError += (_, error) =>
@@ -212,6 +223,15 @@ End Sub
     if (await markets.Locator("option:checked").CountAsync() != 2)
         throw new InvalidOperationException("Browser-WASM multi-select values were not preserved after OnChange rerender.");
     Console.WriteLine("WASM_BROWSER_MULTISELECT_ON_CHANGE_VALUES_OK");
+    var carousel = page.Locator(".xpscript-uiform-carousel");
+    try { await carousel.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 15000 }); }
+    catch (TimeoutException exception) { var html = await page.Locator("body").InnerHTMLAsync(); throw new InvalidOperationException($"Browser-WASM carousel did not render. Page errors: {string.Join(" | ", browserErrors)}. DOM:\n{html}", exception); }
+    await carousel.Locator(".xps-carousel-next").ClickAsync();
+    if (carouselChangePayload != "WASM_BROWSER_CAROUSEL_ON_CHANGE_OK|onchange|1")
+        throw new InvalidOperationException($"Browser-WASM UICarousel.OnChange event mismatch: {carouselChangePayload}");
+    if (await carousel.Locator(".xps-carousel-slide:not([hidden])").CountAsync() != 1)
+        throw new InvalidOperationException("Browser-WASM carousel did not advance to its second slide.");
+    Console.WriteLine("WASM_BROWSER_CAROUSEL_ON_CHANGE_OK");
     Console.WriteLine("WASM_BROWSER_CALLBACK_PRESERVES_MULTISELECT_OK");
     Console.WriteLine("WASM_BROWSER_AUTOCOMPLETE_ON_CHANGE_VERIFIED");
     if (!spreadsheetBoundaryPassed) throw new InvalidOperationException($"{source}: spreadsheet browser boundary marker missing.");

@@ -1,0 +1,20 @@
+Option Declare
+
+Sub Main()
+    Dim form As New UIForm("MAUI RangeField check")
+    Dim range As New UIRange("range")
+    Dim result As String
+    range.Label = "Range value"
+    range.Minimum = 0
+    range.Maximum = 10
+    range.Step = 0.5
+    range.Value = 2
+    range.OnChange = RangeChanged
+    Call form.Add(range)
+    result = form.ShowDialog()
+    Print "MAUI_RANGE_RESULT=" & result
+End Sub
+
+Sub RangeChanged(evt As UIEventObject)
+    Print "MAUI_RANGE_CHANGE=" & evt.EventValue
+End Sub

@@ -1,15 +1,24 @@
 Sub Main()
     Dim form As New UIForm("MAUI Button check")
     Dim saveButton As New UIButton("save")
+    Dim finishButton As New UIButton("finish")
     Dim result As String
     saveButton.Label = "Save"
     saveButton.Result = "saved"
     saveButton.OnClick = SaveClicked
+    finishButton.Label = "Finish"
+    finishButton.Result = "saved"
+    finishButton.OnClick = FinishClicked
     Call form.Add(saveButton)
+    Call form.Add(finishButton)
     result = form.ShowDialog()
     Print "MAUI_BUTTON_RESULT=" & result
 End Sub
 
 Sub SaveClicked(evt As UIEventObject)
+    Print "MAUI_BUTTON_EVENT=" & evt.EventId & ":" & evt.EventType
+End Sub
+
+Sub FinishClicked(evt As UIEventObject)
     Print "MAUI_BUTTON_EVENT=" & evt.EventId & ":" & evt.EventType
 End Sub

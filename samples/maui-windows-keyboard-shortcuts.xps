@@ -1,0 +1,30 @@
+Sub Main()
+    Dim form As New UIForm("MAUI keyboard shortcuts", 480, 240, False)
+    Dim name As New UIText("name")
+    Dim middle As New UIText("middle")
+    Dim save As New UIButton("save")
+    name.Label = "Name"
+    name.TabIndex = 40
+    middle.Label = "Middle priority"
+    middle.TabIndex = 20
+    save.Label = "Save"
+    save.TabIndex = 10
+    save.HotKey = "Ctrl+S"
+    save.AccessKey = "S"
+    save.OnClick = SaveClicked
+    name.OnFocus = FocusChanged
+    name.AccessKey = "N"
+    middle.OnFocus = FocusChanged
+    Call form.Add(name)
+    Call form.Add(middle)
+    Call form.Add(save)
+    Call form.ShowDialog()
+End Sub
+
+Sub SaveClicked(evt As UIEventObject)
+    Print "MAUI_CLICK=" & evt.EventType & "|" & evt.EventId
+End Sub
+
+Sub FocusChanged(evt As UIEventObject)
+    Print "MAUI_FOCUS=" & evt.EventId
+End Sub

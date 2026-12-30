@@ -254,6 +254,7 @@ public static class XPScriptCompilerCommandLine
         var singleFile = true;
         var resultFormat = "text";
         var runtimeIdentifier = CompilerDriver.CurrentRuntimeIdentifier();
+        string? destination = null;
         string? target = null;
         string? targetFramework = null;
         var restricted = false;
@@ -272,7 +273,12 @@ public static class XPScriptCompilerCommandLine
                 if ((Is(args[i], "-o") || Is(args[i], "--output")) && i + 1 < args.Length)
                     outputPath = Path.GetFullPath(args[++i]);
                 else if ((Is(args[i], "--rid") || Is(args[i], "--platform")) && i + 1 < args.Length)
-                    runtimeIdentifier = args[++i].ToLowerInvariant();
+                {
+                    var option = args[i];
+                    var platform = args[++i].ToLowerInvariant();
+                    if (option.Equals("--platform", StringComparison.OrdinalIgnoreCase) && platform.Equals("maui-windows", StringComparison.OrdinalIgnoreCase)) destination = platform;
+                    else runtimeIdentifier = platform;
+                }
                 else if (args[i].StartsWith("--runtime=", StringComparison.OrdinalIgnoreCase))
                     selfContained = ParseBooleanCompileOption("--runtime", args[i]["--runtime=".Length..]);
                 else if (Is(args[i], "--runtime") && i + 1 < args.Length)
@@ -332,6 +338,10 @@ public static class XPScriptCompilerCommandLine
             Environment.SetEnvironmentVariable("XPSCRIPT_XAML_MCP", xamlMcp ? "1" : "0");
             if (target is not null && target is not ("desktop" or "console" or "webiis"))
                 throw new ArgumentException("--target must be desktop, console, or webiis.");
+            if (destination is not null && !destination.Equals("maui-windows", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException($"Unsupported compile destination '{destination}'. Supported destinations are maui-windows.");
+            if (destination is not null && target is not null && !target.Equals("desktop", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("--platform maui-windows cannot be combined with a non-desktop --target.");
             if (target == "webiis" && embedAssets)
                 throw new ArgumentException("--embed-assets is supported for desktop executable compilation. Web and browser-WASM assets are packaged as application assets.");
 
@@ -374,10 +384,15 @@ public static class XPScriptCompilerCommandLine
             using var includeScope = restricted ? IncludeSecurityContext.Push(sourceRoots) : null;
             var compiler = new CompilerDriver();
             var mode = $"single-file={singleFile.ToString().ToLowerInvariant()}, runtime={selfContained.ToString().ToLowerInvariant()}";
-            var result = await WaitWithProgressAsync(
-                compiler.CompileWithResultAsync(sourcePath, outputPath, selfContained, runtimeIdentifier, embedAssets, debug),
-                timer,
-                $"Compiling {sourceName} [{runtimeIdentifier}, {mode}]").ConfigureAwait(false);
+            var result = destination is null
+                ? await WaitWithProgressAsync(
+                    compiler.CompileWithResultAsync(sourcePath, outputPath, selfContained, runtimeIdentifier, embedAssets, debug),
+                    timer,
+                    $"Compiling {sourceName} [{runtimeIdentifier}, {mode}]").ConfigureAwait(false)
+                : await WaitWithProgressAsync(
+                    CompileMauiDestinationResultAsync(sourcePath, outputPath, runtimeIdentifier, securityMode ?? ApplicationSecurityMode.Off, restricted, sourceRoots, embedAssets, destination),
+                    timer,
+                    $"Compiling {sourceName} [{destination}, {mode}]").ConfigureAwait(false);
             if (result.Success && !effectiveEmbedAssets && usesUiFormAssets)
                 UIFormAppAssets.PublishExternalAssets(sourcePath, outputPath);
             CompleteProgress(result.Success
@@ -408,6 +423,7 @@ public static class XPScriptCompilerCommandLine
         var sourcePath = Path.GetFullPath(args[0]);
         var outputDirectory = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(sourcePath)!, "ast-output"));
         string? target = null;
+        string? destination = null;
         string? targetFramework = null;
         var debug = false;
         var info = false;
@@ -437,7 +453,14 @@ public static class XPScriptCompilerCommandLine
             else if (Is(args[i], "--target-framework") && i + 1 < args.Length)
                 targetFramework = args[++i];
             else if ((Is(args[i], "--rid") || Is(args[i], "--platform")) && i + 1 < args.Length)
-                runtimeIdentifier = args[++i].ToLowerInvariant();
+            {
+                var option = args[i];
+                var platformValue = args[++i].ToLowerInvariant();
+                if (option.Equals("--platform", StringComparison.OrdinalIgnoreCase) && platformValue.Equals("maui-windows", StringComparison.OrdinalIgnoreCase))
+                    destination = platformValue;
+                else
+                    runtimeIdentifier = platformValue;
+            }
             else if (args[i].StartsWith("--runtime=", StringComparison.OrdinalIgnoreCase))
                 selfContained = ParseBooleanCompileOption("--runtime", args[i]["--runtime=".Length..]);
             else if (Is(args[i], "--runtime") && i + 1 < args.Length)
@@ -502,7 +525,9 @@ public static class XPScriptCompilerCommandLine
             {
                 throw new ArgumentException($"Unsupported AST target '{target}'. Supported AST targets are desktop, console, and webiis.");
             }
-            if (runtimeIdentifier is not null && !CompilerDriver.SupportedRuntimes.Contains(runtimeIdentifier, StringComparer.OrdinalIgnoreCase))
+            if (destination is not null && !destination.Equals("maui-windows", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException($"Unsupported compile destination '{destination}'. Supported destinations are maui-windows.");
+            if (destination is null && runtimeIdentifier is not null && !CompilerDriver.IsSupportedRuntime(runtimeIdentifier))
                 throw new ArgumentException("Unsupported runtime identifier '" + runtimeIdentifier + "'.");
             using var securityScope = ApplicationSecurityModeContext.Push(
                 securityMode ?? ((info || debug) ? ApplicationSecurityMode.Warn : ApplicationSecurityMode.Off));
@@ -521,7 +546,8 @@ public static class XPScriptCompilerCommandLine
                 return package.Success ? 0 : 2;
             }
             var assemblyPath = await AstCompiler.CompileAsync(sourcePath, outputDirectory, runtimeIdentifier,
-                securityMode ?? ApplicationSecurityMode.Off, restricted, sourceRoots, embedAssets).ConfigureAwait(false);
+                securityMode ?? ApplicationSecurityMode.Off, restricted, sourceRoots, embedAssets,
+                destination: destination).ConfigureAwait(false);
             var result = CompileResult.Ok(assemblyPath)
                 .WithOperation("ast-compile")
                 .WithContext(sourcePath, runtimeIdentifier);
@@ -587,6 +613,7 @@ public static class XPScriptCompilerCommandLine
 
         string? sourceArgument = null;
         var runtimeIdentifier = CompilerDriver.CurrentRuntimeIdentifier();
+        string? destination = null;
         var debug = false;
         var info = false;
         var resultFormat = "text";
@@ -625,7 +652,11 @@ public static class XPScriptCompilerCommandLine
                 else if (value.Equals("--rid", StringComparison.OrdinalIgnoreCase) || value.Equals("--platform", StringComparison.OrdinalIgnoreCase))
                 {
                     if (++i >= args.Length) throw new ArgumentException(value + " requires a runtime identifier.");
-                    runtimeIdentifier = args[i].ToLowerInvariant();
+                    var platformValue = args[i].ToLowerInvariant();
+                    if (value.Equals("--platform", StringComparison.OrdinalIgnoreCase) && platformValue.Equals("maui-windows", StringComparison.OrdinalIgnoreCase))
+                        destination = platformValue;
+                    else
+                        runtimeIdentifier = platformValue;
                 }
                 else if (value.StartsWith("--security=", StringComparison.OrdinalIgnoreCase))
                     securityMode = ApplicationSecurityModeContext.Parse(value["--security=".Length..]);
@@ -669,7 +700,7 @@ public static class XPScriptCompilerCommandLine
             if (restricted && sourceRoots.Count == 0) sourceRoots.Add(sourceDirectory);
             using var securityScope = ApplicationSecurityModeContext.Push(securityMode ?? ((info || debug) ? ApplicationSecurityMode.Warn : ApplicationSecurityMode.Off));
             using var diagnosticMode = CompilerDiagnosticMode.Push(debug, info);
-            if (!runtimeIdentifier.Equals(CompilerDriver.CurrentRuntimeIdentifier(), StringComparison.OrdinalIgnoreCase))
+            if (destination is null && !runtimeIdentifier.Equals(CompilerDriver.CurrentRuntimeIdentifier(), StringComparison.OrdinalIgnoreCase))
                 throw new PlatformNotSupportedException("Direct AST execution can run only the current runtime target '" + CompilerDriver.CurrentRuntimeIdentifier() + "'.");
 
             var outputDirectory = CompilerPathSecurity.CreateOwnedTemporaryDirectory("ast-run-");
@@ -679,7 +710,8 @@ public static class XPScriptCompilerCommandLine
                 using var includeScope = restricted ? IncludeSecurityContext.Push(sourceRoots) : null;
                 if (info) WriteProgress($"Started to compile {Path.GetFileName(sourcePath)}");
                 var assemblyPath = await AstCompiler.CompileAsync(sourcePath, outputDirectory, runtimeIdentifier,
-                    securityMode ?? ApplicationSecurityMode.Off, restricted, sourceRoots).ConfigureAwait(false);
+                    securityMode ?? ApplicationSecurityMode.Off, restricted, sourceRoots,
+                    destination: destination).ConfigureAwait(false);
                 if (info) WriteProgressLine($"Compiled {Path.GetFileName(sourcePath)}");
                 var startInfo = new ProcessStartInfo
                 {
@@ -733,7 +765,13 @@ public static class XPScriptCompilerCommandLine
                 if (args[i].Equals("--filename", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     virtualFileName = args[++i];
                 else if ((args[i].Equals("--rid", StringComparison.OrdinalIgnoreCase) || args[i].Equals("--platform", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
-                    runtimeIdentifier = args[++i].ToLowerInvariant();
+                {
+                    var option = args[i];
+                    var platform = args[++i].ToLowerInvariant();
+                    if (option.Equals("--platform", StringComparison.OrdinalIgnoreCase) && platform.Equals("maui-windows", StringComparison.OrdinalIgnoreCase))
+                        throw new ArgumentException("validate does not build MAUI destinations. Use compile or ast-compile with --platform maui-windows.");
+                    runtimeIdentifier = platform;
+                }
                 else if (args[i].Equals("--result-format", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     resultFormat = args[++i].ToLowerInvariant();
                 else if (args[i].Equals("--debug", StringComparison.OrdinalIgnoreCase))
@@ -1187,6 +1225,24 @@ public static class XPScriptCompilerCommandLine
         throw new ArgumentException(optionName + " must be true or false.");
     }
 
+    private static async Task<CompileResult> CompileMauiDestinationResultAsync(string sourcePath, string outputPath, string runtimeIdentifier,
+        ApplicationSecurityMode securityMode, bool restricted, IReadOnlyList<string> sourceRoots, bool embedAssets, string destination)
+    {
+        try
+        {
+            var assemblyPath = await AstCompiler.CompileAsync(sourcePath, outputPath, runtimeIdentifier, securityMode, restricted,
+                sourceRoots, embedAssets, destination: destination).ConfigureAwait(false);
+            if (!embedAssets && UIFormAppAssets.UsesUIForm(sourcePath))
+                UIFormAppAssets.PublishExternalAssets(sourcePath, assemblyPath);
+            return CompileResult.Ok(assemblyPath).WithOperation("compile").WithContext(sourcePath, destination);
+        }
+        catch (CompilerException ex)
+        {
+            return CompileResult.Error(ex.GeneratedDiagnostics.Count > 0 ? ex.GeneratedDiagnostics :
+                [new CompileDiagnostic { File = Path.GetFileName(sourcePath), Description = ex.Message }]).WithOperation("compile").WithContext(sourcePath, destination);
+        }
+    }
+
     private static async Task<T> WaitWithProgressAsync<T>(Task<T> task, Stopwatch timer, string status)
     {
         var nextReportAt = TimeSpan.Zero;
@@ -1258,7 +1314,7 @@ XPScript Compiler and Runtime
 (c) xpagedeveloper.com 2026
 
 Usage:
-  {compileCommand} <source.xps> [-o output] [--target desktop|console|webiis] [--target-framework 10|11|...] [--platform RID] [--single-file true|false] [--runtime true|false] [--info] [--debug] [--embed-assets] [--result-format text|json|xml] [--security=off|warn|strict] [--restricted] [--source-root DIR ...]
+  {compileCommand} <source.xps> [-o output] [--target desktop|console|webiis] [--target-framework 10|11|...] [--platform RID|maui-windows] [--single-file true|false] [--runtime true|false] [--info] [--debug] [--embed-assets] [--result-format text|json|xml] [--security=off|warn|strict] [--restricted] [--source-root DIR ...]
   xpscript validate <source.xps> [--platform RID] [--result-format text|json|xml]
   xpscript ast-run <source.xps> [--target-framework 10|11|...] [--platform RID] [--security=off|warn|strict] [--restricted] [--source-root DIR ...] [--Args "arg1 arg2 ..."]
   xpscript mcp
@@ -1270,6 +1326,7 @@ Supported runtime identifiers:
 
 Compiler targets:
   desktop   Create a desktop executable (the default AST target).
+  --platform maui-windows  Create a .NET MAUI Windows application; standard Windows builds keep using win-x64 or win-arm64.
   console   Create a console executable.
   webiis    Create an IIS deployable ASP.NET Core application folder and ZIP package.
 

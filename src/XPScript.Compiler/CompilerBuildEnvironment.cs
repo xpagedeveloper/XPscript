@@ -269,9 +269,13 @@ internal static class CompilerBuildEnvironment
         var usesUiListView = code.Contains("XPScriptUIList.CreateListView(", StringComparison.Ordinal) ||
                              code.Contains("XPScriptUIComponentFactory.CreateListView(", StringComparison.Ordinal);
         var usesDesktopDialog = code.Contains("XPScriptUIDialogRuntime.", StringComparison.Ordinal);
+        var isMauiWindows = File.Exists(Path.Combine(root, "Platforms", "Windows", "App.xaml"));
         var runtimeIdentifier = ReadRuntimeIdentifier(startInfo);
         var usesAndroidUi = runtimeIdentifier.StartsWith("android-", StringComparison.OrdinalIgnoreCase) && usesUiForm;
         var packages = ApplicationDependencyCatalog.Detect(source);
+        if (isMauiWindows)
+            packages = packages.Where(package => !package.Name.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase) &&
+                !package.Name.Equals("XPScript.UI.Desktop", StringComparison.OrdinalIgnoreCase)).ToArray();
         if ((CompilerDiagnosticMode.Debug || CompilerDiagnosticMode.Info) && packages.Count > 0)
         {
             var packageRoot = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
@@ -299,7 +303,7 @@ internal static class CompilerBuildEnvironment
         if (usesMsSql && !source.Contains("internal sealed class XPScriptDbMsSql", StringComparison.Ordinal)) { File.AppendAllText(generatedSource, Environment.NewLine + Environment.NewLine + MsSqlDbRuntimeSource.Code + Environment.NewLine); CompilerPathSecurity.HardenTemporaryFile(generatedSource); }
         if (usesSupabaseDb && !source.Contains("internal sealed class XPScriptDbSupabase", StringComparison.Ordinal)) { File.AppendAllText(generatedSource, Environment.NewLine + Environment.NewLine + SupabaseDbRuntimeSource.Code + Environment.NewLine); CompilerPathSecurity.HardenTemporaryFile(generatedSource); }
         string? escapedAssembly = null;
-        if ((usesUiForm || usesUiListView || usesDesktopDialog) && !usesAndroidUi)
+        if ((usesUiForm || usesUiListView || usesDesktopDialog) && !usesAndroidUi && !isMauiWindows)
         {
             var desktopAssembly = typeof(XPScript.UI.Desktop.DesktopFormHost).Assembly.Location;
             if (string.IsNullOrWhiteSpace(desktopAssembly) || !File.Exists(desktopAssembly)) throw new CompilerException("Desktop UI runtime assembly is unavailable for UI compilation.");
@@ -313,12 +317,12 @@ internal static class CompilerBuildEnvironment
         if (company is not null) propertyEntries += $"    <Company>{EscapeMsBuild(company)}</Company>\n";
         if (version is not null) propertyEntries += $"    <Version>{EscapeMsBuild(version)}</Version>\n    <FileVersion>{EscapeMsBuild(version)}</FileVersion>\n    <AssemblyVersion>{EscapeMsBuild(version)}</AssemblyVersion>\n";
         if (copyright is not null) propertyEntries += $"    <Copyright>{EscapeMsBuild(copyright)}</Copyright>\n";
-        if (packages.Count > 0) propertyEntries += "    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>\n";
+        if (packages.Count > 0 && !isMauiWindows) propertyEntries += "    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>\n";
         var propertyGroup = $"  <PropertyGroup>\n{propertyEntries}  </PropertyGroup>\n";
         var itemEntries = "    <AssemblyMetadata Include=\"XPScriptCompiler\" Value=\"XPScript\" />\n    <AssemblyMetadata Include=\"XPScriptWebsite\" Value=\"https://xpagedeveloper.com\" />\n";
         if (escapedAssembly is not null) itemEntries += $"    <Reference Include=\"XPScript.UI.Desktop\">\n      <HintPath>{escapedAssembly}</HintPath>\n      <Private>true</Private>\n    </Reference>\n";
         var itemGroup = $"  <ItemGroup>\n{itemEntries}  </ItemGroup>\n";
-        var writeDirectoryProps = !usesAndroidUi;
+        var writeDirectoryProps = !usesAndroidUi && !isMauiWindows;
 
         var projectPath = Path.Combine(root, "Generated.csproj");
         if (File.Exists(projectPath))

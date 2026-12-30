@@ -2,22 +2,34 @@ Sub Main()
     Dim form As New UIForm("MAUI ListBox check")
     Dim region As New UIListBox("region")
     Dim regions As New UIMultiListBox("regions")
+    Dim submit As New UIButton("submit")
     Dim result As String
     region.Label = "Region"
+    region.TabIndex = 10
     region.SetOptions(Array("North", "South", "West"))
     region.OnChange = RegionChanged
     regions.Label = "Regions"
+    regions.TabIndex = 20
     regions.SetOptions(Array("North", "South", "West"))
     regions.OnChange = RegionsChanged
+    submit.Label = "Submit"
+    submit.TabIndex = 40
+    submit.OnClick = SubmitClicked
     Call form.Add(region)
     Call form.Add(regions)
+    Call form.Add(submit)
     result = form.ShowDialog()
     Print "MAUI_LISTBOX_RESULT=" & result
     Print "MAUI_LISTBOX_VALUE=" & form.GetFieldValueString("region")
     Print "MAUI_LISTBOX_DATA=" & CStr(form.Data.Get("region"))
     Print "MAUI_MULTILISTBOX_VALUE=" & CStr(form.GetFieldValues("regions").Count)
-    Print "MAUI_MULTILISTBOX_HAS_NORTH=" & CStr(form.GetFieldValues("regions").Contains("North"))
-    Print "MAUI_MULTILISTBOX_HAS_WEST=" & CStr(form.GetFieldValues("regions").Contains("West"))
+    Dim selectedRegions As XPJsonArray
+    Set selectedRegions = form.GetFieldValues("regions")
+    Print "MAUI_MULTILISTBOX_HAS_NORTH=" & CStr(selectedRegions.Get(0) = "North")
+    Print "MAUI_MULTILISTBOX_HAS_WEST=" & CStr(selectedRegions.Get(1) = "West")
+End Sub
+
+Sub SubmitClicked(evt As UIEventObject)
 End Sub
 
 Sub RegionChanged(evt As UIEventObject)

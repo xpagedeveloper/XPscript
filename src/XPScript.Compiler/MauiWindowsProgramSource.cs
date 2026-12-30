@@ -1,5 +1,6 @@
 internal static class MauiWindowsProgramSource
 {
+    private const int MaximumImageBytes = 32 * 1024 * 1024;
     public const string RootApplicationXaml = """
 <Application xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
@@ -172,6 +173,8 @@ public static class XpsMauiFormHost
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, MauiWebViewControl>> WebViews = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, MauiMediaControl>> MediaViews = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<MauiCarouselView>> Carousels = new(StringComparer.Ordinal);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Button, System.Collections.Generic.List<Microsoft.UI.Xaml.Input.KeyboardAccelerator>> ButtonShortcutAccelerators = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Button, object> ButtonFocusHandlers = new();
     private static ContentPage? _mainPage;
 
     public static void CloseAllFormWindows()
@@ -300,20 +303,8 @@ public static class XpsMauiFormHost
     private static Microsoft.Maui.Controls.Window CreateFormWindow(FormRequest request, Page page)
     {
         var window = new Microsoft.Maui.Controls.Window(page) { Title = request.Title };
-        window.HandlerChanged += (_, _) =>
-        {
-            if (window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window nativeWindow || nativeWindow.Content is not Microsoft.UI.Xaml.UIElement content) return;
-            content.AddHandler(Microsoft.UI.Xaml.UIElement.KeyDownEvent,
-                new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) =>
-                {
-                    if (!EnabledStates.TryGetValue(request.InstanceId, out var state)) return;
-                    var chord = request.Buttons.FirstOrDefault(button => button.HotKey.Length > 0 && state.Buttons.TryGetValue(button.Name, out var target) && target.IsVisible && target.IsEnabled && HotKeyMatches(button.HotKey, args));
-                    if (chord is null || !state.Buttons.TryGetValue(chord.Name, out var target)) return;
-                    target.SendClicked();
-                    args.Handled = true;
-                }), true);
-        };
         window.Destroying += (_, _) => CleanupForm(request.InstanceId);
+        window.Created += (_, _) => ApplyWindowPosition(window, request);
         var width = request.Width > 0 ? request.Width : 640;
         var height = request.Height > 0 ? request.Height : 480;
         window.Width = width;
@@ -323,22 +314,33 @@ public static class XpsMauiFormHost
             window.MinimumWidth = window.MaximumWidth = width;
             window.MinimumHeight = window.MaximumHeight = height;
         }
-        var display = DeviceDisplay.MainDisplayInfo;
-        var screenWidth = display.Width / display.Density;
-        var screenHeight = display.Height / display.Density;
-        if (request.Centered)
-        {
-            window.X = Math.Max(0, (screenWidth - window.Width) / 2);
-            window.Y = Math.Max(0, (screenHeight - window.Height) / 2);
-        }
-        else
-        {
-            if (request.Left >= 0) window.X = request.Left;
-            else if (request.Right >= 0 && request.Width > 0) window.X = Math.Max(0, screenWidth - request.Right - request.Width);
-            if (request.Top >= 0) window.Y = request.Top;
-            else if (request.Bottom >= 0 && request.Height > 0) window.Y = Math.Max(0, screenHeight - request.Bottom - request.Height);
-        }
         return window;
+    }
+
+    private static void ApplyWindowPosition(Microsoft.Maui.Controls.Window window, FormRequest request)
+    {
+        if (window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window nativeWindow) return;
+        var displayArea = Microsoft.UI.Windowing.DisplayArea.Primary;
+        var bounds = displayArea.WorkArea;
+        var scale = nativeWindow.Content?.XamlRoot?.RasterizationScale ?? 1d;
+        var position = ResolveWindowPosition(bounds.X, bounds.Y, bounds.Width, bounds.Height, scale,
+            window.Width, window.Height, request.Centered, request.Left, request.Top, request.Right, request.Bottom);
+        window.X = position.X;
+        window.Y = position.Y;
+    }
+
+    private static (double X, double Y) ResolveWindowPosition(int areaX, int areaY, int areaWidth, int areaHeight,
+        double scale, double width, double height, bool centered, int left, int top, int right, int bottom)
+    {
+        if (scale <= 0) scale = 1d;
+        var x = areaX / scale;
+        var y = areaY / scale;
+        var workWidth = areaWidth / scale;
+        var workHeight = areaHeight / scale;
+        if (centered) return (x + (workWidth - width) / 2d, y + (workHeight - height) / 2d);
+        return (
+            left >= 0 ? x + left : right >= 0 ? x + workWidth - width - right : x,
+            top >= 0 ? y + top : bottom >= 0 ? y + workHeight - height - bottom : y);
     }
 
     internal static void CompleteDialogWhenWindowDestroyed(Microsoft.Maui.Controls.Window window, TaskCompletionSource<string> completion)
@@ -379,45 +381,125 @@ public static class XpsMauiFormHost
         VisibleForms[instanceId] = false;
     }
 
+    public static void SetActiveTab(string instanceId, string name)
+    {
+        if (!ActiveRequests.TryGetValue(instanceId, out var request) || !request.Tabs.Any(tab => tab.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return;
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (!EnabledStates.TryGetValue(instanceId, out var state)) return;
+            var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+            var actionState = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.Invoke(null, [instanceId, "tab:" + name, "{}"]) as string;
+            if (!string.IsNullOrWhiteSpace(actionState) && Editors.TryGetValue(instanceId, out var editors) && ValidationLabels.TryGetValue(instanceId, out var labels))
+                ApplyActionState(actionState, request, editors, labels, state.GridViews, state.Buttons);
+        });
+    }
+
     public static void FocusField(string instanceId, string fieldName)
     {
         MainThread.BeginInvokeOnMainThread(() =>
         {
             if (Editors.TryGetValue(instanceId, out var editors) && editors.TryGetValue(fieldName, out var view)) view.Focus();
+            else if (EnabledStates.TryGetValue(instanceId, out var state) && state.Buttons.TryGetValue(fieldName, out var button)) button.Focus();
         });
     }
 
     public static string GetFocusedField(string instanceId)
     {
-        if (!Editors.TryGetValue(instanceId, out var editors)) return string.Empty;
-        return editors.FirstOrDefault(pair => pair.Value.IsFocused).Key ?? string.Empty;
+        if (!EnabledStates.TryGetValue(instanceId, out var state)) return string.Empty;
+        return state.FocusTargets.FirstOrDefault(pair => pair.Value.IsFocused).Key ?? string.Empty;
     }
 
-    public static void FocusNext(string instanceId, string currentField, int direction)
+    public static string FocusNext(string instanceId, string currentField, int direction)
     {
-        if (!Editors.TryGetValue(instanceId, out var editors) || !ActiveRequests.TryGetValue(instanceId, out var request)) return;
-        var ordered = request.Fields.Where(field => field.Visible && field.Enabled && field.Focusable && field.IsTabStop && !field.AccessibilityHidden)
-            .OrderBy(field => field.TabIndex).ThenBy(field => field.SiblingIndex).ToArray();
-        if (ordered.Length == 0) return;
+        if (!EnabledStates.TryGetValue(instanceId, out var state)) return string.Empty;
+        if (!ActiveRequests.TryGetValue(instanceId, out var request)) return string.Empty;
+        var ordered = OrderedFocusableTargets(request, state);
+        var next = NextFocusTarget(ordered, currentField, direction);
+        if (next is null || !state.FocusTargets.ContainsKey(next.Name)) return string.Empty;
+        return next.Name;
+    }
+
+    private static FocusTarget[] OrderedFocusableFields(FormRequest request, EnabledState state) => request.Fields
+        .Where(field => state.Editors.TryGetValue(field.Name, out var view) && view.IsVisible && view.IsEnabled &&
+            state.FieldFocusProperties.TryGetValue(field.Name, out var focus) && focus.Focusable && focus.IsTabStop && !focus.AccessibilityHidden)
+        .Select(field => new FocusTarget(field.Name, state.FieldFocusProperties[field.Name].TabIndex, field.RenderIndex))
+        .Concat(request.Buttons.Where(button => state.Buttons.TryGetValue(button.Name, out var view) && view.IsVisible && view.IsEnabled &&
+                state.ButtonFocusProperties.TryGetValue(button.Name, out var focus) && focus.Focusable && focus.IsTabStop && !focus.AccessibilityHidden)
+            .Select(button => new FocusTarget(button.Name, state.ButtonFocusProperties[button.Name].TabIndex, button.RenderIndex)))
+        .OrderBy(target => target.TabIndex).ThenBy(target => target.RenderIndex).ToArray();
+
+    private static FocusTarget[] OrderedFocusableTargets(FormRequest request, EnabledState state) => request.Fields
+        .Where(field => state.Editors.TryGetValue(field.Name, out var view) && view.IsVisible && view.IsEnabled &&
+            state.FieldFocusProperties.TryGetValue(field.Name, out var focus) && focus.Focusable && focus.IsTabStop && !focus.AccessibilityHidden)
+        .Select(field => new FocusTarget(field.Name, state.FieldFocusProperties[field.Name].TabIndex, field.RenderIndex))
+        .Concat(request.Buttons.Where(button => state.Buttons.TryGetValue(button.Name, out var view) && view.IsVisible && view.IsEnabled &&
+                state.ButtonFocusProperties.TryGetValue(button.Name, out var focus) && focus.Focusable && focus.IsTabStop && !focus.AccessibilityHidden)
+            .Select(button => new FocusTarget(button.Name, state.ButtonFocusProperties[button.Name].TabIndex, button.RenderIndex)))
+        .OrderBy(target => target.TabIndex).ThenBy(target => target.RenderIndex).ToArray();
+
+    private static FocusTarget? NextFocusTarget(FocusTarget[] ordered, string currentField, int direction)
+    {
+        if (ordered.Length == 0) return null;
         var index = Array.FindIndex(ordered, field => field.Name.Equals(currentField, StringComparison.OrdinalIgnoreCase));
-        index = direction > 0 ? (index + 1 + ordered.Length) % ordered.Length : (index - 1 + ordered.Length) % ordered.Length;
-        if (editors.TryGetValue(ordered[index].Name, out var view)) MainThread.BeginInvokeOnMainThread(() => view.Focus());
+        if (index < 0) index = direction > 0 ? -1 : 0;
+        index = direction > 0 ? (index + 1) % ordered.Length : (index - 1 + ordered.Length) % ordered.Length;
+        return ordered[index];
+    }
+
+    private sealed record FocusTarget(string Name, int TabIndex, int RenderIndex);
+
+    private sealed class FocusProperties(bool focusable, bool isTabStop, bool accessibilityHidden, int tabIndex)
+    {
+        public bool Focusable { get; set; } = focusable;
+        public bool IsTabStop { get; set; } = isTabStop;
+        public bool AccessibilityHidden { get; set; } = accessibilityHidden;
+        public int TabIndex { get; set; } = tabIndex;
     }
 
     public static void Announce(string instanceId, string message, string priority)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
-        MainThread.BeginInvokeOnMainThread(() => Microsoft.Maui.Accessibility.SemanticScreenReader.Default.Announce(message));
+        var liveSetting = ParseAnnouncementPriority(priority);
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            var announcement = new Label { Text = message, Opacity = 0, InputTransparent = true };
+            if (FormWindows.TryGetValue(instanceId, out var window) && window.Page is ContentPage page && page.Content is Layout layout)
+            {
+                void ApplyLiveSetting()
+                {
+                    if (announcement.Handler?.PlatformView is Microsoft.UI.Xaml.DependencyObject nativeAnnouncement)
+                    {
+                        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(nativeAnnouncement, message);
+                        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(nativeAnnouncement, liveSetting);
+                    }
+                }
+                announcement.HandlerChanged += (_, _) => ApplyLiveSetting();
+                ApplyLiveSetting();
+                layout.Add(announcement);
+                ApplyLiveSetting();
+                MainThread.BeginInvokeOnMainThread(() => layout.Remove(announcement));
+            }
+        });
     }
+
+    internal static Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting ParseAnnouncementPriority(string? priority)
+        => string.Equals(priority, "Assertive", StringComparison.OrdinalIgnoreCase)
+            ? Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive
+            : Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite;
 
     public static void Center(string instanceId)
     {
         if (!FormWindows.TryGetValue(instanceId, out var window)) return;
         MainThread.BeginInvokeOnMainThread(() =>
         {
-            var display = DeviceDisplay.MainDisplayInfo;
-            window.X = Math.Max(0, (display.Width / display.Density - window.Width) / 2);
-            window.Y = Math.Max(0, (display.Height / display.Density - window.Height) / 2);
+            if (window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window nativeWindow) return;
+            var displayArea = Microsoft.UI.Windowing.DisplayArea.Primary;
+            var bounds = displayArea.WorkArea;
+            var scale = nativeWindow.Content?.XamlRoot?.RasterizationScale ?? 1d;
+            var position = ResolveWindowPosition(bounds.X, bounds.Y, bounds.Width, bounds.Height, scale,
+                window.Width, window.Height, true, -1, -1, -1, -1);
+            window.X = position.X;
+            window.Y = position.Y;
         });
     }
     public static void BringToFront(string instanceId)
@@ -458,6 +540,11 @@ public static class XpsMauiFormHost
         var fieldReadOnly = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var fieldParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var fieldIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var fieldFocusProperties = request.Fields.ToDictionary(field => field.Name,
+            field => new FocusProperties(field.Focusable, field.IsTabStop, field.AccessibilityHidden, field.TabIndex), StringComparer.OrdinalIgnoreCase);
+        var buttonFocusProperties = request.Buttons.ToDictionary(button => button.Name,
+            button => new FocusProperties(button.Focusable, button.IsTabStop, button.AccessibilityHidden, button.TabIndex), StringComparer.OrdinalIgnoreCase);
+        var focusTargets = new Dictionary<string, View>(StringComparer.OrdinalIgnoreCase);
         var buttonOwnEnabled = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var buttonOwnVisible = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         var buttonParentIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -467,9 +554,21 @@ public static class XpsMauiFormHost
         var layout = new VerticalStackLayout { Padding = 16, Spacing = 8 };
         var validationSummary = new Label { TextColor = Colors.Red, FontSize = 13, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
         var root = CreateGrid(Math.Max(1, request.Grids.Where(grid => grid.ParentId.Length == 0).Select(grid => grid.Columns).DefaultIfEmpty(request.GridColumns).Max()));
-        var gridViews = request.Grids.ToDictionary(grid => grid.Id, grid => CreateGrid(grid.Columns, grid.Width, grid.Height, grid.Background), StringComparer.Ordinal);
+        var tabPanels = request.Tabs.ToDictionary(tab => tab.Name, _ => new VerticalStackLayout { Spacing = 8 }, StringComparer.OrdinalIgnoreCase);
+        var tabRoots = request.Tabs.ToDictionary(tab => tab.Name, tab => CreateGrid(Math.Max(1, request.Grids.Where(grid => grid.ParentId.Length == 0 && grid.TabName.Equals(tab.Name, StringComparison.OrdinalIgnoreCase)).Select(grid => grid.Columns).DefaultIfEmpty(request.GridColumns).Max())), StringComparer.OrdinalIgnoreCase);
+        var rootLayoutOrderByTab = request.Tabs.ToDictionary(tab => tab.Name, _ => new List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)>(), StringComparer.OrdinalIgnoreCase);
+        var tabGridViews = request.Tabs.ToDictionary(tab => tab.Name,
+            tab => request.Grids.Where(grid => grid.TabName.Equals(tab.Name, StringComparison.OrdinalIgnoreCase)).ToDictionary(grid => grid.Id,
+                grid => CreateGrid(grid.Columns, grid.Width, grid.Height, grid.Background, grid.Padding), StringComparer.Ordinal), StringComparer.OrdinalIgnoreCase);
+        var tabGridLayoutOrder = request.Tabs.ToDictionary(tab => tab.Name,
+            tab => request.Grids.Where(grid => grid.TabName.Equals(tab.Name, StringComparison.OrdinalIgnoreCase)).ToDictionary(grid => grid.Id,
+                _ => new List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)>(), StringComparer.Ordinal), StringComparer.OrdinalIgnoreCase);
+        var gridViews = request.Grids.ToDictionary(grid => grid.Id,
+            grid => grid.TabName.Length > 0 && tabGridViews.TryGetValue(grid.TabName, out var grids) && grids.TryGetValue(grid.Id, out var tabGrid)
+                ? tabGrid
+                : CreateGrid(grid.Columns, grid.Width, grid.Height, grid.Background, grid.Padding), StringComparer.Ordinal);
         var gridVisibleViews = request.Grids.ToDictionary(grid => grid.Id, grid => gridViews[grid.Id], StringComparer.Ordinal);
-        EnabledStates[request.InstanceId] = new(fieldEditors, fieldContainers, actionButtons, gridViews, gridVisibleViews, fieldOwnEnabled, buttonOwnEnabled, gridOwnEnabled, fieldOwnVisible, buttonOwnVisible, gridOwnVisible, fieldParentIds, buttonParentIds, gridParentIds, fieldIds, fieldReadOnly);
+        EnabledStates[request.InstanceId] = new(request, fieldEditors, fieldContainers, actionButtons, gridViews, gridVisibleViews, fieldOwnEnabled, buttonOwnEnabled, gridOwnEnabled, fieldOwnVisible, buttonOwnVisible, gridOwnVisible, fieldParentIds, buttonParentIds, gridParentIds, fieldIds, fieldReadOnly, fieldFocusProperties, buttonFocusProperties, focusTargets);
         WebViews[request.InstanceId] = webViews;
         MediaViews[request.InstanceId] = mediaViews;
         Carousels[request.InstanceId] = carouselViews;
@@ -484,7 +583,12 @@ public static class XpsMauiFormHost
             gridOwnEnabled[grid.Id] = grid.OwnEnabled;
             gridOwnVisible[grid.Id] = grid.Visible;
             gridParentIds[grid.Id] = grid.ParentId;
-            AddPositioned(grid.ParentId, gridViews[grid.Id], grid.Row, grid.Column, grid.ColumnSpan, grid.RowSpan, root, gridViews, componentViews,
+            if (grid.TabName.Length > 0 && tabRoots.TryGetValue(grid.TabName, out var tabRoot) && rootLayoutOrderByTab.TryGetValue(grid.TabName, out var tabRootOrder) && tabGridViews.TryGetValue(grid.TabName, out var tabGrids) && tabGridLayoutOrder.TryGetValue(grid.TabName, out var tabGridOrders))
+            {
+                var tabView = tabGrids[grid.Id];
+                AddPositioned(grid.ParentId, tabView, grid.Row, grid.Column, grid.ColumnSpan, grid.RowSpan, tabRoot, tabGrids, componentViews, tabGridOrders, tabRootOrder, grid.SiblingIndex);
+            }
+            else AddPositioned(grid.ParentId, gridViews[grid.Id], grid.Row, grid.Column, grid.ColumnSpan, grid.RowSpan, root, gridViews, componentViews,
                 gridLayoutOrder, rootLayoutOrder, grid.SiblingIndex);
         }
         foreach (var field in request.Fields)
@@ -498,6 +602,7 @@ public static class XpsMauiFormHost
                 "TelField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), Keyboard = Keyboard.Telephone, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
                 "RichTextField" => new Editor { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly, AutoSize = EditorAutoSizeOption.TextChanges, MinimumHeightRequest = 120 },
                 "TextArea" => new Editor { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly, AutoSize = EditorAutoSizeOption.TextChanges, MinimumHeightRequest = 96 },
+                "HiddenField" => new ContentView { IsVisible = false, InputTransparent = true },
                 "CheckBox" => new CheckBox { IsChecked = FieldBoolean(field), IsEnabled = field.Enabled && !field.ReadOnly },
                 "Switch" => new Switch { IsToggled = FieldBoolean(field), IsEnabled = field.Enabled && !field.ReadOnly },
                 "NumberField" or "DecimalField" or "CurrencyField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), Keyboard = Keyboard.Numeric, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
@@ -526,19 +631,21 @@ public static class XpsMauiFormHost
                 "Spacer" => new BoxView { HeightRequest = 16, Opacity = 0, InputTransparent = true },
                 "Card" or "Panel" => CreatePanel(field),
                 "ScrollView" => CreateScrollView(field),
-                "Map" => CreateCapabilityMessage("Map is not available in the MAUI Windows UIForm host."),
-                "DocumentViewer" => CreateCapabilityMessage("Document viewing is not available in the MAUI Windows UIForm host."),
+                "Map" => CreateCapabilityMessage("Map is not available in the desktop UIForm host."),
+                "DocumentViewer" => CreateWebView(field),
                 "Icon" => CreateIcon(field),
                 _ => CreateCapabilityMessage($"UIForm component type '{field.Type}' is not supported by the MAUI Windows host.")
             };
             ApplyControlStyle(editor, field.Font, field.FontSize, field.Width, field.Height, field.CornerRadius);
             var accessibleHelp = FormatAccessibilityHelp(field.AccessibleDescription, field.AccessibleHelpText, field.Required);
-            ApplyAccessibility(editor, field.AccessibleName, field.AccessibleDescription, accessibleHelp, field.AccessibilityHidden,
-                field.Focusable, field.IsTabStop, field.TabIndex);
+            ApplyAccessibility(editor, field.AccessibleName, field.AccessibleDescription, accessibleHelp, fieldFocusProperties[field.Name]);
             editor.AutomationId = field.Name;
+            if (field.AccessKey.Length > 0) AttachAccessKey(editor, field.AccessKey);
             if (field.Tooltip.Length > 0) ToolTipProperties.SetText(editor, field.Tooltip);
             editor.IsVisible = field.Visible;
             fieldEditors.Add(field.Name, editor);
+            if (field.Type == "HiddenField") continue;
+            focusTargets[field.Name] = editor;
             if (editor is MauiWebViewControl webViewControl) webViews[field.Name] = webViewControl;
             if (editor is MauiMediaControl mediaControl) mediaViews[field.Name] = mediaControl;
             fieldOwnEnabled[field.Name] = field.OwnEnabled;
@@ -550,7 +657,7 @@ public static class XpsMauiFormHost
             if (field.Type is not ("LookupField" or "AutoCompleteField")) WireChangeEvent(editor, field, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
             WireComponentEvents(editor is ListViewControl listView ? listView.NativeControl : editor, field.Name, field.HasClickHandler, field.HasDoubleClickHandler, field.HasRightClickHandler, field.HasFocusHandler, field.HasBlurHandler, field.HasKeyDownHandler, field.HasKeyUpHandler,
                 request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
-            var container = new Grid { RowSpacing = 4, Margin = new Thickness(4), Padding = Math.Max(0, field.Padding), MinimumHeightRequest = 36 };
+            var container = new Grid { RowSpacing = 4, Margin = new Thickness(4), Padding = new Thickness(Math.Max(0, field.Padding)), MinimumHeightRequest = 36 };
             container.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             container.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             container.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -567,10 +674,13 @@ public static class XpsMauiFormHost
                 container.Add(label, 0, 0);
             }
             container.Add(editor, 0, 1);
-            var validationLabel = new Label { Text = string.Empty, TextColor = Colors.Red, FontSize = 12, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
+            var validationLabel = new Label { Text = string.Empty, AutomationId = field.Name + "__validation", TextColor = Colors.Red, FontSize = 12, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
+            AutomationProperties.SetIsInAccessibleTree(validationLabel, true);
             fieldValidationLabels[field.Name] = validationLabel;
             container.Add(validationLabel, 0, 2);
-            AddPositioned(field.ParentId, container, field.Row, field.Column, field.ColumnSpan, field.RowSpan, root, gridViews, componentViews,
+            if (field.TabName.Length > 0 && tabRoots.TryGetValue(field.TabName, out var tabRoot) && rootLayoutOrderByTab.TryGetValue(field.TabName, out var tabRootOrder) && tabGridViews.TryGetValue(field.TabName, out var tabGrids) && tabGridLayoutOrder.TryGetValue(field.TabName, out var tabGridOrders))
+                AddPositioned(field.ParentId, container, field.Row, field.Column, field.ColumnSpan, field.RowSpan, tabRoot, tabGrids, componentViews, tabGridOrders, tabRootOrder, field.SiblingIndex);
+            else AddPositioned(field.ParentId, container, field.Row, field.Column, field.ColumnSpan, field.RowSpan, root, gridViews, componentViews,
                 gridLayoutOrder, rootLayoutOrder, field.SiblingIndex);
         }
         foreach (var button in request.Buttons)
@@ -578,8 +688,13 @@ public static class XpsMauiFormHost
             var action = new Button { Text = string.IsNullOrWhiteSpace(button.Label) ? button.Name : button.Label, IsEnabled = button.Enabled, IsVisible = button.Visible };
             ApplyControlStyle(action, button.Font, button.FontSize, button.Width, button.Height, button.CornerRadius);
             action.AutomationId = button.Name;
-            ApplyButtonFocusProperties(action, button.Focusable, button.IsTabStop, button.AccessibilityHidden, button.TabIndex);
+            ApplyButtonFocusProperties(action, buttonFocusProperties[button.Name], button.AccessibleName, button.AccessibleDescription,
+                FormatAccessibilityHelp(button.AccessibleDescription, button.AccessibleHelpText, required: false));
+            if (button.AccessKey.Length > 0) AttachAccessKey(action, button.AccessKey);
+            ApplyButtonHotKey(action, button.HotKey);
             actionButtons[button.Name] = action;
+            if (button.TabName.Length > 0) action.IsVisible = button.Visible && button.TabName.Equals(request.ActiveTab, StringComparison.OrdinalIgnoreCase);
+            focusTargets[button.Name] = action;
             buttonOwnEnabled[button.Name] = button.OwnEnabled;
             buttonOwnVisible[button.Name] = button.Visible;
             buttonParentIds[button.Name] = button.ParentId;
@@ -593,11 +708,21 @@ public static class XpsMauiFormHost
                     var clickDispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
                     var clickState = clickDispatch?.Invoke(null, [request.InstanceId, "click:" + button.Name, JsonSerializer.Serialize(ReadEditorValues(request, fieldEditors))]) as string;
                     ApplyActionState(clickState ?? string.Empty, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
+                    var clickAccepted = true;
+                    if (!string.IsNullOrWhiteSpace(clickState))
+                    {
+                        using var response = JsonDocument.Parse(clickState);
+                        if (response.RootElement.TryGetProperty("accepted", out var result) && result.ValueKind == JsonValueKind.False) clickAccepted = false;
+                    }
+                    if (clickAccepted && completion is not null)
+                    {
+                        completion.TrySetResult(JsonSerializer.Serialize(new { result = button.Result.Length > 0 ? button.Result : button.Name, values = ReadEditorValues(request, fieldEditors) }));
+                    }
                     return;
                 }
                 var dispatch = adapter?.GetMethod("DispatchButton", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
                 var dispatchResult = dispatch?.Invoke(null, [request.InstanceId, button.Name, JsonSerializer.Serialize(ReadEditorValues(request, fieldEditors))]) as string;
-                var values = ReadEditorValues(request, fieldEditors);
+                var buttonSubmittedValues = ReadEditorValues(request, fieldEditors);
                 var accepted = true;
                 if (!string.IsNullOrWhiteSpace(dispatchResult))
                 {
@@ -606,14 +731,21 @@ public static class XpsMauiFormHost
                     if (response.RootElement.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String)
                         ApplyActionState(state.GetString() ?? string.Empty, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
                 }
-                if (accepted) completion?.TrySetResult(JsonSerializer.Serialize(new { result = button.Result.Length > 0 ? button.Result : button.Name, values }));
+                if (accepted) completion?.TrySetResult(JsonSerializer.Serialize(new { result = button.Result.Length > 0 ? button.Result : button.Name, values = buttonSubmittedValues }));
             };
-            AddPositioned(button.ParentId, action, button.Row, button.Column, button.ColumnSpan, button.RowSpan, root, gridViews, componentViews,
+            AttachButtonAccessKey(action);
+            if (button.TabName.Length > 0 && tabRoots.TryGetValue(button.TabName, out var buttonTabRoot) && rootLayoutOrderByTab.TryGetValue(button.TabName, out var buttonTabOrder) && tabGridViews.TryGetValue(button.TabName, out var buttonTabGrids) && tabGridLayoutOrder.TryGetValue(button.TabName, out var buttonTabGridOrders))
+                AddPositioned(button.ParentId, action, button.Row, button.Column, button.ColumnSpan, button.RowSpan, buttonTabRoot, buttonTabGrids, componentViews, buttonTabGridOrders, buttonTabOrder, button.SiblingIndex);
+            else AddPositioned(button.ParentId, action, button.Row, button.Column, button.ColumnSpan, button.RowSpan, root, gridViews, componentViews,
                 gridLayoutOrder, rootLayoutOrder, button.SiblingIndex);
         }
         ApplyImplicitRows(root, rootLayoutOrder);
         foreach (var (gridId, children) in gridLayoutOrder)
             if (gridViews.TryGetValue(gridId, out var grid)) ApplyImplicitRows(grid, children);
+        foreach (var (tabName, children) in rootLayoutOrderByTab) ApplyImplicitRows(tabRoots[tabName], children);
+        foreach (var (tabName, grids) in tabGridLayoutOrder)
+            foreach (var (gridId, children) in grids)
+                if (tabGridViews[tabName].TryGetValue(gridId, out var grid)) ApplyImplicitRows(grid, children);
         foreach (var definition in request.Grids)
         {
             if (definition.FontSize <= 0 && string.IsNullOrWhiteSpace(definition.Font)) continue;
@@ -627,17 +759,52 @@ public static class XpsMauiFormHost
                 ApplyControlStyle(view, definition.Font, definition.FontSize, 0, 0, 0);
             }
         }
-        layout.Children.Add(root);
+        View formContent = root;
+        if (request.Tabs.Length > 0)
+        {
+            var tabHost = new VerticalStackLayout { Spacing = 8 };
+            var headers = new HorizontalStackLayout { Spacing = 4 };
+            void SelectTab(string name)
+            {
+                foreach (var tab in request.Tabs)
+                {
+                    var active = tab.Name.Equals(name, StringComparison.OrdinalIgnoreCase);
+                    if (tabPanels.TryGetValue(tab.Name, out var panel)) panel.IsVisible = active;
+                    if (headers.Children.FirstOrDefault(child => child.AutomationId.Equals("tab-" + tab.Name, StringComparison.OrdinalIgnoreCase)) is Button button)
+                        ApplyTabStyle(button, tab, active);
+                }
+                var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+                adapter?.GetMethod("SetActiveTab", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.Invoke(null, [request.InstanceId, name]);
+            }
+            foreach (var tab in request.Tabs)
+            {
+                var button = new Button { Text = tab.Label, AutomationId = "tab-" + tab.Name, Command = new Command(() => SelectTab(tab.Name)) };
+                ApplyTabStyle(button, tab, tab.Name.Equals(request.ActiveTab, StringComparison.OrdinalIgnoreCase));
+                headers.Children.Add(button);
+            }
+            if (!request.TabPlacement.Equals("Bottom", StringComparison.OrdinalIgnoreCase)) tabHost.Children.Add(headers);
+            foreach (var tab in request.Tabs)
+            {
+                var panel = tabPanels[tab.Name];
+                panel.AutomationId = "tab-panel-" + tab.Name;
+                panel.IsVisible = tab.Name.Equals(request.ActiveTab, StringComparison.OrdinalIgnoreCase);
+                panel.Children.Add(tabRoots[tab.Name]);
+                tabHost.Children.Add(panel);
+            }
+            if (request.TabPlacement.Equals("Bottom", StringComparison.OrdinalIgnoreCase)) tabHost.Children.Add(headers);
+            formContent = tabHost;
+        }
+        layout.Children.Add(new ScrollView { Content = formContent });
         if (completion is not null && request.ValidationSummary) layout.Children.Add(validationSummary);
         if (completion is not null && request.ShowDefaultButtons)
         {
             var buttons = new HorizontalStackLayout { Spacing = 12 };
             buttons.Children.Add(new Button { Text = "OK", Command = new Command(() =>
             {
-                var values = ReadEditorValues(request, fieldEditors);
+                var acceptedDefaultButtonValues = ReadEditorValues(request, fieldEditors);
                 var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
                 var dispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                var state = dispatch?.Invoke(null, [request.InstanceId, "submit:OK", JsonSerializer.Serialize(values)]) as string;
+                var state = dispatch?.Invoke(null, [request.InstanceId, "submit:OK", JsonSerializer.Serialize(acceptedDefaultButtonValues)]) as string;
                 var accepted = true;
                 if (!string.IsNullOrWhiteSpace(state))
                 {
@@ -657,16 +824,21 @@ public static class XpsMauiFormHost
                         if (request.AnnounceValidationErrors && errorCount > 0)
                             SemanticScreenReader.Default.Announce(validationSummary.Text);
                     }
-                    if (request.FocusFirstError && invalidField is not null && fieldEditors.TryGetValue(invalidField.Name, out var invalidEditor)) invalidEditor.Focus();
+                    if (request.FocusFirstError && invalidField is not null && fieldEditors.TryGetValue(invalidField.Name, out var invalidEditor))
+                        MainThread.BeginInvokeOnMainThread(async () =>
+                        {
+                            await Task.Delay(75);
+                            if (!invalidEditor.Focus()) invalidEditor.Focus();
+                        });
                 }
-                if (accepted) completion.TrySetResult(JsonSerializer.Serialize(new { result = "OK", values }));
+                if (accepted) completion.TrySetResult(JsonSerializer.Serialize(new { result = "OK", values = acceptedDefaultButtonValues }));
             }) });
             buttons.Children.Add(new Button { Text = "Cancel", Command = new Command(() => completion.TrySetResult("{\"result\":\"Cancel\"}")) });
             layout.Children.Add(buttons);
         }
         editors = fieldEditors;
         validationLabels = fieldValidationLabels;
-        return new ScrollView { Content = layout };
+        return layout;
     }
 
     private static IEnumerable<View> DescendantViews(View view)
@@ -692,6 +864,69 @@ public static class XpsMauiFormHost
         try
         {
             using var state = JsonDocument.Parse(stateJson);
+            if (state.RootElement.TryGetProperty("activeTab", out var activeTabElement) && activeTabElement.ValueKind == JsonValueKind.String)
+            {
+                var activeTab = activeTabElement.GetString() ?? string.Empty;
+                if (enabledState is not null) enabledState.ActiveTab = activeTab;
+                foreach (var field in request.Fields.Where(field => field.TabName.Length > 0))
+                    if (enabledState is not null && enabledState.FieldContainers.TryGetValue(field.Name, out var container))
+                        container.IsVisible = field.Visible && field.TabName.Equals(activeTab, StringComparison.OrdinalIgnoreCase);
+                foreach (var grid in request.Grids.Where(grid => grid.TabName.Length > 0))
+                    if (enabledState is not null && enabledState.GridViews.TryGetValue(grid.Id, out var gridView))
+                        gridView.IsVisible = grid.Visible && grid.TabName.Equals(activeTab, StringComparison.OrdinalIgnoreCase);
+                if (enabledState is not null) ApplyOwnVisibleState(enabledState);
+                if (FormWindows.TryGetValue(request.InstanceId, out var formWindow) && formWindow.Page is ContentPage { Content: ScrollView { Content: Layout tabHost } })
+                {
+                    foreach (var tab in request.Tabs)
+                    {
+                        var active = tab.Name.Equals(activeTab, StringComparison.OrdinalIgnoreCase);
+                        if (tabHost.Children.FirstOrDefault(child => child.AutomationId.Equals("tab-panel-" + tab.Name, StringComparison.OrdinalIgnoreCase)) is View panel)
+                            panel.IsVisible = active;
+                        var header = tabHost.Children.OfType<Layout>().SelectMany(layout => layout.Children.OfType<Button>())
+                            .FirstOrDefault(button => button.AutomationId.Equals("tab-" + tab.Name, StringComparison.OrdinalIgnoreCase));
+                        if (header is not null) ApplyTabStyle(header, tab, active);
+                    }
+                }
+            }
+            if (state.RootElement.TryGetProperty("tabs", out var tabsElement) && tabsElement.ValueKind == JsonValueKind.Array)
+            {
+                var activeTab = state.RootElement.TryGetProperty("activeTab", out var tabsActiveTabElement) && tabsActiveTabElement.ValueKind == JsonValueKind.String
+                    ? tabsActiveTabElement.GetString() ?? request.ActiveTab
+                    : request.ActiveTab;
+                foreach (var tabElement in tabsElement.EnumerateArray())
+                {
+                    var name = tabElement.TryGetProperty("name", out var nameElement) ? nameElement.GetString() ?? string.Empty : string.Empty;
+                    var tab = request.Tabs.FirstOrDefault(candidate => candidate.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                    if (tab is null) continue;
+                    string ReadText(string property, string fallback) => tabElement.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? fallback : fallback;
+                    double ReadSize(string property, double fallback) => tabElement.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) ? number : fallback;
+                    bool ReadFlag(string property, bool fallback) => tabElement.TryGetProperty(property, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : fallback;
+                    var updatedTab = tab with
+                    {
+                        Label = ReadText("label", tab.Label),
+                        Background = ReadText("background", tab.Background),
+                        FontColor = ReadText("fontColor", tab.FontColor),
+                        Font = ReadText("font", tab.Font),
+                        FontSize = ReadSize("fontSize", tab.FontSize),
+                        Bold = ReadFlag("bold", tab.Bold),
+                        SelectedBackground = ReadText("selectedBackground", tab.SelectedBackground),
+                        SelectedFontColor = ReadText("selectedFontColor", tab.SelectedFontColor),
+                        SelectedFont = ReadText("selectedFont", tab.SelectedFont),
+                        SelectedFontSize = ReadSize("selectedFontSize", tab.SelectedFontSize),
+                        SelectedBold = ReadFlag("selectedBold", tab.SelectedBold)
+                    };
+                    if (FormWindows.TryGetValue(request.InstanceId, out var window) && window.Page is ContentPage { Content: ScrollView { Content: Layout tabHost } })
+                    {
+                        var header = tabHost.Children.OfType<Layout>().SelectMany(layout => layout.Children.OfType<Button>()).FirstOrDefault(button => button.AutomationId.Equals("tab-" + name, StringComparison.OrdinalIgnoreCase));
+                        if (header is not null)
+                        {
+                            header.Text = updatedTab.Label;
+                            ApplyTabStyle(header, updatedTab, name.Equals(activeTab, StringComparison.OrdinalIgnoreCase));
+                        }
+                    }
+                }
+                if (enabledState is not null) ApplyOwnVisibleState(enabledState);
+            }
             if (!state.RootElement.TryGetProperty("fields", out var fields) || fields.ValueKind != JsonValueKind.Array) return;
             foreach (var field in fields.EnumerateArray())
             {
@@ -731,6 +966,15 @@ public static class XpsMauiFormHost
                     }
                 }
                 if (!editors.TryGetValue(name, out var editor)) continue;
+                if (field.TryGetProperty("placeholder", out var placeholder) && placeholder.ValueKind == JsonValueKind.String)
+                {
+                    var placeholderText = placeholder.GetString() ?? string.Empty;
+                    if (editor is Entry placeholderEntry) placeholderEntry.Placeholder = placeholderText;
+                    else if (editor is Editor placeholderEditor) placeholderEditor.Placeholder = placeholderText;
+                    if (editor is SearchChoiceView searchChoice) searchChoice.SetPlaceholder(placeholderText);
+                }
+                if (field.TryGetProperty("tooltip", out var tooltip) && tooltip.ValueKind == JsonValueKind.String)
+                    ToolTipProperties.SetText(editor, tooltip.GetString());
                 if (field.TryGetProperty("accessibleName", out var accessibleName) || field.TryGetProperty("accessibleDescription", out _) ||
                     field.TryGetProperty("accessibleHelpText", out _) || field.TryGetProperty("accessibilityHidden", out _) ||
                     field.TryGetProperty("focusable", out _) || field.TryGetProperty("isTabStop", out _) || field.TryGetProperty("tabIndex", out _))
@@ -746,7 +990,20 @@ public static class XpsMauiFormHost
                     var focusableValue = field.TryGetProperty("focusable", out var focusable) && focusable.ValueKind is JsonValueKind.True or JsonValueKind.False ? focusable.GetBoolean() : definition.Focusable;
                     var tabStopValue = field.TryGetProperty("isTabStop", out var isTabStop) && isTabStop.ValueKind is JsonValueKind.True or JsonValueKind.False ? isTabStop.GetBoolean() : definition.IsTabStop;
                     var tabIndexValue = field.TryGetProperty("tabIndex", out var tabIndex) && tabIndex.TryGetInt32(out var parsedTabIndex) ? parsedTabIndex : definition.TabIndex;
-                    ApplyAccessibility(editor, nameValue, descriptionValue, helpValue, hiddenValue, focusableValue, tabStopValue, tabIndexValue, attachHandler: false);
+                    if (enabledState is not null && enabledState.FieldFocusProperties.TryGetValue(name, out var focusProperties))
+                    {
+                        focusProperties.AccessibilityHidden = hiddenValue;
+                        focusProperties.Focusable = focusableValue;
+                        focusProperties.IsTabStop = tabStopValue;
+                        focusProperties.TabIndex = tabIndexValue;
+                        ApplyAccessibility(editor, nameValue, descriptionValue, helpValue, focusProperties, attachHandler: false);
+                    }
+                    else
+                    {
+                        if (field.TryGetProperty("accessibleName", out accessibleName) && accessibleName.ValueKind == JsonValueKind.String) AutomationProperties.SetName(editor, accessibleName.GetString());
+                        if (field.TryGetProperty("accessibleDescription", out var accessibleDescription) && accessibleDescription.ValueKind == JsonValueKind.String) SemanticProperties.SetHint(editor, accessibleDescription.GetString());
+                        if (field.TryGetProperty("accessibleHelpText", out var accessibleHelpText) && accessibleHelpText.ValueKind == JsonValueKind.String) AutomationProperties.SetHelpText(editor, accessibleHelpText.GetString());
+                    }
                 }
                 if (editor is ListViewControl listView)
                 {
@@ -782,7 +1039,18 @@ public static class XpsMauiFormHost
                     if (field.TryGetProperty("dateMinimum", out var dateMinimum) && dateMinimum.ValueKind == JsonValueKind.String && TryParseDate(dateMinimum.GetString() ?? string.Empty, out var parsedMinimumDate)) datePicker.MinimumDate = parsedMinimumDate.Date;
                     if (field.TryGetProperty("dateMaximum", out var dateMaximum) && dateMaximum.ValueKind == JsonValueKind.String && TryParseDate(dateMaximum.GetString() ?? string.Empty, out var parsedMaximumDate)) datePicker.MaximumDate = parsedMaximumDate.Date;
                     datePicker.Date = ClampDate(datePicker.Date ?? DateTime.Today, datePicker.MinimumDate, datePicker.MaximumDate);
-                }                if (editor is RangeControlView rangeControl &&
+                }
+                if (editor is TimeFieldView timeField && (field.TryGetProperty("timeMinimum", out _) || field.TryGetProperty("timeMaximum", out _)))
+                {
+                    if (field.TryGetProperty("timeMinimum", out var timeMinimum)) timeField.SetMinimum(timeMinimum.ValueKind == JsonValueKind.String && TimeSpan.TryParse(timeMinimum.GetString(), System.Globalization.CultureInfo.InvariantCulture, out var parsedMinimum) ? parsedMinimum : null);
+                    if (field.TryGetProperty("timeMaximum", out var timeMaximum)) timeField.SetMaximum(timeMaximum.ValueKind == JsonValueKind.String && TimeSpan.TryParse(timeMaximum.GetString(), System.Globalization.CultureInfo.InvariantCulture, out var parsedMaximum) ? parsedMaximum : null);
+                }
+                if (editor is DateTimePickerView dateTimeField && (field.TryGetProperty("dateTimeMinimum", out _) || field.TryGetProperty("dateTimeMaximum", out _)))
+                {
+                    if (field.TryGetProperty("dateTimeMinimum", out var dateTimeMinimum)) dateTimeField.SetMinimum(dateTimeMinimum.ValueKind == JsonValueKind.String && TryParseDate(dateTimeMinimum.GetString() ?? string.Empty, out var parsedMinimum) ? parsedMinimum : null);
+                    if (field.TryGetProperty("dateTimeMaximum", out var dateTimeMaximum)) dateTimeField.SetMaximum(dateTimeMaximum.ValueKind == JsonValueKind.String && TryParseDate(dateTimeMaximum.GetString() ?? string.Empty, out var parsedMaximum) ? parsedMaximum : null);
+                }
+                if (editor is RangeControlView rangeControl &&
                     field.TryGetProperty("minimum", out var rangeMinimum) && rangeMinimum.ValueKind == JsonValueKind.Number && rangeMinimum.TryGetDouble(out var parsedRangeMinimum) &&
                     field.TryGetProperty("maximum", out var rangeMaximum) && rangeMaximum.ValueKind == JsonValueKind.Number && rangeMaximum.TryGetDouble(out var parsedRangeMaximum))
                 {
@@ -803,7 +1071,7 @@ public static class XpsMauiFormHost
                     if (editor is WeekFieldView weekField) weekField.SetReadOnly(readOnly.GetBoolean());
                 }
                 if (field.TryGetProperty("value", out var value)) ApplyFieldValue(editor, definition, value);
-                if (field.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array) ApplySelectedValues(editor, values);
+                if (field.TryGetProperty("values", out var selectedValuesElement) && selectedValuesElement.ValueKind == JsonValueKind.Array) ApplySelectedValues(editor, selectedValuesElement);
                 if (field.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array) ApplyOptions(editor, definition, options);
                 if (editor is MauiCarouselView carousel && field.TryGetProperty("carouselIndex", out var carouselIndex) && carouselIndex.TryGetInt32(out var carouselValue)) carousel.SetIndex(carouselValue);
                 if (editor is ProgressBar progress && field.TryGetProperty("progressValue", out var progressValue) && progressValue.TryGetDouble(out var progressNumber)) progress.Progress = NormalizeProgress(progressNumber);
@@ -817,6 +1085,10 @@ public static class XpsMauiFormHost
                     var gridDefinition = request.Grids.FirstOrDefault(candidate => candidate.Id.Equals(gridId, StringComparison.Ordinal));
                     if (grid.TryGetProperty("width", out var width)) view.WidthRequest = width.ValueKind == JsonValueKind.Number && width.TryGetDouble(out var gridWidth) && gridWidth > 0 ? gridWidth : -1;
                     if (grid.TryGetProperty("height", out var height)) view.HeightRequest = height.ValueKind == JsonValueKind.Number && height.TryGetDouble(out var gridHeight) && gridHeight > 0 ? gridHeight : -1;
+                    if (grid.TryGetProperty("background", out var background) && background.ValueKind == JsonValueKind.String)
+                        view.BackgroundColor = Color.TryParse(background.GetString(), out var parsedBackground) ? parsedBackground : Colors.Transparent;
+                    if (grid.TryGetProperty("padding", out var padding) && padding.ValueKind == JsonValueKind.Number && padding.TryGetDouble(out var parsedPadding))
+                        view.Padding = new Thickness(Math.Max(0, parsedPadding));
                     if (grid.TryGetProperty("font", out var font) && grid.TryGetProperty("fontSize", out var fontSize) && gridDefinition is not null)
                     {
                         var gridFont = font.ValueKind == JsonValueKind.String ? font.GetString() ?? string.Empty : string.Empty;
@@ -842,6 +1114,27 @@ public static class XpsMauiFormHost
                         enabledState.ButtonOwnVisible[name.GetString() ?? string.Empty] = button.TryGetProperty("ownVisible", out var ownVisible) && ownVisible.ValueKind is JsonValueKind.True or JsonValueKind.False ? ownVisible.GetBoolean() : visible.GetBoolean();
                     if (button.TryGetProperty("ownEnabled", out var ownEnabled) && ownEnabled.ValueKind is JsonValueKind.True or JsonValueKind.False && enabledState is not null) enabledState.ButtonOwnEnabled[name.GetString() ?? string.Empty] = ownEnabled.GetBoolean();
                     if (button.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String) view.Text = label.GetString() ?? string.Empty;
+                    var hasButtonFocusUpdate = button.TryGetProperty("accessibilityHidden", out _) || button.TryGetProperty("focusable", out _) || button.TryGetProperty("isTabStop", out _) || button.TryGetProperty("tabIndex", out _);
+                    if (hasButtonFocusUpdate && enabledState is not null && enabledState.ButtonFocusProperties.TryGetValue(name.GetString() ?? string.Empty, out var focusProperties))
+                    {
+                        if (button.TryGetProperty("accessibilityHidden", out var hidden) && hidden.ValueKind is JsonValueKind.True or JsonValueKind.False) focusProperties.AccessibilityHidden = hidden.GetBoolean();
+                        if (button.TryGetProperty("focusable", out var focusable) && focusable.ValueKind is JsonValueKind.True or JsonValueKind.False) focusProperties.Focusable = focusable.GetBoolean();
+                        if (button.TryGetProperty("isTabStop", out var isTabStop) && isTabStop.ValueKind is JsonValueKind.True or JsonValueKind.False) focusProperties.IsTabStop = isTabStop.GetBoolean();
+                        if (button.TryGetProperty("tabIndex", out var tabIndex) && tabIndex.TryGetInt32(out var parsedTabIndex)) focusProperties.TabIndex = parsedTabIndex;
+                        var buttonDefinition = request.Buttons.FirstOrDefault(candidate => candidate.Name.Equals(name.GetString(), StringComparison.OrdinalIgnoreCase));
+                        var accessibleNameValue = button.TryGetProperty("accessibleName", out var accessibleName) && accessibleName.ValueKind == JsonValueKind.String ? accessibleName.GetString() ?? string.Empty : buttonDefinition?.AccessibleName ?? string.Empty;
+                        var accessibleDescriptionValue = button.TryGetProperty("accessibleDescription", out var accessibleDescription) && accessibleDescription.ValueKind == JsonValueKind.String ? accessibleDescription.GetString() ?? string.Empty : buttonDefinition?.AccessibleDescription ?? string.Empty;
+                        var accessibleHelpTextValue = button.TryGetProperty("accessibleHelpText", out var accessibleHelpText) && accessibleHelpText.ValueKind == JsonValueKind.String ? accessibleHelpText.GetString() ?? string.Empty : buttonDefinition is null ? string.Empty : FormatAccessibilityHelp(buttonDefinition.AccessibleDescription, buttonDefinition.AccessibleHelpText, required: false);
+                        ApplyButtonFocusProperties(view, focusProperties, accessibleNameValue, accessibleDescriptionValue, accessibleHelpTextValue);
+                    }
+                    else
+                    {
+                        if (button.TryGetProperty("accessibleName", out var accessibleName) && accessibleName.ValueKind == JsonValueKind.String) AutomationProperties.SetName(view, accessibleName.GetString());
+                        if (button.TryGetProperty("accessibleDescription", out var accessibleDescription) && accessibleDescription.ValueKind == JsonValueKind.String) SemanticProperties.SetHint(view, accessibleDescription.GetString());
+                        if (button.TryGetProperty("accessibleHelpText", out var accessibleHelpText) && accessibleHelpText.ValueKind == JsonValueKind.String) AutomationProperties.SetHelpText(view, accessibleHelpText.GetString());
+                        if (button.TryGetProperty("accessibilityHidden", out var accessibilityHidden) && accessibilityHidden.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                            AutomationProperties.SetIsInAccessibleTree(view, !accessibilityHidden.GetBoolean());
+                    }
                 }
             ApplyOwnEnabledState(enabledState);
             ApplyOwnVisibleState(enabledState);
@@ -916,6 +1209,8 @@ public static class XpsMauiFormHost
             if (editor is MonthFieldView monthField) monthField.SetEnabled(enabled);
             if (editor is WeekFieldView weekField) weekField.SetEnabled(enabled);
             if (editor is MauiCarouselView carousel) carousel.SetEnabled(enabled);
+            if (editor is FileFieldView fileField) fileField.SetEnabled(enabled && !state.FieldReadOnly.GetValueOrDefault(name, false));
+            if (editor is CameraPreviewFieldView cameraPreview) cameraPreview.SetEnabled(enabled && !state.FieldReadOnly.GetValueOrDefault(name, false));
         }
         foreach (var (name, container) in state.FieldContainers)
             container.IsEnabled = state.FieldOwnEnabled.GetValueOrDefault(name, true) && IsParentEnabled(state.FieldParentIds.GetValueOrDefault(name, string.Empty));
@@ -954,17 +1249,28 @@ public static class XpsMauiFormHost
 
         foreach (var (name, editor) in state.Editors)
         {
-            var visible = state.FieldOwnVisible.GetValueOrDefault(name, true) && IsParentVisible(state.FieldParentIds.GetValueOrDefault(name, string.Empty));
+            var definition = state.Request.Fields.FirstOrDefault(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            var visible = state.FieldOwnVisible.GetValueOrDefault(name, true) && IsParentVisible(state.FieldParentIds.GetValueOrDefault(name, string.Empty)) &&
+                (definition is null || definition.TabName.Length == 0 || definition.TabName.Equals(state.ActiveTab, StringComparison.OrdinalIgnoreCase));
             editor.IsVisible = visible;
             if (state.FieldContainers.TryGetValue(name, out var container)) container.IsVisible = visible;
         }
         foreach (var (name, button) in state.Buttons)
-            button.IsVisible = state.ButtonOwnVisible.GetValueOrDefault(name, true) && IsParentVisible(state.ButtonParentIds.GetValueOrDefault(name, string.Empty));
+        {
+            var definition = state.Request.Buttons.FirstOrDefault(candidate => candidate.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            button.IsVisible = state.ButtonOwnVisible.GetValueOrDefault(name, true) && IsParentVisible(state.ButtonParentIds.GetValueOrDefault(name, string.Empty)) &&
+                (definition is null || definition.TabName.Length == 0 || definition.TabName.Equals(state.ActiveTab, StringComparison.OrdinalIgnoreCase));
+        }
         foreach (var (id, grid) in state.GridViews)
-            grid.IsVisible = state.GridOwnVisible.GetValueOrDefault(id, true) && IsParentVisible(state.GridParentIds.GetValueOrDefault(id, string.Empty));
+        {
+            var definition = state.Request.Grids.FirstOrDefault(candidate => candidate.Id.Equals(id, StringComparison.Ordinal));
+            grid.IsVisible = state.GridOwnVisible.GetValueOrDefault(id, true) && IsParentVisible(state.GridParentIds.GetValueOrDefault(id, string.Empty)) &&
+                (definition is null || definition.TabName.Length == 0 || definition.TabName.Equals(state.ActiveTab, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     private sealed class EnabledState(
+        FormRequest request,
         Dictionary<string, View> editors,
         Dictionary<string, View> fieldContainers,
         Dictionary<string, Button> buttons,
@@ -980,8 +1286,13 @@ public static class XpsMauiFormHost
         Dictionary<string, string> buttonParentIds,
         Dictionary<string, string> gridParentIds,
         Dictionary<string, string> fieldIds,
-        Dictionary<string, bool> fieldReadOnly)
+        Dictionary<string, bool> fieldReadOnly,
+        Dictionary<string, FocusProperties> fieldFocusProperties,
+        Dictionary<string, FocusProperties> buttonFocusProperties,
+        Dictionary<string, View> focusTargets)
     {
+        public FormRequest Request { get; } = request;
+        public string ActiveTab { get; set; } = request.ActiveTab;
         public Dictionary<string, View> Editors { get; } = editors;
         public Dictionary<string, View> FieldContainers { get; } = fieldContainers;
         public Dictionary<string, Button> Buttons { get; } = buttons;
@@ -998,6 +1309,9 @@ public static class XpsMauiFormHost
         public Dictionary<string, string> GridParentIds { get; } = gridParentIds;
         public Dictionary<string, string> FieldIds { get; } = fieldIds;
         public Dictionary<string, bool> FieldReadOnly { get; } = fieldReadOnly;
+        public Dictionary<string, FocusProperties> FieldFocusProperties { get; } = fieldFocusProperties;
+        public Dictionary<string, FocusProperties> ButtonFocusProperties { get; } = buttonFocusProperties;
+        public Dictionary<string, View> FocusTargets { get; } = focusTargets;
     }
 
     private static void WireChangeEvent(View editor, FormField field, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
@@ -1041,7 +1355,7 @@ public static class XpsMauiFormHost
             {
                 var value = ReadEditorValue(editors.GetValueOrDefault(name), definition);
                 var announcement = definition.Label.Length > 0 ? definition.Label + ": " + value : name + ": " + value;
-                MainThread.BeginInvokeOnMainThread(() => Microsoft.Maui.Accessibility.SemanticScreenReader.Default.Announce(announcement));
+                Announce(request.InstanceId, announcement, definition.AccessibleLive);
             }
         }
     }
@@ -1074,7 +1388,10 @@ public static class XpsMauiFormHost
                 }
                 if (keyDown)
                     nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.KeyDownEvent,
-                        new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) => Dispatch("keydown", CreateKeyPayload(args))), true);
+                        new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) =>
+                        {
+                            Dispatch("keydown", CreateKeyPayload(args));
+                        }), true);
                 if (keyUp)
                     nativeElement.AddHandler(Microsoft.UI.Xaml.UIElement.KeyUpEvent,
                         new Microsoft.UI.Xaml.Input.KeyEventHandler((_, args) => Dispatch("keyup", CreateKeyPayload(args))), true);
@@ -1140,14 +1457,27 @@ public static class XpsMauiFormHost
         else if (editor is ChoiceGroupView group) group.SetOptions(parsed, selectedValues);
     }
 
-    private static Grid CreateGrid(int columns, double width = 0, double height = 0, string background = "")
+    private static Grid CreateGrid(int columns, double width = 0, double height = 0, string background = "", double padding = 0)
     {
-        var grid = new Grid { ColumnSpacing = 0, RowSpacing = 8 };
+        var grid = new Grid { ColumnSpacing = 0, RowSpacing = 8, Padding = new Thickness(Math.Max(0, padding)) };
         if (width > 0) grid.WidthRequest = width;
         if (height > 0) grid.HeightRequest = height;
         if (!string.IsNullOrWhiteSpace(background) && Color.TryParse(background, out var parsedBackground)) grid.BackgroundColor = parsedBackground;
         for (var index = 0; index < Math.Clamp(columns, 1, 64); index++) grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         return grid;
+    }
+
+    private static void ApplyTabStyle(Button button, FormTab tab, bool active)
+    {
+        var background = active ? tab.SelectedBackground : tab.Background;
+        var color = active ? tab.SelectedFontColor : tab.FontColor;
+        var font = active ? tab.SelectedFont : tab.Font;
+        var fontSize = active ? tab.SelectedFontSize : tab.FontSize;
+        button.BackgroundColor = !string.IsNullOrWhiteSpace(background) && Color.TryParse(background, out var parsedBackground) ? parsedBackground : Colors.Transparent;
+        button.TextColor = !string.IsNullOrWhiteSpace(color) && Color.TryParse(color, out var parsedColor) ? parsedColor : Colors.Black;
+        if (!string.IsNullOrWhiteSpace(font)) button.FontFamily = font;
+        if (fontSize > 0) button.FontSize = fontSize;
+        button.FontAttributes = (active ? tab.SelectedBold : tab.Bold) ? FontAttributes.Bold : FontAttributes.None;
     }
 
     private static void ApplyControlStyle(View view, string font, double fontSize, double width, double height, double cornerRadius)
@@ -1207,41 +1537,124 @@ public static class XpsMauiFormHost
         return string.Join(" ", parts);
     }
 
-    private static void ApplyAccessibility(View view, string name, string description, string helpText, bool hidden, bool focusable, bool isTabStop, int tabIndex, bool attachHandler = true)
+    private static void ApplyAccessibility(View view, string name, string description, string helpText, FocusProperties focusProperties, bool attachHandler = true)
     {
-        if (name.Length > 0) AutomationProperties.SetName(view, name);
-        if (description.Length > 0) SemanticProperties.SetHint(view, description);
-        if (helpText.Length > 0) AutomationProperties.SetHelpText(view, helpText);
-        AutomationProperties.SetIsInAccessibleTree(view, !hidden);
+        AutomationProperties.SetName(view, name.Length > 0 ? name : null);
+        SemanticProperties.SetHint(view, description.Length > 0 ? description : null);
+        AutomationProperties.SetHelpText(view, helpText.Length > 0 ? helpText : null);
+        AutomationProperties.SetIsInAccessibleTree(view, !focusProperties.AccessibilityHidden);
         void ApplyNativeFocusProperties()
         {
             if (view.Handler?.PlatformView is Microsoft.UI.Xaml.FrameworkElement nativeView)
             {
-                nativeView.IsTabStop = focusable && isTabStop && !hidden;
-                nativeView.AllowFocusOnInteraction = focusable && !hidden;
-                nativeView.TabIndex = tabIndex;
+                nativeView.IsTabStop = focusProperties.Focusable && focusProperties.IsTabStop && !focusProperties.AccessibilityHidden;
+                nativeView.AllowFocusOnInteraction = focusProperties.Focusable && !focusProperties.AccessibilityHidden;
+                nativeView.TabIndex = focusProperties.TabIndex;
             }
         }
         if (attachHandler) view.HandlerChanged += (_, _) => ApplyNativeFocusProperties();
         ApplyNativeFocusProperties();
     }
 
-    private static void ApplyButtonFocusProperties(Button button, bool focusable, bool isTabStop, bool hidden, int tabIndex)
+    private static void AttachAccessKey(View view, string accessKey)
     {
-        AutomationProperties.SetIsInAccessibleTree(button, !hidden);
+        void Apply() { if (view.Handler?.PlatformView is Microsoft.UI.Xaml.UIElement nativeView) Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessKey(nativeView, accessKey); }
+        view.HandlerChanged += (_, _) => Apply();
+        Apply();
+    }
+
+    private static void ApplyButtonFocusProperties(Button button, FocusProperties focusProperties, string name, string description, string helpText)
+    {
+        AutomationProperties.SetName(button, name.Length > 0 ? name : null);
+        SemanticProperties.SetHint(button, description.Length > 0 ? description : null);
+        AutomationProperties.SetHelpText(button, helpText.Length > 0 ? helpText : null);
+        AutomationProperties.SetIsInAccessibleTree(button, !focusProperties.AccessibilityHidden);
         void ApplyNativeButtonProperties()
         {
             if (button.Handler?.PlatformView is Microsoft.UI.Xaml.Controls.Control nativeButton)
             {
-                nativeButton.IsTabStop = focusable && isTabStop && !hidden;
-                nativeButton.AllowFocusOnInteraction = focusable && !hidden;
+                nativeButton.IsTabStop = focusProperties.Focusable && focusProperties.IsTabStop && !focusProperties.AccessibilityHidden;
+                nativeButton.AllowFocusOnInteraction = focusProperties.Focusable && !focusProperties.AccessibilityHidden;
                 nativeButton.IsEnabled = button.IsEnabled;
             }
             if (button.Handler?.PlatformView is Microsoft.UI.Xaml.FrameworkElement nativeElement)
-                nativeElement.TabIndex = tabIndex;
+                nativeElement.TabIndex = focusProperties.TabIndex;
         }
-        if (button.Handler is null) button.HandlerChanged += (_, _) => ApplyNativeButtonProperties();
+        if (button.Handler is null && !ButtonFocusHandlers.TryGetValue(button, out _))
+        {
+            button.HandlerChanged += (_, _) => ApplyNativeButtonProperties();
+            ButtonFocusHandlers.Add(button, new object());
+        }
         ApplyNativeButtonProperties();
+    }
+
+    private static void ApplyButtonHotKey(Button button, string hotKey)
+    {
+        if (string.IsNullOrWhiteSpace(hotKey)) return;
+        void AttachAccelerator()
+        {
+            if (button.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.Button nativeButton) return;
+            if (!ButtonShortcutAccelerators.TryGetValue(button, out var attached))
+            {
+                attached = new System.Collections.Generic.List<Microsoft.UI.Xaml.Input.KeyboardAccelerator>();
+                ButtonShortcutAccelerators.Add(button, attached);
+            }
+            foreach (var oldAccelerator in attached) nativeButton.KeyboardAccelerators.Remove(oldAccelerator);
+            attached.Clear();
+            if (!TryCreateKeyboardAccelerator(hotKey, out var accelerator)) return;
+            accelerator.Invoked += (_, args) =>
+            {
+                if (!button.IsEnabled || !button.IsVisible) return;
+                button.SendClicked();
+                args.Handled = true;
+            };
+            nativeButton.KeyboardAccelerators.Add(accelerator);
+            attached.Add(accelerator);
+        }
+        button.HandlerChanged += (_, _) => AttachAccelerator();
+        AttachAccelerator();
+    }
+
+    private static void AttachButtonAccessKey(Button button)
+    {
+        void Attach()
+        {
+            if (button.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.Button nativeButton) return;
+            nativeButton.AccessKeyInvoked -= OnAccessKeyInvoked;
+            nativeButton.AccessKeyInvoked += OnAccessKeyInvoked;
+        }
+
+        void OnAccessKeyInvoked(Microsoft.UI.Xaml.UIElement sender, Microsoft.UI.Xaml.Input.AccessKeyInvokedEventArgs args)
+        {
+            if (!button.IsEnabled || !button.IsVisible) return;
+            button.SendClicked();
+            args.Handled = true;
+        }
+
+        button.HandlerChanged += (_, _) => Attach();
+        Attach();
+    }
+
+    private static bool TryCreateKeyboardAccelerator(string hotKey, out Microsoft.UI.Xaml.Input.KeyboardAccelerator accelerator)
+    {
+        accelerator = new Microsoft.UI.Xaml.Input.KeyboardAccelerator();
+        var parts = hotKey.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return false;
+        var modifiers = Windows.System.VirtualKeyModifiers.None;
+        string? keyName = null;
+        foreach (var part in parts)
+        {
+            if (part.Equals("Ctrl", StringComparison.OrdinalIgnoreCase) || part.Equals("Control", StringComparison.OrdinalIgnoreCase)) modifiers |= Windows.System.VirtualKeyModifiers.Control;
+            else if (part.Equals("Alt", StringComparison.OrdinalIgnoreCase)) modifiers |= Windows.System.VirtualKeyModifiers.Menu;
+            else if (part.Equals("Shift", StringComparison.OrdinalIgnoreCase)) modifiers |= Windows.System.VirtualKeyModifiers.Shift;
+            else if (part.Equals("Meta", StringComparison.OrdinalIgnoreCase) || part.Equals("Cmd", StringComparison.OrdinalIgnoreCase) || part.Equals("Win", StringComparison.OrdinalIgnoreCase)) return false;
+            else if (keyName is null) keyName = part;
+            else return false;
+        }
+        if (keyName is null || !Enum.TryParse<Windows.System.VirtualKey>(keyName, true, out var key)) return false;
+        accelerator.Key = key;
+        accelerator.Modifiers = modifiers;
+        return true;
     }
 
     private static bool HotKeyMatches(string hotKey, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
@@ -1295,6 +1708,7 @@ public static class XpsMauiFormHost
         return expectedKey is not null && expectedKey.Equals(key, StringComparison.OrdinalIgnoreCase) &&
             controlDown == expectControl && altDown == expectAlt && shiftDown == expectShift && metaDown == expectMeta;
     }
+
     private static void AddPositioned(string parentId, View view, int row, int column, int columnSpan, int rowSpan, Grid root, Dictionary<string, Grid> gridViews, Dictionary<string, View> componentViews,
         Dictionary<string, List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)>> gridLayoutOrder,
         List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)> rootLayoutOrder, int siblingIndex)
@@ -1391,7 +1805,7 @@ public static class XpsMauiFormHost
         _ => false
     };
 
-    private static object? ReadEditorValue(View editor, FormField field) => editor switch
+    private static object? ReadEditorValue(View editor, FormField field) => field.Type == "HiddenField" ? JsonElementValue(field.Value) : editor switch
     {
         Entry entry when field.Type is "NumberField" or "DecimalField" or "CurrencyField" && decimal.TryParse(entry.Text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var number) => number,
         Entry entry => entry.Text ?? string.Empty,
@@ -1415,6 +1829,16 @@ public static class XpsMauiFormHost
         ListChoiceView listChoice when field.MultiSelect => listChoice.SelectedValues,
         ListChoiceView listChoice => listChoice.SelectedValue,
         ListViewControl listView => listView.SelectedRows.Select(row => (object?)row.ToJson()).ToArray(),
+        _ => null
+    };
+
+    private static object? JsonElementValue(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.Number => value.TryGetDecimal(out var number) ? number : value.GetRawText(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.Array or JsonValueKind.Object => value.Clone(),
         _ => null
     };
 
@@ -1450,6 +1874,7 @@ public static class XpsMauiFormHost
         var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
         var dispatch = adapter?.GetMethod("TryDispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
         var state = dispatch?.Invoke(null, [request.InstanceId, "search:" + field.Name, query]) as string;
+        if (token.IsCancellationRequested) return;
         if (!string.IsNullOrWhiteSpace(state))
         {
             using var response = JsonDocument.Parse(state);
@@ -1468,7 +1893,7 @@ public static class XpsMauiFormHost
 
     private static View CreateImage(FormField field)
     {
-        var image = new Image { Source = ResolveImageSource(field.ImageSource), Aspect = Aspect.AspectFit, IsEnabled = field.Enabled };
+        var image = new Image { Source = ResolveImageSource(field.ImageSource, field.ImageCertificateValidation), Aspect = Aspect.AspectFit, IsEnabled = field.Enabled };
         SemanticProperties.SetDescription(image, field.ImageAltText);
         return image;
     }
@@ -1477,7 +1902,7 @@ public static class XpsMauiFormHost
     {
         var view = new WebView { HeightRequest = 280, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.Fill, IsEnabled = field.Enabled };
         if (!string.IsNullOrWhiteSpace(field.WebViewHtml)) view.Source = new HtmlWebViewSource { Html = field.WebViewHtml };
-        else view.Source = new UrlWebViewSource { Url = ResolveWebViewSource(field.WebViewSource) };
+        else view.Source = new UrlWebViewSource { Url = ResolveWebViewSource(field.WebViewSource, field.Type == "DocumentViewer") };
         var control = new MauiWebViewControl(view, field);
         if (!string.IsNullOrWhiteSpace(field.WebViewUserAgent))
             view.HandlerChanged += (_, _) => control.ApplyUserAgent();
@@ -1497,21 +1922,44 @@ public static class XpsMauiFormHost
         return carousel;
     }
 
-    private static string ResolveWebViewSource(string source)
+    private static string ResolveWebViewSource(string source, bool allowDocumentFilePath = false)
     {
         var normalized = string.IsNullOrWhiteSpace(source) ? "about:blank" : source.Trim();
         if (Uri.TryCreate(normalized, UriKind.Absolute, out var absolute))
         {
             if (absolute.Scheme is "http" or "https" or "about" or "data") return absolute.AbsoluteUri;
-            throw new InvalidOperationException("MAUI UIForm WebView accepts only HTTP, HTTPS, about, and data URLs.");
+            if (allowDocumentFilePath && absolute.IsFile) normalized = absolute.LocalPath;
+            else throw new InvalidOperationException("MAUI UIForm WebView accepts only HTTP, HTTPS, about, and data URLs.");
         }
         var relative = normalized.Replace('/', Path.DirectorySeparatorChar);
-        if (relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Any(segment => segment == ".."))
+        var rooted = Path.IsPathRooted(relative);
+        if (allowDocumentFilePath && !rooted && relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Any(segment => segment == ".."))
+            throw new InvalidOperationException("MAUI UIForm DocumentViewer paths cannot contain '..'.");
+        if (!allowDocumentFilePath && relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Any(segment => segment == ".."))
             throw new InvalidOperationException("MAUI UIForm WebView asset paths cannot contain '..'.");
-        var fullPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, relative));
-        var basePath = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        if (!fullPath.StartsWith(basePath, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            throw new InvalidOperationException("MAUI UIForm WebView asset path is outside the application directory.");
+        var fullPath = Path.GetFullPath(rooted ? relative : Path.Combine(AppContext.BaseDirectory, relative));
+        if (allowDocumentFilePath)
+        {
+            if (!rooted)
+            {
+                var appRoot = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (!fullPath.StartsWith(appRoot, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("MAUI UIForm DocumentViewer path is outside the application directory.");
+            }
+            var currentPath = Path.GetPathRoot(fullPath) ?? throw new InvalidOperationException("MAUI UIForm DocumentViewer path has no root.");
+            foreach (var segment in fullPath[currentPath.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                currentPath = Path.Combine(currentPath, segment);
+                if ((File.GetAttributes(currentPath) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("MAUI UIForm DocumentViewer paths may not resolve through symbolic links or reparse points.");
+            }
+        }
+        else
+        {
+            var basePath = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!fullPath.StartsWith(basePath, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                throw new InvalidOperationException("MAUI UIForm WebView asset path is outside the application directory.");
+        }
         if (!File.Exists(fullPath)) throw new FileNotFoundException("MAUI UIForm WebView asset was not found.", fullPath);
         return new Uri(fullPath).AbsoluteUri;
     }
@@ -1524,6 +1972,7 @@ public static class XpsMauiFormHost
         private string _html;
         private string _userAgent;
         private string _background;
+        private readonly bool _allowDocumentFilePath;
         public MauiWebViewControl(WebView view, FormField field)
         {
             _view = view;
@@ -1531,6 +1980,7 @@ public static class XpsMauiFormHost
             _html = field.WebViewHtml;
             _userAgent = field.WebViewUserAgent;
             _background = field.WebViewBackground;
+            _allowDocumentFilePath = field.Type == "DocumentViewer";
             Content = view;
             if (!string.IsNullOrWhiteSpace(_background) && Color.TryParse(_background, out var color)) BackgroundColor = color;
             view.HandlerChanged += (_, _) => AttachWebViewReadiness();
@@ -1569,14 +2019,14 @@ public static class XpsMauiFormHost
         {
             switch (command.ToLowerInvariant())
             {
-                case "source": return _source;
+                case "source": return _html.Length > 0 ? "data:text/html," + Uri.EscapeDataString(_html) : _source;
                 case "navigate":
-                    _source = ResolveWebViewSource(argument ?? "about:blank"); _html = string.Empty;
+                    _source = ResolveWebViewSource(argument ?? "about:blank", _allowDocumentFilePath); _html = string.Empty;
                     _view.Source = new UrlWebViewSource { Url = _source }; return _source;
                 case "html":
                     _html = argument ?? string.Empty; _view.Source = new HtmlWebViewSource { Html = _html }; return "true";
-                case "back": return WithCoreWebView2(core => { if (core.CanGoBack) core.GoBack(); return core.CanGoBack.ToString().ToLowerInvariant(); });
-                case "forward": return WithCoreWebView2(core => { if (core.CanGoForward) core.GoForward(); return core.CanGoForward.ToString().ToLowerInvariant(); });
+                case "back": return WithCoreWebView2(core => { if (!core.CanGoBack) return "false"; core.GoBack(); return "true"; });
+                case "forward": return WithCoreWebView2(core => { if (!core.CanGoForward) return "false"; core.GoForward(); return "true"; });
                 case "cangoback": return WithCoreWebView2(core => core.CanGoBack.ToString().ToLowerInvariant());
                 case "cangoforward": return WithCoreWebView2(core => core.CanGoForward.ToString().ToLowerInvariant());
                 case "script": return WithCoreWebView2(core => core.ExecuteScriptAsync(argument ?? string.Empty).GetAwaiter().GetResult());
@@ -1587,13 +2037,14 @@ public static class XpsMauiFormHost
                 case "selectall": return ExecuteEditCommand("selectAll");
                 case "undo": return ExecuteEditCommand("undo");
                 case "redo": return ExecuteEditCommand("redo");
-                case "refresh": _view.Reload(); return "true";
+                case "refresh":
+                    if (_view.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.WebView2 nativeView || nativeView.CoreWebView2 is null) return "false";
+                    nativeView.CoreWebView2.Reload(); return "true";
                 case "stop": return WithCoreWebView2(core => { core.Stop(); return "true"; });
                 case "print": return WithCoreWebView2(core => { core.ShowPrintUI(Microsoft.Web.WebView2.Core.CoreWebView2PrintDialogKind.Browser); return "true"; });
                 case "pdf": return WithCoreWebView2(core =>
                 {
-                    if (string.IsNullOrWhiteSpace(argument)) throw new ArgumentException("WebView PrintToPdf requires a file path.");
-                    var path = Path.GetFullPath(argument);
+                    var path = PreparePrintPdfPath(argument);
                     var settings = core.Environment.CreatePrintSettings();
                     if (!core.PrintToPdfAsync(path, settings).GetAwaiter().GetResult()) throw new IOException("WebView did not write the PDF file.");
                     return path;
@@ -1639,8 +2090,12 @@ public static class XpsMauiFormHost
                 case "useragent:set": _userAgent = argument ?? string.Empty; ApplyUserAgent(); return _userAgent;
                 case "background:get": return _background;
                 case "background:set":
-                    _background = argument ?? string.Empty;
-                    if (!string.IsNullOrWhiteSpace(_background) && Color.TryParse(_background, out var parsed)) BackgroundColor = parsed;
+                    if (!string.IsNullOrWhiteSpace(argument))
+                    {
+                        if (!Color.TryParse(argument, out var parsed)) throw new ArgumentException("Invalid WebView background color: " + argument);
+                        BackgroundColor = parsed;
+                        _background = argument;
+                    }
                     return _background;
                 default: throw new NotSupportedException($"MAUI UIForm WebView command '{command}' is not supported on Windows.");
             }
@@ -1655,7 +2110,18 @@ public static class XpsMauiFormHost
             return action(nativeView.CoreWebView2);
         }
         private string ExecuteEditCommand(string command) => WithCoreWebView2(core =>
-            core.ExecuteScriptAsync("document.execCommand(" + JsonSerializer.Serialize(command) + ")").GetAwaiter().GetResult());
+        {
+            core.ExecuteScriptAsync("document.execCommand(" + JsonSerializer.Serialize(command) + ")").GetAwaiter().GetResult();
+            return "true";
+        });
+        internal static string PreparePrintPdfPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("WebView PrintToPdf requires a file path.");
+            var fullPath = Path.GetFullPath(path);
+            var directory = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+            return fullPath;
+        }
         private static Microsoft.Web.WebView2.Core.CoreWebView2Cookie CreateCookie(
             Microsoft.Web.WebView2.Core.CoreWebView2CookieManager manager, JsonElement root, bool includeValue)
         {
@@ -1674,7 +2140,7 @@ public static class XpsMauiFormHost
         private readonly FormField _field;
         private readonly string _instanceId;
         private readonly Image _image = new() { Aspect = Aspect.AspectFit, HeightRequest = 220, HorizontalOptions = LayoutOptions.Fill };
-        private readonly Label _counter = new() { HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center };
+        private readonly Label _counter;
         private readonly Button _previous = new() { Text = "‹", AutomationId = "carousel-previous" };
         private readonly Button _next = new() { Text = "›", AutomationId = "carousel-next" };
         private readonly IDispatcherTimer? _timer;
@@ -1685,6 +2151,7 @@ public static class XpsMauiFormHost
         {
             _field = field;
             _instanceId = instanceId;
+            _counter = new Label { AutomationId = field.Name + "__counter", HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center };
             _enabled = field.Enabled;
             _index = field.CarouselSources.Length == 0 ? 0 : Math.Clamp(field.CarouselIndex, 0, field.CarouselSources.Length - 1);
             _previous.Clicked += (_, _) => Move(-1);
@@ -1719,7 +2186,7 @@ public static class XpsMauiFormHost
 
         private void Update()
         {
-            _image.Source = _field.CarouselSources.Length == 0 ? null : ResolveImageSource(_field.CarouselSources[_index]);
+            _image.Source = _field.CarouselSources.Length == 0 ? null : ResolveImageSource(_field.CarouselSources[_index], "Strict");
             _image.IsVisible = _field.CarouselSources.Length > 0;
             _counter.Text = _field.CarouselSources.Length == 0 ? "No carousel items" : $"{_index + 1} / {_field.CarouselSources.Length}";
             _previous.IsEnabled = _enabled && (_field.CarouselLoop || _index > 0);
@@ -1770,6 +2237,9 @@ public static class XpsMauiFormHost
                 case "source":
                     _source = string.IsNullOrWhiteSpace(argument) ? string.Empty : ResolveMediaSource(argument, _field.Type);
                     _ready = false;
+                    _position = 0;
+                    _duration = 0;
+                    _isPlaying = false;
                     _view.Source = new HtmlWebViewSource { Html = BuildHtml() };
                     return _source;
                 case "play": Execute("document.querySelector('" + _tag + "').play();", "true"); return "true";
@@ -1786,6 +2256,7 @@ public static class XpsMauiFormHost
                 case "rate": return SetNumber("playbackRate", argument, 1, 0.0625, 16);
                 case "position:get": return Query("Math.round(document.querySelector('" + _tag + "').currentTime*1000)", _position.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 case "duration": return Query("Number.isFinite(document.querySelector('" + _tag + "').duration)?Math.round(document.querySelector('" + _tag + "').duration*1000):0", _duration.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                case "playing":
                 case "isplaying": return Query("String(!document.querySelector('" + _tag + "').paused)", _isPlaying.ToString().ToLowerInvariant());
                 default: throw new NotSupportedException("MAUI UIForm media command is not supported: " + command);
             }
@@ -1855,19 +2326,35 @@ public static class XpsMauiFormHost
                             }
                             else if (kind == "xps-media-state")
                             {
-                                _position = root.GetProperty("position").GetInt64();
-                                _duration = root.GetProperty("duration").GetInt64();
-                                _isPlaying = root.GetProperty("isPlaying").GetBoolean();
+                                var position = root.GetProperty("position").GetInt64();
+                                var duration = root.GetProperty("duration").GetInt64();
+                                var isPlaying = root.GetProperty("isPlaying").GetBoolean();
+                                _position = position;
+                                _duration = duration;
+                                _isPlaying = isPlaying;
                             }
                         }
-                        catch (JsonException) { }
+                        catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException) { }
                     };
                 }
                 nativeView.CoreWebView2.Settings.IsScriptEnabled = true;
-                _ = nativeView.CoreWebView2.ExecuteScriptAsync("(()=>{const m=document.querySelector('" + _tag + "');m.autoplay=" + _field.MediaAutoPlay.ToString().ToLowerInvariant() + ";m.loop=" + _field.MediaLoop.ToString().ToLowerInvariant() + ";m.muted=" + _field.MediaMuted.ToString().ToLowerInvariant() + ";})()");
+                nativeView.CoreWebView2.NavigationCompleted -= OnMediaDocumentNavigationCompleted;
+                nativeView.CoreWebView2.NavigationCompleted += OnMediaDocumentNavigationCompleted;
+                ApplyCurrentDocumentProperties(nativeView.CoreWebView2);
             }
             nativeView.CoreWebView2Initialized += (_, _) => Apply();
             Apply();
+        }
+
+        private void OnMediaDocumentNavigationCompleted(object? sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs args)
+        {
+            if (sender is Microsoft.Web.WebView2.Core.CoreWebView2 core && args.IsSuccess)
+                ApplyCurrentDocumentProperties(core);
+        }
+
+        private void ApplyCurrentDocumentProperties(Microsoft.Web.WebView2.Core.CoreWebView2 core)
+        {
+            _ = core.ExecuteScriptAsync("(()=>{const m=document.querySelector('" + _tag + "');if(!m)return;m.autoplay=" + _field.MediaAutoPlay.ToString().ToLowerInvariant() + ";m.loop=" + _field.MediaLoop.ToString().ToLowerInvariant() + ";m.muted=" + _field.MediaMuted.ToString().ToLowerInvariant() + "})()");
         }
 
         private string BuildHtml()
@@ -1877,7 +2364,10 @@ public static class XpsMauiFormHost
             var fieldName = JsonSerializer.Serialize(_field.Name);
             var source = System.Net.WebUtility.HtmlEncode(_source);
             var label = System.Net.WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(_field.Label) ? _field.Name : _field.Label);
-            return "<html><body style=\"margin:0;background:transparent;display:flex;align-items:center;justify-content:center\"><" + tag + " controls playsinline preload=\"metadata\" aria-label=\"" + label + "\" style=\"max-width:100%;width:100%;max-height:100%\" src=\"" + source + "\"></" + tag + "><script>(()=>{const m=document.querySelector('" + tag + "');const field=" + fieldName + ";for(const type of ['play','pause','ended','error'])m.addEventListener(type,()=>{const duration=Number.isFinite(m.duration)?Math.round(m.duration*1000):null;const value=type==='error'?{message:m.error?.message||'Media playback error.',position:Math.round(m.currentTime*1000),duration,isPlaying:!m.paused}:{position:Math.round(m.currentTime*1000),duration,isPlaying:!m.paused};window.chrome.webview.postMessage(JSON.stringify({kind:'xps-media',field,event:type,value}));});m.addEventListener('timeupdate',()=>window.chrome.webview.postMessage(JSON.stringify({kind:'xps-media-state',field,position:Math.round(m.currentTime*1000),duration:Number.isFinite(m.duration)?Math.round(m.duration*1000):0,isPlaying:!m.paused})));})();</script></body></html>";
+            var autoplay = _field.MediaAutoPlay ? " autoplay" : string.Empty;
+            var loop = _field.MediaLoop ? " loop" : string.Empty;
+            var muted = _field.MediaMuted ? " muted" : string.Empty;
+            return "<html><body style=\"margin:0;background:transparent;display:flex;align-items:center;justify-content:center\"><" + tag + " controls playsinline preload=\"metadata\"" + autoplay + loop + muted + " aria-label=\"" + label + "\" style=\"max-width:100%;width:100%;max-height:100%\" src=\"" + source + "\"></" + tag + "><script>(()=>{const m=document.querySelector('" + tag + "');const field=" + fieldName + ";for(const type of ['play','pause','ended','error'])m.addEventListener(type,()=>{const duration=Number.isFinite(m.duration)?Math.round(m.duration*1000):null;const value=type==='error'?{message:m.error?.message||'Media playback error.',position:Math.round(m.currentTime*1000),duration,isPlaying:!m.paused}:{position:Math.round(m.currentTime*1000),duration,isPlaying:!m.paused};window.chrome.webview.postMessage(JSON.stringify({kind:'xps-media',field,event:type,value}));});m.addEventListener('timeupdate',()=>window.chrome.webview.postMessage(JSON.stringify({kind:'xps-media-state',field,position:Math.round(m.currentTime*1000),duration:Number.isFinite(m.duration)?Math.round(m.duration*1000):0,isPlaying:!m.paused})));})();</script></body></html>";
         }
 
         private static string ResolveMediaSource(string source, string type)
@@ -2004,7 +2494,18 @@ public static class XpsMauiFormHost
             var maximum = field.RangeMaximum > minimum ? field.RangeMaximum : minimum + 1;
             _step = field.RangeStep;
             _slider = new Slider { Minimum = minimum, Maximum = maximum, Value = SnapValue(field.RangeValue, minimum, maximum, _step), MinimumTrackColor = Colors.DodgerBlue, IsEnabled = field.Enabled && !field.ReadOnly };
-            _slider.ValueChanged += (_, _) => { if (!_updating) ValueChanged?.Invoke(); };
+            _slider.ValueChanged += (_, args) =>
+            {
+                if (_updating) return;
+                var snapped = SnapValue(args.NewValue, _slider.Minimum, _slider.Maximum, _step);
+                if (Math.Abs(snapped - args.NewValue) > 0.0000001)
+                {
+                    _updating = true;
+                    try { _slider.Value = snapped; }
+                    finally { _updating = false; }
+                }
+                ValueChanged?.Invoke();
+            };
             _slider.HandlerChanged += (_, _) => ApplyNativeStep();
             ApplyNativeStep();
             Content = _slider;
@@ -2079,6 +2580,7 @@ public static class XpsMauiFormHost
         private readonly List<JsonElement> _files = [];
         public event Action? ValueChanged;
         public object Value => _field.Multiple ? _files.ToArray() : _files.Count == 0 ? string.Empty : _files[0];
+        public void SetEnabled(bool enabled) => _choose.IsEnabled = enabled;
         public void SetFiles(JsonElement value)
         {
             var files = NormalizeFiles(value, _field.Multiple);
@@ -2147,7 +2649,6 @@ public static class XpsMauiFormHost
                 _error.Text = string.Empty;
                 _error.IsVisible = false;
                 ValueChanged?.Invoke();
-                ValueChanged?.Invoke();
             }
             catch (Exception exception)
             {
@@ -2195,12 +2696,16 @@ public static class XpsMauiFormHost
             ["video/mp4"] = [".mp4"], ["video/webm"] = [".webm"]
         };
 
-        private static string GetContentType(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
+        private static string GetContentType(string fileName)
         {
-            ".txt" => "text/plain", ".csv" => "text/csv", ".json" => "application/json", ".pdf" => "application/pdf",
-            ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif", ".webp" => "image/webp",
-            ".xml" => "application/xml", ".zip" => "application/zip", _ => "application/octet-stream"
-        };
+            var extension = Path.GetExtension(fileName);
+            foreach (var (contentType, extensions) in KnownMimeExtensions)
+                if (extensions.Contains(extension, StringComparer.OrdinalIgnoreCase)) return contentType;
+            return extension.ToLowerInvariant() switch
+            {
+                ".text" => "text/plain", ".htm" => "text/html", _ => "application/octet-stream"
+            };
+        }
     }
 
     private sealed class CameraPreviewFieldView : VerticalStackLayout
@@ -2211,6 +2716,7 @@ public static class XpsMauiFormHost
         private readonly Label _path = new() { VerticalTextAlignment = TextAlignment.Center };
         private readonly Label _error = new() { TextColor = Colors.Red, FontSize = 12, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
         public string Value { get; private set; }
+        public void SetEnabled(bool enabled) => _choose.IsEnabled = enabled;
         public void SetPath(string value)
         {
             Value = value ?? string.Empty;
@@ -2337,7 +2843,9 @@ public static class XpsMauiFormHost
     private static View CreatePanel(FormField field)
         => new Border
         {
-            Padding = field.Padding > 0 ? field.Padding : 12,
+            WidthRequest = field.Width > 0 ? field.Width : -1,
+            HeightRequest = field.Height > 0 ? field.Height : -1,
+            Padding = field.Padding > 0 ? field.Padding : 8,
             Stroke = Colors.LightGray,
             StrokeThickness = 1,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = (int)Math.Clamp(Math.Round(field.CornerRadius), 0, 1000) },
@@ -2691,6 +3199,11 @@ public static class XpsMauiFormHost
         public event Func<string, CancellationToken, Task>? SearchRequested;
         public event Action? SelectionChanged;
         public string SelectedValue => _picker.SelectedIndex >= 0 && _picker.SelectedIndex < _options.Length ? _options[_picker.SelectedIndex].Value : _query.Text ?? string.Empty;
+        public void SetPlaceholder(string placeholder)
+        {
+            _query.Placeholder = placeholder;
+            _picker.Title = placeholder;
+        }
         public SearchChoiceView(FormField field)
         {
             Spacing = 6;
@@ -2754,6 +3267,11 @@ public static class XpsMauiFormHost
             _updatingSelection = true;
             try
             {
+            if (!_multiple)
+            {
+                var firstSelected = options.FirstOrDefault(option => values.Contains(option.Value))?.Value;
+                values = firstSelected is null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>([firstSelected], StringComparer.Ordinal);
+            }
             _options = options;
             _checks.Clear();
             _layout.Children.Clear();
@@ -2762,15 +3280,23 @@ public static class XpsMauiFormHost
                 var index = _checks.Count + 1;
                 var check = new CheckBox { IsChecked = values.Contains(option.Value), IsEnabled = _enabled && !_readOnly };
                 check.AutomationId = _fieldName + "__option_" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                AutomationProperties.SetIsInAccessibleTree(check, true);
                 AutomationProperties.SetName(check, option.Text);
                 SemanticProperties.SetDescription(check, option.Text);
                 check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
                 _checks.Add(check);
-                var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center };
+                var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center, AutomationId = check.AutomationId + "__label" };
+                AutomationProperties.SetName(optionLabel, option.Text);
+                SemanticProperties.SetDescription(optionLabel, option.Text);
                 var tapOption = new TapGestureRecognizer();
                 tapOption.Tapped += (_, _) => { if (check.IsEnabled) check.IsChecked = !check.IsChecked; };
                 optionLabel.GestureRecognizers.Add(tapOption);
-                _layout.Children.Add(new HorizontalStackLayout { Children = { check, optionLabel } });
+                var optionRow = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 4 };
+                Grid.SetColumn(check, 0);
+                Grid.SetColumn(optionLabel, 1);
+                optionRow.Children.Add(check);
+                optionRow.Children.Add(optionLabel);
+                _layout.Children.Add(optionRow);
                 if (!_multiple) check.CheckedChanged += (_, args) =>
                 {
                     if (!args.Value) return;
@@ -2783,6 +3309,7 @@ public static class XpsMauiFormHost
             }
             finally { _updatingSelection = wasUpdatingSelection; }
         }
+        private readonly int _tabIndex;
         public ListChoiceView(FormField field, bool multiple)
         {
             Content = _layout;
@@ -2791,21 +3318,35 @@ public static class XpsMauiFormHost
             _enabled = field.Enabled;
             _readOnly = field.ReadOnly;
             _fieldName = field.Name;
+            _tabIndex = field.TabIndex;
             var selected = field.Values.Length > 0 ? field.Values.ToHashSet(StringComparer.Ordinal) : FieldText(field).Split('\u001f', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+            if (!_multiple)
+            {
+                var firstSelected = _options.FirstOrDefault(option => selected.Contains(option.Value))?.Value;
+                selected = firstSelected is null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>([firstSelected], StringComparer.Ordinal);
+            }
             foreach (var option in _options)
             {
                 var index = _checks.Count + 1;
                 var check = new CheckBox { IsChecked = selected.Contains(option.Value), IsEnabled = field.Enabled && !field.ReadOnly };
                 check.AutomationId = field.Name + "__option_" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                AutomationProperties.SetIsInAccessibleTree(check, true);
                 AutomationProperties.SetName(check, option.Text);
                 SemanticProperties.SetDescription(check, option.Text);
                 check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
                 _checks.Add(check);
-                var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center };
+                var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center, AutomationId = check.AutomationId + "__label" };
+                AutomationProperties.SetName(optionLabel, option.Text);
+                SemanticProperties.SetDescription(optionLabel, option.Text);
                 var tapOption = new TapGestureRecognizer();
                 tapOption.Tapped += (_, _) => { if (check.IsEnabled) check.IsChecked = !check.IsChecked; };
                 optionLabel.GestureRecognizers.Add(tapOption);
-                _layout.Children.Add(new HorizontalStackLayout { Children = { check, optionLabel } });
+                var optionRow = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 4 };
+                Grid.SetColumn(check, 0);
+                Grid.SetColumn(optionLabel, 1);
+                optionRow.Children.Add(check);
+                optionRow.Children.Add(optionLabel);
+                _layout.Children.Add(optionRow);
                 if (!multiple) check.CheckedChanged += (_, args) =>
                 {
                     if (!args.Value) return;
@@ -2856,7 +3397,16 @@ public static class XpsMauiFormHost
                 var check = new CheckBox { IsChecked = values.Contains(option.Value), IsEnabled = _enabled && !_readOnly };
                 check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
                 _checks.Add(check);
-                _layout.Children.Add(new HorizontalStackLayout { Children = { check, new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center } } });
+                var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center };
+                var tapOption = new TapGestureRecognizer();
+                tapOption.Tapped += (_, _) =>
+                {
+                    if (!check.IsEnabled) return;
+                    if (_radio) check.IsChecked = true;
+                    else check.IsChecked = !check.IsChecked;
+                };
+                optionLabel.GestureRecognizers.Add(tapOption);
+                _layout.Children.Add(new HorizontalStackLayout { Children = { check, optionLabel } });
                 if (_radio) check.CheckedChanged += (_, args) =>
                 {
                     if (!args.Value) return;
@@ -2887,7 +3437,16 @@ public static class XpsMauiFormHost
                 var check = new CheckBox { IsChecked = selected.Contains(option.Value) || option.Value.Equals(FieldText(field), StringComparison.Ordinal), IsEnabled = field.Enabled && !field.ReadOnly };
                 check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
                 _checks.Add(check);
-                _layout.Children.Add(new HorizontalStackLayout { Children = { check, new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center } } });
+                var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center };
+                var tapOption = new TapGestureRecognizer();
+                tapOption.Tapped += (_, _) =>
+                {
+                    if (!check.IsEnabled) return;
+                    if (radio) check.IsChecked = true;
+                    else check.IsChecked = !check.IsChecked;
+                };
+                optionLabel.GestureRecognizers.Add(tapOption);
+                _layout.Children.Add(new HorizontalStackLayout { Children = { check, optionLabel } });
                 if (radio) check.CheckedChanged += (_, args) =>
                 {
                     if (!args.Value) return;
@@ -2928,8 +3487,8 @@ public static class XpsMauiFormHost
     private sealed class TimeFieldView : ContentView
     {
         private readonly TimePicker _picker = new();
-        private readonly TimeSpan? _minimum;
-        private readonly TimeSpan? _maximum;
+        private TimeSpan? _minimum;
+        private TimeSpan? _maximum;
         private bool _normalizing;
         public event Action? ValueChanged;
         public TimeSpan Value => _picker.Time ?? TimeSpan.Zero;
@@ -2954,6 +3513,16 @@ public static class XpsMauiFormHost
             SetValue(TimeSpan.TryParse(FieldText(field), System.Globalization.CultureInfo.InvariantCulture, out var initial) ? initial : TimeSpan.Zero);
         }
         public void SetValue(TimeSpan value) => _picker.Time = Clamp(value, _minimum, _maximum);
+        public void SetMinimum(TimeSpan? minimum)
+        {
+            _minimum = minimum;
+            SetValue(Value);
+        }
+        public void SetMaximum(TimeSpan? maximum)
+        {
+            _maximum = maximum;
+            SetValue(Value);
+        }
         internal static TimeSpan Clamp(TimeSpan value, TimeSpan? minimum, TimeSpan? maximum)
         {
             if (minimum is not null && value < minimum.Value) return minimum.Value;
@@ -2964,32 +3533,144 @@ public static class XpsMauiFormHost
 
     private static bool TryParseDate(string value, out DateTime date) => DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out date);
 
-    private static ImageSource? ResolveImageSource(string source)
+    private static ImageSource? ResolveImageSource(string source, string certificateValidation = "Strict")
     {
-        if (string.IsNullOrWhiteSpace(source)) return null;
-        if (Uri.TryCreate(source, UriKind.Absolute, out var uri))
+        var bytes = ReadImageBytes(source, certificateValidation);
+        return ImageSource.FromStream(() => new MemoryStream(bytes, writable: false));
+    }
+
+    private static byte[] ReadImageBytes(string source, string certificateValidation = "Strict")
+    {
+        const int maximumImageBytes = 32 * 1024 * 1024;
+        var value = (source ?? string.Empty).Trim();
+        if (value.Length == 0) throw new InvalidOperationException("UIForm image source is empty.");
+        if (value.Length > 4096) throw new InvalidOperationException("UIForm image source exceeds 4096 characters.");
+        if (value.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
         {
-            if (uri.Scheme is "http" or "https") return ImageSource.FromUri(uri);
-            if (uri.IsFile) return ImageSource.FromFile(uri.LocalPath);
+            var comma = value.IndexOf(',');
+            if (comma <= 0 || !value[..comma].Contains(";base64", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("UIForm image supports base64 data:image URLs.");
+            var encoded = value[(comma + 1)..];
+            var padding = encoded.EndsWith("==", StringComparison.Ordinal) ? 2 : encoded.EndsWith("=", StringComparison.Ordinal) ? 1 : 0;
+            if (encoded.Length > ((maximumImageBytes + 2L) / 3L) * 4L || encoded.Length / 4L * 3L - padding > maximumImageBytes)
+                throw new InvalidOperationException("UIForm image must contain between 1 byte and 32 MiB.");
+            var data = Convert.FromBase64String(encoded);
+            ValidateImageSize(data.LongLength);
+            return data;
         }
-        if (source.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+
+        if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
         {
-            var comma = source.IndexOf(',');
-            if (comma > 0)
+            using var http = CreateImageHttpClient(certificateValidation);
+            try
             {
-                try { return ImageSource.FromStream(() => new MemoryStream(Convert.FromBase64String(source[(comma + 1)..]))); }
-                catch (FormatException) { return null; }
+                using var response = http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+                response.EnsureSuccessStatusCode();
+                if (response.Content.Headers.ContentLength is > maximumImageBytes)
+                    throw new InvalidOperationException("UIForm image must contain between 1 byte and 32 MiB.");
+                using var input = response.Content.ReadAsStream();
+                using var output = new MemoryStream();
+                var buffer = new byte[81920];
+                while (true)
+                {
+                    var read = input.Read(buffer, 0, Math.Min(buffer.Length, maximumImageBytes + 1 - (int)output.Length));
+                    if (read == 0) break;
+                    if (output.Length + read > maximumImageBytes)
+                        throw new InvalidOperationException("UIForm image must contain between 1 byte and 32 MiB.");
+                    output.Write(buffer, 0, read);
+                }
+                ValidateImageSize(output.Length);
+                return output.ToArray();
             }
+            catch (HttpRequestException ex) { throw new InvalidOperationException("TLS/HTTP image request failed: " + ex.Message, ex); }
         }
-        return ImageSource.FromFile(source);
+
+        var path = ResolveImagePath(value);
+        var info = new FileInfo(path);
+        if (!info.Exists) throw new FileNotFoundException("UIForm image asset was not found.", path);
+        EnsureNoLinkedImagePathSegment(Path.GetPathRoot(path)!, path);
+        ValidateImageSize(info.Length);
+        return File.ReadAllBytes(path);
+    }
+
+    private static HttpClient CreateImageHttpClient(string certificateValidation)
+    {
+        var mode = string.IsNullOrWhiteSpace(certificateValidation) ? "Strict" : certificateValidation.Trim();
+        if (!(mode.Equals("Strict", StringComparison.OrdinalIgnoreCase) || mode.Equals("AllowSelfSigned", StringComparison.OrdinalIgnoreCase) || mode.Equals("Insecure", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Image certificate validation must be Strict, AllowSelfSigned, or Insecure.");
+        var handler = new HttpClientHandler
+        {
+            AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate | System.Net.DecompressionMethods.Brotli,
+            ServerCertificateCustomValidationCallback = (_, _, chain, errors) =>
+            {
+                if (errors == System.Net.Security.SslPolicyErrors.None) return true;
+                if (mode.Equals("Insecure", StringComparison.OrdinalIgnoreCase)) return true;
+                if (!mode.Equals("AllowSelfSigned", StringComparison.OrdinalIgnoreCase) ||
+                    (errors & (System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch | System.Net.Security.SslPolicyErrors.RemoteCertificateNotAvailable)) != 0) return false;
+                var statuses = chain?.ChainStatus ?? [];
+                return statuses.Length > 0 && statuses.All(status => status.Status is
+                    System.Security.Cryptography.X509Certificates.X509ChainStatusFlags.UntrustedRoot or
+                    System.Security.Cryptography.X509Certificates.X509ChainStatusFlags.PartialChain or
+                    System.Security.Cryptography.X509Certificates.X509ChainStatusFlags.NoError);
+            }
+        };
+        return new HttpClient(handler, disposeHandler: true) { Timeout = TimeSpan.FromSeconds(15) };
+    }
+
+    private static string ResolveImagePath(string source)
+    {
+        if (Path.IsPathRooted(source))
+        {
+            var rootedPath = Path.GetFullPath(source);
+            EnsureNoLinkedImagePathSegment(Path.GetPathRoot(rootedPath)!, rootedPath);
+            return rootedPath;
+        }
+        if (source.Contains("..", StringComparison.Ordinal)) throw new InvalidOperationException("UIForm image relative path may not contain '..'.");
+        var normalized = source.Replace('/', Path.DirectorySeparatorChar);
+        var appRoot = Path.GetFullPath(AppContext.BaseDirectory);
+        var appCandidate = Path.GetFullPath(Path.Combine(appRoot, normalized));
+        if (File.Exists(appCandidate))
+        {
+            EnsureNoLinkedImagePathSegment(appRoot, appCandidate);
+            return appCandidate;
+        }
+
+        var workingRoot = Path.GetFullPath(Environment.CurrentDirectory);
+        var workingCandidate = Path.GetFullPath(Path.Combine(workingRoot, normalized));
+        EnsureNoLinkedImagePathSegment(workingRoot, workingCandidate);
+        return workingCandidate;
+    }
+
+    private static void EnsureNoLinkedImagePathSegment(string rootPath, string path)
+    {
+        var root = Path.GetFullPath(rootPath);
+        var full = Path.GetFullPath(path);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var rootWithSeparator = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(rootWithSeparator, comparison))
+            throw new InvalidOperationException("UIForm image path escapes its allowed root.");
+        var current = root;
+        foreach (var segment in Path.GetRelativePath(root, full).Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            FileSystemInfo? info = Directory.Exists(current) ? new DirectoryInfo(current) : File.Exists(current) ? new FileInfo(current) : null;
+            if (info is not null && (info.LinkTarget is not null || (info.Attributes & FileAttributes.ReparsePoint) != 0))
+                throw new InvalidOperationException("UIForm image paths may not traverse symbolic links or reparse points.");
+        }
+    }
+
+    private static void ValidateImageSize(long length)
+    {
+        if (length <= 0 || length > 32L * 1024 * 1024)
+            throw new InvalidOperationException("UIForm image must contain between 1 byte and 32 MiB.");
     }
 
     private sealed class DateTimePickerView : VerticalStackLayout
     {
         private readonly DatePicker _date = new();
         private readonly TimePicker _time = new();
-        private readonly DateTime? _minimum;
-        private readonly DateTime? _maximum;
+        private DateTime? _minimum;
+        private DateTime? _maximum;
         private bool _normalizing;
         public event Action? ValueChanged;
         public DateTime Value => ((_date.Date ?? DateTime.Today).Date + ((TimeSpan?)_time.Time ?? TimeSpan.Zero));
@@ -3021,6 +3702,20 @@ public static class XpsMauiFormHost
         public void SetValue(DateTime value)
         {
             Apply(Clamp(value, _minimum, _maximum));
+        }
+        public void SetMinimum(DateTime? minimum)
+        {
+            _minimum = minimum;
+            if (_minimum is not null) _date.MinimumDate = _minimum.Value.Date;
+            else _date.MinimumDate = DateTime.MinValue;
+            SetValue(Value);
+        }
+        public void SetMaximum(DateTime? maximum)
+        {
+            _maximum = maximum;
+            if (_maximum is not null) _date.MaximumDate = _maximum.Value.Date;
+            else _date.MaximumDate = DateTime.MaxValue;
+            SetValue(Value);
         }
         private void Normalize()
         {
@@ -3122,11 +3817,13 @@ public static class XpsMauiFormHost
 
     private sealed record FormRequest(string InstanceId, string Title, FormField[] Fields, FormButton[] Buttons, FormGrid[] Grids,
         int GridColumns, double Width, double Height, bool Resizable, bool Centered, int Top, int Left, int Right, int Bottom, bool ShowDefaultButtons, string Background,
-        bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors);
+        FormTab[] Tabs, string ActiveTab, string TabPlacement, bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors);
+    private sealed record FormTab(string Name, string Label, string Background, string FontColor, string Font, double FontSize, bool Bold,
+        string SelectedBackground, string SelectedFontColor, string SelectedFont, double SelectedFontSize, bool SelectedBold);
     private sealed record FormOption(string Text, string Value);
-    private sealed record FormField(string Name, string Id, string ParentId, string Label, string Type, JsonElement Value, string[] Values, bool Visible, bool Enabled, bool OwnEnabled, FormOption[] Options, string Placeholder, bool Password, bool ReadOnly, bool Required, string RegexPattern, long? MinLength, long? MaxLength, bool MultiSelect, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, FormOption[] ListColumns, string[] ListRows, int[] SelectedIndexes, bool Sortable, bool FilterEnabled, string IconName, string IconAccessibleName, bool IconAccessibilityHidden, string ImageSource, string ImageAltText, string[] CarouselSources, int CarouselIndex, bool CarouselLoop, int CarouselAutoAdvance, string WebViewSource, string WebViewHtml, string WebViewUserAgent, string WebViewBackground, string MediaSource, bool MediaAutoPlay, bool MediaLoop, bool MediaMuted, string OnPlayHandler, string OnPauseHandler, string OnEndedHandler, string OnErrorHandler, string MonthMinimum, string MonthMaximum, double ProgressValue, bool ProgressIndeterminate, bool ActivityRunning, double RangeValue, double RangeMinimum, double RangeMaximum, double RangeStep, string DateMinimum, string DateMaximum, string TimeMinimum, string TimeMaximum, string DateTimeMinimum, string DateTimeMaximum, string Accept, long MaxFileBytes, bool Multiple, bool HasChangeHandler, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, double Padding, string Background, string Tooltip, string AccessibleName, string AccessibleLive, string AccessibleDescription, string AccessibleHelpText, bool AccessibilityHidden, bool Focusable, bool IsTabStop, int TabIndex, bool HasSearchHandler, int SearchMinimumCharacters);
-    private sealed record FormButton(string Name, string Id, string ParentId, string Label, string Result, bool Visible, bool Enabled, bool OwnEnabled, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius);
-    private sealed record FormGrid(string Name, string Id, string ParentId, int Columns, bool Enabled, bool OwnEnabled, bool Visible, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, string Font, double FontSize, double Width, double Height, string Background);
+    private sealed record FormField(int RenderIndex, string Name, string Id, string ParentId, string Label, string Type, JsonElement Value, string[] Values, bool Visible, bool Enabled, bool OwnEnabled, FormOption[] Options, string Placeholder, bool Password, bool ReadOnly, bool Required, string RegexPattern, long? MinLength, long? MaxLength, bool MultiSelect, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, FormOption[] ListColumns, string[] ListRows, int[] SelectedIndexes, bool Sortable, bool FilterEnabled, string IconName, string IconAccessibleName, bool IconAccessibilityHidden, string ImageSource, string ImageAltText, string ImageCertificateValidation, string[] CarouselSources, int CarouselIndex, bool CarouselLoop, int CarouselAutoAdvance, string WebViewSource, string WebViewHtml, string WebViewUserAgent, string WebViewBackground, string MediaSource, bool MediaAutoPlay, bool MediaLoop, bool MediaMuted, string OnPlayHandler, string OnPauseHandler, string OnEndedHandler, string OnErrorHandler, string MonthMinimum, string MonthMaximum, double ProgressValue, bool ProgressIndeterminate, bool ActivityRunning, double RangeValue, double RangeMinimum, double RangeMaximum, double RangeStep, string DateMinimum, string DateMaximum, string TimeMinimum, string TimeMaximum, string DateTimeMinimum, string DateTimeMaximum, string Accept, long MaxFileBytes, bool Multiple, bool HasChangeHandler, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, double Padding, string Background, string Tooltip, string AccessibleName, string AccessibleLive, string AccessibleDescription, string AccessibleHelpText, bool AccessibilityHidden, bool Focusable, bool IsTabStop, int TabIndex, string AccessKey, bool HasSearchHandler, int SearchMinimumCharacters, string TabName);
+    private sealed record FormButton(int RenderIndex, string Name, string Id, string ParentId, string Label, string Result, bool Visible, bool OwnVisible, bool Enabled, bool OwnEnabled, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, bool Focusable, bool IsTabStop, bool AccessibilityHidden, int TabIndex, string HotKey, string AccessibleName, string AccessibleDescription, string AccessibleHelpText, string AccessKey, string TabName);
+    private sealed record FormGrid(string Name, string Id, string ParentId, int Columns, bool Enabled, bool OwnEnabled, bool Visible, bool OwnVisible, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, string Font, double FontSize, double Width, double Height, string Background, double Padding, string TabName);
 }
 }
 """;

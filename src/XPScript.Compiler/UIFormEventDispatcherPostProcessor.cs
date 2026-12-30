@@ -84,6 +84,12 @@ internal sealed class UIFormEventDispatcherPostProcessor
             return SerializeActionState();
         }
 
+        if (kind.Equals("tab", StringComparison.OrdinalIgnoreCase))
+        {
+            SetActiveTab(controlName);
+            return SerializeActionState();
+        }
+
         if (kind.Equals("search", StringComparison.OrdinalIgnoreCase))
         {
             var field = FindField(controlName);
@@ -156,6 +162,11 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 IsMultiValueType(field.Type) ? values.ToArray() : GetFieldValue(field.Name),
                 values);
             }
+        }
+        else if (kind.Equals("tab", StringComparison.OrdinalIgnoreCase))
+        {
+            SetActiveTab(controlName);
+            return SerializeActionState();
         }
         else if (kind.Equals("selection", StringComparison.OrdinalIgnoreCase) ||
                  kind.Equals("click", StringComparison.OrdinalIgnoreCase) ||
@@ -363,7 +374,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 SetFieldValue(field.Name, GetField(field.Name).BuildValidatedFileValue(fileValue));
                 continue;
             }
-            if (field.Type == "MultiListBox")
+            if (IsMultiValueType(field.Type))
             {
                 if (property.Value.ValueKind == System.Text.Json.JsonValueKind.Null)
                 {
@@ -378,6 +389,37 @@ internal sealed class UIFormEventDispatcherPostProcessor
                         : throw new XPScriptRuntimeException(13, $"UIForm field '{field.Name}' submitted a non-string list value."))
                     .ToArray();
                 ApplySubmittedValues(field, submittedValues);
+                continue;
+            }
+            if (field.Type == "ListView")
+            {
+                if (property.Value.ValueKind != System.Text.Json.JsonValueKind.Array)
+                    throw new XPScriptRuntimeException(13, $"UIListView field '{field.Name}' submitted an unsupported row selection type.");
+                var selectedRows = property.Value.EnumerateArray().ToArray();
+                var selectedIndexes = new List<int>();
+                bool RowEquals(int index, System.Text.Json.JsonElement selectedRow)
+                {
+                    if (field.ListRows.Get(index) is not XPScriptJsonObject source || selectedRow.ValueKind != System.Text.Json.JsonValueKind.Object) return false;
+                    using var sourceDocument = System.Text.Json.JsonDocument.Parse(source.Stringify());
+                    if (sourceDocument.RootElement.EnumerateObject().Count() != selectedRow.EnumerateObject().Count()) return false;
+                    foreach (var property in selectedRow.EnumerateObject())
+                    {
+                        if (!sourceDocument.RootElement.TryGetProperty(property.Name, out var sourceValue) || sourceValue.ValueKind != property.Value.ValueKind) return false;
+                        if (sourceValue.ValueKind == System.Text.Json.JsonValueKind.String && sourceValue.GetString() != property.Value.GetString()) return false;
+                        if (sourceValue.ValueKind == System.Text.Json.JsonValueKind.Number && sourceValue.GetRawText() != property.Value.GetRawText()) return false;
+                        if (sourceValue.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False && sourceValue.GetBoolean() != property.Value.GetBoolean()) return false;
+                        if (sourceValue.ValueKind is System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array && sourceValue.GetRawText() != property.Value.GetRawText()) return false;
+                    }
+                    return true;
+                }
+                foreach (var row in selectedRows)
+                {
+                    var match = Enumerable.Range(0, field.ListRows.Count).FirstOrDefault(index => RowEquals(index, row), -1);
+                    if (match >= 0 && !selectedIndexes.Contains(match)) selectedIndexes.Add(match);
+                }
+                if (selectedIndexes.Count != selectedRows.Length)
+                    throw new XPScriptRuntimeException(13, $"UIListView field '{field.Name}' submitted a row that is not in its data source.");
+                field.SetListSelection(selectedIndexes);
                 continue;
             }
 
@@ -472,6 +514,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 ownEnabled = field.Enabled,
                 focusable = field.Focusable,
                 isTabStop = field.IsTabStop,
+                tabIndex = field.TabIndex,
                 accessibilityHidden = field.AccessibilityHidden,
                 accessKey = field.AccessKey,
                 hotKey = field.HotKey,
@@ -482,6 +525,11 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 isDisplayOnly = field.Type == "Icon",
                 readOnly = field.ReadOnly,
                 required = field.Required,
+                minLength = field.MinLength,
+                maxLength = field.MaxLength,
+                minimum = field.Minimum,
+                maximum = field.Maximum,
+                step = field.Type == "RangeField" ? (double?)field.Step : null,
                 placeholder = field.Placeholder,
                 tooltip = field.Tooltip,
                 regexPattern = field.RegexPattern,
@@ -513,7 +561,9 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 width = grid.Width,
                 height = grid.Height,
                 font = grid.Font,
-                fontSize = grid.FontSize
+                fontSize = grid.FontSize,
+                background = grid.Background,
+                padding = grid.Padding
             }).ToArray(),
             mediaCommands = _mediaCommands.Select(command => new { name = command.Name, command = command.Command }).ToArray(),
             buttons = _buttons.Select(button => new
@@ -524,6 +574,13 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 enabled = button.Enabled && IsEnabledByAncestors(button),
                 ownEnabled = button.Enabled,
                 ownVisible = button.Visible,
+                focusable = button.Focusable,
+                isTabStop = button.IsTabStop,
+                tabIndex = button.TabIndex,
+                accessibilityHidden = button.AccessibilityHidden,
+                accessibleName = button.AccessibleName,
+                accessibleDescription = button.AccessibleDescription,
+                accessibleHelpText = button.AccessibleHelpText,
                 style = button.Style,
                 result = button.Result.Length > 0 ? button.Result : button.Name,
                 id = button.Id,

@@ -2326,8 +2326,8 @@ internal sealed partial class XPScriptUIField
                 .Replace("XPScriptUIDesktopAdapter.Close(_instanceId)", "XPScriptUIMauiAdapter.Close(_instanceId)", StringComparison.Ordinal)
                 .Replace("XPScriptUIDesktopAdapter.TryIsVisible(_instanceId, _visible)", "XPScriptUIMauiAdapter.TryIsVisible(_instanceId, _visible)", StringComparison.Ordinal);
             generated = generated
-                .Replace("public void FocusNext() => MoveFocus(1);", "public void FocusNext() { MoveFocus(1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }", StringComparison.Ordinal)
-                .Replace("public void FocusPrevious() => MoveFocus(-1);", "public void FocusPrevious() { MoveFocus(-1); XPScriptUIMauiAdapter.FocusField(InstanceId, _initialFocus); }", StringComparison.Ordinal);
+                .Replace("public void FocusNext() => MoveFocus(1);", "public void FocusNext() { var current = XPScriptUIMauiAdapter.GetFocusedField(InstanceId); var next = XPScriptUIMauiAdapter.FocusNext(InstanceId, current, 1); if (next.Length > 0) FocusHostTarget(next); else MoveFocus(1); }", StringComparison.Ordinal)
+                .Replace("public void FocusPrevious() => MoveFocus(-1);", "public void FocusPrevious() { var current = XPScriptUIMauiAdapter.GetFocusedField(InstanceId); var next = XPScriptUIMauiAdapter.FocusNext(InstanceId, current, -1); if (next.Length > 0) FocusHostTarget(next); else MoveFocus(-1); }", StringComparison.Ordinal);
             generated = MauiWindowsIntegration.TransformGeneratedSource(generated);
         }
         phaseTiming.Mark("emission");
@@ -2342,6 +2342,7 @@ internal sealed partial class XPScriptUIField
         if (isMauiWindowsTarget)
             generated = generated.Replace("XPScriptUIDesktopAdapter.TryGetFocusedField(InstanceId, _initialFocus)", "XPScriptUIMauiAdapter.TryGetFocusedField(InstanceId, _initialFocus)", StringComparison.Ordinal)
                 .Replace("XPScriptUIDesktopAdapter.FocusField(InstanceId, target.Name)", "XPScriptUIMauiAdapter.FocusField(InstanceId, target.Name)", StringComparison.Ordinal)
+                .Replace("XPScriptUIDesktopAdapter.FocusField(InstanceId, name)", "XPScriptUIMauiAdapter.FocusField(InstanceId, name)", StringComparison.Ordinal)
                 .Replace("XPScriptUIDesktopAdapter.Announce(InstanceId, _announcement, _announcementPriority)", "XPScriptUIMauiAdapter.Announce(InstanceId, _announcement, _announcementPriority)", StringComparison.Ordinal)
                 .Replace("XPScriptUIDesktopAdapter.Center(_instanceId)", "XPScriptUIMauiAdapter.Center(_instanceId)", StringComparison.Ordinal)
                 .Replace("XPScriptUIDesktopAdapter.BringToFront(_instanceId)", "XPScriptUIMauiAdapter.BringToFront(_instanceId)", StringComparison.Ordinal);

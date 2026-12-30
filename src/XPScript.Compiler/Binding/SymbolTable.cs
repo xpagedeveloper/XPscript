@@ -233,7 +233,7 @@ public sealed class SymbolTable
         "STRING" => typeof(string),
         "INTEGER" or "LONG" => typeof(long),
         "SINGLE" or "DOUBLE" => typeof(double),
-        "CURRENCY" => typeof(decimal),
+        "CURRENCY" or "DECIMAL" => typeof(decimal),
         "DATE" or "DATETIME" => typeof(DateTime),
         _ => typeof(object)
     };

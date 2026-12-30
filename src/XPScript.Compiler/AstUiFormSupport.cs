@@ -32,11 +32,13 @@ internal static class AstUiFormSupport
         "TextField", "TextArea", "NumberField", "CheckBox", "RadioGroup", "Switch", "DateField", "DateTimeField",
         "TimeField", "MonthField", "ColorField", "EmailField", "UrlField", "PasswordField", "Select", "ListBox",
         "ListView", "FileField", "MultiSelect", "CheckBoxGroup", "TelField", "RichTextField", "MultiListBox",
-        "AutoCompleteField", "LookupField", "WeekField", "DecimalField", "CurrencyField", "Button"
+        "AutoCompleteField", "LookupField", "WeekField", "DecimalField", "CurrencyField", "RangeField", "Button"
     };
     private static bool SupportsOnChange(string componentType) =>
         componentType is not ("UIListView" or "UIFile") &&
-        (GenericEventComponentKinds.Contains(ComponentKinds.GetValueOrDefault(componentType, string.Empty)) || componentType.Equals("UICarousel", StringComparison.OrdinalIgnoreCase) || componentType.Equals("UICameraPreview", StringComparison.OrdinalIgnoreCase));
+        (GenericEventComponentKinds.Contains(ComponentKinds.GetValueOrDefault(componentType, string.Empty)) ||
+         componentType.Equals("UICarousel", StringComparison.OrdinalIgnoreCase) ||
+         componentType.Equals("UICameraPreview", StringComparison.OrdinalIgnoreCase));
     private static readonly HashSet<string> LegacyFormFactoryNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "AddTextField", "AddTextArea", "AddNumberField", "AddRangeField", "AddSlider", "AddCheckBox", "AddSwitch",
@@ -372,7 +374,7 @@ internal static class AstUiFormSupport
             new AstNativeObjectSurface.Member("UICarousel", "CarouselAutoAdvance", "int", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UICarousel", "SourceCount", "int", [], [], false, true, false),
             new AstNativeObjectSurface.Member("UICarousel", "AddSource", "void", ["object?"], ["source"], false, false, false),
-            new AstNativeObjectSurface.Member("UIRange", "Value", "decimal", [], [], false, true, true),
+            new AstNativeObjectSurface.Member("UIRange", "Value", "double", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIRange", "Label", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIRange", "Minimum", "decimal", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIRange", "Maximum", "decimal", [], [], false, true, true),
@@ -385,7 +387,8 @@ internal static class AstUiFormSupport
             new AstNativeObjectSurface.Member("UIActivityIndicator", "Label", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIMap", "Source", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIMap", "Label", "string", [], [], false, true, true),
-            new AstNativeObjectSurface.Member("UIDocumentViewer", "Source", "string", [], [], false, true, true),
+            new AstNativeObjectSurface.Member("UIDocumentViewer", "Source", "object", [], [], false, true, true, "DocumentSource"),
+            new AstNativeObjectSurface.Member("UIDocumentViewer", "Html", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIDocumentViewer", "Label", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UICameraPreview", "Label", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIImage", "Source", "object", [], [], false, true, true),
@@ -394,6 +397,8 @@ internal static class AstUiFormSupport
             new AstNativeObjectSurface.Member("UIImage", "ImageCertificateValidation", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIImage", "SetSource", "void", ["object?"], ["source"], false, false, false),
             new AstNativeObjectSurface.Member("UIGrid", "Columns", "int", [], [], false, true, false),
+            new AstNativeObjectSurface.Member("UIGrid", "Padding", "double", [], [], false, true, true),
+            new AstNativeObjectSurface.Member("UIGrid", "Background", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIGrid", "Font", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIGrid", "FontSize", "double", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIGrid", "TabName", "string", [], [], false, true, true)
@@ -440,7 +445,9 @@ internal static class AstUiFormSupport
             ["object?", "object?"], ["existingId", "component"], false, false, false))
         .Append(new AstNativeObjectSurface.Member("UIPanel", "Add", "bool",
             ["object?"], ["component"], false, false, false))
-        .Append(new AstNativeObjectSurface.Member("UIPanel", "Add", "bool",
+        .Append(new AstNativeObjectSurface.Member("UICard", "Insert", "bool",
+            ["object?", "object?"], ["existingId", "component"], false, false, false))
+        .Append(new AstNativeObjectSurface.Member("UICard", "Add", "bool",
             ["object?"], ["component"], false, false, false))
         .Append(new AstNativeObjectSurface.Member("UIScrollView", "Insert", "bool",
             ["object?", "object?"], ["existingId", "component"], false, false, false))

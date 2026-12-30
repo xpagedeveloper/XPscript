@@ -64,6 +64,8 @@ tests/ast-compile-probe/size-literal-overflow-error.xps
 /.type-native-baseline
 !/tests/
 /tests/*
+!/tests/MauiWindowCloseSmoke/
+!/tests/MauiWindowsScrollFocusSmoke/
 !/tests/ast-compile-probe/
 !/tests/ast-compile-probe/redim-preserve-bounds.xps
 !/tests/ast-compile-probe/multidimensional-erase-runtime.xps

@@ -1,8 +1,18 @@
 # XPscript programming skill
 
-For a .NET MAUI Windows UIForm build, select the isolated destination with `xpscript ast-compile app.xps --platform maui-windows`. The current MAUI Windows host renders text/password/textarea, checkbox/switch, numeric and range controls, date/time/date-time/month pickers, choice controls, nested grids/panels/scroll regions, buttons, list views, images, audio/video, WebView, progress/activity indicators, separators, spacers, carousel, camera preview, and file selection. Its WebView supports navigation, history, script, print preview/PDF, cookies, user agent/background, clipboard/edit commands, and adapter information. Map and document viewer report the same unsupported capability as desktop. Native list pointer input, button automation, file/camera picking, media playback, WebView behavior, and many UI value/event paths still need interactive verification. Some desktop styling/accessibility behavior is also incomplete. Ordinary Windows desktop builds continue to use their existing target.
+For a .NET MAUI Windows UIForm build, select the isolated destination with `xpscript ast-compile app.xps --platform maui-windows`. The current MAUI Windows host renders text/password/textarea, checkbox/switch, numeric and range controls, date/time/date-time/month/week/color pickers, choice controls, nested grids/panels/scroll regions/tabs, buttons, list views, images, audio/video, WebView and the WebView-backed document viewer, progress/activity indicators, separators, spacers, carousel, camera preview, and file selection. WebView and document viewer support navigation, history, script, print preview/PDF, cookies, user agent/background, clipboard/edit commands, and adapter information. Map remains an explicit unsupported capability. Native interaction evidence is incomplete for list and choice selection, file/camera pickers, media playback, WebView/document rendering, and many UI value/event paths. Some desktop styling/accessibility behavior also remains incomplete. Ordinary Windows desktop builds continue to use their existing target.
 
 Use this skill when writing, reviewing, explaining, or modifying XPscript (`.xps`) programs.
+
+For UI button keyboard shortcuts, set `UIButton.HotKey` directly, for example `saveButton.HotKey = "Ctrl+S"`. `HotKey` is a modifier chord that invokes the button action; `AccessKey` is a single access/mnemonic key and is not the same. MAUI Windows forwards field and button access keys to native UI Automation and routes an invoked button access key through the button's normal click handler. Use a `+`-separated chord with a supported modifier (`Ctrl`/`Control`, `Alt`, or `Shift`) and a Windows virtual-key name on MAUI Windows, such as `S`, `F2`, `Enter`, or `Escape`. MAUI Windows does not currently map Meta/Cmd/Win modifiers.
+
+For UI keyboard traversal, assign integer `TabIndex` priorities to fields and buttons. Lower values are visited first; values can be sparse or assigned out of add order. Equal values keep component order; inserting an item after a tied item places it next in that tie group. Hidden, disabled, non-focusable and non-tab-stop controls are skipped.
+
+For live accessibility updates on MAUI Windows, set `AccessibleLive` to `"Polite"` or `"Assertive"`. `UIForm.Announce(message[, priority])` accepts the same priorities and defaults to `"Polite"` for omitted or unsupported values. Native screen-reader delivery should be verified with Windows accessibility tools.
+
+For `UIDocumentViewer`, set `Source` to a URL or app asset path, or assign a PDF `Byte()` from `ReadBytes()` (up to 2 MiB). Set `Html` to display a UTF-8 HTML string directly in the WebView-backed component.
+
+`UIGrid` inherits shared `UIComponent` properties such as `Padding` and `Background`. Assign `grid.Background = "#E8F0FF"` or `grid.Padding = 8` to style its surface and inner spacing.
 
 ## Goal
 

@@ -146,6 +146,9 @@ internal static class XPScriptUIDesktopAdapter
         var method = modal ? ResolveShowDialog(type) : ResolveShow(type);
         if (method is null) throw new XPScriptRuntimeException(5, modal ? "XPScript modal UI bridge is incomplete." : "XPScript modeless UI bridge is incomplete.");
         RegisterEventDispatcher(type, form);
+        var componentOrder = form.Components
+            .Select((component, index) => (component, index))
+            .ToDictionary(item => item.component, item => item.index, ReferenceEqualityComparer.Instance);
 
         var request = new
         {
@@ -177,7 +180,7 @@ internal static class XPScriptUIDesktopAdapter
             bootImage = form.BootImage,
             fields = fields.Select(field => new
             {
-                name = field.Name, id = field.Id, label = field.Label, type = field.Type, parentId = field.Parent?.Id ?? string.Empty, siblingIndex = field.SiblingIndex, required = field.Required, enabled = field.Enabled && IsEnabledByAncestors(field), ownEnabled = field.Enabled, ownVisible = field.Visible, layoutRow = field.LayoutRow, layoutColumn = field.LayoutColumn, columnSpan = field.ColumnSpan, rowSpan = field.RowSpan,
+                name = field.Name, id = field.Id, parentId = field.Parent?.Id ?? string.Empty, siblingIndex = field.SiblingIndex, componentOrder = componentOrder.GetValueOrDefault(field, int.MaxValue), label = field.Label, type = field.Type, required = field.Required, enabled = field.Enabled && IsEnabledByAncestors(field), ownEnabled = field.Enabled, ownVisible = field.Visible, layoutRow = field.LayoutRow, layoutColumn = field.LayoutColumn, columnSpan = field.ColumnSpan, rowSpan = field.RowSpan,
                 placeholder = field.Placeholder, tooltip = field.Tooltip, imageSource = field.ImageSource, imageAltText = field.ImageAltText, imageCertificateValidation = field.ImageCertificateValidation,
                 accept = field.Type == "FileField" ? field.Accept : string.Empty, maxFileBytes = field.Type == "FileField" ? field.MaxFileBytes : 0L, multiple = field.Type == "FileField" && field.Multiple,
                 visible = field.Visible && IsVisibleByAncestors(field),
@@ -218,7 +221,7 @@ internal static class XPScriptUIDesktopAdapter
                 schemaValidationError = ReadValidationError(form, field.Name),
                 value = field.Type == "FileField" ? (data.Contains(field.Name) ? data.Get(field.Name) : null) : (field.Password || field.Type is "MultiListBox" or "MultiSelect" or "CheckBoxGroup") ? null : (data.Contains(field.Name) ? form.GetFieldValueString(field.Name) : null),
                 minLength = field.MinLength, maxLength = field.MaxLength, minimum = field.Minimum, maximum = field.Maximum, step = field.Type == "RangeField" ? field.Step : (double?)null, options = field.ChoiceOptions.Select(option => new { tag = option.Text, value = option.Value }).ToArray(), dataSourceUrl = field.DataSourceUrl, valueMember = field.ValueMember, labelMember = field.LabelMember, cornerRadius = field.CornerRadius, width = field.Width, height = field.Height, font = field.Font, fontSize = field.FontSize, tabName = field.TabName, padding = field.Padding, background = field.Background,
-                webViewSource = field.WebViewSource, webViewHtml = field.WebViewHtml, webViewUserAgent = field.WebViewUserAgent, webViewBackground = field.WebViewBackground, icon = field.IconName,
+                webViewSource = field.Type is "WebView" or "DocumentViewer" ? field.WebViewSource : "about:blank", webViewHtml = field.Type is "WebView" or "DocumentViewer" ? field.WebViewHtml : string.Empty, webViewUserAgent = field.WebViewUserAgent, webViewBackground = field.WebViewBackground, icon = field.IconName,
                 source = field.Type is "Video" or "Audio" ? field.Source : null,
                 carouselSources = field.Type == "Carousel" ? (IReadOnlyList<string>)field.CarouselSources : Array.Empty<string>(),
                 carouselIndex = field.Type == "Carousel" ? field.CarouselIndex : 0,
@@ -246,7 +249,7 @@ internal static class XPScriptUIDesktopAdapter
             {
                 name = button.Name, label = button.Label, result = button.Result.Length > 0 ? button.Result : button.Name, visible = button.Visible && IsVisibleByAncestors(button), enabled = button.Enabled && IsEnabledByAncestors(button), ownEnabled = button.Enabled, ownVisible = button.Visible, style = button.Style, icon = button.Icon, image = button.Image, cornerRadius = button.CornerRadius, width = button.Width, height = button.Height, font = button.Font, fontSize = button.FontSize,
                 layoutRow = button.LayoutRow, layoutColumn = button.LayoutColumn, columnSpan = button.ColumnSpan, rowSpan = button.RowSpan,
-                id = button.Id, parentId = button.Parent?.Id ?? string.Empty, siblingIndex = button.SiblingIndex,
+                id = button.Id, parentId = button.Parent?.Id ?? string.Empty, siblingIndex = button.SiblingIndex, componentOrder = componentOrder.GetValueOrDefault(button, int.MaxValue),
                 tabIndex = button.TabIndex, hotKey = button.HotKey,
                 onClick = button.OnClick, onDoubleClick = button.OnDoubleClickHandler, onRightClick = button.OnRightClickHandler,
                 onFocus = button.OnFocusHandler, onBlur = button.OnBlurHandler, onKeyDown = button.OnKeyDownHandler, onKeyUp = button.OnKeyUpHandler

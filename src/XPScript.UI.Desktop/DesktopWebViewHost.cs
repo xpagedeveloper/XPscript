@@ -10,15 +10,18 @@ namespace XPScript.UI.Desktop;
 internal static class DesktopWebViewHost
 {
     private static readonly ConcurrentDictionary<string, NativeWebView> Views = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, bool> DocumentViewerFields = new(StringComparer.Ordinal);
 
-    internal static NativeWebView Create(string instanceId, string fieldName, string source, string html, string userAgent, string background)
+    internal static NativeWebView Create(string instanceId, string fieldName, string source, string html, string userAgent, string background, bool documentViewer = false)
     {
         var view = new NativeWebView { MinHeight = 240, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch };
         if (!string.IsNullOrWhiteSpace(userAgent)) view.UserAgent = userAgent;
         if (!string.IsNullOrWhiteSpace(background)) view.Background = new SolidColorBrush(Color.Parse(background));
-        Views[Key(instanceId, fieldName)] = view;
+        var key = Key(instanceId, fieldName);
+        Views[key] = view;
+        DocumentViewerFields[key] = documentViewer;
         if (!string.IsNullOrEmpty(html)) view.AdapterCreated += (_, _) => view.NavigateToString(html);
-        else view.Source = ResolveSourceUri(source);
+        else view.Source = ResolveSourceUri(source, documentViewer);
         return view;
     }
 
@@ -28,19 +31,24 @@ internal static class DesktopWebViewHost
     internal static void RemoveInstance(string instanceId)
     {
         var prefix = instanceId + "\u001f";
-        foreach (var key in Views.Keys.Where(value => value.StartsWith(prefix, StringComparison.Ordinal))) Views.TryRemove(key, out _);
+        foreach (var key in Views.Keys.Where(value => value.StartsWith(prefix, StringComparison.Ordinal)))
+        {
+            Views.TryRemove(key, out _);
+            DocumentViewerFields.TryRemove(key, out _);
+        }
     }
 
     internal static string? TryCommand(string instanceId, string fieldName, string command, string? argument)
     {
         if (!Views.TryGetValue(Key(instanceId, fieldName), out var view)) return null;
+        var documentViewer = DocumentViewerFields.GetValueOrDefault(Key(instanceId, fieldName));
         string result = string.Empty;
         void Execute()
         {
             result = command.ToLowerInvariant() switch
             {
                 "source" => view.Source?.ToString() ?? string.Empty,
-                "navigate" => Navigate(view, argument),
+                "navigate" => Navigate(view, argument, documentViewer),
                 "html" => NavigateHtml(view, argument),
                 "script" => Wait(view.InvokeScript(argument ?? string.Empty)) ?? string.Empty,
                 "back" => Bool(view.GoBack()), "forward" => Bool(view.GoForward()), "refresh" => Bool(view.Refresh()), "stop" => Bool(view.Stop()),
@@ -60,8 +68,46 @@ internal static class DesktopWebViewHost
         return result;
     }
 
-    private static string Navigate(NativeWebView view, string? value) { var uri = ResolveSourceUri(value); view.Navigate(uri); return uri.AbsoluteUri; }
-    private static Uri ResolveSourceUri(string? value) { var source = string.IsNullOrWhiteSpace(value) ? "about:blank" : value.Trim(); if (Uri.TryCreate(source, UriKind.Absolute, out var absolute)) return absolute; var normalized = source.Replace('/', Path.DirectorySeparatorChar); if (normalized.Contains("..", StringComparison.Ordinal)) throw new InvalidOperationException("WebView asset path may not contain '..'."); var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, normalized)); if (!File.Exists(path)) throw new FileNotFoundException("UIForm WebView asset was not found.", path); return new Uri(path); }
+    private static string Navigate(NativeWebView view, string? value, bool documentViewer) { var uri = ResolveSourceUri(value, documentViewer); view.Navigate(uri); return uri.AbsoluteUri; }
+    private static Uri ResolveSourceUri(string? value, bool documentViewer = false)
+    {
+        var source = string.IsNullOrWhiteSpace(value) ? "about:blank" : value.Trim();
+        if (Uri.TryCreate(source, UriKind.Absolute, out var absolute))
+        {
+            if (absolute.Scheme is "http" or "https" or "about" or "data") return absolute;
+            if (documentViewer && absolute.IsFile) source = absolute.LocalPath;
+            else throw new InvalidOperationException("Desktop UIForm WebView accepts only HTTP, HTTPS, about, and data URLs.");
+        }
+        var normalized = source.Replace('/', Path.DirectorySeparatorChar);
+        if (normalized.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Any(segment => segment == ".."))
+            throw new InvalidOperationException(documentViewer ? "Desktop UIForm DocumentViewer paths cannot contain '..'." : "WebView asset path may not contain '..'.");
+        var rooted = Path.IsPathRooted(normalized);
+        var path = Path.GetFullPath(rooted ? normalized : Path.Combine(AppContext.BaseDirectory, normalized));
+        if (documentViewer)
+        {
+            if (!rooted)
+            {
+                var appRoot = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (!path.StartsWith(appRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    throw new InvalidOperationException("Desktop UIForm DocumentViewer path is outside the application directory.");
+            }
+            var currentPath = Path.GetPathRoot(path) ?? throw new InvalidOperationException("Desktop UIForm DocumentViewer path has no root.");
+            foreach (var segment in path[currentPath.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                currentPath = Path.Combine(currentPath, segment);
+                if ((File.GetAttributes(currentPath) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("Desktop UIForm DocumentViewer paths may not resolve through symbolic links or reparse points.");
+            }
+        }
+        else
+        {
+            var appRoot = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(appRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                throw new InvalidOperationException("WebView asset path is outside the application directory.");
+        }
+        if (!File.Exists(path)) throw new FileNotFoundException("UIForm WebView source file was not found.", path);
+        return new Uri(path);
+    }
     private static string NavigateHtml(NativeWebView view, string? html) { view.NavigateToString(html ?? string.Empty); return "true"; }
     private static string SetUserAgent(NativeWebView view, string? value) { view.UserAgent = value ?? string.Empty; return view.UserAgent ?? string.Empty; }
     private static string SetBackground(NativeWebView view, string? value) { if (!string.IsNullOrWhiteSpace(value)) view.Background = new SolidColorBrush(Color.Parse(value)); return view.Background?.ToString() ?? string.Empty; }

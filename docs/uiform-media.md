@@ -114,7 +114,7 @@ logo.Source = "assets/new-logo.png"
 logo.ImageAltText = "Updated company logo"
 ```
 
-Server-rendered web and browser WebAssembly render Image as an HTML `img` element. Desktop resolves local app assets from the executable directory first and the `xpscript run` working directory second. HTTP(S) and base64 `data:image/...` sources are also supported. Local files, HTTP responses and decoded image data are limited to 32 MiB; image data URI text is bounded to the Base64 expansion of that byte limit plus its header. Ordinary paths and URLs remain limited to 4,096 characters. Local paths cannot traverse parent segments or symbolic links/reparse points. Android reads packaged `assets/...` files with read-only file access and checks that every existing path segment stays inside an application assets directory.
+Server-rendered web and browser WebAssembly render Image as an HTML `img` element. Desktop and MAUI Windows resolve local app assets from the executable directory first and the `xpscript run` working directory second. HTTP(S) and base64 `data:image/...` sources are also supported. Local files, HTTP responses and decoded image data are limited to 32 MiB; image data URI text is bounded to the Base64 expansion of that byte limit plus its header. Ordinary paths and URLs remain limited to 4,096 characters. Local paths cannot traverse parent segments or symbolic links/reparse points. `ImageCertificateValidation` applies to MAUI Windows remote image fetches, using `Strict` by default, with the same explicit `AllowSelfSigned` and `Insecure` modes as the other image hosts. Android reads packaged `assets/...` files with read-only file access and checks that every existing path segment stays inside an application assets directory.
 
 ## WebView
 
@@ -133,11 +133,30 @@ On Android, `Source` accepts HTTP/HTTPS URLs, app asset paths, and `about:blank`
 Other URI schemes and arbitrary local file paths are rejected. `Html` is
 caller-supplied content and should be treated as trusted application input.
 
+The .NET MAUI Windows destination accepts HTTP/HTTPS, `about:`, and `data:` URLs,
+plus relative application asset paths that stay under the executable directory.
+It supports initial `Source`/`Html`, `Navigate`, `NavigateToString`, `Refresh`,
+`Stop`, `GoBack`, `GoForward`, `CanGoBack`, `CanGoForward`, `InvokeScript`,
+`UserAgent`, `Background`, and `ShowPrintUI`. Other URI schemes and paths
+containing parent segments are rejected. PDF export uses WebView2 and writes to
+the supplied path. Cookie reads and clear operations use the current WebView
+URL; set/delete require the shared name/domain/path arguments. Cookie changes
+use the WebView2 profile. Clipboard editing, adapter info, and the native
+platform handle are not yet implemented by the MAUI host.
+
 Create a `UIVideo` component with a YouTube embed URL in `Source` to show a YouTube player on desktop, web, WASM and mobile. Set `RunOnLoad = True` to request autoplay; browser/device autoplay policies still apply.
 
 `PlaybackPosition` and `Duration` use milliseconds on every host. Media event
 `EventValue.position` and `EventValue.duration` use the same unit; unavailable
 durations are represented as `Null` where the host can report that state.
+
+Audio and video sources accept HTTP/HTTPS URLs, packaged application asset paths,
+and matching `data:audio/...` or `data:video/...` URLs. Data media sources are
+limited to 32 MiB. Image data URLs remain limited to `data:image/...`. The
+MAUI Windows destination uses WebView2 media elements for Audio and Video and
+dispatches play, pause, ended, and error events through the UIForm callback
+dispatcher. Interactive MAUI playback and event callback verification is still
+pending.
 
 ## Default OK and Cancel buttons
 

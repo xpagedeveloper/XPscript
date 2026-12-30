@@ -1,0 +1,12 @@
+Sub Main()
+    Dim form As New UIForm("MAUI validation check")
+    Dim code As New UIText("code")
+    Dim result As String
+    code.Label = "Code"
+    code.Required = True
+    code.RegexPattern = "^[A-Z]{3}-[0-9]{4}$"
+    Call form.Add(code)
+    result = form.ShowDialog()
+    Print "MAUI_VALIDATION_RESULT=" & result
+    Print "MAUI_VALIDATION_CODE=" & form.GetFieldValueString("code")
+End Sub

@@ -184,7 +184,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             string => typeof(string),
             _ => typeof(object)
         };
-        if (syntax.TypeName?.Equals("Currency", StringComparison.OrdinalIgnoreCase) == true)
+        if (syntax.TypeName is { } constTypeName && (constTypeName.Equals("Currency", StringComparison.OrdinalIgnoreCase) || constTypeName.Equals("Decimal", StringComparison.OrdinalIgnoreCase)))
         {
             value = decimal.Round(Convert.ToDecimal(value, System.Globalization.CultureInfo.CurrentCulture), 4, MidpointRounding.ToEven);
             type = typeof(decimal);
@@ -195,7 +195,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             "STRING" => XpTypeSymbol.FromClr(typeof(string)),
             "INTEGER" or "LONG" => XpTypeSymbol.FromClr(typeof(long)),
             "SINGLE" or "DOUBLE" => XpTypeSymbol.FromClr(typeof(double)),
-            "CURRENCY" => XpTypeSymbol.FromClr(typeof(decimal)),
+            "CURRENCY" or "DECIMAL" => XpTypeSymbol.FromClr(typeof(decimal)),
             _ => XpTypeSymbol.Variant
         };
         if (!_symbols.TryDeclare(new ConstantSymbol(syntax.Name, value, type, semanticType), out var code, out var message))
@@ -395,7 +395,7 @@ public sealed class StatementBinder(SymbolTable? symbols = null, XpTypeSymbol? r
             "STRING" => (typeof(string), XpTypeSymbol.FromClr(typeof(string))),
             "INTEGER" or "LONG" => (typeof(long), XpTypeSymbol.FromClr(typeof(long))),
             "SINGLE" or "DOUBLE" => (typeof(double), XpTypeSymbol.FromClr(typeof(double))),
-            "CURRENCY" => (typeof(decimal), XpTypeSymbol.FromClr(typeof(decimal))),
+            "CURRENCY" or "DECIMAL" => (typeof(decimal), XpTypeSymbol.FromClr(typeof(decimal))),
             "VARIANT" => (typeof(object), XpTypeSymbol.Variant),
             _ => (typeof(object), compatibilityType ?? (string.IsNullOrWhiteSpace(name) ? XpTypeSymbol.Variant :
                 AstClassConstructorSupport.Find(_symbols, name.Trim())?.SemanticReturnType ??

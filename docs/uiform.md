@@ -8,10 +8,14 @@ Create map and document viewer controls as components and attach them with
 WebView backend on desktop, server-rendered web and Browser-WASM. Use the
 component's `Source` property when a different map URL is required.
 
-`UIDocumentViewer` is likewise WebView-backed. For
-PDF sources, the client WebView's built-in PDF support is used when available;
-otherwise the client may hand the URL to its default PDF viewer. No additional
-PDF NuGet package is required.
+`UIDocumentViewer` is WebView-backed in ordinary desktop apps and the MAUI
+Windows app. Set `Source` to a URL or app asset path, or to a PDF `Byte()` from
+`ReadBytes()` for an inline PDF up to 2 MiB. Set `Html` to display a UTF-8 HTML
+string directly. PDF rendering uses the client WebView's built-in PDF support
+when available; no additional PDF NuGet package is required. Example:
+`document.Source = ReadBytes("assets/report.pdf")` or
+`document.Html = "<html><meta charset='utf-8'>...</html>"`. Server-rendered web,
+Android and Browser-WASM hosts retain their own component support behavior.
 
 `UIForm` is the shared XPScript form model for desktop, server-rendered web and browser WebAssembly applications. Fields can bind to a `XPJsonObject` or object-root `XPJsonDocument`. The same form definition is rendered by the active UI backend.
 
@@ -49,9 +53,9 @@ form's background color on every host, including the separate desktop toast
 window.
 
 Every component exposes `Padding` (a uniform number of pixels) and `Background`
-(a color string). Set them on Card, Panel, or ScrollView to style its content
-surface. Desktop, Android, server-rendered web, and Browser-WASM apply both
-properties.
+(a color string). Set them on a grid, Card, Panel, or ScrollView to style its
+surface. Desktop, MAUI Windows, Android, server-rendered web, and Browser-WASM
+apply these properties where the host renders that component.
 
 An explicit `UIScrollView` is bounded to 320 pixels on every host and scrolls
 its own content vertically and horizontally as needed. Keep long collections
@@ -249,7 +253,7 @@ Sub SaveCustomer(evt As UIEventObject)
 End Sub
 ```
 
-`TabIndex` sets keyboard traversal order on UI fields and buttons. `HotKey` on a button assigns a desktop keyboard shortcut; for example, `Ctrl+S` activates the same button action as a click on Windows, Linux and macOS desktop apps.
+`TabIndex` sets the integer priority for keyboard traversal across UI fields and buttons. The lowest eligible value is visited first; values can be assigned in any order and do not need to be consecutive. Equal values retain component order. When inserting a control after another control with the same `TabIndex`, the inserted control follows it in keyboard traversal. Disabled, hidden, non-focusable, and non-tab-stop controls are skipped. `HotKey` on a button assigns a keyboard shortcut chord; for example, `Ctrl+S` activates the same button action as a click. Assign it directly with `saveButton.HotKey = "Ctrl+S"`. `HotKey` differs from `AccessKey`: a hotkey is a chord that invokes the button, while an access key is a single control mnemonic/access key. MAUI Windows forwards field and button access keys to native UI Automation and routes an invoked button access key through the button's normal click handler. See [UIForm accessibility](uiform-accessibility.md) for supported MAUI Windows keys and modifiers.
 
 `UIForm.CornerRadius` is propagated to existing and subsequently added fields and buttons. `DefaultControlWidth`, `DefaultControlHeight`, `DefaultFont` and `DefaultFontSize` work the same way. UI components and `UIButton` expose `CornerRadius`, `Width`, `Height`, `Font` and `FontSize` as read/write properties. Dimensions and font sizes must be greater than 0 and no greater than 10000; `CornerRadius` must be between 0 and 1000. `Nothing` clears an optional dimension or font size.
 
@@ -590,7 +594,7 @@ Desktop UIForm uses the same form definition, fields, binding and layout intent.
 
 ## MAUI Windows
 
-Select the separate .NET MAUI Windows host with `xpscript compile app.xps --platform maui-windows` (or `ast-compile`). This does not change ordinary desktop targets, which continue to use `win-x64` or `win-arm64`. The host renders text/password/textarea, checkbox/switch, numeric and range controls, date/time/date-time/month pickers, choice controls, nested grids/panels/scroll regions, buttons, list views, images, audio/video, WebView, progress/activity indicators, separators, spacers, carousel, camera preview, and file selection. Choice options preserve separate display text and returned values; multi-value fields return arrays. Buttons and list clicks use the shared UIForm event dispatcher. Password values stay out of initial host payloads and are submitted only on acceptance. WebView supports HTTP/HTTPS/about/data URLs, packaged app asset paths, HTML content, navigation, refresh/stop, history, script invocation, print preview/PDF export, cookies, user agent/background, clipboard/edit commands, and adapter information. Cookie reads and clear operations use the current WebView URL; set/delete use the WebView2 profile. WebView rejects other URI schemes and asset traversal. `PlatformHandle` is unsupported because MAUI does not expose a stable native window handle. Audio/video use WebView2 media elements and route playback events through UIForm; interactive media playback and callback checks remain open. Map and DocumentViewer report the same unsupported capability as desktop. Native ListView pointer input, file/camera picking, media, WebView navigation, and additional value paths still need Windows interaction coverage; accessibility and styling parity also remain incomplete.
+Select the separate .NET MAUI Windows host with `xpscript compile app.xps --platform maui-windows` (or `ast-compile`). This does not change ordinary desktop targets, which continue to use `win-x64` or `win-arm64`. The host renders text/password/textarea, checkbox/switch, numeric and range controls, date/time/date-time/month pickers, choice controls, nested grids/panels/scroll regions, buttons, list views, images, audio/video, WebView and the WebView-backed DocumentViewer, progress/activity indicators, separators, spacers, carousel, camera preview, and file selection. Choice options preserve separate display text and returned values; multi-value fields return arrays. Buttons and list clicks use the shared UIForm event dispatcher. Password values stay out of initial host payloads and are submitted only on acceptance. WebView and DocumentViewer support HTTP/HTTPS/about/data URLs, packaged app asset paths, HTML content, navigation, refresh/stop, history, script invocation, print preview/PDF export, cookies, user agent/background, clipboard/edit commands, and adapter information. Cookie reads and clear operations use the current WebView URL; set/delete use the WebView2 profile. WebView rejects other URI schemes and asset traversal. `PlatformHandle` is unsupported because MAUI does not expose a stable native window handle. Audio/video use WebView2 media elements and route playback events through UIForm; interactive media playback and callback checks remain open. Map remains unsupported in MAUI. Native ListView pointer input, file/camera picking, media, WebView navigation, and additional value paths still need Windows interaction coverage; accessibility and styling parity also remain incomplete.
 
 ## Platform component support snapshot
 

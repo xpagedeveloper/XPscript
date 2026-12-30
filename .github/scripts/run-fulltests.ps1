@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('all','language','language-runtime','language-diagnostics','language-pipeline','language-functions','language-runtime-semantics','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','platform-maui','archive')]
+  [ValidateSet('all','language','language-runtime','language-diagnostics','language-pipeline','language-functions','language-runtime-semantics','notes','runtime','runtime-http','runtime-core','runtime-data','runtime-objects','runtime-spreadsheet','platform','platform-maui','platform-maui-headless','archive')]
   [string] $Suite = 'all'
 )
 
@@ -124,11 +124,38 @@ function Should-RunRuntimeSection([string] $section) {
   return $Suite -eq 'all' -or $Suite -eq 'runtime' -or $Suite -eq "runtime-$section"
 }
 
-function Invoke-MauiRegression([string] $arguments, [string] $expectedMarker, [string] $label) {
+function Invoke-MauiRegression([string] $arguments, [string] $expectedMarker, [string] $label, [string[]] $additionalMarkers = @()) {
   Write-Host "BEGIN $label"
   $result = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--',$arguments,'--debug') $compileTimeoutMilliseconds $label
-  if ($result.ExitCode -ne 0 -or $result.TimedOut -or $result.Output -notmatch [regex]::Escape($expectedMarker)) {
+  $missingMarkers = @($expectedMarker) + $additionalMarkers | Where-Object { $result.Output -notmatch [regex]::Escape($_) }
+  if ($result.ExitCode -ne 0 -or $result.TimedOut -or $missingMarkers.Count -gt 0) {
     throw "$label failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($result.Output)"
+  }
+  Write-Host "END $label"
+}
+
+function Invoke-MauiNativeSmoke([string[]] $arguments, [string[]] $expectedMarkers, [string] $label) {
+  if ($script:mauiNativeDesktopLocked) {
+    $script:mauiNativeSkippedCount++
+    Write-Host "MAUI_NATIVE_SMOKE_SKIPPED label=$label reason=desktop-locked"
+    return
+  }
+  Write-Host "BEGIN $label"
+  $result = Invoke-Bounded 'dotnet' $arguments $compileTimeoutMilliseconds $label
+  $missingMarkers = @($expectedMarkers | Where-Object { $result.Output -notmatch [regex]::Escape($_) })
+  if ($result.ExitCode -ne 0 -or $result.TimedOut -or $missingMarkers.Count -gt 0) {
+    if ($result.Output -match 'requires an unlocked interactive Windows desktop') {
+      $script:mauiNativeDesktopLocked = $true
+      $script:mauiNativeSkippedCount++
+      $script:mauiNativeDesktopBlocker = $result.Output
+      Write-Host "MAUI_NATIVE_SMOKE_SKIPPED label=$label reason=desktop-locked"
+      Write-Host 'MAUI_NATIVE_DESKTOP_LOCKED=true; skipping remaining native UIA launches'
+      return
+    }
+    $failure = "$label failed (exit=$($result.ExitCode), timeout=$($result.TimedOut), missing=$($missingMarkers -join ', ')).`n$($result.Output)"
+    $script:mauiNativeFailures.Add($failure)
+    Write-Host "MAUI_NATIVE_SMOKE_FAILED label=$label"
+    return
   }
   Write-Host "END $label"
 }
@@ -1122,6 +1149,8 @@ if (Should-RunRuntimeSection 'objects') {
   Write-Host 'FULLTEST_CHECKPOINT=runtime-objects-start'
   $desktopGrid = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--desktop-grid-only','--debug') $compileTimeoutMilliseconds 'Avalonia nested UI grid and UIListView selection interaction'
   if ($desktopGrid.ExitCode -ne 0 -or $desktopGrid.TimedOut -or $desktopGrid.Output -notmatch 'DESKTOP_GRID_RESTORE_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_GRID_CALLBACK_STATE_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_GRID_FIELD_PATCH_INHERITANCE_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_LISTVIEW_EVENT_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_LISTVIEW_RIGHT_CLICK_POINTER_ROW_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_AUTOCOMPLETE_PROVIDER_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_PANEL_COMPOSITION_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_CHOICE_GROUP_EVENT_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_CHOICE_STATE_PATCH_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_CHOICE_ENABLED_PATCH_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_MEDIA_EVENT_DOCUMENT_OK' -or $desktopGrid.Output -notmatch 'DESKTOP_CAROUSEL_EVENT_BRIDGE_OK') { throw ('Desktop UI grid, panel composition, media events, carousel or UIListView regression failed (tests/ast-compile-probe/DesktopGridProbe.cs).' + [Environment]::NewLine + $desktopGrid.Output) }
+  $desktopMultiSelect = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--desktop-multiselect-submit-runtime-only','--debug') $compileTimeoutMilliseconds 'Desktop MultiSelect and CheckBoxGroup submitted arrays'
+  if ($desktopMultiSelect.ExitCode -ne 0 -or $desktopMultiSelect.TimedOut -or $desktopMultiSelect.Output -notmatch 'AST_DESKTOP_MULTISELECT_SUBMIT_ARRAYS_OK') { throw "Desktop multi-choice submit values must preserve selected arrays (src/XPScript.UI.Desktop/DesktopFormHost.cs).`n$($desktopMultiSelect.Output)" }
   $desktopAccessibilityFocus = Invoke-Bounded 'dotnet' @('run','--project','./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj','-c','Release','--','--headless-ast-generated') $compileTimeoutMilliseconds 'Generated UIForm desktop focus bridge'
   if ($desktopAccessibilityFocus.ExitCode -ne 0 -or $desktopAccessibilityFocus.TimedOut -or $desktopAccessibilityFocus.Output -notmatch 'HEADLESS_AST_GENERATED_FOCUS_OK') { throw ('Generated UIForm desktop focus bridge failed (tests/DesktopUIFormLifecycleSmoke/Program.cs).`n' + $desktopAccessibilityFocus.Output) }
   $desktopColorField = Invoke-Bounded 'dotnet' @('run','--project','./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj','-c','Release','--','--headless-uiform-color-field') $compileTimeoutMilliseconds 'Desktop UIForm ColorField swatch selection and submitted value'
@@ -1167,7 +1196,7 @@ if (Should-RunRuntimeSection 'objects') {
   $browserWasmButtonResult = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--browser-wasm-button-result-only','--debug') $compileTimeoutMilliseconds 'Browser-WASM custom button result and event completion runtime'
   if ($browserWasmButtonResult.ExitCode -ne 0 -or $browserWasmButtonResult.TimedOut -or $browserWasmButtonResult.Output -notmatch 'AST_BROWSER_WASM_BUTTON_RESULT_RUNTIME_OK' -or $browserWasmButtonResult.Output -notmatch 'AST_BROWSER_WASM_LISTVIEW_POINTER_EVENTS_OK' -or $browserWasmButtonResult.Output -notmatch 'AST_BROWSER_WASM_UI_CONTAINER_APPEARANCE_OK' -or $browserWasmButtonResult.Output -notmatch 'AST_BROWSER_WASM_NESTED_SCROLLVIEW_BOUNDS_OK') { throw "Browser-WASM button result/ListView/container appearance/ScrollView regression failed (tests/ast-compile-probe/browser-wasm-autocomplete-search.cjs).`n$($browserWasmButtonResult.Output)" }
   $uiComponentConstructionSurface = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--uiform-component-construction-only') $compileTimeoutMilliseconds 'UI component-first API and retired UIFormField regression'
-  if ($uiComponentConstructionSurface.ExitCode -ne 0 -or $uiComponentConstructionSurface.TimedOut -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORMFIELD_LEGACY_TYPE_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_LEGACY_REGEX_VALIDATION_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_LEGACY_SET_LENGTH_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_LEGACY_SET_REQUIRED_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_LISTVIEW_STANDALONE_DIALOG_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_LISTVIEW_RUNTIME_SURFACE_MATCH_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_SIZING_SURFACE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_CHILDREN_ARRAY_TYPE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_CAROUSEL_XPIMAGE_SOURCE_FIXTURE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_SCROLLVIEW_CHILD_HOST_WIRING_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_IMAGE_XPIMAGE_SOURCE_SURFACE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_SERVER_CONTAINER_STATE_INHERITANCE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_JSON_SELECTED_VALUES_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_VALUES_ALIAS_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_PREBOUND_VALUE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_REBOUND_VALUES_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_BUTTON_CUSTOM_RESULT_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_BUTTON_RESULT_CROSS_HOST_SERIALIZATION_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_BUTTON_RESULT_PUBLISH_ORDER_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_TEXT_JSON_PERSISTENCE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_SCALAR_JSON_PERSISTENCE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_DATETIME_JSON_PERSISTENCE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_OPTIONS_LIFECYCLE_RECONCILIATION_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_ADD_OPTION_RECONCILIATION_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_ADD_OPTION_DUPLICATE_STABLE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_AUTOCOMPLETE_ADD_OPTION_OVERLOADS_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_OPTIONS_REPLACEMENT_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_COMPONENT_CONSTRUCTION_OK') { throw "UI component-first API regression failed (tests/ast-compile-probe/ui-form-legacy-type-negative.xps).`n$($uiComponentConstructionSurface.Output)" }
+  if ($uiComponentConstructionSurface.ExitCode -ne 0 -or $uiComponentConstructionSurface.TimedOut -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORMFIELD_LEGACY_TYPE_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_LEGACY_REGEX_VALIDATION_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_LEGACY_SET_LENGTH_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_LEGACY_SET_REQUIRED_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_LISTVIEW_STANDALONE_DIALOG_REJECTED' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_LISTVIEW_RUNTIME_SURFACE_MATCH_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_SIZING_SURFACE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_CHILDREN_ARRAY_TYPE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_CAROUSEL_XPIMAGE_SOURCE_FIXTURE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_SCROLLVIEW_CHILD_HOST_WIRING_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_IMAGE_XPIMAGE_SOURCE_SURFACE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_SERVER_CONTAINER_STATE_INHERITANCE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_JSON_SELECTED_VALUES_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_VALUES_ALIAS_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_PREBOUND_VALUE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_REBOUND_VALUES_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_BUTTON_CUSTOM_RESULT_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_BUTTON_RESULT_CROSS_HOST_SERIALIZATION_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_BUTTON_RESULT_PUBLISH_ORDER_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_TEXT_JSON_PERSISTENCE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_SCALAR_JSON_PERSISTENCE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_DATETIME_JSON_PERSISTENCE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_OPTIONS_LIFECYCLE_RECONCILIATION_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_ADD_OPTION_RECONCILIATION_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_ADD_OPTION_DUPLICATE_STABLE_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_AUTOCOMPLETE_ADD_OPTION_OVERLOADS_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UI_COMPONENT_OPTIONS_REPLACEMENT_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_INSERT_EQUAL_TABINDEX_RUNTIME_OK' -or $uiComponentConstructionSurface.Output -notmatch 'AST_UIFORM_COMPONENT_CONSTRUCTION_OK') { throw "UI component-first API regression failed (tests/ast-compile-probe/ui-form-legacy-type-negative.xps).`n$($uiComponentConstructionSurface.Output)" }
   $uiComponentSizing = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--ui-component-sizing-only','--debug') $compileTimeoutMilliseconds 'typed UI component sizing compile check'
   if ($uiComponentSizing.ExitCode -ne 0 -or $uiComponentSizing.TimedOut -or $uiComponentSizing.Output -notmatch 'AST_UI_COMPONENT_SIZING_COMPILE_OK' -or $uiComponentSizing.Output -notmatch 'AST_UI_GRID_TYPOGRAPHY_CROSS_HOST_OK') { throw "Typed UI component sizing regression failed (tests/ast-compile-probe/ui-component-sizing.xps).`n$($uiComponentSizing.Output)" }
   $uiGridEnabledInheritance = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--ui-grid-enabled-source-only') $compileTimeoutMilliseconds 'UI grid inherited enabled-state regression'
@@ -1240,6 +1269,9 @@ if (Should-RunRuntimeSection 'objects') {
   if ($desktopUiLifecycleProgress.ExitCode -ne 0 -or $desktopUiLifecycleProgress.TimedOut -or $desktopUiLifecycleProgress.Output -notmatch 'DESKTOP_UIFORM_LIFECYCLE_PROGRESS_OK') { throw "Desktop modeless progress control regression failed.`n$($desktopUiLifecycleProgress.Output)" }
   $desktopUiLifecycleMedia = Invoke-Bounded 'dotnet' @('run','--project','./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj','-c','Release','--','--headless-uiform-lifecycle-media') $compileTimeoutMilliseconds 'Desktop modeless UIForm Audio/Video controls and source handling'
   if ($desktopUiLifecycleMedia.ExitCode -ne 0 -or $desktopUiLifecycleMedia.TimedOut -or $desktopUiLifecycleMedia.Output -notmatch 'DESKTOP_UIFORM_LIFECYCLE_MEDIA_OK') { throw "Desktop modeless Audio/Video regression failed.`n$($desktopUiLifecycleMedia.Output)" }
+  $desktopDocumentViewerSource = Invoke-Bounded 'dotnet' @('run','--project','./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj','-c','Release','--','--desktop-document-viewer-source') $compileTimeoutMilliseconds 'Desktop UIDocumentViewer URL and local path policy'
+  if ($desktopDocumentViewerSource.ExitCode -ne 0 -or $desktopDocumentViewerSource.TimedOut -or $desktopDocumentViewerSource.Output -notmatch 'DESKTOP_DOCUMENT_VIEWER_SOURCE_PATH_POLICY_OK') { throw "Desktop UIDocumentViewer source policy regression failed (src/XPScript.UI.Desktop/DesktopWebViewHost.cs).`n$($desktopDocumentViewerSource.Output)" }
+  Invoke-MauiRegression '--desktop-multiselect-submit-runtime-only' 'AST_DESKTOP_MULTISELECT_SUBMIT_ARRAYS_OK' 'Desktop MultiSelect and CheckBoxGroup submitted arrays'
   $desktopUiLifecycleFileFields = Invoke-Bounded 'dotnet' @('run','--project','./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj','-c','Release','--','--headless-uiform-lifecycle-file-fields') $compileTimeoutMilliseconds 'Desktop modeless UIForm FileField/CameraPreview callback state'
   if ($desktopUiLifecycleFileFields.ExitCode -ne 0 -or $desktopUiLifecycleFileFields.TimedOut -or $desktopUiLifecycleFileFields.Output -notmatch 'DESKTOP_UIFORM_LIFECYCLE_FILE_FIELDS_OK') { throw "Desktop modeless file-fields regression failed.`n$($desktopUiLifecycleFileFields.Output)" }
   if ($desktopUiIcon.ExitCode -ne 0 -or $desktopUiIcon.TimedOut -or $desktopUiIcon.Output -notmatch 'DESKTOP_UIFORM_ICON_DISPLAY_ONLY_OK') { throw "Desktop UIIcon host regression failed (src/XPScript.UI.Desktop/DesktopFormLifecycleHost.cs).`n$($desktopUiIcon.Output)" }
@@ -1372,32 +1404,158 @@ if (Should-Run 'archive') {
   Test-ArchiveReadOnlyBzip2
 }
 
-if ($Suite -eq 'platform-maui') {
-  Write-Host '=== MAUI WINDOWS FOCUSED PLATFORM FULLTEST ==='
+if ($Suite -in @('platform-maui','platform-maui-headless')) {
+  $runMauiNativeUi = $Suite -eq 'platform-maui'
+  $mauiNativeFailures = [System.Collections.Generic.List[string]]::new()
+  $script:mauiNativeDesktopLocked = $false
+  $script:mauiNativeSkippedCount = 0
+  $script:mauiNativeDesktopBlocker = ''
+  Write-Host "=== MAUI WINDOWS FOCUSED PLATFORM FULLTEST (native UI: $runMauiNativeUi) ==="
   if (-not $isWindowsHost) { throw 'MAUI Windows FullTest is local Windows-only.' }
+  if (-not $runMauiNativeUi) { Write-Host 'Native UI Automation steps are skipped by the explicit platform-maui-headless selector.' }
+  if ($runMauiNativeUi) {
+  Write-Host 'BEGIN MAUI native TextField edit and button event smoke'
+  $mauiEarlyTextOutput = Join-Path $fullTestOutputRoot 'maui-windows-uiform-text'
+  $mauiEarlyTextCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/maui-windows-uiform-text.xps','--platform','maui-windows','-o',$mauiEarlyTextOutput,'--debug','--runtime','false') 300000 'MAUI native TextField fixture compile'
+  if ($mauiEarlyTextCompile.ExitCode -ne 0 -or $mauiEarlyTextCompile.TimedOut -or $mauiEarlyTextCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiEarlyTextCompile.Output -notmatch [regex]::Escape((Join-Path $mauiEarlyTextOutput 'Generated.exe'))) { throw "MAUI native TextField fixture compilation failed (samples/maui-windows-uiform-text.xps).`n$($mauiEarlyTextCompile.Output)" }
+  Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiEarlyTextOutput 'Generated.exe'),'text') @('AST_MAUI_TEXT_EDIT_AND_SAVE_EVENT_OK|value=Maui typed') 'MAUI native TextField edit and Save events'
+  Write-Host 'END MAUI native TextField edit and button event smoke'
+  }
+  $desktopDocumentViewerSource = Invoke-Bounded 'dotnet' @('run','--project','./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj','-c','Release','--','--desktop-document-viewer-source') $compileTimeoutMilliseconds 'Desktop UIDocumentViewer URL and local path policy'
+  if ($desktopDocumentViewerSource.ExitCode -ne 0 -or $desktopDocumentViewerSource.TimedOut -or $desktopDocumentViewerSource.Output -notmatch 'DESKTOP_DOCUMENT_VIEWER_SOURCE_PATH_POLICY_OK') { throw "Desktop UIDocumentViewer source policy regression failed (src/XPScript.UI.Desktop/DesktopWebViewHost.cs).`n$($desktopDocumentViewerSource.Output)" }
   $mauiSource = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-windows-source-only','--debug') $compileTimeoutMilliseconds 'MAUI host source contract'
-  if ($mauiSource.ExitCode -ne 0 -or $mauiSource.TimedOut -or $mauiSource.Output -notmatch 'AST_MAUI_WINDOWS_UIFORM_TEXT_SOURCE_OK') { throw "MAUI host source contract failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiSource.Output)" }
+  if ($mauiSource.ExitCode -ne 0 -or $mauiSource.TimedOut -or $mauiSource.Output -notmatch 'AST_MAUI_WINDOWS_UIFORM_TEXT_SOURCE_OK' -or $mauiSource.Output -notmatch 'AST_MAUI_BUTTON_TABINDEX_HOTKEY_RUNTIME_OK' -or $mauiSource.Output -notmatch 'AST_MAUI_BUTTON_EVENT_ROUTING_CONTRACT_OK' -or $mauiSource.Output -notmatch 'AST_UIFORM_DOCUMENT_VIEWER_SHARED_DESKTOP_MAUI_OK') { throw "MAUI host source/button focus/event-routing/DocumentViewer contract failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, src/XPScript.Compiler/UIExtensionRuntimeSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiSource.Output)" }
+  Invoke-MauiRegression '--maui-media-source-runtime-only' 'AST_MAUI_MEDIA_SOURCE_RUNTIME_OK' 'MAUI Audio/Video source validation and path safety'
+  Invoke-MauiRegression '--maui-image-source-runtime-only' 'AST_MAUI_IMAGE_SOURCE_SIZE_PATH_POLICY_RUNTIME_OK' 'MAUI UIImage byte source, size, and path safety'
+  Invoke-MauiRegression '--maui-media-html-runtime-only' 'AST_MAUI_MEDIA_STATE_MESSAGE_RUNTIME_OK' 'MAUI Audio/Video state message handling'
+  Invoke-MauiRegression '--maui-carousel-runtime-only' 'AST_MAUI_CAROUSEL_NAVIGATION_RUNTIME_OK' 'MAUI Carousel navigation, dispatch, enabled state, and auto-advance'
+  Invoke-MauiRegression '--maui-webview-path-runtime-only' 'AST_MAUI_WEBVIEW_DOCUMENT_PATH_RUNTIME_OK' 'MAUI WebView and DocumentViewer local path safety'
+  Invoke-MauiRegression '--maui-webview-navigation-runtime-only' 'AST_MAUI_WEBVIEW_NAVIGATION_HTML_RUNTIME_OK' 'MAUI WebView navigation, HTML, and app-local source resolution'
+  Invoke-MauiRegression '--maui-webview-readiness-runtime-only' 'AST_MAUI_WEBVIEW_READINESS_RUNTIME_OK' 'MAUI WebView2 readiness, initialization failure, and timeout handling'
+  $documentViewerPdf = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--document-viewer-pdf-source-runtime-only','--debug') $compileTimeoutMilliseconds 'UIForm DocumentViewer PDF byte source'
+  if ($documentViewerPdf.ExitCode -ne 0 -or $documentViewerPdf.TimedOut -or $documentViewerPdf.Output -notmatch 'AST_UIFORM_DOCUMENT_VIEWER_PDF_BYTE_SOURCE_RUNTIME_OK') { throw "UIForm DocumentViewer PDF byte source failed (src/XPScript.Compiler/UIExtensionRuntimeSource.cs, tests/ast-compile-probe/Program.cs).`n$($documentViewerPdf.Output)" }
+  $componentConstruction = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--uiform-component-construction-only','--debug') $compileTimeoutMilliseconds 'UIForm runtime component construction and DocumentViewer Source/Html'
+  if ($componentConstruction.ExitCode -ne 0 -or $componentConstruction.TimedOut -or $componentConstruction.Output -notmatch 'AST_UIFORM_DOCUMENT_VIEWER_SOURCE_HTML_RUNTIME_OK' -or $componentConstruction.Output -notmatch 'AST_UIFORM_COMPONENT_CONSTRUCTION_OK') { throw "UIForm component construction/DocumentViewer Source and Html runtime failed (src/XPScript.Compiler/UIExtensionRuntimeSource.cs, src/XPScript.Compiler/Emission/BoundStatementEmitter.cs, tests/ast-compile-probe/ui-component-options.xps).`n$($componentConstruction.Output)" }
   $mauiFocusOrder = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-focus-order-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI field and button TabIndex traversal order'
-  if ($mauiFocusOrder.ExitCode -ne 0 -or $mauiFocusOrder.TimedOut -or $mauiFocusOrder.Output -notmatch 'AST_MAUI_FOCUS_ORDER_RUNTIME_OK' -or $mauiFocusOrder.Output -notmatch 'AST_UIFORM_DISABLED_FIELD_TAB_SKIP_OK') { throw "MAUI or shared UIForm field/button TabIndex traversal failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, src/XPScript.Compiler/UIExtensionRuntimeSource.cs).`n$($mauiFocusOrder.Output)" }
+  if ($mauiFocusOrder.ExitCode -ne 0 -or $mauiFocusOrder.TimedOut -or $mauiFocusOrder.Output -notmatch 'AST_MAUI_FOCUS_ORDER_RUNTIME_OK' -or $mauiFocusOrder.Output -notmatch 'AST_MAUI_HOTKEY_MATCH_RUNTIME_OK' -or $mauiFocusOrder.Output -notmatch 'AST_UIFORM_DISABLED_FIELD_TAB_SKIP_AND_EQUAL_TABINDEX_INSERT_ORDER_OK') { throw "MAUI or shared UIForm keyboard focus/shortcut behavior failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, src/XPScript.Compiler/UIExtensionRuntimeSource.cs).`n$($mauiFocusOrder.Output)" }
   $sharedUiFocusOrder = Invoke-Bounded 'dotnet' @('run','--project','./tests/UIFormFocusOrderSmoke/UIFormFocusOrderSmoke.csproj','-c','Release','--','--debug') $compileTimeoutMilliseconds 'Shared UIForm disabled-field tab traversal'
-  if ($sharedUiFocusOrder.ExitCode -ne 0 -or $sharedUiFocusOrder.TimedOut -or $sharedUiFocusOrder.Output -notmatch 'UIFORM_DISABLED_FIELD_TAB_SKIP_OK') { throw "Shared UIForm disabled-field tab traversal failed (src/XPScript.Compiler/UIExtensionRuntimeSource.cs).`n$($sharedUiFocusOrder.Output)" }
+  if ($sharedUiFocusOrder.ExitCode -ne 0 -or $sharedUiFocusOrder.TimedOut -or $sharedUiFocusOrder.Output -notmatch 'UIFORM_DISABLED_FIELD_TAB_SKIP_AND_EQUAL_TABINDEX_INSERT_ORDER_OK' -or $sharedUiFocusOrder.Output -notmatch 'MAUI_BUTTON_TABINDEX_HOTKEY_WIRING_OK') { throw "Shared UIForm/MAUI button focus traversal failed (src/XPScript.Compiler/UIExtensionRuntimeSource.cs, src/XPScript.Compiler/MauiWindowsProgramSource.cs).`n$($sharedUiFocusOrder.Output)" }
+  Invoke-MauiRegression '--maui-datetime-clamp-runtime-only' 'AST_MAUI_DATETIME_CLAMP_RUNTIME_OK' 'MAUI DateTimeField bounds'
+  Invoke-MauiRegression '--maui-time-clamp-runtime-only' 'AST_MAUI_TIME_CLAMP_RUNTIME_OK' 'MAUI TimeField bounds'
+  Invoke-MauiRegression '--maui-time-serialization-runtime-only' 'AST_MAUI_TIME_SERIALIZATION_RUNTIME_OK' 'MAUI time serialization'
+  Invoke-MauiRegression '--maui-event-value-serialization-runtime-only' 'AST_MAUI_EVENT_VALUE_SERIALIZATION_RUNTIME_OK' 'MAUI event payload serialization'
+  Invoke-MauiRegression '--maui-key-event-payload-runtime-only' 'AST_MAUI_KEY_EVENT_PAYLOAD_RUNTIME_OK' 'MAUI key event payload and modifier flags'
+  Invoke-MauiRegression '--maui-request-runtime-only' 'AST_MAUI_PASSWORD_REQUEST_REDACTION_AND_SUBMIT_OK' 'MAUI request/value/redaction contracts' @('AST_MAUI_TAB_REQUEST_RUNTIME_OK')
+  Invoke-MauiRegression '--maui-numeric-clamp-runtime-only' 'AST_MAUI_NUMERIC_CLAMP_RUNTIME_OK' 'MAUI numeric field bounds'
+  Invoke-MauiRegression '--maui-single-choice-runtime-only' 'AST_MAUI_SINGLE_CHOICE_VALUE_CHANGE_RUNTIME_OK' 'MAUI Select value/change behavior'
+  Invoke-MauiRegression '--maui-radio-group-runtime-only' 'AST_MAUI_RADIO_GROUP_SINGLE_CHANGE_RUNTIME_OK' 'MAUI RadioGroup and CheckBoxGroup selection behavior'
+  Invoke-MauiRegression '--maui-list-choice-runtime-only' 'AST_MAUI_LIST_CHOICE_SINGLE_MULTI_RUNTIME_OK' 'MAUI ListBox and MultiListBox selection behavior'
+  Invoke-MauiRegression '--maui-slider-bounds-runtime-only' 'AST_MAUI_SLIDER_BOUNDS_RUNTIME_OK' 'MAUI Slider and RangeField bounds/step behavior'
+  Invoke-MauiRegression '--maui-slider-step-runtime-only' 'AST_MAUI_SLIDER_STEP_RUNTIME_OK' 'MAUI Slider and RangeField step snapping'
+  Invoke-MauiRegression '--maui-date-clamp-runtime-only' 'AST_MAUI_DATE_CLAMP_RUNTIME_OK' 'MAUI DateField bounds'
+  Invoke-MauiRegression '--maui-layout-runtime-only' 'AST_MAUI_IMPLICIT_LAYOUT_RUNTIME_OK' 'MAUI nested/default grid layout'
+  Invoke-MauiRegression '--maui-positioned-layout-runtime-only' 'AST_MAUI_POSITIONED_LAYOUT_RUNTIME_OK' 'MAUI positioned/nested grid layout'
+  Invoke-MauiRegression '--maui-grid-background-reactive-runtime-only' 'AST_MAUI_GRID_APPEARANCE_REACTIVE_RUNTIME_OK' 'MAUI reactive grid background and padding'
+  Invoke-MauiRegression '--maui-layout-render-runtime-only' 'AST_MAUI_LAYOUT_RENDER_LABEL_EDITOR_ORDER_OK' 'MAUI label/editor render order'
+  Invoke-MauiRegression '--maui-readonly-enabled-runtime-only' 'AST_MAUI_READONLY_ENABLED_STATE_RUNTIME_OK' 'MAUI inherited enabled and read-only state'
+  Invoke-MauiRegression '--maui-required-help-runtime-only' 'AST_MAUI_REQUIRED_ACCESSIBILITY_HELP_RUNTIME_OK' 'MAUI required accessibility help'
+  Invoke-MauiRegression '--maui-accessibility-runtime-only' 'AST_MAUI_ACCESSIBILITY_PROPERTIES_RUNTIME_OK' 'MAUI accessibility name, hint, help, and hidden-tree behavior'
+  Invoke-MauiRegression '--maui-announcement-priority-runtime-only' 'AST_MAUI_ANNOUNCEMENT_PRIORITY_RUNTIME_OK' 'MAUI assertive/polite live-region announcement priority'
+  Invoke-MauiRegression '--maui-progress-reactive-runtime-only' 'AST_MAUI_PROGRESS_ACTIVITY_REACTIVE_STATE_OK' 'MAUI progress/activity reactive state'
+  Invoke-MauiRegression '--maui-button-result-runtime-only' 'AST_MAUI_BUTTON_RESULT_PARITY_OK' 'MAUI button result mapping'
+  Invoke-MauiRegression '--maui-access-key-runtime-only' 'AST_MAUI_ACCESS_KEY_DISPATCH_RUNTIME_OK' 'MAUI native button AccessKey dispatch and enabled state'
+  Invoke-MauiRegression '--maui-color-palette-runtime-only' 'AST_MAUI_COLOR_PALETTE_RUNTIME_OK' 'MAUI color palette mapping'
+  Invoke-MauiRegression '--maui-listview-rightclick-runtime-only' 'AST_MAUI_LISTVIEW_ROW_RIGHTCLICK_RUNTIME_OK' 'MAUI ListView pointer selection dispatch'
+  Invoke-MauiRegression '--maui-file-accept-runtime-only' 'AST_MAUI_FILE_ACCEPT_FILTER_RUNTIME_OK' 'MAUI FileField accept filters'
+  Invoke-MauiRegression '--maui-choice-state-runtime-only' 'AST_MAUI_CHOICE_STATE_RUNTIME_OK' 'MAUI choice state submission' @('AST_MAUI_CHOICE_OPTIONS_REFRESH_RUNTIME_OK')
+  Invoke-MauiRegression '--ui-regex-submit-runtime-only' 'AST_UI_REGEX_SUBMIT_RUNTIME_OK' 'MAUI-backed UIForm regex reject and accept submit cycle'
+  Invoke-MauiRegression '--maui-validation-submit-runtime-only' 'AST_MAUI_VALIDATION_SUBMIT_RUNTIME_OK' 'MAUI validation submit behavior'
   $mauiFixtureOutput = Join-Path $fullTestOutputRoot 'maui-windows-uiform-text'
   $mauiFixtureCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/maui-windows-uiform-text.xps','--platform','maui-windows','-o',$mauiFixtureOutput,'--debug','--runtime','false') 300000 'MAUI Windows UIForm fixture compile'
   if ($mauiFixtureCompile.ExitCode -ne 0 -or $mauiFixtureCompile.TimedOut -or $mauiFixtureCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiFixtureCompile.Output -notmatch [regex]::Escape((Join-Path $mauiFixtureOutput 'Generated.exe'))) { throw "MAUI Windows UIForm fixture compilation failed (samples/maui-windows-uiform-text.xps).`n$($mauiFixtureCompile.Output)" }
+  $mauiCloseOutput = Join-Path $fullTestOutputRoot 'maui-window-close-probe'
+  $mauiCloseCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/MauiWindowCloseSmoke/maui-window-close-probe.xps','--platform','maui-windows','-o',$mauiCloseOutput,'--debug','--runtime','false') 300000 'MAUI native main/child window close fixture compile'
+  if ($mauiCloseCompile.ExitCode -ne 0 -or $mauiCloseCompile.TimedOut -or $mauiCloseCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiCloseCompile.Output -notmatch [regex]::Escape((Join-Path $mauiCloseOutput 'Generated.exe'))) { throw "MAUI native window-close fixture compilation failed (tests/MauiWindowCloseSmoke/maui-window-close-probe.xps).`n$($mauiCloseCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowCloseSmoke/MauiWindowCloseSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiCloseOutput 'Generated.exe')) @('AST_MAUI_NATIVE_MAIN_CLOSE_SHUTS_CHILD_WINDOWS_OK') 'MAUI native main-window closes modal/modeless children'
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'Generated.exe'),'button-result') @('AST_MAUI_BUTTON_NATIVE_RESULT_OK|result=saved') 'MAUI native custom button result and modal close'
+  }
+  $mauiKeyboardOutput = Join-Path $mauiFixtureOutput 'KeyboardShortcuts'
+  $mauiKeyboardCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/maui-windows-keyboard-shortcuts.xps','--platform','maui-windows','-o',$mauiKeyboardOutput,'--debug','--runtime','false') 300000 'MAUI keyboard focus and shortcut fixture compile'
+  if ($mauiKeyboardCompile.ExitCode -ne 0 -or $mauiKeyboardCompile.TimedOut -or $mauiKeyboardCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiKeyboardCompile.Output -notmatch [regex]::Escape((Join-Path $mauiKeyboardOutput 'Generated.exe'))) { throw "MAUI keyboard focus/shortcut fixture compilation failed (samples/maui-windows-keyboard-shortcuts.xps).`n$($mauiKeyboardCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Write-Host 'BEGIN MAUI native TabIndex and keyboard shortcut interaction'
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiKeyboardOutput 'Generated.exe'),'hotkey') @('AST_MAUI_NATIVE_TABINDEX_FORWARD_REVERSE_OK','AST_MAUI_NATIVE_HOTKEY_OK') 'MAUI native TabIndex and keyboard shortcut interaction'
+  }
+  $mauiContainerOutput = Join-Path $mauiFixtureOutput 'Containers'
+  $mauiContainerCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-containers-probe.xps','--platform','maui-windows','-o',$mauiContainerOutput,'--debug','--runtime','false') 300000 'MAUI container dimensions and field padding fixture compile'
+  if ($mauiContainerCompile.ExitCode -ne 0 -or $mauiContainerCompile.TimedOut -or $mauiContainerCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiContainerCompile.Output -notmatch [regex]::Escape((Join-Path $mauiContainerOutput 'Generated.exe'))) { throw "MAUI container dimensions/field padding fixture compilation failed (tests/ast-compile-probe/maui-containers-probe.xps).`n$($mauiContainerCompile.Output)" }
+  $mauiContainerSource = Get-Content './tests/ast-compile-probe/maui-containers-probe.xps' -Raw
+  if ($mauiContainerSource -notmatch 'AST_MAUI_NATIVE_CAROUSEL_FIXTURE_COMPILE_OK') { throw 'MAUI container fixture source is missing its Carousel/Image contract marker (tests/ast-compile-probe/maui-containers-probe.xps).' }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiContainerOutput 'Generated.exe'),'carousel') @('AST_MAUI_NATIVE_CAROUSEL_NAVIGATION_EVENTS_OK') 'MAUI native Carousel navigation and change events'
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiContainerOutput 'Generated.exe'),'image') @('AST_MAUI_NATIVE_IMAGE_ALT_TEXT_OK') 'MAUI native UIImage alt text'
+  }
+  $mauiScalarOutput = Join-Path $mauiFixtureOutput 'ScalarSubmit'
+  $mauiScalarCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-scalar-submit-interaction.xps','--platform','maui-windows','-o',$mauiScalarOutput,'--debug','--runtime','false') 300000 'MAUI mixed scalar submit fixture compile'
+  if ($mauiScalarCompile.ExitCode -ne 0 -or $mauiScalarCompile.TimedOut -or $mauiScalarCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiScalarCompile.Output -notmatch [regex]::Escape((Join-Path $mauiScalarOutput 'Generated.exe'))) { throw "MAUI mixed scalar submit fixture compilation failed (tests/ast-compile-probe/maui-scalar-submit-interaction.xps).`n$($mauiScalarCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiScalarOutput 'Generated.exe'),'scalar-submit') @('AST_MAUI_NATIVE_SCALAR_MULTI_CONTROL_SUBMIT_OK') 'MAUI native mixed scalar-control submit round trip'
+  }
+  foreach ($fixture in @(@{Name='Button';Source='./tests/ast-compile-probe/maui-button-interaction.xps'},@{Name='ListBox';Source='./tests/ast-compile-probe/maui-listbox-interaction.xps'},@{Name='TextInputs';Source='./tests/ast-compile-probe/maui-text-input-interaction.xps'})) {
+    $fixtureOutput = Join-Path $mauiFixtureOutput $fixture.Name
+    $fixtureCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$fixture.Source,'--platform','maui-windows','-o',$fixtureOutput,'--debug','--runtime','false') 300000 "MAUI $($fixture.Name) native interaction fixture compile"
+    if ($fixtureCompile.ExitCode -ne 0 -or $fixtureCompile.TimedOut -or $fixtureCompile.Output -notmatch 'AST compilation succeeded:' -or $fixtureCompile.Output -notmatch [regex]::Escape((Join-Path $fixtureOutput 'Generated.exe'))) { throw "MAUI $($fixture.Name) native interaction fixture compilation failed ($($fixture.Source)).`n$($fixtureCompile.Output)" }
+  }
+  $mauiValidationOutput = Join-Path $mauiFixtureOutput 'Validation'
+  $mauiValidationCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-validation-interaction.xps','--platform','maui-windows','-o',$mauiValidationOutput,'--debug','--runtime','false') 300000 'MAUI validation reject/correct fixture compile'
+  if ($mauiValidationCompile.ExitCode -ne 0 -or $mauiValidationCompile.TimedOut -or $mauiValidationCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiValidationCompile.Output -notmatch [regex]::Escape((Join-Path $mauiValidationOutput 'Generated.exe'))) { throw "MAUI validation fixture compilation failed (tests/ast-compile-probe/maui-validation-interaction.xps).`n$($mauiValidationCompile.Output)" }
+  $mauiTabsOutput = Join-Path $mauiFixtureOutput 'Tabs'
+  $mauiTabsCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-tabs-interaction.xps','--platform','maui-windows','-o',$mauiTabsOutput,'--debug','--runtime','false') 300000 'MAUI tab switch and values fixture compile'
+  if ($mauiTabsCompile.ExitCode -ne 0 -or $mauiTabsCompile.TimedOut -or $mauiTabsCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiTabsCompile.Output -notmatch [regex]::Escape((Join-Path $mauiTabsOutput 'Generated.exe'))) { throw "MAUI tabs fixture compilation failed (tests/ast-compile-probe/maui-tabs-interaction.xps).`n$($mauiTabsCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiTabsOutput 'Generated.exe'),'tabs') @('AST_MAUI_NATIVE_TABS_SWITCH_AND_SUBMIT_OK') 'MAUI native tabs switch and values submit'
+  }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'TextInputs'),'text-inputs') @('AST_MAUI_NATIVE_PASSWORD_TEXTAREA_SUBMIT_OK') 'MAUI native password masking and multiline TextArea submit'
+  }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiValidationOutput 'Generated.exe'),'validation') @('AST_MAUI_NATIVE_VALIDATION_REJECT_CORRECT_SUBMIT_OK') 'MAUI native validation reject, correction, and resubmit'
+  }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'ListBox'),'listbox-keyboard') @('AST_MAUI_LISTBOX_NATIVE_KEYBOARD_SINGLE_MULTI_SUBMIT_OK') 'MAUI native keyboard ListBox and MultiListBox selection/submit'
+  }
   Invoke-MauiRegression '--maui-submit-value-runtime-only' 'AST_MAUI_SUBMIT_VALUE_TYPES_RUNTIME_OK' 'MAUI submit value serialization'
+  Invoke-MauiRegression '--maui-window-position-runtime-only' 'AST_MAUI_WINDOW_POSITION_WORKAREA_DPI_RUNTIME_OK' 'MAUI window working-area placement and DPI conversion'
+  Invoke-MauiRegression '--maui-form-values-runtime-only' 'AST_MAUI_FORM_VALUES_JSON_RUNTIME_OK' 'MAUI form values JSON assembly'
+  Invoke-MauiRegression '--maui-hints-reactive-runtime-only' 'AST_MAUI_HINTS_REACTIVE_RUNTIME_OK' 'MAUI reactive text/search placeholders and tooltips'
   Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK' 'MAUI reactive lookup values'
+  Invoke-MauiRegression '--maui-search-dispatch-runtime-only' 'AST_MAUI_SEARCH_DISPATCH_ERROR_STALE_RUNTIME_OK' 'MAUI lookup provider errors and stale response cancellation'
   Invoke-MauiRegression '--maui-webview-settings-runtime-only' 'AST_MAUI_WEBVIEW_SETTINGS_RUNTIME_OK' 'MAUI WebView settings'
   Invoke-MauiRegression '--maui-filefield-empty-value-runtime-only' 'AST_MAUI_FILEFIELD_EMPTY_VALUE_RUNTIME_OK' 'MAUI FileField empty values'
+  Invoke-MauiRegression '--maui-filefield-picker-commit-runtime-only' 'AST_MAUI_FILEFIELD_PICKER_COMMIT_RUNTIME_OK' 'MAUI FileField picker cancellation and validated commit'
   $mauiWindowLifecycle = Invoke-Bounded 'dotnet' @('run','--project','./tests/MauiWindowLifecycleProbe/MauiWindowLifecycleProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'MAUI dialog and main-window lifecycle runtime'
   if ($mauiWindowLifecycle.ExitCode -ne 0 -or $mauiWindowLifecycle.TimedOut -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_DIALOG_CLOSE_AND_MAIN_WINDOW_CHILD_SHUTDOWN_OK' -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_INHERITED_VISIBILITY_RUNTIME_OK') { throw "MAUI dialog/main-window lifecycle or inherited visibility regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/MauiWindowLifecycleProbe/Program.cs).`n$($mauiWindowLifecycle.Output)" }
-  Write-Host 'FULLTEST_SUITE_PASSED=platform-maui'
+  if ($runMauiNativeUi -and $mauiNativeFailures.Count -gt 0) {
+    Write-Host "MAUI_NATIVE_SMOKE_FAILURE_COUNT=$($mauiNativeFailures.Count)"
+    foreach ($failure in $mauiNativeFailures) { Write-Host $failure }
+    throw 'One or more MAUI native UIA smokes failed; see MAUI_NATIVE_SMOKE_FAILURE_COUNT and individual output above.'
+  }
+  if ($runMauiNativeUi -and $script:mauiNativeDesktopLocked) {
+    Write-Host "MAUI_NATIVE_SMOKE_SKIPPED_COUNT=$mauiNativeSkippedCount"
+    Write-Host 'FULLTEST_SUITE_INCOMPLETE=platform-maui (native UI not verified; Windows desktop is locked)'
+    Write-Host $mauiNativeDesktopBlocker
+    throw 'Native MAUI interaction checks were skipped because the Windows desktop is locked.'
+  }
+  if ($runMauiNativeUi) { Write-Host 'FULLTEST_SUITE_PASSED=platform-maui' }
+  else { Write-Host 'FULLTEST_SUITE_PASSED=platform-maui-headless (native UI not verified)' }
   return
 }
 
 if (Should-Run 'platform') {
   Write-Host '=== PLATFORM FULLTEST ==='
   $desktopButtonHotKey = Invoke-Bounded 'dotnet' @('run','--project','./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj','-c','Release','--','--headless-uiform-button-hotkey') $compileTimeoutMilliseconds 'Desktop UIForm TabIndex and button HotKey interaction'
-  if ($desktopButtonHotKey.ExitCode -ne 0 -or $desktopButtonHotKey.TimedOut -or $desktopButtonHotKey.Output -notmatch 'HEADLESS_UIFORM_TABINDEX_BUTTON_HOTKEY_OK') { throw ('Desktop UIForm TabIndex or button HotKey regression failed (tests/DesktopUIFormLifecycleSmoke/Program.cs).' + [Environment]::NewLine + $desktopButtonHotKey.Output) }
+  if ($desktopButtonHotKey.ExitCode -ne 0 -or $desktopButtonHotKey.TimedOut -or $desktopButtonHotKey.Output -notmatch 'HEADLESS_DESKTOP_TABINDEX_DISABLED_TIE_BUTTON_AND_HOTKEY_OK') { throw ('Desktop UIForm TabIndex traversal or button HotKey regression failed (tests/DesktopUIFormLifecycleSmoke/Program.cs).' + [Environment]::NewLine + $desktopButtonHotKey.Output) }
   Write-Host 'BEGIN MAUI dialog and main-window lifecycle regression'
   $mauiWindowLifecycle = Invoke-Bounded 'dotnet' @('run','--project','./tests/MauiWindowLifecycleProbe/MauiWindowLifecycleProbe.csproj','-c','Release') $compileTimeoutMilliseconds 'MAUI dialog and main-window lifecycle runtime'
   if ($mauiWindowLifecycle.ExitCode -ne 0 -or $mauiWindowLifecycle.TimedOut -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_DIALOG_CLOSE_AND_MAIN_WINDOW_CHILD_SHUTDOWN_OK' -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_INHERITED_VISIBILITY_RUNTIME_OK') { throw "MAUI dialog/main-window lifecycle or inherited visibility regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/MauiWindowLifecycleProbe/Program.cs).`n$($mauiWindowLifecycle.Output)" }
@@ -1477,6 +1635,14 @@ if (Should-Run 'platform') {
   $mauiFileEmptyValue = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-filefield-empty-value-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI FileField empty single and multiple values'
   if ($mauiFileEmptyValue.ExitCode -ne 0 -or $mauiFileEmptyValue.TimedOut -or $mauiFileEmptyValue.Output -notmatch 'AST_MAUI_FILEFIELD_EMPTY_VALUE_RUNTIME_OK') { throw "MAUI FileField empty value regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs).`n$($mauiFileEmptyValue.Output)" }
   Write-Host 'END MAUI Windows FileField empty-value regression'
+  Write-Host 'BEGIN MAUI Windows FileField accept-filter regression'
+  $mauiFileAccept = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-file-accept-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI FileField extension and MIME accept filters'
+  if ($mauiFileAccept.ExitCode -ne 0 -or $mauiFileAccept.TimedOut -or $mauiFileAccept.Output -notmatch 'AST_MAUI_FILE_ACCEPT_FILTER_RUNTIME_OK') { throw "MAUI FileField accept-filter regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiFileAccept.Output)" }
+  Write-Host 'END MAUI Windows FileField accept-filter regression'
+  Write-Host 'BEGIN MAUI Windows CameraPreview selected and cleared path regression'
+  $mauiCameraPath = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-camera-preview-path-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI CameraPreview path, visible state, and error clearing'
+  if ($mauiCameraPath.ExitCode -ne 0 -or $mauiCameraPath.TimedOut -or $mauiCameraPath.Output -notmatch 'AST_MAUI_CAMERAPREVIEW_PATH_RUNTIME_OK') { throw "MAUI CameraPreview path regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiCameraPath.Output)" }
+  Write-Host 'END MAUI Windows CameraPreview selected and cleared path regression'
   Write-Host 'BEGIN AST desktop and web state scope isolation'
   $stateScopes = Invoke-Bounded 'dotnet' @('run','--project','./tests/StateScopeObjectProbe/StateScopeObjectProbe.csproj','-c','Release') 300000 'AST state scope isolation'
   if ($stateScopes.ExitCode -ne 0 -or $stateScopes.Output -notmatch 'STATE-SCOPES-OK') {

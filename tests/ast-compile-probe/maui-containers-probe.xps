@@ -6,16 +6,42 @@ Sub Main()
     Dim panelChild As New UIText("panelChild")
     Dim scrollRegion As New UIScrollView("historyScroll")
     Dim scrollChild As New UIText("historyText")
+    Dim paddedField As New UIText("paddedField")
+    Dim slides As New UICarousel("slides")
+    Dim slideOne As New XPImage(32, 32, "#336699")
+    Dim slideTwo As New XPImage(32, 32, "#ff9900")
+    Dim logo As New UIImage("logo")
     cardChild.Label = "Card child"
     scrollChild.Label = "Scroll child"
     panelChild.Label = "Panel child"
+    paddedField.Label = "Padded field"
+    slides.Label = "Product images"
+    slides.AccessibleName = "Product image carousel"
+    slides.Source = Array(slideOne, slideTwo)
+    slides.OnChange = SlideChanged
+    logo.Label = "Product logo"
+    logo.Source = slideOne
+    logo.ImageAltText = "Blue product logo"
+    paddedField.Padding = 14
     scrollRegion.Height = 120
+    card.Width = 280
+    card.Height = 160
+    panel.Width = 300
+    panel.Height = 180
     Call form.Add(card)
     Call card.Add(cardChild)
     Call form.Add(panel)
     Call panel.Add(panelChild)
     Call form.Add(scrollRegion)
     Call scrollRegion.Add(scrollChild)
+    Call form.Add(paddedField)
+    Call form.Add(slides)
+    Call form.Add(logo)
     Dim result As String
     result = form.ShowDialog()
+    Print "AST_MAUI_NATIVE_CAROUSEL_FIXTURE_COMPILE_OK"
+End Sub
+
+Sub SlideChanged(evt As UIEventObject)
+    Print "MAUI_CAROUSEL_CHANGE=" & CStr(evt.EventValue)
 End Sub

@@ -172,6 +172,13 @@ public sealed class BoundStatementEmitter
                 }
                 var targetText = _expressions.Emit(assignment.Target);
                 var expressionText = ImageStorageValue(assignment);
+                if (assignment.Target is BoundMemberAccessExpression documentSource &&
+                    documentSource.Receiver.SemanticType.Name.Equals("UIDocumentViewer", StringComparison.OrdinalIgnoreCase) &&
+                    documentSource.Name.Equals("Source", StringComparison.OrdinalIgnoreCase))
+                {
+                    Line($"((XPScriptUIField)({_expressions.Emit(documentSource.Receiver)})).DocumentSource = (object?)({expressionText});");
+                    break;
+                }
                 if (assignment.Target is BoundMemberAccessExpression imageSource &&
                     imageSource.Receiver.SemanticType.Name.Equals("UIImage", StringComparison.OrdinalIgnoreCase) &&
                     imageSource.Name.Equals("Source", StringComparison.OrdinalIgnoreCase))

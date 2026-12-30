@@ -1,0 +1,14 @@
+Sub Main()
+    Dim form As New UIForm("MAUI text input check")
+    Dim password As New UIPassword("password")
+    Dim notes As New UITextArea("notes")
+    Dim result As String
+    password.Label = "Password"
+    notes.Label = "Notes"
+    Call form.Add(password)
+    Call form.Add(notes)
+    result = form.ShowDialog()
+    Print "MAUI_TEXT_INPUT_RESULT=" & result
+    Print "MAUI_PASSWORD_VALUE=" & form.GetFieldValueString("password")
+    Print "MAUI_TEXTAREA_VALUE=" & form.GetFieldValueString("notes")
+End Sub

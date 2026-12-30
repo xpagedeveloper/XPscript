@@ -6,6 +6,9 @@ Public CurrentEmail As Variant
 Public CurrentSave As Variant
 Public CurrentNestedGrid As Variant
 Public CurrentOpenGrid As Variant
+Public CurrentSecret As Variant
+Public CurrentDefaultGrid As Variant
+Public CurrentTabs As Variant
 
 Sub Main()
     Dim form As New UIForm("Grid enabled")
@@ -14,9 +17,25 @@ Sub Main()
     Dim openGrid As New UIGrid("open")
     Dim amount As New UIText("amount")
     Dim password As New UIText("password")
+    Dim secret As New UIPassword("secret")
+    Dim initialData As New XPJsonObject
     Dim email As New UIText("email")
     Dim save As New UIButton("save")
+    Dim tabs As Variant
+    Dim mainTab As Variant
 
+    Set CurrentDefaultGrid = form.AddGridColumns(3)
+    Set tabs = form.AddTabContainer("pages")
+    Set CurrentTabs = tabs
+    Set mainTab = tabs.AddTab("main", "Main")
+    Call tabs.AddTab("detailsTab", "Details")
+    mainTab.SelectedBold = True
+    tabs.TabPlacement = "Bottom"
+    Call tabs.SetVisibleTab("detailsTab")
+    amount.TabName = "main"
+    grid.Background = "#A1B2C3"
+    grid.Padding = 12
+    grid.TabName = "main"
     If Not form.Add(grid) Then Error 5, "Grid should attach to form"
     If Not form.Add(openGrid) Then Error 5, "Second grid should attach to form"
     If Not grid.Add(amount) Then Error 5, "Field should attach to grid"
@@ -24,6 +43,8 @@ Sub Main()
     If Not grid.Add(nested) Then Error 5, "Nested grid should attach to grid"
     If Not nested.Add(email) Then Error 5, "Field should attach to nested grid"
     If Not nested.Add(save) Then Error 5, "Button should attach to nested grid"
+    Call initialData.Set("secret", "initial-secret-must-not-leak")
+    Call form.BindData(initialData)
     nested.Position.Row = 3
     nested.Position.Column = 1
     save.Position.Row = 2
@@ -34,8 +55,10 @@ Sub Main()
     amount.Position.ColumnSpan = 1
     amount.Position.RowSpan = 2
     amount.Required = True
+    amount.MinLength = 2
+    amount.MaxLength = 4
     amount.RegexPattern = "^[0-9]+$"
-    If Not amount.Required Or amount.RegexPattern <> "^[0-9]+$" Then Error 5, "Component validation properties were not retained"
+    If Not amount.Required Or amount.MinLength <> 2 Or amount.MaxLength <> 4 Or amount.RegexPattern <> "^[0-9]+$" Then Error 5, "Component validation properties were not retained"
     On Error Resume Next
     amount.Position.ColumnSpan = 2
     If Err = 0 Then Error 5, "Component position should reject a span beyond its parent grid"
@@ -62,6 +85,8 @@ Sub Main()
     Set CurrentSave = save
     Set CurrentNestedGrid = nested
     Set CurrentOpenGrid = openGrid
+    Set CurrentSecret = secret
+    Call form.Add(secret)
     If Not openGrid.Add(nested) Then Error 5, "Moving a populated nested grid to an enabled parent should succeed"
     If nested.Parent <> openGrid Or email.Parent <> nested Or save.Parent <> nested Then Error 5, "Moving a populated grid changed its child hierarchy"
     If email.Enabled <> True Or save.Enabled <> False Then Error 5, "Moving a populated grid changed child Enabled values"

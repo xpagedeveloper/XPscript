@@ -1,4 +1,8 @@
 Public CurrentChoice As Variant
+Public OptionFixtureForm As UIForm
+Public OptionFixtureMultiList As UIMultiListBox
+Public OptionFixtureChecks As UICheckBoxGroup
+Public OptionFixtureMultiSelect As UIMultiSelect
 Public OptionFixtureValues As Variant
 Public OptionFixtureJson As Variant
 Public OptionFixtureTaggedJson As Variant
@@ -22,16 +26,49 @@ Public OptionFixtureMultiOptionsBindReconciliation As Boolean
 Public OptionFixtureAddedOptionReconciliation As Boolean
 Public OptionFixtureButtonResult As String
 Public OptionFixtureButtonDefaultResult As String
+Public OptionFixtureButtonTabIndex As Integer
+Public OptionFixtureButtonHotKey As String
+Public OptionFixtureInsertedFocus As String
 Public OptionFixtureAutoCompleteOptions As Boolean
+Public OptionFixtureComponentBackground As String
+Public OptionFixtureWebViewBackground As String
+Public OptionFixtureDocumentSource As String
+Public OptionFixtureDocumentHtml As String
 
 Sub Main()
+    Dim focusForm As New UIForm("Inserted focus order")
+    Dim focusAnchor As New UIText("focusAnchor")
+    Dim focusSibling As New UIText("focusSibling")
+    Dim focusInserted As New UIText("focusInserted")
+    focusAnchor.TabIndex = 20
+    focusSibling.TabIndex = 20
+    focusInserted.TabIndex = 20
+    If Not focusForm.Add(focusAnchor) Then Error 5, "Could not add focus anchor"
+    If Not focusForm.Add(focusSibling) Then Error 5, "Could not add focus sibling"
+    If Not focusForm.Insert("focusAnchor", focusInserted) Then Error 5, "Could not insert tied focus field after anchor"
+    focusForm.Focus("focusAnchor")
+    focusForm.FocusNext()
+    OptionFixtureInsertedFocus = focusForm.InitialFocus
+    If OptionFixtureInsertedFocus <> "focusInserted" Then Error 5, "Inserted equal-TabIndex field should follow its anchor"
+
     Dim resultButton As New UIButton("resultButton")
     OptionFixtureButtonDefaultResult = resultButton.Result
     If OptionFixtureButtonDefaultResult <> "resultButton" Then Error 5, "UIButton.Result should default to its ID"
     resultButton.Result = "appointment-saved"
+    resultButton.TabIndex = 7
+    resultButton.HotKey = "Ctrl+S"
+    OptionFixtureButtonTabIndex = resultButton.TabIndex
+    OptionFixtureButtonHotKey = resultButton.HotKey
     OptionFixtureButtonResult = resultButton.Result
     If OptionFixtureButtonResult <> "appointment-saved" Then Error 5, "UIButton.Result did not retain its custom result"
+    Dim pdfDocument As New UIDocumentViewer("pdfDocument")
+    pdfDocument.Source = Array(CByte(37), CByte(80), CByte(68), CByte(70), CByte(45), CByte(49))
+    OptionFixtureDocumentSource = CStr(pdfDocument.Source)
+    Dim htmlDocument As New UIDocumentViewer("htmlDocument")
+    htmlDocument.Html = "<html><meta charset='utf-8'><body>Résumé</body></html>"
+    OptionFixtureDocumentHtml = htmlDocument.Html
     Dim form As New UIForm("Component options")
+    Set OptionFixtureForm = form
     Dim initialData As New XPJsonObject
     Call initialData.Set("preboundCountry", "NO")
     Call form.BindData(initialData)
@@ -101,11 +138,18 @@ Sub Main()
     If CStr(addOptionData.Get("addedChoice")) <> "NY" Then Error 5, "Adding an option should normalize a matching pre-bound display text"
     OptionFixtureAddedOptionReconciliation = True
     Dim notes As New UIText("notes")
+    notes.Background = "#F0F6FF"
+    OptionFixtureComponentBackground = notes.Background
+    Dim webPreview As New UIWebView("webPreview")
+    webPreview.Background = "#FFFFFF"
+    OptionFixtureWebViewBackground = webPreview.Background
     Dim active As New UICheckBox("active")
+    Dim notifications As New UISwitch("notifications")
     Dim amount As New UIDecimal("amount")
     Dim dateControl As New UIDateTime("meeting")
     If Not form.Add(notes) Then Error 5, "Could not add text component"
     If Not form.Add(active) Then Error 5, "Could not add checkbox component"
+    If Not form.Add(notifications) Then Error 5, "Could not add switch component"
     If Not form.Add(amount) Then Error 5, "Could not add decimal component"
     If Not form.Add(dateControl) Then Error 5, "Could not add datetime component"
     form.GetField("notes").SelectedValue = "draft"
@@ -177,9 +221,28 @@ Sub Main()
     Call country.AddOption("Other Iceland label", "Iceland")
     If country.GetOptionsList().Length <> 2 Then Error 5, "Rejected AddOption should preserve the existing options"
     Dim multi As New UIMultiSelect("regions")
+    Dim multiList As New UIMultiListBox("multiList")
+    Dim checks As New UICheckBoxGroup("checks")
+    Call multiList.AddOption("North", "N")
+    Call multiList.AddOption("South", "S")
+    Call checks.AddOption("Email", "email")
+    Call checks.AddOption("SMS", "sms")
+    If Not form.Add(multiList) Or Not form.Add(checks) Then Error 5, "Could not add multilist and checkbox group components"
+    Set OptionFixtureMultiList = multiList
+    Set OptionFixtureChecks = checks
+    Dim submitMulti As New UIMultiSelect("submitMulti")
+    Call submitMulti.AddOption("East", "E")
+    Call submitMulti.AddOption("West", "W")
+    If Not form.Add(submitMulti) Then Error 5, "Could not add multiselect submit component"
+    Set OptionFixtureMultiSelect = submitMulti
     Call multi.AddOption("Sweden label", "SE")
     Call multi.AddOption("Norway label", "NO")
     If Not form.Add(multi) Then Error 5, "Could not add multiselect component"
+    Dim submitActive As New UICheckBox("submitActive")
+    Dim submitSwitch As New UISwitch("submitSwitch")
+    Dim submitAmount As New UINumber("submitAmount")
+    Dim submitMeeting As New UIDateTime("submitMeeting")
+    If Not form.Add(submitActive) Or Not form.Add(submitSwitch) Or Not form.Add(submitAmount) Or Not form.Add(submitMeeting) Then Error 5, "Could not add typed submission components"
     Dim selectedRegions(1) As String
     selectedRegions(0) = "Sweden label"
     selectedRegions(1) = "NO"

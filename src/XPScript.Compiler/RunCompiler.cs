@@ -117,13 +117,14 @@ internal static class RunCompiler
         string? runtimeIdentifier = null,
         IReadOnlyList<AstDependencyDirectiveCollector.ManagedReference>? managedReferences = null,
         string? referenceSourcePath = null,
-        string? startupObject = null)
+        string? startupObject = null,
+        string? destination = null)
     {
         var outputRoot = Path.GetFullPath(outputDirectory);
         Directory.CreateDirectory(outputRoot);
         CompilerPathSecurity.HardenTemporaryDirectory(outputRoot);
         return CompileWithMsBuildAsync(referenceSourcePath ?? Path.Combine(outputRoot, "Program.cs"), outputRoot, generatedSource,
-            new AstDependencyDirectiveCollector.Result(managedReferences ?? [], []), [], debug, cancellationToken, runtimeIdentifier, startupObject);
+            new AstDependencyDirectiveCollector.Result(managedReferences ?? [], []), [], debug, cancellationToken, runtimeIdentifier, startupObject, destination);
     }
 
     private static async Task<string> CompileWithMsBuildAsync(
@@ -135,7 +136,8 @@ internal static class RunCompiler
         bool debug,
         CancellationToken cancellationToken,
         string? runtimeIdentifier = null,
-        string? startupObject = null)
+        string? startupObject = null,
+        string? destination = null)
     {
         var tempRoot = CompilerPathSecurity.CreateOwnedTemporaryDirectory("run-build-");
         try
@@ -155,7 +157,35 @@ internal static class RunCompiler
                     "Extended Archive runtime"));
             }
             var isAndroid = IsAndroidRuntime(runtimeIdentifier);
+            var isMauiWindows = string.Equals(destination, "maui-windows", StringComparison.OrdinalIgnoreCase);
             var androidUi = isAndroid && UIFormAppAssets.UsesUIForm(sourcePath);
+            if (isMauiWindows)
+                dependencies.RemoveAll(package => package.Name.StartsWith("Avalonia", StringComparison.OrdinalIgnoreCase) ||
+                    package.Name.Equals("XPScript.UI.Desktop", StringComparison.OrdinalIgnoreCase));
+            if (isMauiWindows)
+            {
+                if (UIFormAppAssets.UsesUIForm(sourcePath))
+                    UIFormAppAssets.CopyAssetsToDirectory(sourcePath, tempRoot);
+                dependencies.Add(new ApplicationPackageReference("Microsoft.Maui.Controls", "10.0.110", ".NET MAUI Windows UIForm host"));
+                var windowsPlatformDirectory = Path.Combine(tempRoot, "Platforms", "Windows");
+                Directory.CreateDirectory(windowsPlatformDirectory);
+                await File.WriteAllTextAsync(Path.Combine(windowsPlatformDirectory, "App.xaml"), MauiWindowsProgramSource.WindowsAppXaml, cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(windowsPlatformDirectory, "App.xaml.cs"), MauiWindowsProgramSource.WindowsAppCode, cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(windowsPlatformDirectory, "Package.appxmanifest"), MauiWindowsProgramSource.PackageManifest, cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(windowsPlatformDirectory, "app.manifest"), MauiWindowsProgramSource.WindowsManifest, cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(tempRoot, "App.xaml"), MauiWindowsProgramSource.RootApplicationXaml, cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(tempRoot, "MainPage.xaml"), MauiWindowsProgramSource.RootPageXaml, cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(tempRoot, "AppShell.xaml"), MauiWindowsProgramSource.RootShellXaml, cancellationToken).ConfigureAwait(false);
+                var rawAssetsDirectory = Path.Combine(tempRoot, "Resources", "Raw");
+                Directory.CreateDirectory(rawAssetsDirectory);
+                CompilerPathSecurity.HardenTemporaryDirectory(rawAssetsDirectory);
+                foreach (var resourceDirectory in new[] { "AppIcon", "Fonts", "Images", "Splash", "Styles" })
+                {
+                    var path = Path.Combine(tempRoot, "Resources", resourceDirectory);
+                    Directory.CreateDirectory(path);
+                    CompilerPathSecurity.HardenTemporaryDirectory(path);
+                }
+            }
             if (androidUi)
             {
                 foreach (var package in new[] { "Avalonia", "Avalonia.Android", "Avalonia.Themes.Fluent" })
@@ -177,7 +207,7 @@ internal static class RunCompiler
                 .GroupBy(package => package.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First())
                 .ToList();
-            await File.WriteAllTextAsync(projectPath, BuildProject(references, dependencies, runtimeIdentifier, startupObject), cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(projectPath, BuildProject(references, dependencies, runtimeIdentifier, startupObject, destination), cancellationToken).ConfigureAwait(false);
             // Pin every generated project to the compiler-selected SDK. Without
             // this, browser-WASM builds can be picked up by a newer machine-wide
             // SDK (for example .NET 11), which may invoke a different workload
@@ -188,17 +218,21 @@ internal static class RunCompiler
                 ? selectedFramework
                 : "net10.0";
             var generatedSdk = DotNetVersionSelection.SelectSdk(generatedFramework);
+            var generatedProjectRid = isMauiWindows ? null : runtimeIdentifier;
             await File.WriteAllTextAsync(
                 Path.Combine(tempRoot, "global.json"),
                 DotNetVersionSelection.CreateGlobalJson(generatedFramework),
                 cancellationToken).ConfigureAwait(false);
+            var combinedSource = isAndroid && !androidUi ? CombineGeneratedSources(generatedSource, AndroidHostSource.Code) : generatedSource;
+            if (isMauiWindows)
+                combinedSource = CombineGeneratedSources(combinedSource, MauiWindowsProgramSource.Code);
             await File.WriteAllTextAsync(programPath,
-                isAndroid && !androidUi ? CombineGeneratedSources(generatedSource, AndroidHostSource.Code) : generatedSource,
+                combinedSource,
                 cancellationToken).ConfigureAwait(false);
             CompilerPathSecurity.HardenTemporaryFile(projectPath);
             CompilerPathSecurity.HardenTemporaryFile(programPath);
 
-            var build = await ExecuteBuildAsync(tempRoot, projectPath, outputRoot, cancellationToken, runtimeIdentifier, generatedSdk).ConfigureAwait(false);
+            var build = await ExecuteBuildAsync(tempRoot, projectPath, outputRoot, cancellationToken, generatedProjectRid, generatedSdk, isMauiWindows).ConfigureAwait(false);
             ApplicationSecurityAudit.Report(build.Stdout + Environment.NewLine + build.Stderr);
             if (build.ExitCode != 0)
             {
@@ -209,9 +243,12 @@ internal static class RunCompiler
                 IReadOnlyList<CompileDiagnostic> generatedDiagnostics = [];
                 if (debugDiagnostics)
                 {
-                    await File.WriteAllTextAsync(programPath, DisableSourceMappings(generatedSource), cancellationToken).ConfigureAwait(false);
+                    var retrySource = isMauiWindows
+                        ? CombineGeneratedSources(DisableSourceMappings(generatedSource), MauiWindowsProgramSource.Code)
+                        : DisableSourceMappings(generatedSource);
+                    await File.WriteAllTextAsync(programPath, retrySource, cancellationToken).ConfigureAwait(false);
                     CompilerPathSecurity.HardenTemporaryFile(programPath);
-                    var generatedBuild = await ExecuteBuildAsync(tempRoot, projectPath, outputRoot, cancellationToken, runtimeIdentifier, generatedSdk).ConfigureAwait(false);
+                    var generatedBuild = await ExecuteBuildAsync(tempRoot, projectPath, outputRoot, cancellationToken, generatedProjectRid, generatedSdk, isMauiWindows).ConfigureAwait(false);
                     var generatedBuildText = (generatedBuild.Stdout + Environment.NewLine + generatedBuild.Stderr).Trim();
                     if (generatedBuildText.Length > 0)
                     {
@@ -242,7 +279,7 @@ internal static class RunCompiler
             }
 
             var browserWasm = string.Equals(runtimeIdentifier, "browser-wasm", StringComparison.OrdinalIgnoreCase);
-            var assemblyPath = CompilePublishLayoutContext.IsConfigured && CompilePublishLayoutContext.SingleFile && !browserWasm
+            var assemblyPath = (isMauiWindows || CompilePublishLayoutContext.IsConfigured && CompilePublishLayoutContext.SingleFile) && !browserWasm
                 ? Path.Combine(outputRoot, IsWindowsRuntime(runtimeIdentifier) ? "Generated.exe" : "Generated")
                 : Path.Combine(outputRoot, "Generated.dll");
             if (!File.Exists(assemblyPath))
@@ -262,7 +299,8 @@ internal static class RunCompiler
         }
         finally
         {
-            try { CompilerPathSecurity.DeleteOwnedTemporaryDirectory(tempRoot); } catch { }
+            if (!string.IsNullOrEmpty(tempRoot))
+                try { CompilerPathSecurity.DeleteOwnedTemporaryDirectory(tempRoot); } catch { }
         }
     }
 
@@ -299,7 +337,8 @@ internal static class RunCompiler
         string outputRoot,
         CancellationToken cancellationToken,
         string? runtimeIdentifier = null,
-        Version? selectedSdk = null)
+        Version? selectedSdk = null,
+        bool isMauiWindowsProject = false)
     {
         var psi = new ProcessStartInfo
         {
@@ -329,10 +368,11 @@ internal static class RunCompiler
         psi.ArgumentList.Add("-m:1");
         if (!(CompilePublishLayoutContext.IsConfigured && CompilePublishLayoutContext.SingleFile))
             psi.ArgumentList.Add("--no-incremental");
-        if (!CompilePublishLayoutContext.IncludeRuntime &&
+        if (!CompilePublishLayoutContext.IncludeRuntime && !isMauiWindowsProject &&
             !(CompilePublishLayoutContext.IsConfigured && CompilePublishLayoutContext.SingleFile))
             psi.ArgumentList.Add("-p:UseAppHost=false");
-        if (runtimeIdentifier is not null || ApplicationDependencyCatalog.Detect(File.ReadAllText(Path.Combine(tempRoot, "Program.cs"))).Count > 0)
+        isMauiWindowsProject |= File.Exists(Path.Combine(tempRoot, "Platforms", "Windows", "App.xaml"));
+        if (!isMauiWindowsProject && (runtimeIdentifier is not null || ApplicationDependencyCatalog.Detect(File.ReadAllText(Path.Combine(tempRoot, "Program.cs"))).Count > 0))
         {
             psi.ArgumentList.Add("-r");
             psi.ArgumentList.Add(runtimeIdentifier ?? CompilerDriver.CurrentRuntimeIdentifier());
@@ -444,7 +484,8 @@ internal static class RunCompiler
         IReadOnlyList<(string Name, string Path)> references,
         IReadOnlyList<ApplicationPackageReference> dependencies,
         string? runtimeIdentifier,
-        string? startupObject = null)
+        string? startupObject = null,
+        string? destination = null)
     {
         var items = new StringBuilder();
         if (references.Count > 0)
@@ -473,9 +514,10 @@ internal static class RunCompiler
                 "    <PackageReference Include=\"Xamarin.AndroidX.Tracing.Tracing.Ktx\" Version=\"1.2.0.10\" ExcludeAssets=\"all\" />\n" +
                 "  </ItemGroup>\n";
         var isAndroid = IsAndroidRuntime(runtimeIdentifier);
+        var isMauiWindows = string.Equals(destination, "maui-windows", StringComparison.OrdinalIgnoreCase);
         var targetFramework = isAndroid ? "net10.0-android36.1" :
             (Environment.GetEnvironmentVariable("XPSCRIPT_TARGET_FRAMEWORK") is { Length: > 0 } selected ? selected : "net10.0");
-        var startup = isAndroid || string.IsNullOrWhiteSpace(startupObject) ? string.Empty : $"    <StartupObject>{EscapeXml(startupObject)}</StartupObject>\n";
+        var startup = isAndroid || isMauiWindows || string.IsNullOrWhiteSpace(startupObject) ? string.Empty : $"    <StartupObject>{EscapeXml(startupObject)}</StartupObject>\n";
         var androidProperties = isAndroid
             ? $"    <SupportedOSPlatformVersion>30.0</SupportedOSPlatformVersion>\n" +
               "    <AndroidUseLatestPlatformSdk>true</AndroidUseLatestPlatformSdk>\n" +
@@ -489,11 +531,29 @@ internal static class RunCompiler
               "    <ApplicationId>eu.xpscript.app</ApplicationId>\n"
             : string.Empty;
         var isBrowserWasm = string.Equals(runtimeIdentifier, "browser-wasm", StringComparison.OrdinalIgnoreCase);
-        var useAppHost = !isAndroid && !isBrowserWasm && (CompilePublishLayoutContext.IncludeRuntime || (CompilePublishLayoutContext.IsConfigured && CompilePublishLayoutContext.SingleFile));
-        var publishSingleFile = !isAndroid && !isBrowserWasm && CompilePublishLayoutContext.SingleFile;
-        var projectSdk = string.Equals(runtimeIdentifier, "browser-wasm", StringComparison.OrdinalIgnoreCase)
+        var useAppHost = isMauiWindows || (!isAndroid && !isBrowserWasm && (CompilePublishLayoutContext.IncludeRuntime || (CompilePublishLayoutContext.IsConfigured && CompilePublishLayoutContext.SingleFile)));
+        var publishSingleFile = !isMauiWindows && !isAndroid && !isBrowserWasm && CompilePublishLayoutContext.SingleFile;
+        var projectSdk = isMauiWindows ? "Microsoft.NET.Sdk" : string.Equals(runtimeIdentifier, "browser-wasm", StringComparison.OrdinalIgnoreCase)
             ? "Microsoft.NET.Sdk.WebAssembly"
             : "Microsoft.NET.Sdk";
+        var mauiProperties = isMauiWindows
+            ? "    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>\n" +
+              "    <UseMaui>true</UseMaui>\n    <EnableWindowsTargeting>true</EnableWindowsTargeting>\n" +
+              "    <EnableDefaultMauiItems>true</EnableDefaultMauiItems>\n" +
+              "    <SingleProject>true</SingleProject>\n    <WindowsPackageType>None</WindowsPackageType>\n" +
+              "    <WindowsProjectFolder>Platforms\\Windows\\</WindowsProjectFolder>\n" +
+              "    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>\n    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>\n" +
+              "    <ApplicationId>com.xpagedeveloper.xpscript.generated</ApplicationId>\n    <ApplicationTitle>XPscript</ApplicationTitle>\n" +
+              "    <RootNamespace>Generated</RootNamespace>\n"
+            : string.Empty;
+        var mauiWindowsFiles = string.Empty;
+        var mauiItems = isMauiWindows
+            ? "  <ItemGroup>\n" +
+              "    <MauiXaml Include=\"App.xaml\" />\n" +
+              "    <MauiXaml Include=\"MainPage.xaml\" />\n" +
+              "    <MauiXaml Include=\"AppShell.xaml\" />\n" +
+              "  </ItemGroup>\n"
+            : string.Empty;
         var wasmProperties = string.Equals(runtimeIdentifier, "browser-wasm", StringComparison.OrdinalIgnoreCase)
             ? "    <UseMonoRuntime>true</UseMonoRuntime>\n    <WasmBuildNative>false</WasmBuildNative>\n"
             : string.Empty;
@@ -503,11 +563,11 @@ internal static class RunCompiler
   <PropertyGroup>
     <OutputType>Exe</OutputType>
 {startup}
-    <TargetFramework>{targetFramework}</TargetFramework>
+{(isMauiWindows ? mauiProperties : $"    <TargetFramework>{targetFramework}</TargetFramework>\n")}
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+{(isMauiWindows ? string.Empty : "    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>\n")}
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <RestoreIgnoreFailedSources>true</RestoreIgnoreFailedSources>
     <UseAppHost>{useAppHost.ToString().ToLowerInvariant()}</UseAppHost>
@@ -518,10 +578,10 @@ internal static class RunCompiler
     <NuGetAuditMode>all</NuGetAuditMode>
     <NuGetAuditLevel>low</NuGetAuditLevel>
     <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904;$(WarningsNotAsErrors)</WarningsNotAsErrors>
-{androidProperties}    <RuntimeIdentifier>{runtimeIdentifier ?? string.Empty}</RuntimeIdentifier>
+{androidProperties}{(isMauiWindows ? string.Empty : $"    <RuntimeIdentifier>{runtimeIdentifier ?? string.Empty}</RuntimeIdentifier>\n")}
   </PropertyGroup>
 {(isAndroid ? "  <ItemGroup>\n    <AndroidResource Include=\"Resources\\values\\styles.xml\" Condition=\"Exists('Resources\\values\\styles.xml')\" />\n  </ItemGroup>\n" : string.Empty)}
-{packageItems}{items}</Project>
+{packageItems}{items}{mauiItems}{mauiWindowsFiles}</Project>
 """;
     }
 

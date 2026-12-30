@@ -64,6 +64,11 @@ internal static class XPScriptUIMauiAdapter
         return EventDispatchers.TryGetValue(instanceId, out var dispatch) ? dispatch(eventToken, submittedState) : "{}";
     }
 
+    public static void SetActiveTab(string instanceId, string name)
+    {
+        if (EventDispatchers.TryGetValue(instanceId, out var dispatch)) _ = dispatch("tab:" + name, "{}");
+    }
+
     public static string TryDispatchSubmit(string instanceId, string eventToken, string submittedState)
     {
         try { return DispatchSubmit(instanceId, eventToken, submittedState); }
@@ -183,7 +188,8 @@ internal static class XPScriptUIMauiAdapter
         catch { return fallback; }
     }
     public static void FocusField(string instanceId, string name) => InvokeHost("FocusField", instanceId, name);
-    public static void FocusNext(string instanceId, string currentField, int direction) => InvokeHost("FocusNext", instanceId, currentField, direction);
+    public static string FocusNext(string instanceId, string currentField, int direction) => InvokeHostResult("FocusNext", instanceId, currentField, direction) as string ?? string.Empty;
+    public static string GetFocusedField(string instanceId) => InvokeHostResult("GetFocusedField", instanceId) as string ?? string.Empty;
     public static void Announce(string instanceId, string message, string priority) => InvokeHost("Announce", instanceId, message, priority);
     public static void Center(string instanceId) => InvokeHost("Center", instanceId);
     public static void BringToFront(string instanceId) => InvokeHost("BringToFront", instanceId);
@@ -211,6 +217,15 @@ internal static class XPScriptUIMauiAdapter
         var parameterTypes = arguments.Select(argument => argument.GetType()).ToArray();
         var method = HostType?.GetMethod(methodName, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, parameterTypes, null);
         try { method?.Invoke(null, arguments); }
+        catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null)
+        { throw new XPScriptRuntimeException(5, "MAUI UIForm " + methodName + " failed: " + ex.InnerException.Message); }
+    }
+
+    private static object? InvokeHostResult(string methodName, params object[] arguments)
+    {
+        var parameterTypes = arguments.Select(argument => argument.GetType()).ToArray();
+        var method = HostType?.GetMethod(methodName, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, parameterTypes, null);
+        try { return method?.Invoke(null, arguments); }
         catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null)
         { throw new XPScriptRuntimeException(5, "MAUI UIForm " + methodName + " failed: " + ex.InnerException.Message); }
     }
@@ -248,8 +263,11 @@ internal static class XPScriptUIMauiAdapter
     private static FormRequest BuildRequest(XPScriptUIForm form)
     {
         var components = Flatten(form.Components).ToArray();
-        var fields = components.OfType<XPScriptUIField>().Where(field => IsSupportedField(field)).Select(field => new FormField(
-            field.Name, field.Id, field.Parent?.Id ?? string.Empty, field.Label, field.Type,
+        var fields = components.Select((component, renderIndex) => (component, renderIndex)).Where(item => item.component is XPScriptUIField field && IsSupportedField(field)).Select(item =>
+        {
+            var field = (XPScriptUIField)item.component;
+            return new FormField(
+            item.renderIndex, field.Name, field.Id, field.Parent?.Id ?? string.Empty, field.Label, field.Type,
             GetInitialValue(form, field), GetSelectedValues(form, field), field.Visible && IsVisibleByAncestors(field), field.Visible, IsEnabledByAncestors(field) && field.Enabled, field.Enabled,
             field.ChoiceOptions.Select(option => new FormOption(option.Text, option.Value)).ToArray(), field.Placeholder,
             field.Password, field.ReadOnly, field.Required,
@@ -267,12 +285,13 @@ internal static class XPScriptUIMauiAdapter
             field.Type == "Icon" && field.AccessibilityHidden,
             field.Type == "Image" ? XPScriptRuntime.CStr(field.ImageSource) : string.Empty,
             field.Type == "Image" ? field.ImageAltText : string.Empty,
+            field.Type == "Image" ? field.ImageCertificateValidation : "Strict",
             field.Type == "Carousel" ? field.CarouselSources.ToArray() : [],
             field.Type == "Carousel" ? field.CarouselIndex : 0,
             field.Type == "Carousel" && field.CarouselLoop,
             field.Type == "Carousel" ? field.CarouselAutoAdvanceMilliseconds ?? 0 : 0,
-            field.Type == "WebView" ? field.WebViewSource : string.Empty,
-            field.Type == "WebView" ? field.WebViewHtml : string.Empty,
+            field.Type is "WebView" or "DocumentViewer" ? field.WebViewSource : string.Empty,
+            field.Type is "WebView" or "DocumentViewer" ? field.WebViewHtml : string.Empty,
             field.Type == "WebView" ? field.WebViewUserAgent : string.Empty,
             field.Type == "WebView" ? field.WebViewBackground : string.Empty,
             field.Type is "Audio" or "Video" ? field.Source : string.Empty,
@@ -305,29 +324,38 @@ internal static class XPScriptUIMauiAdapter
             field.OnClick.Length > 0, field.OnDoubleClick.Length > 0, field.OnRightClick.Length > 0,
             field.OnFocusHandler.Length > 0, field.OnBlurHandler.Length > 0, field.OnKeyDownHandler.Length > 0, field.OnKeyUpHandler.Length > 0,
             field.Font, field.FontSize ?? 0, field.Width ?? 0, field.Height ?? 0, field.CornerRadius, field.Padding, field.ComponentBackground, field.Tooltip, field.AccessibleName, field.AccessibleLive,
-            field.AccessibleDescription, field.AccessibleHelpText, field.AccessibilityHidden, field.Focusable, field.IsTabStop, field.TabIndex,
-            field.AutoCompleteProviderHandler.Length > 0, field.RemoteSearchMinChars)).ToArray();
-        var buttons = components.OfType<XPScriptUIButton>().Select(button => new FormButton(
-            button.Name, button.Id, button.Parent?.Id ?? string.Empty, button.Label, button.Result,
+            field.AccessibleDescription, field.AccessibleHelpText, field.AccessibilityHidden, field.Focusable, field.IsTabStop, field.TabIndex, field.AccessKey,
+            field.AutoCompleteProviderHandler.Length > 0, field.RemoteSearchMinChars, field.TabName);
+        }).ToArray();
+        var buttons = components.Select((component, renderIndex) => (component, renderIndex)).Where(item => item.component is XPScriptUIButton).Select(item =>
+        {
+            var button = (XPScriptUIButton)item.component;
+            return new FormButton(
+            item.renderIndex, button.Name, button.Id, button.Parent?.Id ?? string.Empty, button.Label, button.Result,
             button.Visible && IsVisibleByAncestors(button), button.Visible, IsEnabledByAncestors(button) && button.Enabled, button.Enabled, button.Position.Row, button.Position.Column, button.Position.ColumnSpan, button.Position.RowSpan, button.SiblingIndex,
             button.OnClick.Length > 0, button.OnDoubleClickHandler.Length > 0, button.OnRightClickHandler.Length > 0, button.OnFocusHandler.Length > 0, button.OnBlurHandler.Length > 0, button.OnKeyDownHandler.Length > 0, button.OnKeyUpHandler.Length > 0,
-            button.Font, button.FontSize ?? 0, button.Width ?? 0, button.Height ?? 0, button.CornerRadius)).ToArray();
+            button.Font, button.FontSize ?? 0, button.Width ?? 0, button.Height ?? 0, button.CornerRadius, button.Focusable, button.IsTabStop, button.AccessibilityHidden, button.TabIndex, button.HotKey,
+            button.AccessibleName, button.AccessibleDescription, button.AccessibleHelpText, button.AccessKey, button.TabName);
+        }).ToArray();
         var grids = components.OfType<XPScriptUIGrid>().Where(grid => grid.Name.Length > 0).Select(grid => new FormGrid(
             grid.Name, grid.Id, grid.Parent?.Id ?? string.Empty, grid.Columns, IsEnabledByAncestors(grid), grid.Enabled, grid.Visible && IsVisibleByAncestors(grid), grid.Visible,
-            grid.Position.Row, grid.Position.Column, grid.Position.ColumnSpan, grid.Position.RowSpan, grid.SiblingIndex, grid.Font, grid.FontSize ?? 0, grid.Width ?? 0, grid.Height ?? 0)).ToArray();
+            grid.Position.Row, grid.Position.Column, grid.Position.ColumnSpan, grid.Position.RowSpan, grid.SiblingIndex, grid.Font, grid.FontSize ?? 0, grid.Width ?? 0, grid.Height ?? 0, grid.Background, grid.Padding, grid.TabName)).ToArray();
+        var tabs = form.Tabs.Select(tab => new FormTab(tab.Name, tab.Label, tab.Background, tab.FontColor, tab.Font, tab.FontSize, tab.Bold,
+            tab.SelectedBackground, tab.SelectedFontColor, tab.SelectedFont, tab.SelectedFontSize, tab.SelectedBold)).ToArray();
         return new FormRequest(form.InstanceId, form.Title, fields, buttons, grids, Math.Max(1, form.GridColumns), form.Width, form.Height, form.Resizable,
-            form.Centered, form.Top, form.Left, form.Right, form.Bottom, form.ShowDefaultButtons, form.Background,
+            form.Centered, form.Top, form.Left, form.Right, form.Bottom, form.ShowDefaultButtons, form.Background, tabs, form.ActiveTab, form.TabPlacement,
             form.ShowValidationErrors, form.ValidationSummary, form.FocusFirstError, form.AnnounceValidationErrors);
     }
 
     private sealed record FormRequest(string InstanceId, string Title, FormField[] Fields, FormButton[] Buttons, FormGrid[] Grids,
         int GridColumns, double Width, double Height, bool Resizable, bool Centered, int Top, int Left, int Right, int Bottom, bool ShowDefaultButtons, string Background,
-        bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors);
+        FormTab[] Tabs, string ActiveTab, string TabPlacement, bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors);
+    private sealed record FormTab(string Name, string Label, string Background, string FontColor, string Font, double FontSize, bool Bold,
+        string SelectedBackground, string SelectedFontColor, string SelectedFont, double SelectedFontSize, bool SelectedBold);
     private sealed record FormOption(string Text, string Value);
-    private sealed record FormField(string Name, string Id, string ParentId, string Label, string Type, System.Text.Json.JsonElement Value, string[] Values, bool Visible, bool OwnVisible, bool Enabled, bool OwnEnabled, FormOption[] Options, string Placeholder, bool Password, bool ReadOnly, bool Required, string RegexPattern, long? MinLength, long? MaxLength, bool MultiSelect, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, FormOption[] ListColumns, string[] ListRows, int[] SelectedIndexes, bool Sortable, bool FilterEnabled, string IconName, string IconAccessibleName, bool IconAccessibilityHidden, string ImageSource, string ImageAltText, string[] CarouselSources, int CarouselIndex, bool CarouselLoop, int CarouselAutoAdvance, string WebViewSource, string WebViewHtml, string WebViewUserAgent, string WebViewBackground, string MediaSource, bool MediaAutoPlay, bool MediaLoop, bool MediaMuted, string OnPlayHandler, string OnPauseHandler, string OnEndedHandler, string OnErrorHandler, string MonthMinimum, string MonthMaximum, double ProgressValue, bool ProgressIndeterminate, bool ActivityRunning, double RangeValue, double RangeMinimum, double RangeMaximum, double RangeStep, string DateMinimum, string DateMaximum, string TimeMinimum, string TimeMaximum, string DateTimeMinimum, string DateTimeMaximum, string Accept, long MaxFileBytes, bool Multiple, bool HasChangeHandler, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, double Padding, string Background, string Tooltip, string AccessibleName, string AccessibleLive, string AccessibleDescription, string AccessibleHelpText, bool AccessibilityHidden, bool Focusable, bool IsTabStop, int TabIndex, bool HasSearchHandler, int SearchMinimumCharacters);
-    private sealed record FormButton(string Name, string Id, string ParentId, string Label, string Result, bool Visible, bool OwnVisible, bool Enabled, bool OwnEnabled, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius);
-    private sealed record FormGrid(string Name, string Id, string ParentId, int Columns, bool Enabled, bool OwnEnabled, bool Visible, bool OwnVisible, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, string Font, double FontSize, double Width, double Height);
-
+    private sealed record FormGrid(string Name, string Id, string ParentId, int Columns, bool Enabled, bool OwnEnabled, bool Visible, bool OwnVisible, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, string Font, double FontSize, double Width, double Height, string Background, double Padding, string TabName);
+    private sealed record FormField(int RenderIndex, string Name, string Id, string ParentId, string Label, string Type, System.Text.Json.JsonElement Value, string[] Values, bool Visible, bool OwnVisible, bool Enabled, bool OwnEnabled, FormOption[] Options, string Placeholder, bool Password, bool ReadOnly, bool Required, string RegexPattern, long? MinLength, long? MaxLength, bool MultiSelect, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, FormOption[] ListColumns, string[] ListRows, int[] SelectedIndexes, bool Sortable, bool FilterEnabled, string IconName, string IconAccessibleName, bool IconAccessibilityHidden, string ImageSource, string ImageAltText, string ImageCertificateValidation, string[] CarouselSources, int CarouselIndex, bool CarouselLoop, int CarouselAutoAdvance, string WebViewSource, string WebViewHtml, string WebViewUserAgent, string WebViewBackground, string MediaSource, bool MediaAutoPlay, bool MediaLoop, bool MediaMuted, string OnPlayHandler, string OnPauseHandler, string OnEndedHandler, string OnErrorHandler, string MonthMinimum, string MonthMaximum, double ProgressValue, bool ProgressIndeterminate, bool ActivityRunning, double RangeValue, double RangeMinimum, double RangeMaximum, double RangeStep, string DateMinimum, string DateMaximum, string TimeMinimum, string TimeMaximum, string DateTimeMinimum, string DateTimeMaximum, string Accept, long MaxFileBytes, bool Multiple, bool HasChangeHandler, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, double Padding, string Background, string Tooltip, string AccessibleName, string AccessibleLive, string AccessibleDescription, string AccessibleHelpText, bool AccessibilityHidden, bool Focusable, bool IsTabStop, int TabIndex, string AccessKey, bool HasSearchHandler, int SearchMinimumCharacters, string TabName);
+    private sealed record FormButton(int RenderIndex, string Name, string Id, string ParentId, string Label, string Result, bool Visible, bool OwnVisible, bool Enabled, bool OwnEnabled, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, bool Focusable, bool IsTabStop, bool AccessibilityHidden, int TabIndex, string HotKey, string AccessibleName, string AccessibleDescription, string AccessibleHelpText, string AccessKey, string TabName);
     private static bool IsSupportedField(XPScriptUIField field) => field.Type is "TextField" or "PasswordField" or "TextArea" or "EmailField" or "UrlField" or "TelField" or "RichTextField" or "CheckBox" or "Switch" or "NumberField" or "DecimalField" or "CurrencyField" or "DateField" or "TimeField" or "DateTimeField" or "MonthField" or "ColorField" or "CameraPreview" or "FileField" or "Select" or "LookupField" or "AutoCompleteField" or "ListBox" or "MultiListBox" or "MultiSelect" or "RadioGroup" or "CheckBoxGroup" or "ListView" or "Image" or "Carousel" or "WebView" or "ProgressBar" or "ActivityIndicator" or "Slider" or "RangeField" or "Separator" or "Spacer" or "Card" or "Panel" or "ScrollView" or "Icon" or "Map" or "DocumentViewer";
 
     private static System.Text.Json.JsonElement GetInitialValue(XPScriptUIForm form, XPScriptUIField field)

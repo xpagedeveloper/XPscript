@@ -219,7 +219,7 @@ This is the compact reference for XPScript language commands, functions, runtime
 | `ast-compile` | `xpscript ast-compile source.xps -o output` | source, output | Explicit AST spelling; equivalent to `compile`. | [hello.xps](../samples/hello.xps) |
 | Run | `xpscript run source.xps [--Args "arg1 arg2 ..."]` | source, optional explicit program arguments | Compiles with AST and runs a source file. Only `--Args` values are forwarded to the generated program. | [hello.xps](../samples/hello.xps) |
 | `ast-run` | `xpscript ast-run source.xps [--Args "arg1 arg2 ..."]` | source, optional explicit program arguments | Explicit AST spelling; equivalent to `run`. | [hello.xps](../samples/hello.xps) |
-| `--platform` / `--rid` | `--platform win-x64` or `--rid win-x64` | RID | Selects target operating system and architecture. | [platform-shell.xps](../samples/platform-shell.xps) |
+| `--platform` / `--rid` | `--platform win-x64`, `--rid win-x64`, or `--platform maui-windows` | Runtime identifier or `maui-windows` host name. | Selects target operating system and architecture. `maui-windows` creates a separate .NET MAUI Windows app with an expanding native UIForm control set. | [UIForm MAUI Windows notes](uiform.md#maui-windows) |
 | `--runtime` | `--runtime=true|false` | boolean | Includes (`true`) or excludes (`false`, default) the .NET 10 runtime. | [hello.xps](../samples/hello.xps) |
 | `--single-file` | `--single-file=true|false` | boolean | Bundles application libraries into the executable when `true` (default); emits separate application files when `false`. | [hello.xps](../samples/hello.xps) |
 | `--result-format` | `--result-format text|json|xml` | format | Selects compiler result serialization. | [compiler-errors.xps](../samples/compiler-errors.xps) |

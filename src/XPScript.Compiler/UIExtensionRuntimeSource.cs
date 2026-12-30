@@ -552,6 +552,7 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
     private string _onRightClickHandler;
     private string _webViewSource = "about:blank";
     private string _webViewHtml = string.Empty;
+    private string _documentViewerHtml = string.Empty;
     private string _webViewUserAgent = string.Empty;
     private string _webViewBackground = string.Empty;
     private bool _password;
@@ -1340,7 +1341,7 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
             if (_youTubeVideoId.Length > 0)
             {
                 _webViewSource = YouTubeSource(_youTubeVideoId, value);
-                if (_owner.Visible) _ = WebViewCommand("navigate", _webViewSource);
+                if (_owner?.Visible == true) _ = WebViewCommand("navigate", _webViewSource);
             }
         }
     }
@@ -1349,8 +1350,9 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
     {
         get
         {
+            if (Type == "DocumentViewer") return _webViewSource;
             if (Type is "LookupField" or "AutoCompleteField") return DataSourceUrl;
-            if (Type == "WebView") return _owner.Visible ? WebViewCommand("source", null) : _webViewSource;
+            if (Type == "WebView") return _owner?.Visible == true ? WebViewCommand("source", null) : _webViewSource;
             if (Type is "Video" or "Audio") return _mediaSource;
             throw new XPScriptRuntimeException(5, "Source is only supported for WebView, Video and Audio fields.");
         }
@@ -1367,14 +1369,39 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
                 _mediaPosition = 0;
                 _mediaDuration = 0;
                 _mediaIsPlaying = false;
-                if (_owner.Visible) TryDesktopMediaCommand("source", _mediaSource);
+                if (_owner?.Visible == true) TryDesktopMediaCommand("source", _mediaSource);
                 return;
             }
             EnsureWebView();
             _webViewSource = NormalizeWebViewUrl(value);
             _webViewHtml = string.Empty;
-            if (_owner.Visible) _ = WebViewCommand("navigate", _webViewSource);
+            if (_owner?.Visible == true) _ = WebViewCommand("navigate", _webViewSource);
         }
+    }
+
+    public object? DocumentSource
+    {
+        get => Type == "DocumentViewer" ? _webViewSource : throw new XPScriptRuntimeException(5, "DocumentSource is only supported for UIDocumentViewer.");
+        set
+        {
+            if (Type != "DocumentViewer") throw new XPScriptRuntimeException(5, "DocumentSource is only supported for UIDocumentViewer.");
+            if (value is byte[] bytes) _webViewSource = DocumentViewerDataUrl(bytes);
+            else if (value is System.Array) _webViewSource = DocumentViewerDataUrl(LSArrayRuntime.ByteVector(value) ?? []);
+            else if (value is string documentSource) _webViewSource = NormalizeWebViewUrl(documentSource);
+            else throw new XPScriptRuntimeException(13, "UIDocumentViewer.Source requires a URL/path string or PDF byte array.");
+            _webViewHtml = string.Empty;
+            _documentViewerHtml = string.Empty;
+            if (_owner?.Visible == true) _ = WebViewCommand("navigate", _webViewSource);
+        }
+    }
+
+    internal static string DocumentViewerDataUrl(byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        if (bytes.Length > 2L * 1024 * 1024) throw new XPScriptRuntimeException(5, "UIDocumentViewer PDF byte source exceeds the 2 MiB inline limit; use a file or URL for larger documents.");
+        if (bytes.Length < 5 || bytes[0] != (byte)'%' || bytes[1] != (byte)'P' || bytes[2] != (byte)'D' || bytes[3] != (byte)'F' || bytes[4] != (byte)'-')
+            throw new XPScriptRuntimeException(5, "UIDocumentViewer byte source must contain a PDF document.");
+        return "data:application/pdf;base64," + Convert.ToBase64String(bytes);
     }
 
     private static string YouTubeSource(string id, bool runOnLoad)
@@ -1439,26 +1466,38 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
     }
     public string Html
     {
-        get { EnsureWebView(); return _webViewHtml; }
-        set { EnsureWebView(); _webViewHtml = value ?? string.Empty; if (_owner.Visible) _ = WebViewCommand("html", _webViewHtml); }
+        get { EnsureWebViewBackedComponent(); return _webViewHtml; }
+        set
+        {
+            EnsureWebViewBackedComponent();
+            _webViewHtml = value ?? string.Empty;
+            if (Type == "DocumentViewer") { _documentViewerHtml = _webViewHtml; _webViewSource = "about:blank"; }
+            if (_owner?.Visible == true) _ = WebViewCommand("html", _webViewHtml);
+        }
     }
     public string UserAgent
     {
-        get => Type == "WebView" && _owner.Visible ? WebViewCommand("useragent:get", null) : _webViewUserAgent;
-        set { EnsureWebView(); _webViewUserAgent = value ?? string.Empty; if (_owner.Visible) _ = WebViewCommand("useragent:set", _webViewUserAgent); }
+        get => Type == "WebView" && _owner?.Visible == true ? WebViewCommand("useragent:get", null) : _webViewUserAgent;
+        set { EnsureWebView(); _webViewUserAgent = value ?? string.Empty; if (_owner?.Visible == true) _ = WebViewCommand("useragent:set", _webViewUserAgent); }
     }
-    public string Background
+    public new string Background
     {
-        get => Type == "WebView" && _owner.Visible ? WebViewCommand("background:get", null) : _webViewBackground;
-        set { EnsureWebView(); _webViewBackground = value ?? string.Empty; if (_owner.Visible) _ = WebViewCommand("background:set", _webViewBackground); }
+        get => Type == "WebView" ? _owner?.Visible == true ? WebViewCommand("background:get", null) : _webViewBackground : base.Background;
+        set
+        {
+            if (Type != "WebView") { base.Background = value ?? string.Empty; return; }
+            _webViewBackground = value ?? string.Empty;
+            if (_owner?.Visible == true) _ = WebViewCommand("background:set", _webViewBackground);
+        }
     }
-    public bool CanGoBack => Type == "WebView" && _owner.Visible && WebViewCommand("cangoback", null).Equals("true", StringComparison.OrdinalIgnoreCase);
-    public bool CanGoForward => Type == "WebView" && _owner.Visible && WebViewCommand("cangoforward", null).Equals("true", StringComparison.OrdinalIgnoreCase);
-    public string AdapterInfo => Type == "WebView" && _owner.Visible ? WebViewCommand("adapterinfo", null) : string.Empty;
-    public string PlatformHandle => Type == "WebView" && _owner.Visible ? WebViewCommand("platformhandle", null) : string.Empty;
+    internal string ComponentBackground => base.Background;
+    public bool CanGoBack => Type == "WebView" && _owner?.Visible == true && WebViewCommand("cangoback", null).Equals("true", StringComparison.OrdinalIgnoreCase);
+    public bool CanGoForward => Type == "WebView" && _owner?.Visible == true && WebViewCommand("cangoforward", null).Equals("true", StringComparison.OrdinalIgnoreCase);
+    public string AdapterInfo => Type == "WebView" && _owner?.Visible == true ? WebViewCommand("adapterinfo", null) : string.Empty;
+    public string PlatformHandle => Type == "WebView" && _owner?.Visible == true ? WebViewCommand("platformhandle", null) : string.Empty;
 
-    public void Navigate(object? url) { EnsureWebView(); _webViewSource = NormalizeWebViewUrl(XPScriptRuntime.CStr(url)); _webViewHtml = string.Empty; if (_owner.Visible) _ = WebViewCommand("navigate", _webViewSource); }
-    public void NavigateToString(object? html) { EnsureWebView(); _webViewHtml = XPScriptRuntime.CStr(html); if (_owner.Visible) _ = WebViewCommand("html", _webViewHtml); }
+    public void Navigate(object? url) { EnsureWebViewBackedComponent(); _webViewSource = NormalizeWebViewUrl(XPScriptRuntime.CStr(url)); _webViewHtml = string.Empty; if (Type == "DocumentViewer") _documentViewerHtml = string.Empty; if (_owner?.Visible == true) _ = WebViewCommand("navigate", _webViewSource); }
+    public void NavigateToString(object? html) { EnsureWebViewBackedComponent(); _webViewHtml = XPScriptRuntime.CStr(html); if (Type == "DocumentViewer") _documentViewerHtml = _webViewHtml; if (_owner?.Visible == true) _ = WebViewCommand("html", _webViewHtml); }
     public string InvokeScript(object? script) { EnsureWebView(); return WebViewCommand("script", XPScriptRuntime.CStr(script)); }
     public bool GoBack() { EnsureWebView(); return WebViewCommand("back", null).Equals("true", StringComparison.OrdinalIgnoreCase); }
     public bool GoForward() { EnsureWebView(); return WebViewCommand("forward", null).Equals("true", StringComparison.OrdinalIgnoreCase); }
@@ -1495,16 +1534,24 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
 
     private string WebViewCommand(string command, string? argument)
     {
-        if (!_owner.Visible) throw new XPScriptRuntimeException(5, "UIForm WebView live functions require the form to be visible.");
+        if (_owner?.Visible != true) throw new XPScriptRuntimeException(5, "UIForm WebView live functions require the field to be attached to a visible form.");
         return XPScriptUIDesktopAdapter.WebViewCommand(_owner.InstanceId, Name, command, argument);
     }
     private void EnsureWebView() { if (Type != "WebView") throw new XPScriptRuntimeException(5, "This UIForm field is not a WebView."); }
+    private void EnsureWebViewBackedComponent() { if (Type is not ("WebView" or "DocumentViewer")) throw new XPScriptRuntimeException(5, "This UIForm field is not a WebView-backed component."); }
     private void EnsureMedia() { if (Type is not ("Video" or "Audio")) throw new XPScriptRuntimeException(5, "This UIForm field is not a media field."); }
     private void TryDesktopMediaCommand(string command, string? argument)
     {
-        if (Type is not ("Video" or "Audio") || !_owner.Visible) return;
+        if (Type is not ("Video" or "Audio") || _owner?.Visible != true) return;
         try
         {
+            var mauiHost = System.Type.GetType("XPScriptUIMauiAdapter", false);
+            var mauiCommand = mauiHost?.GetMethod("MediaCommand", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (mauiCommand is not null)
+            {
+                mauiCommand.Invoke(null, [_owner.InstanceId, Name, command, argument]);
+                return;
+            }
             var host = System.Type.GetType("XPScript.UI.Desktop.DesktopFormHost, XPScript.UI.Desktop", false);
             var method = host?.GetMethod("MediaCommand", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
             method?.Invoke(null, [_owner.InstanceId, Name, command, argument]);
@@ -1523,9 +1570,13 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
         => bool.TryParse(TryDesktopMediaQuery(command), out var parsed) ? parsed : fallback;
     private string TryDesktopMediaQuery(string command)
     {
-        if (Type is not ("Video" or "Audio") || !_owner.Visible) return string.Empty;
+        if (Type is not ("Video" or "Audio") || _owner?.Visible != true) return string.Empty;
         try
         {
+            var mauiHost = System.Type.GetType("XPScriptUIMauiAdapter", false);
+            var mauiCommand = mauiHost?.GetMethod("MediaCommand", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            if (mauiCommand is not null)
+                return Convert.ToString(mauiCommand.Invoke(null, [_owner.InstanceId, Name, command, null]), System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
             var host = System.Type.GetType("XPScript.UI.Desktop.DesktopFormHost, XPScript.UI.Desktop", false);
             var method = host?.GetMethod("MediaCommand", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
             return Convert.ToString(method?.Invoke(null, [_owner.InstanceId, Name, command, null]), System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
@@ -1547,7 +1598,10 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
             throw new XPScriptRuntimeException(5, "UIForm media Source is invalid.");
         if (uri.IsAbsoluteUri)
         {
-            if (uri.Scheme.Equals("data", StringComparison.OrdinalIgnoreCase) && uri.OriginalString.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+            if (uri.Scheme.Equals("data", StringComparison.OrdinalIgnoreCase) &&
+                (uri.OriginalString.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase) ||
+                 uri.OriginalString.StartsWith("data:audio/", StringComparison.OrdinalIgnoreCase) ||
+                 uri.OriginalString.StartsWith("data:video/", StringComparison.OrdinalIgnoreCase)))
                 return uri.OriginalString;
             if (uri.Scheme is not ("http" or "https" or "file" or "content" or "android.resource"))
                 throw new XPScriptRuntimeException(5, "UIForm media Source uses an unsupported URI scheme.");
@@ -1792,6 +1846,13 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         _initialFocus = target.Name;
         XPScriptUIDesktopAdapter.FocusField(InstanceId, target.Name);
     }
+    private void FocusHostTarget(string name)
+    {
+        var target = _fields.FirstOrDefault(candidate => candidate.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        foreach (var candidate in _fields) candidate.SetFocused(target is not null && ReferenceEquals(candidate, target));
+        if (target is not null) _initialFocus = target.Name;
+        XPScriptUIDesktopAdapter.FocusField(InstanceId, name);
+    }
     public void FocusFirst()
     {
         var field = OrderedFocusableFields().FirstOrDefault();
@@ -2023,6 +2084,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         }
         if (component is XPScriptUIButton uiButton)
         {
+            if (uiButton.TabName.Length > 0) uiButton.TabName = NormalizeTabName(uiButton.TabName);
             uiButton.CornerRadius = _cornerRadius;
             if (_defaultControlWidth.HasValue) uiButton.Width = _defaultControlWidth;
             if (_defaultControlHeight.HasValue) uiButton.Height = _defaultControlHeight;
@@ -2245,7 +2307,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     public XPScriptUIField AddDocumentViewer(object? name, object? label, object? source)
     {
         var field = AddField(name, label, "DocumentViewer");
-        field.Source = XPScriptRuntime.CStr(source);
+        field.DocumentSource = XPScriptRuntime.CStr(source);
         return field;
     }
     public XPScriptUIField AddCameraPreview(object? name) => AddField(name, name, "CameraPreview");
@@ -2622,6 +2684,18 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
                 throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must contain at least {field.MinLength.Value} characters.");
             if (field.MaxLength.HasValue && submitted.Length > field.MaxLength.Value)
                 throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must contain at most {field.MaxLength.Value} characters.");
+        }
+        if (submitted.Length > 0 && field.RegexPattern.Length > 0)
+        {
+            try
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(submitted, field.RegexPattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250)))
+                    throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' does not match the required format.");
+            }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+            {
+                throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' could not be validated in time.");
+            }
         }
 
         switch (field.Type)
@@ -3109,7 +3183,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     private static string RenderWebEventScript(string eventMapJson) =>
         "<script>(function(){const f=document.querySelector('form.xpscript-uiform');if(!f)return;const ev=" + eventMapJson + ";" +
         "function updateComponentState(){for(const node of [...f.querySelectorAll('[data-xps-own-enabled]')]){let enabled=node.dataset.xpsOwnEnabled!=='false',visible=node.dataset.xpsOwnVisible!=='false';for(let parent=node.parentElement;parent&&parent!==f;parent=parent.parentElement)if(parent.classList.contains('xpscript-uiform-grid')){if(parent.dataset.xpsEnabled==='false')enabled=false;if(parent.hidden||parent.dataset.xpsVisible==='false')visible=false;}node.hidden=!visible;const readOnly=node.dataset.xpsReadOnly==='true';for(const control of node.matches('input,select,textarea,button,table')?[node]:node.querySelectorAll('input,select,textarea,button,table')){const textEditable=control.matches('input[type=text],input[type=email],input[type=url],input[type=password],input[type=search],input[type=number],textarea');if(textEditable)control.readOnly=readOnly;control.toggleAttribute('disabled',!enabled||control.dataset.xpsOwnEnabled==='false'||readOnly&&!textEditable);}}}async function apply(s){for(const x of s.fields||[]){const controls=[...f.querySelectorAll('[name=\"'+CSS.escape(String(x.name||''))+'\"]')];const e=controls.find(control=>control.matches('input,select,textarea,button'))||null;if(!e)continue;const w=e.closest('.xpscript-uiform-field');if(w){if(x.visible!==undefined)w.dataset.xpsOwnVisible=String(x.visible!==false);if(x.enabled!==undefined)w.dataset.xpsOwnEnabled=String(x.enabled!==false);if(x.readOnly!==undefined)w.dataset.xpsReadOnly=String(x.readOnly===true);}if('readOnly'in e)e.readOnly=x.readOnly===true;if('required'in e)for(const control of controls)control.required=x.required===true;if(e.tagName==='SELECT'&&Array.isArray(x.options)){e.replaceChildren(...x.options.map(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;return o;}));if(e.multiple&&Array.isArray(x.values))for(const o of e.options)o.selected=x.values.includes(o.value);else e.value=x.value||'';}else if(e.list&&Array.isArray(x.options)){const list=e.list;list.replaceChildren(...x.options.map(option=>{const o=document.createElement('option');o.value=String(typeof option==='object'&&option!==null?option.value:option);o.textContent=String(typeof option==='object'&&option!==null?(option.tag??option.text??o.value):option);return o;}));}else if(controls.length>1&&controls.every(control=>control.type==='radio'||control.type==='checkbox')){const group=e.closest('[data-xps-checkbox-group]')||w;if(Array.isArray(x.options)&&group){group.replaceChildren(...x.options.map(option=>{const value=String(typeof option==='object'&&option!==null?option.value:option),label=String(typeof option==='object'&&option!==null?(option.tag??option.text??value):option),control=document.createElement('input');control.type=e.type;control.name=x.name;control.value=value;control.required=x.required===true;control.checked=control.type==='radio'?value===String(x.value??''):Array.isArray(x.values)&&x.values.includes(value);const wrapper=document.createElement('label');wrapper.append(control,document.createTextNode(label));return wrapper;}));}else for(const control of controls)control.checked=control.type==='radio'?control.value===String(x.value??''):Array.isArray(x.values)&&x.values.includes(control.value);}else if(e.type==='checkbox'&&controls.length===1)e.checked=String(x.value).toLowerCase()==='true';else if(x.value!=null&&e.type!=='password'&&controls.length===1)e.value=x.value;}for(const x of s.grids||[]){const g=f.querySelector('[data-component-id=\"'+CSS.escape(x.id)+'\"]');if(g){g.hidden=x.visible===false;g.dataset.xpsOwnEnabled=String(x.enabled!==false);g.dataset.xpsEnabled=String(x.enabled!==false);g.dataset.xpsVisible=String(x.visible!==false);}}for(const b of s.buttons||[]){const e=f.querySelector('[data-xps-button=\"'+CSS.escape(b.name)+'\"]');if(e){if(b.visible!==undefined)e.dataset.xpsOwnVisible=String(b.visible!==false);if(b.enabled!==undefined)e.dataset.xpsOwnEnabled=String(b.enabled!==false);e.textContent=b.label||'';}}updateComponentState();for(const id of s.refreshRegions||[]){const d=new FormData(f);d.set('__xps_uiform_partial',id);const r=await fetch(location.href,{method:'POST',body:d,credentials:'same-origin',headers:{'X-XPScript-Partial':'1'}});if(r.ok){const old=document.getElementById('xps_region_'+CSS.escape(id));if(old)old.outerHTML=await r.text();updateComponentState();}}}" +
-        "async function send(e,type){const target=e.target;if(target.closest(':disabled,[disabled],[data-xps-enabled=false]')||target.closest('.xpscript-uiform-field')?.dataset.xpsReadOnly==='true')return;" +
+        "async function send(e,type){const target=e.target;if(type==='contextmenu'&&target.closest('tr[data-row-index]')){const table=target.closest('table[data-listview]'),name=table?.dataset.listview;if(name&&ev[name+'|rowrightclick'])e.preventDefault();}if(target.closest(':disabled,[disabled],[data-xps-enabled=false]')||target.closest('.xpscript-uiform-field')?.dataset.xpsReadOnly==='true')return;" +
         "const row=target.closest('tr[data-row-index]'),table=row?.closest('table[data-listview]');" +
         "const filter=target.closest('[data-listview-filter]');if(filter){const table=f.querySelector('table[data-listview=\"'+CSS.escape(filter.dataset.listviewFilter)+'\"]');if(table){const q=filter.value.toLocaleLowerCase();for(const r of table.tBodies[0]?.rows||[])r.hidden=q.length>0&&!r.textContent.toLocaleLowerCase().includes(q);}return;}" +
         "const sort=target.closest('[data-listview-sort]');if(sort){const table=sort.closest('table[data-listview]'),body=table?.tBodies[0],index=[...sort.closest('tr').cells].indexOf(sort.parentElement),direction=sort.dataset.direction==='asc'?'desc':'asc';if(body&&index>=0){sort.dataset.direction=direction;[...body.rows].sort((a,b)=>{const x=a.cells[index]?.textContent.trim()||'',y=b.cells[index]?.textContent.trim()||'',n=Number(x)-Number(y),cmp=Number.isFinite(n)&&x!==''&&y!==''?n:x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'});return (direction==='asc'?cmp:-cmp);}).forEach(r=>body.appendChild(r));}return;}" +

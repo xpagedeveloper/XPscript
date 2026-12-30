@@ -76,6 +76,11 @@ internal sealed class UIFormMediaButtonsPostProcessor
         if (text.Any(char.IsControl)) throw new XPScriptRuntimeException(5, $"UIForm {kind} source contains a control character.");
         var isImageDataUri = kind.Equals("image", StringComparison.OrdinalIgnoreCase) &&
             text.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase);
+        var isAudioDataUri = kind.Equals("audio", StringComparison.OrdinalIgnoreCase) &&
+            text.StartsWith("data:audio/", StringComparison.OrdinalIgnoreCase);
+        var isVideoDataUri = kind.Equals("video", StringComparison.OrdinalIgnoreCase) &&
+            text.StartsWith("data:video/", StringComparison.OrdinalIgnoreCase);
+        var isDataUri = isImageDataUri || isAudioDataUri || isVideoDataUri;
         if (isImageDataUri)
         {
             const long maximumImageBytes = 32L * 1024 * 1024;
@@ -83,6 +88,14 @@ internal sealed class UIFormMediaButtonsPostProcessor
             var maximumDataUriCharacters = ((maximumImageBytes + 2L) / 3L) * 4L + maximumDataUriHeaderCharacters;
             if (text.Length > maximumDataUriCharacters)
                 throw new XPScriptRuntimeException(5, "UIForm image data URI exceeds the 32 MiB image size limit.");
+        }
+        else if (isAudioDataUri || isVideoDataUri)
+        {
+            const long maximumMediaBytes = 32L * 1024 * 1024;
+            const long maximumDataUriHeaderCharacters = 128;
+            var maximumDataUriCharacters = ((maximumMediaBytes + 2L) / 3L) * 4L + maximumDataUriHeaderCharacters;
+            if (text.Length > maximumDataUriCharacters)
+                throw new XPScriptRuntimeException(5, $"UIForm {kind} data URI exceeds the 32 MiB media size limit.");
         }
         else if (text.Length > 4096)
             throw new XPScriptRuntimeException(5, $"UIForm {kind} source must contain at most 4096 characters.");
@@ -95,11 +108,11 @@ internal sealed class UIFormMediaButtonsPostProcessor
         {
             var allowed = uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
                           uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
-                          (kind.Equals("image", StringComparison.OrdinalIgnoreCase) && uri.Scheme.Equals("data", StringComparison.OrdinalIgnoreCase)) ||
+                          isDataUri ||
                           ({{allowLocalFileUris.ToString().ToLowerInvariant()}} && uri.Scheme.Equals(Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase));
             if (!allowed) throw new XPScriptRuntimeException(5, $"UIForm {kind} source uses an unsupported URI scheme.");
-            if (uri.Scheme.Equals("data", StringComparison.OrdinalIgnoreCase) && !text.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
-                throw new XPScriptRuntimeException(5, "UIForm image data URI must use an image media type.");
+            if (uri.Scheme.Equals("data", StringComparison.OrdinalIgnoreCase) && !isDataUri)
+                throw new XPScriptRuntimeException(5, $"UIForm {kind} data URI must use a matching image, audio, or video media type.");
             return text;
         }
         var hasParentSegment = text.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).Any(segment => segment == "..");

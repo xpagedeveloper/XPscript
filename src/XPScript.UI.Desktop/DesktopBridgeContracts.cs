@@ -25,6 +25,7 @@ public sealed record DesktopFormField(
     public int ColumnSpan { get; init; } = 1;
     public int RowSpan { get; init; } = 1;
     public int SiblingIndex { get; init; }
+    public int ComponentOrder { get; init; }
     public string RegionId { get; init; } = string.Empty;
     public string RefreshTargetRegion { get; init; } = string.Empty;
     public string RefreshHandler { get; init; } = string.Empty;
@@ -127,6 +128,7 @@ public sealed record DesktopFormButton(
     public string Id { get; init; } = string.Empty;
     public string ParentId { get; init; } = string.Empty;
     public int SiblingIndex { get; init; }
+    public int ComponentOrder { get; init; }
     public string OnClick { get; init; } = string.Empty;
     public string OnDoubleClick { get; init; } = string.Empty;
     public string OnRightClick { get; init; } = string.Empty;

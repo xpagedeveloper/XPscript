@@ -124,6 +124,11 @@ if (args.Contains("--headless-uiform-lifecycle-media", StringComparer.Ordinal))
     await RunHeadlessUIFormLifecycleMediaProbe();
     return;
 }
+if (args.Contains("--desktop-document-viewer-source", StringComparer.Ordinal))
+{
+    RunDesktopDocumentViewerSourceProbe();
+    return;
+}
 if (args.Contains("--headless-uiform-lifecycle-file-fields", StringComparer.Ordinal))
 {
     await RunHeadlessUIFormLifecycleFileFieldsProbe();
@@ -612,7 +617,7 @@ async Task RunHeadlessUIFormCustomResultProbe()
 async Task RunHeadlessUIFormButtonHotKeyProbe()
 {
     DesktopApplicationHost.TestConfigurator = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions());
-    const string request = """{"title":"HotKey","instanceId":"hotkey-probe","fields":[{"name":"name","label":"Name","type":"TextField","tabIndex":1,"value":"Ada"}],"buttons":[{"name":"save","label":"Save","result":"save","visible":true,"enabled":true,"tabIndex":2,"hotKey":"Ctrl+S","onClick":"SaveCustomer"}],"showValidationErrors":false}""";
+    const string request = """{"title":"Keyboard navigation","instanceId":"hotkey-probe","fields":[{"name":"first","label":"First","type":"TextField","tabIndex":30,"value":"Ada"},{"name":"disabled","label":"Disabled","type":"TextField","tabIndex":15,"enabled":false,"value":"Skip"},{"name":"tieAnchor","label":"Tie anchor","type":"TextField","tabIndex":20,"value":"Anchor","siblingIndex":2},{"name":"tieAfterButton","label":"Tie after button","type":"TextField","tabIndex":20,"value":"Inserted","siblingIndex":4}],"buttons":[{"name":"save","label":"Save","result":"save","visible":true,"enabled":true,"tabIndex":20,"hotKey":"Ctrl+S","onClick":"SaveCustomer","siblingIndex":3}],"showValidationErrors":false}""";
     var handler = new TaskCompletionSource<(string Token, string Values)>(TaskCreationOptions.RunContinuationsAsynchronously);
     var dialogTask = Task.Run(() => DesktopFormHost.ShowDialog(request, (token, values) =>
     {
@@ -630,8 +635,21 @@ async Task RunHeadlessUIFormButtonHotKeyProbe()
     {
         var editor = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Text == "Ada");
         var save = window.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "Save");
-        if (editor.TabIndex != 1 || save.TabIndex != 2)
-            throw new InvalidOperationException($"UIForm TabIndex was not applied to fields and buttons: {editor.TabIndex}/{save.TabIndex}.");
+        var disabled = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Text == "Skip");
+        var tieAnchor = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Text == "Anchor");
+        var tieInserted = window.GetVisualDescendants().OfType<TextBox>().Single(textBox => textBox.Text == "Inserted");
+        if (editor.TabIndex != 30 || disabled.TabIndex != 15 || tieAnchor.TabIndex != 20 || tieInserted.TabIndex != 20 || save.TabIndex != 20)
+            throw new InvalidOperationException("UIForm TabIndex was not applied to desktop fields and buttons.");
+        var ordered = DesktopFormHost.OrderTabTargets(new[]
+        {
+            (Target: (Control)editor, TabIndex: editor.TabIndex, Order: 5, Eligible: true),
+            (Target: (Control)disabled, TabIndex: disabled.TabIndex, Order: 1, Eligible: false),
+            (Target: (Control)tieAnchor, TabIndex: tieAnchor.TabIndex, Order: 2, Eligible: true),
+            (Target: (Control)tieInserted, TabIndex: tieInserted.TabIndex, Order: 4, Eligible: true),
+            (Target: (Control)save, TabIndex: save.TabIndex, Order: 3, Eligible: true)
+        });
+        if (!ordered.SequenceEqual(new Control[] { tieAnchor, save, tieInserted, editor }))
+            throw new InvalidOperationException("Desktop Tab order did not sort numeric priorities, skip disabled fields, and preserve mixed field/button insertion order for equal priorities.");
         editor.Focus();
         window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.S, KeyModifiers = KeyModifiers.Control });
         if (window.IsVisible == false)
@@ -643,7 +661,7 @@ async Task RunHeadlessUIFormButtonHotKeyProbe()
     if (invoked.Token != "click:save")
         throw new InvalidOperationException("HotKey did not dispatch the configured button click handler.");
     DesktopApplicationHost.SetProcessKeepAlive(false);
-    Console.WriteLine("HEADLESS_UIFORM_TABINDEX_BUTTON_HOTKEY_OK");
+    Console.WriteLine("HEADLESS_DESKTOP_TABINDEX_DISABLED_TIE_BUTTON_AND_HOTKEY_OK");
 }
 
 async Task RunHeadlessUIFormColorFieldProbe()
@@ -1232,6 +1250,45 @@ async Task RunHeadlessUIFormLifecycleMediaProbe()
     });
     DesktopApplicationHost.SetProcessKeepAlive(false);
     Console.WriteLine("DESKTOP_UIFORM_LIFECYCLE_MEDIA_OK");
+}
+
+void RunDesktopDocumentViewerSourceProbe()
+{
+    var resolver = typeof(DesktopWebViewHost).GetMethod("ResolveSourceUri", BindingFlags.NonPublic | BindingFlags.Static)
+        ?? throw new InvalidOperationException("Desktop WebView source resolver is missing.");
+    var directory = Path.Combine(AppContext.BaseDirectory, "document-viewer-source-probe");
+    Directory.CreateDirectory(directory);
+    var fileName = "document-" + Guid.NewGuid().ToString("N") + ".pdf";
+    var documentPath = Path.Combine(directory, fileName);
+    File.WriteAllBytes(documentPath, "%PDF-probe"u8.ToArray());
+    try
+    {
+        Uri Resolve(string source, bool documentViewer) => (Uri)(resolver.Invoke(null, [source, documentViewer])
+            ?? throw new InvalidOperationException("Desktop WebView source resolver returned null."));
+        var url = Resolve("https://example.com/manual.pdf", true);
+        var absoluteDocument = Resolve(documentPath, true);
+        var relativeDocument = Resolve(Path.Combine("document-viewer-source-probe", fileName), true);
+        if (url.AbsoluteUri != "https://example.com/manual.pdf" || absoluteDocument.LocalPath != documentPath || relativeDocument.LocalPath != documentPath)
+            throw new InvalidOperationException("Desktop DocumentViewer did not preserve URL and absolute/relative local document sources.");
+        try
+        {
+            _ = Resolve(documentPath, false);
+            throw new InvalidOperationException("Ordinary Desktop WebView accepted an absolute local path outside its app asset root.");
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { }
+        try
+        {
+            _ = Resolve(Path.Combine("document-viewer-source-probe", "..", fileName), true);
+            throw new InvalidOperationException("Desktop DocumentViewer accepted parent traversal.");
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) { }
+        Console.WriteLine("DESKTOP_DOCUMENT_VIEWER_SOURCE_PATH_POLICY_OK");
+    }
+    finally
+    {
+        File.Delete(documentPath);
+        Directory.Delete(directory, recursive: false);
+    }
 }
 
 async Task RunHeadlessUIFormLifecycleFileFieldsProbe()

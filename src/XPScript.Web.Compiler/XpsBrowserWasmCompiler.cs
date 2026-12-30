@@ -411,9 +411,10 @@ function createListView(field,dispatchUiEvent){
         for(const key of columns)row.insertCell().textContent=String(item?.[key]??'');
         for(const [dom,kind,handler] of [['click','click',field.onClick],['dblclick','doubleclick',field.onDoubleClick],['contextmenu','rightclick',field.onRightClick]]){
             row.addEventListener(dom,event=>{
+                if(dom==='contextmenu'&&handler)event.preventDefault();
                 if(field.enabled===false||table.closest('[data-xps-enabled=false]'))return;
                 if(dom==='contextmenu'&&!handler)return;
-                event.preventDefault();
+                if(dom!=='contextmenu')event.preventDefault();
                 const multi=field.multiSelect&&(event.ctrlKey||event.metaKey);
                 const rest=multi?selected.filter(i=>i!==index):[];
                 selected=multi&&selected.includes(index)&&dom==='click'?rest:[...rest,index];

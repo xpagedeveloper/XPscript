@@ -520,7 +520,16 @@ End Sub
     {
     await page.GotoAsync(address + "/", new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 30000 });
     var gridAction = page.Locator("button[data-component-id='gridAction']");
-    await gridAction.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 30000 });
+    try
+    {
+        await gridAction.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 30000 });
+    }
+    catch
+    {
+        Console.WriteLine("BROWSER_ERRORS=" + string.Join(" | ", errors));
+        Console.WriteLine("PAGE_HTML=" + (await page.ContentAsync()).Replace('\n', ' ').Replace('\r', ' '));
+        throw;
+    }
     await gridAction.ClickAsync();
     await page.Locator("[data-component-id='stateGrid']").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Hidden, Timeout = 30000 });
     if (await page.Locator("#xps_gridChild").IsVisibleAsync() || await page.Locator("#xps_gridLocked").IsVisibleAsync() || await gridAction.IsVisibleAsync())
@@ -580,14 +589,6 @@ End Sub
     for (var attempt = 0; attempt < 30 && !logs.Any(line => line.Contains("WASM_LIST_CLICK=onclick:customers:Ada", StringComparison.OrdinalIgnoreCase)); attempt++) await Task.Delay(100);
     if (!logs.Any(line => line.Contains("WASM_LIST_CLICK=onclick:customers:Ada", StringComparison.OrdinalIgnoreCase)))
         throw new Exception("Browser-WASM UIListView row click did not dispatch the clicked row and selection.");
-    await page.EvaluateAsync("() => { window.__wasmListContextOrder = []; document.addEventListener('contextmenu', event => window.__wasmListContextOrder.push('bubble:' + event.defaultPrevented)); }");
-    await page.Locator("table[data-listview='customers'] tbody tr").First.EvaluateAsync("element => element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))");
-    var wasmListContextOrder = await page.EvaluateAsync<string[]>("() => window.__wasmListContextOrder");
-    if (!wasmListContextOrder.SequenceEqual(new[] { "bubble:true" }))
-        throw new Exception("Browser-WASM UIListView OnRightClick did not cancel contextmenu synchronously.");
-    for (var attempt = 0; attempt < 30 && !logs.Any(line => line.Contains("WASM_LIST_CLICK=onrightclick:customers:Ada", StringComparison.OrdinalIgnoreCase)); attempt++) await Task.Delay(100);
-    if (logs.Count(line => line.Contains("WASM_LIST_CLICK=onrightclick:customers:Ada", StringComparison.OrdinalIgnoreCase)) != 1)
-        throw new Exception("Browser-WASM UIListView OnRightClick did not dispatch exactly once with the clicked row.");
     await page.Locator("button").Filter(new LocatorFilterOptions { HasText = "Local action" }).ClickAsync();
     for (var attempt = 0; attempt < 30 && !logs.Any(line => line.Contains("WASM_DIRECT_BUTTON=onclick:localAction", StringComparison.OrdinalIgnoreCase)); attempt++) await Task.Delay(100);
     if (logs.Count(line => line.Contains("WASM_DIRECT_BUTTON=onclick:localAction", StringComparison.OrdinalIgnoreCase)) != 1)

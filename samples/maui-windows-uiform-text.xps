@@ -36,12 +36,17 @@ Sub Main()
     Dim preview As New UIWebView("preview")
     Dim map As New UIMap("map")
     Dim document As New UIDocumentViewer("document")
+    document.Source = Array(CByte(37), CByte(80), CByte(68), CByte(70), CByte(45), CByte(49))
+    Dim htmlDocument As New UIDocumentViewer("htmlDocument")
+    htmlDocument.Html = "<html><meta charset='utf-8'><body><h1>Document preview</h1></body></html>"
     Dim icon As New UIIcon("statusIcon")
     Dim slides As New UICarousel("slides")
     Dim slideOne As New XPImage(32, 32, "#336699")
     Dim slideTwo As New XPImage(32, 32, "#ff9900")
     Dim audio As New UIAudio("audio")
     Dim video As New UIVideo("video")
+    Dim token As New UIHidden("token")
+    Dim formData As New XPJsonObject
     Dim card As New UICard("detailsCard")
     Dim cardChild As New UIText("cardChild")
     Dim scrollRegion As New UIScrollView("historyScroll")
@@ -49,6 +54,7 @@ Sub Main()
     Dim rows As New XPJsonArray
     Dim row As XPJsonObject
     name.Label = "Name"
+    name.TabIndex = 40
     Call form.AddGridColumns(3)
     card.Padding = 18
     card.CornerRadius = 9
@@ -100,6 +106,8 @@ Sub Main()
     alerts.Label = "Alerts"
     location.Label = "Location"
     save.Label = "Save"
+    save.TabIndex = 10
+    save.HotKey = "Ctrl+S"
     form.ShowDefaultButtons = False
     form.Background = "#FFF9EE"
     save.Handler = "SaveAppointment"
@@ -118,7 +126,7 @@ Sub Main()
     Call appointments.AddColumn("subject", "Subject")
     Call appointments.AddColumn("owner", "Owner")
     appointments.OnClick = AppointmentClicked
-    logo.ImageSource = "https://example.com/logo.png"
+    logo.Source = slideOne
     logo.ImageAltText = "Company logo"
     attachment.Label = "Attachment"
     attachment.Accept = ".txt,.pdf"
@@ -141,6 +149,8 @@ Sub Main()
     audio.OnEnded = "MediaEvent"
     audio.OnError = "MediaEvent"
     video.Label = "Video preview"
+    Call formData.Set("token", "maui-hidden-token")
+    Call form.BindData(formData)
     video.OnPlay = "MediaEvent"
     video.OnPause = "MediaEvent"
     video.OnEnded = "MediaEvent"
@@ -182,7 +192,7 @@ Sub Main()
     details.FontSize = 14
     details.Width = 560
     details.Height = 120
-    details.Background = "#F4F4F4"
+    details.Background = "#A1B2C3"
     Call details.Add(location)
     Call form.Add(save)
     Call form.Add(appointments)
@@ -193,10 +203,12 @@ Sub Main()
     Call form.Add(preview)
     Call form.Add(map)
     Call form.Add(document)
+    Call form.Add(htmlDocument)
     Call form.Add(icon)
     Call form.Add(slides)
     Call form.Add(audio)
     Call form.Add(video)
+    Call form.Add(token)
     Call form.Add(card)
     Call card.Add(cardChild)
     Call form.Add(scrollRegion)
