@@ -270,9 +270,13 @@ static void VerifyReactiveEnabled(AutomationElement window, StringBuilder output
     Click(toggle);
     WaitForOutputContaining(output, "MAUI_REACTIVE_ENABLED=False", "reactive target disable callback");
     WaitForProperty(() => target.Current.IsEnabled, false, "reactively disabled target");
+    WaitForOutputContaining(output, "MAUI_REACTIVE_VISIBLE=False", "reactive target hide callback");
+    WaitForProperty(() => target.Current.IsOffscreen, true, "reactively hidden target");
     Click(toggle);
     WaitForOutputContaining(output, "MAUI_REACTIVE_ENABLED=True", "reactive target re-enable callback");
     WaitForProperty(() => target.Current.IsEnabled, true, "reactively re-enabled target");
+    WaitForOutputContaining(output, "MAUI_REACTIVE_VISIBLE=True", "reactive target show callback");
+    WaitForProperty(() => target.Current.IsOffscreen, false, "reactively shown target");
     Console.WriteLine("AST_MAUI_NATIVE_REACTIVE_ENABLED_TOGGLE_OK");
 }
 
