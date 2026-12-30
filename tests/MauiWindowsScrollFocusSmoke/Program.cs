@@ -178,6 +178,25 @@ static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
     SendKey(0x09, 0x10);
     WaitForFocused(window, save, "Shift+TabIndex 20 -> 10");
     Console.WriteLine("AST_MAUI_NATIVE_DISABLED_TAB_SKIP_OK");
+    SendKey(0x09);
+    WaitForFocused(window, middle, "Tab to middle before key event test");
+    SendKey(0x09);
+    WaitForFocused(window, middleInserted, "Tab to inserted middle before key event test");
+    SendKey(0x09);
+    WaitForFocused(window, name, "Tab to name before key event test");
+    SendKey(0x4B, 0x11);
+    var keyEvents = WaitForOutputContainingAll(output, before.Length,
+        ["MAUI_KEY=onkeydown|name|K|K|True", "MAUI_KEY=onkeyup|name|K|K|True"]);
+    if (!keyEvents.Contains("MAUI_KEY=onkeydown|name|K|K|True", StringComparison.OrdinalIgnoreCase) ||
+        !keyEvents.Contains("MAUI_KEY=onkeyup|name|K|K|True", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("Native key event payload omitted the K key or Ctrl modifier: " + keyEvents);
+    Console.WriteLine("AST_MAUI_NATIVE_KEY_EVENT_PAYLOAD_OK");
+    SendKey(0x09, 0x10);
+    WaitForFocused(window, middleInserted, "Shift+Tab to inserted middle before shortcut test");
+    SendKey(0x09, 0x10);
+    WaitForFocused(window, middle, "Shift+Tab to middle before shortcut test");
+    SendKey(0x09, 0x10);
+    WaitForFocused(window, save, "Shift+Tab to Save before shortcut test");
     const byte control = 0x11;
     const byte s = 0x53;
     SendKey(s, control);

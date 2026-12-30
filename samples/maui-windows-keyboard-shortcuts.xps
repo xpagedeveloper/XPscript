@@ -21,6 +21,8 @@ Sub Main()
     save.OnClick = SaveClicked
     name.OnFocus = FocusChanged
     name.OnBlur = FocusChanged
+    name.OnKeyDown = KeyChanged
+    name.OnKeyUp = KeyChanged
     name.AccessKey = "N"
     middle.OnFocus = FocusChanged
     middle.OnBlur = FocusChanged
@@ -38,4 +40,8 @@ End Sub
 
 Sub FocusChanged(evt As UIEventObject)
     Print "MAUI_FOCUS=" & evt.EventType & "|" & evt.EventId
+End Sub
+
+Sub KeyChanged(evt As UIEventObject)
+    Print "MAUI_KEY=" & evt.EventType & "|" & evt.EventId & "|" & evt.EventValue.Get("key") & "|" & evt.EventValue.Get("code") & "|" & CStr(evt.EventValue.Get("ctrlKey"))
 End Sub
