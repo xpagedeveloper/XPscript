@@ -1528,6 +1528,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   Invoke-MauiRegression '--maui-submit-value-runtime-only' 'AST_MAUI_SUBMIT_VALUE_TYPES_RUNTIME_OK' 'MAUI submit value serialization' @('AST_MAUI_LISTVIEW_SELECTED_ROWS_SUBMIT_JSON_OK')
   Invoke-MauiRegression '--maui-window-position-runtime-only' 'AST_MAUI_WINDOW_POSITION_WORKAREA_DPI_RUNTIME_OK' 'MAUI window working-area placement and DPI conversion'
   Invoke-MauiRegression '--maui-form-values-runtime-only' 'AST_MAUI_FORM_VALUES_JSON_RUNTIME_OK' 'MAUI form values JSON assembly'
+  Invoke-MauiRegression '--maui-password-state-runtime-only' 'AST_MAUI_PASSWORD_INITIAL_AND_REACTIVE_REDACTION_OK' 'MAUI password initial/reactive value protection'
   Invoke-MauiRegression '--maui-hints-reactive-runtime-only' 'AST_MAUI_HINTS_REACTIVE_RUNTIME_OK' 'MAUI reactive text/search placeholders and tooltips'
   Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK' 'MAUI reactive lookup values'
   Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_DISPOSAL_RUNTIME_OK' 'MAUI lookup cleanup on form close'

@@ -600,7 +600,7 @@ public static class XpsMauiFormHost
             View editor = field.Type switch
             {
                 "TextField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsPassword = field.Password, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
-                "PasswordField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsPassword = true, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
+                "PasswordField" => new Entry { Text = string.Empty, Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsPassword = true, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
                 "EmailField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), Keyboard = Keyboard.Email, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
                 "UrlField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), Keyboard = Keyboard.Url, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
                 "TelField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), Keyboard = Keyboard.Telephone, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
@@ -1153,6 +1153,7 @@ public static class XpsMauiFormHost
 
     private static void ApplyFieldValue(View editor, FormField field, JsonElement value)
     {
+        if (field.Password || field.Type == "PasswordField") return;
         var text = value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString();
         if (editor is FileFieldView fileField) { fileField.SetFiles(value); return; }
         if (editor is CameraPreviewFieldView cameraPreview) { cameraPreview.SetPath(text); return; }

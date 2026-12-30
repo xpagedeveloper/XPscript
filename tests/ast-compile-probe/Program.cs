@@ -132,7 +132,7 @@ if (args.Contains("--maui-windows-source-only"))
             throw new InvalidOperationException("MAUI UIForm fixture omits UIDocumentViewer PDF byte-source and UTF-8 HTML assignments.");
         if (!fixtureSource.Contains("Dim password As New UIPassword(\"password\")", StringComparison.Ordinal) ||
             !fixtureSource.Contains("Dim notes As New UITextArea(\"notes\")", StringComparison.Ordinal) ||
-            !hostSource.Contains("\"PasswordField\" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsPassword = true", StringComparison.Ordinal) ||
+            !hostSource.Contains("\"PasswordField\" => new Entry { Text = string.Empty, Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsPassword = true", StringComparison.Ordinal) ||
             !hostSource.Contains("\"TextArea\" => new Editor { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly, AutoSize = EditorAutoSizeOption.TextChanges, MinimumHeightRequest = 96", StringComparison.Ordinal))
             throw new InvalidOperationException("MAUI PasswordField masking or multiline TextArea fixture/host contract is missing.");
         Console.WriteLine("AST_UIFORM_DOCUMENT_VIEWER_SHARED_DESKTOP_MAUI_OK");
@@ -231,7 +231,7 @@ if (args.Contains("--maui-windows-source-only"))
         foreach (var required in new[]
         {
             "\"TextField\" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsPassword = field.Password",
-            "\"PasswordField\" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsPassword = true",
+            "\"PasswordField\" => new Entry { Text = string.Empty, Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsPassword = true",
             "\"EmailField\" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), Keyboard = Keyboard.Email",
             "\"UrlField\" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), Keyboard = Keyboard.Url",
             "\"TelField\" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), Keyboard = Keyboard.Telephone",
@@ -888,6 +888,33 @@ if (args.Contains("--maui-form-values-runtime-only"))
     if (values.GetProperty("Name").GetString() != "Ada" || values.GetProperty("Missing").ValueKind != System.Text.Json.JsonValueKind.Null || values.GetProperty("Age").GetString() != "37")
         throw new InvalidOperationException("MAUI form-value JSON did not preserve field names, case-insensitive editor lookup, or missing-editor null values: " + json);
     Console.WriteLine("AST_MAUI_FORM_VALUES_JSON_RUNTIME_OK");
+    return;
+}
+
+if (args.Contains("--maui-password-state-runtime-only"))
+{
+    var probeRoot = new DirectoryInfo(AppContext.BaseDirectory);
+    while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
+    var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI password-state check.");
+    var host = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    const string signature = "    private static void ApplyFieldValue(View editor, FormField field, JsonElement value)";
+    var methodStart = host.IndexOf(signature, StringComparison.Ordinal);
+    var methodBodyStart = methodStart < 0 ? -1 : host.IndexOf("\n    {", methodStart, StringComparison.Ordinal) + "\n    {".Length;
+    const string passwordGuard = "        if (field.Password || field.Type == \"PasswordField\") return;";
+    var passwordGuardEnd = host.IndexOf(passwordGuard, methodBodyStart, StringComparison.Ordinal);
+    if (methodStart < 0 || methodBodyStart < 0 || passwordGuardEnd < 0) throw new InvalidOperationException("Production MAUI ApplyFieldValue password guard was not found.");
+    var applyValue = "public static void ApplyFieldValue(Entry editor, FormField field, JsonElement value)\n    {\n" + passwordGuard + "\n    }";
+    var factory = "public static Entry CreatePassword(FormField field) => " + host.Split("\n", StringSplitOptions.None).Single(line => line.TrimStart().StartsWith("\"PasswordField\" => new Entry", StringComparison.Ordinal)).Trim().Split("=>", StringSplitOptions.None)[1].Trim().TrimEnd(',') + ";";
+    if (!host.Contains("if (field.Password || field.Type == \"PasswordField\") return;", StringComparison.Ordinal)) throw new InvalidOperationException("MAUI reactive password-value suppression is missing.");
+    var probeSource = "using System; using System.Text.Json; public class Entry { public string? Text {get;set;} public string? Placeholder {get;set;} public int MaxLength {get;set;} public bool IsPassword {get;set;} public bool IsEnabled {get;set;} public bool IsReadOnly {get;set;} } public sealed class FormField { public string Type {get;set;}=\"PasswordField\"; public bool Password {get;set;} public string Placeholder {get;set;}=\"\"; public int MaxLength {get;set;}=int.MaxValue; public bool Enabled {get;set;}=true; public bool ReadOnly {get;set;} } public static class PasswordProbe { public static int TextMaxLength(FormField field)=>field.MaxLength; " + factory + " " + applyValue + " public static string Verify() { using var initial=JsonDocument.Parse(\"\\\"secret-bound-value\\\"\"); using var typed=JsonDocument.Parse(\"\\\"typed-secret\\\"\"); var field=new FormField(); var entry=CreatePassword(field); ApplyFieldValue(entry,field,initial.RootElement); if(entry.Text!=string.Empty || !entry.IsPassword) throw new Exception(\"Initial bound password was rendered.\"); entry.Text=\"typed-secret\"; ApplyFieldValue(entry,field,typed.RootElement); if(entry.Text!=\"typed-secret\") throw new Exception(\"Password input was erased by reactive action state.\"); field=new FormField { Type=\"TextField\", Password=true }; entry.Text=string.Empty; ApplyFieldValue(entry,field,initial.RootElement); if(entry.Text!=string.Empty) throw new Exception(\"Password=true field accepted a reactive secret value.\"); return \"AST_MAUI_PASSWORD_INITIAL_AND_REACTIVE_REDACTION_OK\"; } }";
+    var syntax = CSharpSyntaxTree.ParseText(probeSource);
+    var passwordReferences = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var passwordCompilation = CSharpCompilation.Create("MauiPasswordStateProbe" + Guid.NewGuid().ToString("N"), [syntax], passwordReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    using var image = new MemoryStream();
+    var emitted = passwordCompilation.Emit(image);
+    if (!emitted.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, emitted.Diagnostics) + Environment.NewLine + probeSource);
+    var marker = (string)Assembly.Load(image.ToArray()).GetType("PasswordProbe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    Console.WriteLine(marker);
     return;
 }
 
