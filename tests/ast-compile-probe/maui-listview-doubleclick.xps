@@ -1,0 +1,29 @@
+Sub Main()
+    Dim form As New UIForm("List view double click")
+    Dim list As New UIListView("customers")
+    Dim rows As New XPJsonArray
+    Dim first As New XPJsonObject
+    Dim second As New XPJsonObject
+    Call first.Set("id", "1001")
+    Call first.Set("name", "Kalle")
+    Call first.Set("city", "Stockholm")
+    Call second.Set("id", "1002")
+    Call second.Set("name", "Anna")
+    Call second.Set("city", "Gothenburg")
+    Call rows.Add(first)
+    Call rows.Add(second)
+    list.Label = "Customer list"
+    list.BindData(rows)
+    list.MultiSelect = True
+    list.OnDoubleClick = CustomerDoubleClicked
+    Call list.AddColumn("name", "Name")
+    Call list.AddColumn("city", "City")
+    Call form.Add(list)
+    Dim result As String
+    result = form.ShowDialog()
+    Print "MAUI_LIST_DOUBLE_RESULT=" & result
+End Sub
+
+Sub CustomerDoubleClicked(evt As UIEventObject)
+    Print "MAUI_LIST_DOUBLECLICK=" & evt.EventType & ":" & evt.EventValue.Stringify()
+End Sub

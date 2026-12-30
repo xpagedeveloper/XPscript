@@ -1,0 +1,21 @@
+Sub Main()
+    Dim form As New UIForm("List view sort and filter")
+    Dim list As New UIListView("customers")
+    Dim rows As New XPJsonArray
+    Dim first As New XPJsonObject
+    Dim second As New XPJsonObject
+    Call first.Set("name", "Kalle")
+    Call first.Set("city", "Stockholm")
+    Call second.Set("name", "Anna")
+    Call second.Set("city", "Gothenburg")
+    Call rows.Add(first)
+    Call rows.Add(second)
+    list.Label = "Customer list"
+    list.BindData(rows)
+    Call list.SetSortable(True)
+    Call list.SetFilterEnabled(True)
+    Call list.AddColumn("name", "Name")
+    Call list.AddColumn("city", "City")
+    Call form.Add(list)
+    Call form.ShowDialog()
+End Sub

@@ -22,6 +22,8 @@ executable = mode switch
     "listbox" or "listbox-keyboard" when !File.Exists(executable) => Path.Combine(fixtureDirectory, "ListBox", "Generated.exe"),
     "scalar-submit" when executableDirectoryName != "ScalarSubmit" => Path.Combine(fixtureDirectory, "ScalarSubmit", "Generated.exe"),
     "listview" when executableDirectoryName != "ListView" => Path.Combine(fixtureDirectory, "ListView", "Generated.exe"),
+    "listview-sort-filter" when executableDirectoryName != "ListViewSortFilter" => Path.Combine(fixtureDirectory, "ListViewSortFilter", "Generated.exe"),
+    "listview-doubleclick" when executableDirectoryName != "ListViewDoubleClick" => Path.Combine(fixtureDirectory, "ListViewDoubleClick", "Generated.exe"),
     _ => executable
 };
 var currentForeground = GetForegroundWindow();
@@ -45,7 +47,7 @@ try
         "checkbox" => "active", "switch" => "notifications", "slider" => "rating", "text" => "name",
         "text-inputs" => "password",
         "initial-focus" => "email",
-        "button" => "save", "button-result" => "finish", "hotkey" => "save", "listview" => "customers", "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
+        "button" => "save", "button-result" => "finish", "hotkey" => "save", "listview" or "listview-doubleclick" or "listview-sort-filter" => "customers", "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
         "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
     var window = WaitForFormWindow(process, requiredControl, output);
@@ -66,6 +68,8 @@ try
         case "button-result": ClickCustomButtonResult(window, output); break;
         case "hotkey": TriggerSaveHotKey(window, output); break;
         case "listview": VerifyListView(window, output); break;
+        case "listview-doubleclick": VerifyListViewDoubleClick(window, output); break;
+        case "listview-sort-filter": VerifyListViewSortFilter(window); break;
         case "listbox-keyboard": ChangeListBox(process, window, output); break;
         case "webview": VerifyWebView(window, output); break;
         case "validation": VerifyValidation(window, output); break;
@@ -1122,6 +1126,60 @@ static void VerifyListView(AutomationElement window, StringBuilder output)
         throw new InvalidOperationException("MAUI UIListView form submission did not include both selected rows: " + submitted);
     Console.WriteLine("AST_MAUI_NATIVE_LISTVIEW_MULTISELECT_CLICK_SUBMIT_OK");
 }
+
+static void VerifyListViewDoubleClick(AutomationElement window, StringBuilder output)
+{
+    var list = ById(window, "customers");
+    var row = list.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem))
+        .Cast<AutomationElement>()
+        .Single(element => element.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Anna")) is not null);
+    ClickAtCenter(row);
+    ClickAtCenter(row);
+    var doubleClick = WaitForOutput(output, 0, "MAUI_LIST_DOUBLECLICK=ondoubleclick:");
+    if (!doubleClick.Contains("Anna", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI UIListView double-click did not pass the clicked row payload: " + doubleClick);
+    Console.WriteLine("AST_MAUI_NATIVE_LISTVIEW_DOUBLECLICK_ROW_JSON_OK");
+}
+
+static void VerifyListViewSortFilter(AutomationElement window)
+{
+    var list = ById(window, "customers");
+    var headers = list.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+    var nameHeader = headers.Cast<AutomationElement>().Single(element => element.Current.Name == "Name");
+    ClickAtCenter(nameHeader);
+    var rows = WaitForListRows(list, expectedCount: 2);
+    var sortedFirst = RowFirstText(rows[0]);
+    if (sortedFirst != "Anna") throw new InvalidOperationException($"MAUI UIListView ascending Name sort put '{sortedFirst}' first instead of Anna.");
+    ClickAtCenter(nameHeader);
+    rows = WaitForListRows(list, expectedCount: 2);
+    var reverseFirst = RowFirstText(rows[0]);
+    if (reverseFirst != "Kalle") throw new InvalidOperationException($"MAUI UIListView descending Name sort put '{reverseFirst}' first instead of Kalle.");
+    var filter = list.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+    if (filter is null || !filter.TryGetCurrentPattern(ValuePattern.Pattern, out var valueObject))
+        throw new InvalidOperationException("MAUI UIListView filter did not expose a native ValuePattern.");
+    ((ValuePattern)valueObject).SetValue("Anna");
+    var visibleRows = WaitForListRows(list, expectedCount: 1);
+    if (visibleRows.Length != 1 || visibleRows[0].FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Anna")) is null)
+        throw new InvalidOperationException($"MAUI UIListView filter did not reduce rows to Anna; visible count={visibleRows.Length}.");
+    Console.WriteLine("AST_MAUI_NATIVE_LISTVIEW_SORT_FILTER_OK");
+}
+
+static AutomationElement[] WaitForListRows(AutomationElement list, int expectedCount)
+{
+    var deadline = DateTime.UtcNow.AddSeconds(3);
+    AutomationElement[] rows;
+    do
+    {
+        rows = list.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>().ToArray();
+        if (rows.Length == expectedCount && rows.All(row => row.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)) is not null)) return rows;
+        Thread.Sleep(50);
+    } while (DateTime.UtcNow < deadline);
+    throw new TimeoutException($"MAUI UIListView exposed {rows.Length} native rows, expected {expectedCount} after sort/filter.");
+}
+
+static string RowFirstText(AutomationElement row) =>
+    row.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text))?.Current.Name
+    ?? throw new InvalidOperationException("MAUI UIListView native row did not expose a text cell.");
 
 [StructLayout(LayoutKind.Sequential)]
 struct NativeInput
