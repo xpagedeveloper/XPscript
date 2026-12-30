@@ -17,8 +17,10 @@ Sub Main()
     save.AccessKey = "S"
     save.OnClick = SaveClicked
     name.OnFocus = FocusChanged
+    name.OnBlur = FocusChanged
     name.AccessKey = "N"
     middle.OnFocus = FocusChanged
+    middle.OnBlur = FocusChanged
     Call form.Add(name)
     Call form.Add(middle)
     Call form.Add(disabled)
@@ -31,5 +33,5 @@ Sub SaveClicked(evt As UIEventObject)
 End Sub
 
 Sub FocusChanged(evt As UIEventObject)
-    Print "MAUI_FOCUS=" & evt.EventId
+    Print "MAUI_FOCUS=" & evt.EventType & "|" & evt.EventId
 End Sub

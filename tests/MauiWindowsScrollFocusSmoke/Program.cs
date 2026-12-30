@@ -155,12 +155,20 @@ static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
     WaitForFocused(window, save, "initial Save focus");
     SendKey(0x09);
     WaitForFocused(window, middle, "TabIndex 10 -> 20");
-    WaitForOutputContaining(output, "MAUI_FOCUS=middle", "native and XPscript focus middle");
+    WaitForOutputContaining(output, "MAUI_FOCUS=onfocus|middle", "native and XPscript focus middle");
     SendKey(0x09);
     WaitForFocused(window, name, "TabIndex 20 -> 40");
-    WaitForOutputContaining(output, "MAUI_FOCUS=name", "native and XPscript focus name");
+    var focusBlur = WaitForOutputContainingAll(output, before.Length,
+        ["MAUI_FOCUS=onfocus|middle", "MAUI_FOCUS=onblur|middle", "MAUI_FOCUS=onfocus|name"]);
+    if (!focusBlur.Contains("MAUI_FOCUS=onblur|middle", StringComparison.Ordinal))
+        throw new InvalidOperationException("Leaving middle did not dispatch its OnBlur callback: " + focusBlur);
     SendKey(0x09, 0x10);
     WaitForFocused(window, middle, "Shift+TabIndex 40 -> 20");
+    var reverseFocusBlur = WaitForOutputContainingAll(output, before.Length,
+        ["MAUI_FOCUS=onblur|name", "MAUI_FOCUS=onfocus|middle"]);
+    if (!reverseFocusBlur.Contains("MAUI_FOCUS=onblur|name", StringComparison.Ordinal))
+        throw new InvalidOperationException("Leaving name in reverse traversal did not dispatch its OnBlur callback: " + reverseFocusBlur);
+    Console.WriteLine("AST_MAUI_NATIVE_FOCUS_BLUR_EVENTS_OK");
     SendKey(0x09, 0x10);
     WaitForFocused(window, save, "Shift+TabIndex 20 -> 10");
     Console.WriteLine("AST_MAUI_NATIVE_DISABLED_TAB_SKIP_OK");
