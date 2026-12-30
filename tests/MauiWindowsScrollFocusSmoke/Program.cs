@@ -983,11 +983,13 @@ static void VerifyContainers(AutomationElement window)
         !Contains(detailsCard, cardChild) || !Contains(summaryPanel, panelChild))
         throw new InvalidOperationException($"MAUI native container child escaped its parent bounds: card={detailsCard}; cardChild={cardChild}; panel={summaryPanel}; panelChild={panelChild}.");
     Console.WriteLine($"MAUI_CONTAINER_BOUNDS|detailsCard={detailsCard}|cardChild={cardChild}|summaryPanel={summaryPanel}|panelChild={panelChild}");
-    foreach (var id in new[] { "historyScroll", "historyText" })
-    {
-        var element = ById(window, id);
-        Console.WriteLine($"MAUI_CONTAINER_BOUNDS|{id}|{element.Current.BoundingRectangle}");
-    }
+    var historyScroll = ById(window, "historyScroll");
+    var historyText = ById(window, "historyText");
+    var scrollBounds = historyScroll.Current.BoundingRectangle;
+    var childBounds = historyText.Current.BoundingRectangle;
+    if (scrollBounds.IsEmpty || childBounds.IsEmpty || Math.Abs(scrollBounds.Height - 120) > 3 || !Contains(scrollBounds, childBounds))
+        throw new InvalidOperationException($"MAUI native ScrollView viewport/child geometry did not match its 120-DIP contract: viewport={scrollBounds}; child={childBounds}.");
+    Console.WriteLine($"MAUI_CONTAINER_BOUNDS|historyScroll={scrollBounds}|historyText={childBounds}");
     Console.WriteLine("AST_MAUI_NATIVE_CONTAINER_CHILD_BOUNDS_OK");
 }
 
