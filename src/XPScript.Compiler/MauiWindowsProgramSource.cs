@@ -2254,7 +2254,7 @@ public static class XpsMauiFormHost
         private bool _disposed;
         private Microsoft.Web.WebView2.Core.CoreWebView2? _messageCore;
         private Microsoft.Web.WebView2.Core.CoreWebView2? _navigationCore;
-        private EventHandler<Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs>? _messageHandler;
+        private Windows.Foundation.TypedEventHandler<Microsoft.Web.WebView2.Core.CoreWebView2, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs>? _messageHandler;
         private long _position;
         private long _duration;
         private bool _isPlaying;
