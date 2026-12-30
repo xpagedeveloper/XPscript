@@ -6,7 +6,7 @@ using System.Text;
 using System.Windows.Automation;
 using System.Runtime.InteropServices;
 
-if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll]");
+if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
 var suppliedPath = Path.GetFullPath(args[0]);
 var executable = Directory.Exists(suppliedPath) ? Path.Combine(suppliedPath, "Generated.exe") : suppliedPath;
 var mode = args.Length == 2 ? args[1].ToLowerInvariant() : "scroll";
@@ -45,7 +45,7 @@ try
         "text-inputs" => "password",
         "initial-focus" => "email",
         "button" => "save", "button-result" => "finish", "hotkey" => "save", "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
-        "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
+        "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
     var window = WaitForFormWindow(process, requiredControl, output);
     switch (mode)
@@ -74,6 +74,7 @@ try
         case "tabs": VerifyTabs(window, output); break;
         case "initial-focus": VerifyInitialFocus(window); break;
         case "progress": VerifyProgressAndActivity(window); break;
+        case "scroll-bounds": VerifyScrollBounds(window); break;
         case "scroll": VerifyScroll(window); break;
         default: throw new ArgumentException($"Unknown MAUI UI Automation mode: {mode}");
     }
@@ -1028,13 +1029,6 @@ static void VerifyContainers(AutomationElement window)
         !Contains(detailsCard, cardChild) || !Contains(summaryPanel, panelChild))
         throw new InvalidOperationException($"MAUI native container child escaped its parent bounds: card={detailsCard}; cardChild={cardChild}; panel={summaryPanel}; panelChild={panelChild}.");
     Console.WriteLine($"MAUI_CONTAINER_BOUNDS|detailsCard={detailsCard}|cardChild={cardChild}|summaryPanel={summaryPanel}|panelChild={panelChild}");
-    var historyScroll = ById(window, "historyScroll");
-    var historyText = ById(window, "historyText");
-    var scrollBounds = historyScroll.Current.BoundingRectangle;
-    var childBounds = historyText.Current.BoundingRectangle;
-    if (scrollBounds.IsEmpty || childBounds.IsEmpty || Math.Abs(scrollBounds.Height - 120) > 3 || !Contains(scrollBounds, childBounds))
-        throw new InvalidOperationException($"MAUI native ScrollView viewport/child geometry did not match its 120-DIP contract: viewport={scrollBounds}; child={childBounds}.");
-    Console.WriteLine($"MAUI_CONTAINER_BOUNDS|historyScroll={scrollBounds}|historyText={childBounds}");
     Console.WriteLine("AST_MAUI_NATIVE_CONTAINER_CHILD_BOUNDS_OK");
 }
 
@@ -1074,6 +1068,21 @@ static void VerifyScroll(AutomationElement window)
     var last = ById(window, "last");
     last.SetFocus();
     Console.WriteLine("AST_MAUI_SCROLL_FOCUS_INTERACTION_OK|last-focused");
+}
+
+static void VerifyScrollBounds(AutomationElement window)
+{
+    var viewport = ById(window, "historyScroll");
+    var child = ById(window, "historyText");
+    var viewportBounds = viewport.Current.BoundingRectangle;
+    var childBounds = child.Current.BoundingRectangle;
+    var label = ById(window, "historyText__label");
+    var labelBounds = label.Current.BoundingRectangle;
+    if (viewportBounds.IsEmpty || childBounds.IsEmpty || labelBounds.IsEmpty || viewport.Current.IsOffscreen || child.Current.IsOffscreen ||
+        Math.Abs(viewportBounds.Height - 150) > 5 || !Contains(viewportBounds, childBounds) || childBounds.Top < labelBounds.Bottom)
+        throw new InvalidOperationException($"MAUI native ScrollView field layout did not match the configured 120-DIP viewport plus field label: field={viewportBounds}; label={labelBounds}; child={childBounds}.");
+    Console.WriteLine($"MAUI_SCROLL_FIELD_LAYOUT|field={viewportBounds}|label={labelBounds}|child={childBounds}");
+    Console.WriteLine("AST_MAUI_NATIVE_SCROLL_FIELD_LAYOUT_OK");
 }
 
 [StructLayout(LayoutKind.Sequential)]

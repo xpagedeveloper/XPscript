@@ -1,0 +1,11 @@
+Sub Main()
+    Dim form As New UIForm("Scroll bounds")
+    Dim historyScroll As New UIScrollView("historyScroll")
+    Dim historyText As New UIText("historyText")
+    historyText.Label = "Scrollable content"
+    historyScroll.Height = 120
+    Call historyScroll.Add(historyText)
+    Call form.Add(historyScroll)
+    Dim result As String
+    result = form.ShowDialog()
+End Sub
