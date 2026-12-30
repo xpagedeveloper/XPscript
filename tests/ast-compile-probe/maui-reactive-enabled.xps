@@ -1,0 +1,21 @@
+Dim target As UIText
+Dim isEnabled As Boolean
+
+Sub Main()
+    Dim form As New UIForm("MAUI reactive enabled state")
+    Dim toggle As New UIButton("toggle")
+    Set target = New UIText("target")
+    isEnabled = True
+    target.Label = "Reactive target"
+    toggle.Label = "Toggle target enabled"
+    toggle.OnClick = ToggleEnabled
+    Call form.Add(target)
+    Call form.Add(toggle)
+    Call form.Show(False)
+End Sub
+
+Sub ToggleEnabled(evt As UIEventObject)
+    isEnabled = Not isEnabled
+    target.Enabled = isEnabled
+    Print "MAUI_REACTIVE_ENABLED=" & CStr(isEnabled)
+End Sub

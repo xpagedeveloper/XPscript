@@ -6,7 +6,7 @@ using System.Text;
 using System.Windows.Automation;
 using System.Runtime.InteropServices;
 
-if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|cancel|hotkey|listview|listview-rightclick|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
+if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|cancel|hotkey|reactive-enabled|listview|listview-rightclick|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
 var suppliedPath = Path.GetFullPath(args[0]);
 var executable = Directory.Exists(suppliedPath) ? Path.Combine(suppliedPath, "Generated.exe") : suppliedPath;
 var mode = args.Length == 2 ? args[1].ToLowerInvariant() : "scroll";
@@ -16,6 +16,7 @@ var executableDirectoryName = Path.GetFileName(Path.GetDirectoryName(executable)
 executable = mode switch
 {
     "hotkey" when executableDirectoryName != "KeyboardShortcuts" => Path.Combine(fixtureDirectory, "KeyboardShortcuts", "Generated.exe"),
+    "reactive-enabled" when executableDirectoryName != "ReactiveEnabled" => Path.Combine(fixtureDirectory, "ReactiveEnabled", "Generated.exe"),
     "button" or "button-result" when executableDirectoryName != "Button" => Path.Combine(fixtureDirectory, "Button", "Generated.exe"),
     "cancel" when executableDirectoryName != "ListBox" => Path.Combine(fixtureDirectory, "ListBox", "Generated.exe"),
         "webview" when executableDirectoryName != "WebView" => Path.Combine(fixtureDirectory, "WebView", "Generated.exe"),
@@ -49,7 +50,7 @@ try
         "checkbox" => "active", "switch" => "notifications", "slider" => "rating", "text" => "name",
         "text-inputs" => "password",
         "initial-focus" => "email",
-        "button" => "save", "button-result" => "finish", "hotkey" => "save", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
+        "button" => "save", "button-result" => "finish", "hotkey" => "save", "reactive-enabled" => "target", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
         "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
     var window = WaitForFormWindow(process, requiredControl, output);
@@ -70,6 +71,7 @@ try
         case "button-result": ClickCustomButtonResult(window, output); break;
         case "cancel": ClickCancel(window, output); break;
         case "hotkey": TriggerSaveHotKey(window, output); break;
+        case "reactive-enabled": VerifyReactiveEnabled(window, output); break;
         case "listview": VerifyListView(window, output); break;
         case "listview-doubleclick": VerifyListViewDoubleClick(window, output); break;
         case "listview-sort-filter": VerifyListViewSortFilter(window); break;
@@ -260,6 +262,20 @@ static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
     Console.WriteLine("AST_MAUI_NATIVE_HOTKEY_OK");
 }
 
+static void VerifyReactiveEnabled(AutomationElement window, StringBuilder output)
+{
+    var target = ById(window, "target");
+    var toggle = ById(window, "toggle");
+    if (!target.Current.IsEnabled) throw new InvalidOperationException("Reactive enabled fixture target was not initially enabled.");
+    Click(toggle);
+    WaitForOutputContaining(output, "MAUI_REACTIVE_ENABLED=False", "reactive target disable callback");
+    WaitForProperty(() => target.Current.IsEnabled, false, "reactively disabled target");
+    Click(toggle);
+    WaitForOutputContaining(output, "MAUI_REACTIVE_ENABLED=True", "reactive target re-enable callback");
+    WaitForProperty(() => target.Current.IsEnabled, true, "reactively re-enabled target");
+    Console.WriteLine("AST_MAUI_NATIVE_REACTIVE_ENABLED_TOGGLE_OK");
+}
+
 
 static void SendKey(byte key, byte modifier = 0)
 {
@@ -311,6 +327,18 @@ static string WaitForOutputContaining(StringBuilder output, string expected, str
         Thread.Sleep(50);
     }
     lock (output) throw new InvalidOperationException($"Native MAUI keyboard transition '{transition}' did not produce '{expected}'. Output: {output}");
+}
+
+static void WaitForProperty(Func<bool> read, bool expected, string transition)
+{
+    var deadline = DateTime.UtcNow.AddSeconds(3);
+    while (DateTime.UtcNow < deadline)
+    {
+        try { if (read() == expected) return; }
+        catch (ElementNotAvailableException) { }
+        Thread.Sleep(50);
+    }
+    throw new TimeoutException($"Native MAUI control state did not become {expected} for {transition}.");
 }
 
 static AutomationElement ById(AutomationElement window, string id) =>
