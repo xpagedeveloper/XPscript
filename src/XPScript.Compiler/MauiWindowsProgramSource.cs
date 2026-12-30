@@ -599,7 +599,7 @@ public static class XpsMauiFormHost
         {
             View editor = field.Type switch
             {
-                "TextField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsPassword = field.Password, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
+                "TextField" => new Entry { Text = field.Password ? string.Empty : FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsPassword = field.Password, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
                 "PasswordField" => new Entry { Text = string.Empty, Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), IsPassword = true, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
                 "EmailField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), Keyboard = Keyboard.Email, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
                 "UrlField" => new Entry { Text = FieldText(field), Placeholder = field.Placeholder, MaxLength = TextMaxLength(field), Keyboard = Keyboard.Url, IsEnabled = field.Enabled, IsReadOnly = field.ReadOnly },
