@@ -37,5 +37,7 @@ Sub RegionChanged(evt As UIEventObject)
 End Sub
 
 Sub RegionsChanged(evt As UIEventObject)
-    Print "MAUI_MULTILISTBOX_CHANGE=" & CStr(evt.EventValue)
+    Print "MAUI_MULTILISTBOX_CHANGE_COUNT=" & CStr(evt.ValueCount)
+    If evt.ValueCount > 0 Then Print "MAUI_MULTILISTBOX_CHANGE_FIRST=" & evt.GetValue(0)
+    If evt.ValueCount > 1 Then Print "MAUI_MULTILISTBOX_CHANGE_SECOND=" & evt.GetValue(1)
 End Sub

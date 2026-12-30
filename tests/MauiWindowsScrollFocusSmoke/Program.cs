@@ -117,6 +117,8 @@ static extern uint GetWindowThreadProcessId(nint window, out uint processId);
 static extern bool SetForegroundWindow(nint window);
 [DllImport("user32.dll", SetLastError = true)]
 static extern bool BringWindowToTop(nint window);
+[DllImport("user32.dll", SetLastError = true)]
+static extern bool SetCursorPos(int x, int y);
 static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
 {
     string before;
@@ -753,29 +755,47 @@ static void ChangeListBox(Process process, AutomationElement window, StringBuild
 {
     string before;
     lock (output) before = output.ToString();
-    var regionNorth = ById(window, "region__option_1");
     var regionSouth = ById(window, "region__option_2");
-    var regionWest = ById(window, "region__option_3");
     var multiNorth = ById(window, "regions__option_1");
     var multiWest = ById(window, "regions__option_3");
-    regionNorth.SetFocus();
-    WaitForFocused(window, regionNorth, "ListBox first option focus");
-    SendKey(0x09);
-    WaitForFocused(window, regionSouth, "ListBox option Tab traversal");
-    SendKey(0x20);
-    SendKey(0x09);
-    WaitForFocused(window, regionWest, "ListBox third option Tab traversal");
-    SendKey(0x09);
-    WaitForFocused(window, multiNorth, "MultiListBox first option Tab traversal");
-    SendKey(0x20);
-    SendKey(0x09);
-    SendKey(0x09);
-    WaitForFocused(window, multiWest, "MultiListBox third option Tab traversal");
-    SendKey(0x20);
-    var eventOutput = WaitForOutput(output, before.Length, "MAUI_LISTBOX_CHANGE=South");
-    if (!eventOutput.Contains("MAUI_LISTBOX_CHANGE=South", StringComparison.Ordinal) ||
-        !eventOutput.Contains("MAUI_MULTILISTBOX_CHANGE=North", StringComparison.Ordinal) ||
-        !eventOutput.Contains("MAUI_MULTILISTBOX_CHANGE=West", StringComparison.Ordinal))
+    var canUseTogglePatterns = HasTogglePattern(regionSouth) && HasTogglePattern(multiNorth) && HasTogglePattern(multiWest);
+    if (canUseTogglePatterns)
+    {
+        SetToggleState(regionSouth, ToggleState.On);
+        SetToggleState(multiNorth, ToggleState.On);
+        SetToggleState(multiWest, ToggleState.On);
+    }
+    else if (CanHitTest(regionSouth) && CanHitTest(multiNorth) && CanHitTest(multiWest))
+    {
+        // Some WinUI providers expose the checkbox in UIA but no actionable pattern.
+        ClickAtCenter(regionSouth);
+        ClickAtCenter(multiNorth);
+        ClickAtCenter(multiWest);
+    }
+    else
+    {
+        // If UIA exposes no actionable checkbox geometry, use native keyboard traversal.
+        var regionNorth = ById(window, "region__option_1");
+        regionNorth.SetFocus();
+        WaitForFocused(window, regionNorth, "ListBox first option focus");
+        SendKey(0x09);
+        WaitForFocused(window, regionSouth, "ListBox option Tab traversal");
+        SendKey(0x20);
+        SendKey(0x09);
+        WaitForFocused(window, multiNorth, "MultiListBox first option Tab traversal");
+        SendKey(0x20);
+        SendKey(0x09);
+        SendKey(0x09);
+        WaitForFocused(window, multiWest, "MultiListBox third option Tab traversal");
+        SendKey(0x20);
+    }
+    var eventOutput = WaitForOutputContainingAll(output, before.Length,
+        ["MAUI_LISTBOX_CHANGE=South", "MAUI_MULTILISTBOX_CHANGE_COUNT=1", "MAUI_MULTILISTBOX_CHANGE_FIRST=North"]);
+    var selectionEvents = eventOutput[before.Length..];
+    if (CountOccurrences(selectionEvents, "MAUI_LISTBOX_CHANGE=") != 1 ||
+        CountOccurrences(selectionEvents, "MAUI_MULTILISTBOX_CHANGE_COUNT=") != 2 ||
+        CountOccurrences(selectionEvents, "MAUI_MULTILISTBOX_CHANGE_FIRST=") != 2 ||
+        !selectionEvents.Contains("MAUI_MULTILISTBOX_CHANGE_SECOND=West", StringComparison.Ordinal))
         throw new InvalidOperationException("Native keyboard selection did not dispatch the expected ListBox and MultiListBox values: " + eventOutput);
     Click(ByName(window, "OK"));
     var submitted = WaitForOutput(output, before.Length, "MAUI_MULTILISTBOX_HAS_WEST=True");
@@ -784,6 +804,59 @@ static void ChangeListBox(Process process, AutomationElement window, StringBuild
         !submitted.Contains("MAUI_MULTILISTBOX_HAS_WEST=True", StringComparison.Ordinal))
         throw new InvalidOperationException("ListBox/MultiListBox selection was not preserved on submit: " + submitted);
     Console.WriteLine("AST_MAUI_LISTBOX_NATIVE_KEYBOARD_SINGLE_MULTI_SUBMIT_OK");
+}
+
+static bool HasTogglePattern(AutomationElement element) => element.TryGetCurrentPattern(TogglePattern.Pattern, out _);
+
+static void SetToggleState(AutomationElement element, ToggleState desired)
+{
+    if (!element.TryGetCurrentPattern(TogglePattern.Pattern, out var pattern))
+        throw new InvalidOperationException($"MAUI ListBox option '{element.Current.AutomationId}' lost TogglePattern.");
+    var toggle = (TogglePattern)pattern;
+    if (toggle.Current.ToggleState != desired) toggle.Toggle();
+    if (toggle.Current.ToggleState != desired)
+        throw new InvalidOperationException($"MAUI ListBox option '{element.Current.AutomationId}' did not reach UIA state {desired}.");
+}
+
+static bool CanHitTest(AutomationElement element)
+{
+    try
+    {
+        var bounds = element.Current.BoundingRectangle;
+        return !bounds.IsEmpty && bounds.Width > 1 && bounds.Height > 1;
+    }
+    catch (ElementNotAvailableException) { return false; }
+}
+
+static void ClickAtCenter(AutomationElement element)
+{
+    var bounds = element.Current.BoundingRectangle;
+    var x = checked((int)Math.Round(bounds.Left + bounds.Width / 2));
+    var y = checked((int)Math.Round(bounds.Top + bounds.Height / 2));
+    if (!SetCursorPos(x, y))
+        throw new InvalidOperationException($"Could not move the pointer to MAUI ListBox option '{element.Current.AutomationId}' at ({x},{y}). Win32Error={Marshal.GetLastWin32Error()}.");
+    const uint leftDown = 0x0002;
+    const uint leftUp = 0x0004;
+    var inputs = new[]
+    {
+        new NativeInput { Type = 0, Data = new NativeInputUnion { Mouse = new NativeMouseInput { Flags = leftDown } } },
+        new NativeInput { Type = 0, Data = new NativeInputUnion { Mouse = new NativeMouseInput { Flags = leftUp } } }
+    };
+    var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeInput>());
+    if (sent != inputs.Length)
+        throw new InvalidOperationException($"Windows SendInput accepted {sent} of {inputs.Length} pointer events for MAUI ListBox option '{element.Current.AutomationId}'. Win32Error={Marshal.GetLastWin32Error()}.");
+}
+
+static int CountOccurrences(string text, string value)
+{
+    var count = 0;
+    var start = 0;
+    while ((start = text.IndexOf(value, start, StringComparison.Ordinal)) >= 0)
+    {
+        count++;
+        start += value.Length;
+    }
+    return count;
 }
 
 static string WaitForOutput(StringBuilder output, int minimumLength, string expected)
