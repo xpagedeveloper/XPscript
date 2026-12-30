@@ -893,8 +893,17 @@ static void SetToggleState(AutomationElement element, ToggleState desired)
         throw new InvalidOperationException($"MAUI ListBox option '{element.Current.AutomationId}' lost TogglePattern.");
     var toggle = (TogglePattern)pattern;
     if (toggle.Current.ToggleState != desired) toggle.Toggle();
-    if (toggle.Current.ToggleState != desired)
-        throw new InvalidOperationException($"MAUI ListBox option '{element.Current.AutomationId}' did not reach UIA state {desired}.");
+    var deadline = DateTime.UtcNow.AddSeconds(2);
+    while (DateTime.UtcNow < deadline)
+    {
+        try
+        {
+            if (toggle.Current.ToggleState == desired) return;
+        }
+        catch (ElementNotAvailableException) { }
+        Thread.Sleep(50);
+    }
+    throw new InvalidOperationException($"MAUI ListBox option '{element.Current.AutomationId}' did not reach UIA state {desired} within 2 seconds.");
 }
 
 static bool CanHitTest(AutomationElement element)
