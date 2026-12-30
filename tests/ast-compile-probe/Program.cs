@@ -255,6 +255,8 @@ if (args.Contains("--maui-windows-source-only"))
             "case WeekFieldView weekField: weekField.ValueChanged += Dispatch; break;",
             "if (editor is WeekFieldView weekField) weekField.SetEnabled(enabled);",
             "if (editor is WeekFieldView weekField) weekField.SetReadOnly(readOnly.GetBoolean());",
+            "private readonly DatePicker _date = new() { AutomationId = \"DatePicker\" };",
+            "private readonly TimePicker _time = new() { AutomationId = \"TimePicker\" };",
             "\"ListView\" => new ListViewControl(field, request.InstanceId)",
             "_listLayout = new Grid { RowSpacing = 0 };",
             "_header = new Grid { ColumnSpacing = 8, BackgroundColor = Colors.LightGray, Padding = new Thickness(6) };",

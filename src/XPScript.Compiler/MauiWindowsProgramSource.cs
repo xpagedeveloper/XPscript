@@ -3720,8 +3720,8 @@ public static class XpsMauiFormHost
 
     private sealed class DateTimePickerView : VerticalStackLayout
     {
-        private readonly DatePicker _date = new();
-        private readonly TimePicker _time = new();
+        private readonly DatePicker _date = new() { AutomationId = "DatePicker" };
+        private readonly TimePicker _time = new() { AutomationId = "TimePicker" };
         private DateTime? _minimum;
         private DateTime? _maximum;
         private bool _normalizing;

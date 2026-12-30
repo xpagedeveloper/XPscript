@@ -1517,6 +1517,14 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   $mauiValidationOutput = Join-Path $mauiFixtureOutput 'Validation'
   $mauiValidationCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-validation-interaction.xps','--platform','maui-windows','-o',$mauiValidationOutput,'--debug','--runtime','false') 300000 'MAUI validation reject/correct fixture compile'
   if ($mauiValidationCompile.ExitCode -ne 0 -or $mauiValidationCompile.TimedOut -or $mauiValidationCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiValidationCompile.Output -notmatch [regex]::Escape((Join-Path $mauiValidationOutput 'Generated.exe'))) { throw "MAUI validation fixture compilation failed (tests/ast-compile-probe/maui-validation-interaction.xps).`n$($mauiValidationCompile.Output)" }
+  foreach ($fixture in @(@{Name='DateTime';Source='./tests/ast-compile-probe/maui-datetime-interaction.xps';Mode='datetime';Marker='AST_MAUI_DATETIMEFIELD_NATIVE_CHANGE_SUBMIT_OK'},@{Name='Time';Source='./tests/ast-compile-probe/maui-time-interaction.xps';Mode='time';Marker='AST_MAUI_TIMEFIELD_NATIVE_CHANGE_SUBMIT_OK'})) {
+    $pickerOutput = Join-Path $mauiFixtureOutput $fixture.Name
+    $pickerCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$fixture.Source,'--platform','maui-windows','-o',$pickerOutput,'--debug','--runtime','false') 300000 "MAUI $($fixture.Name) native picker fixture compile"
+    if ($pickerCompile.ExitCode -ne 0 -or $pickerCompile.TimedOut -or $pickerCompile.Output -notmatch 'AST compilation succeeded:' -or $pickerCompile.Output -notmatch [regex]::Escape((Join-Path $pickerOutput 'Generated.exe'))) { throw "MAUI $($fixture.Name) native picker fixture compilation failed ($($fixture.Source)).`n$($pickerCompile.Output)" }
+    if ($runMauiNativeUi) {
+      Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $pickerOutput 'Generated.exe'),$fixture.Mode) @($fixture.Marker) "MAUI native $($fixture.Name) picker change and submit"
+    }
+  }
   $mauiTabsOutput = Join-Path $mauiFixtureOutput 'Tabs'
   $mauiTabsCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-tabs-interaction.xps','--platform','maui-windows','-o',$mauiTabsOutput,'--debug','--runtime','false') 300000 'MAUI tab switch and values fixture compile'
   if ($mauiTabsCompile.ExitCode -ne 0 -or $mauiTabsCompile.TimedOut -or $mauiTabsCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiTabsCompile.Output -notmatch [regex]::Escape((Join-Path $mauiTabsOutput 'Generated.exe'))) { throw "MAUI tabs fixture compilation failed (tests/ast-compile-probe/maui-tabs-interaction.xps).`n$($mauiTabsCompile.Output)" }

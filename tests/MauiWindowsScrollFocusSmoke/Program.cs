@@ -550,9 +550,17 @@ static void ChangePicker(Process process, AutomationElement window, string id, s
         if (dateChild is null) throw new InvalidOperationException("MAUI DateTimeField did not expose its date picker button.");
         Click(dateChild);
         AutomationElement? calendar = null;
-        foreach (AutomationElement root in AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id)))
-            if (root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "DatePickerFlyoutPresenter")) is not null) { calendar = root; break; }
-        if (calendar is null) throw new InvalidOperationException("MAUI DateTimeField calendar flyout was not found.");
+        var calendarDeadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < calendarDeadline && calendar is null)
+        {
+            foreach (AutomationElement root in AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id)))
+                if (root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "CalendarView")) is not null) { calendar = root; break; }
+            if (calendar is null) Thread.Sleep(100);
+        }
+        if (calendar is null)
+        {
+            throw new InvalidOperationException("MAUI DateTimeField calendar flyout was not found.");
+        }
         var day = calendar.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), new PropertyCondition(AutomationElement.NameProperty, "Saturday, June 20, 2026")));
         day ??= calendar.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem), new PropertyCondition(AutomationElement.NameProperty, "20")));
         if (day is null) throw new InvalidOperationException("DateTimeField calendar day 20 was not found.");
