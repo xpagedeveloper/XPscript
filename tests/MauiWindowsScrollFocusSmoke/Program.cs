@@ -244,6 +244,18 @@ static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
     var captured = WaitForOutput(output, before.Length, "MAUI_CLICK=onclick|save");
     if (!captured.Contains("MAUI_CLICK=onclick|save", StringComparison.Ordinal))
         throw new InvalidOperationException("Ctrl+S did not dispatch the Save button callback.");
+    SendKey(s, 0x12);
+    var accessKeyDeadline = DateTime.UtcNow.AddSeconds(3);
+    do
+    {
+        lock (output) captured = output.ToString();
+        if (CountOccurrences(captured, "MAUI_CLICK=onclick|save") >= 2) break;
+        Thread.Sleep(50);
+    } while (DateTime.UtcNow < accessKeyDeadline);
+    if (CountOccurrences(captured, "MAUI_CLICK=onclick|save") < 2)
+        Console.WriteLine("AST_MAUI_NATIVE_ACCESS_KEY_UNSOLVED|Alt+S did not dispatch the Save button callback; native input path remains unverified.");
+    else
+        Console.WriteLine("AST_MAUI_NATIVE_ACCESS_KEY_OK");
     Console.WriteLine("AST_MAUI_NATIVE_TABINDEX_FORWARD_REVERSE_OK");
     Console.WriteLine("AST_MAUI_NATIVE_HOTKEY_OK");
 }
