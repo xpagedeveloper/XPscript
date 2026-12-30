@@ -5,6 +5,8 @@ Dim CurrentForm As UIForm
 Sub Main()
     Set CurrentForm = New UIForm("Regex submit regression")
     Dim code As New UIText("code")
+    Dim phone As New UITel("phone")
     code.RegexPattern = "^[A-Z]{3}-[0-9]{4}$"
     Call CurrentForm.Add(code)
+    Call CurrentForm.Add(phone)
 End Sub

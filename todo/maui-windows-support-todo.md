@@ -119,6 +119,7 @@ The explicit headless selector `./.github/scripts/run-fulltests.ps1 -Suite platf
 - Focused native scalar submission passed on the unlocked Windows desktop (AST_MAUI_NATIVE_SCALAR_MULTI_CONTROL_SUBMIT_OK): Checkbox, Switch, and RangeField accepted native input and returned True, True, and step-aligned 7.5.
 - Expanded native TextInputs coverage exposed an open TelField bug: UIAutomation edited phone successfully, but after submit the real form returned MAUI_TEL_VALUE= while the password, multiline TextArea, Email, and URL values round-tripped. Do not count the expanded fixture as passing; fix the shared field data persistence/commit path, then rerun the focused test.
 - Reran the native main-window close smoke on the unlocked Windows desktop. Closing the main form shut down modeless and modal child windows; the pending modal returned Cancel, the process exited, and no child windows remained (AST_MAUI_NATIVE_MAIN_CLOSE_SHUTS_CHILD_WINDOWS_OK).
+- Fixed a TelField submit bug found by expanding native TextInputs coverage. Before the fix, UIAutomation edited `phone` but submit returned an empty value while password, TextArea, Email, and URL round-tripped. The shared UIForm submitted-value path now explicitly commits TelField strings and includes TelField in text length validation. The expanded native check passes, and the real XPscript dispatcher regression verifies `UITel` survives both a rejected and accepted submit (`AST_UI_TELFIELD_SUBMIT_RUNTIME_OK`).
 
 ### Native verification queue (priority order)
 

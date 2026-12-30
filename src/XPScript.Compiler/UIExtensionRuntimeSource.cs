@@ -2678,7 +2678,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
             return;
         if (field.Required && submitted.Length == 0)
             throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' is required.");
-                if (field.Type is "TextField" or "TextArea" or "PasswordField" or "EmailField" or "UrlField")
+                if (field.Type is "TextField" or "TextArea" or "PasswordField" or "EmailField" or "UrlField" or "TelField")
         {
             if (field.MinLength.HasValue && submitted.Length < field.MinLength.Value)
                 throw new XPScriptRuntimeException(5, $"UIForm field '{field.Name}' must contain at least {field.MinLength.Value} characters.");
@@ -2784,6 +2784,10 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
                 if (submitted.Length == 0) { if (exists) _data.Set(field.Name, string.Empty); return; }
                 if (!Uri.TryCreate(submitted, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
                     throw new XPScriptRuntimeException(13, $"UIForm field '{field.Name}' must contain an absolute HTTP or HTTPS URL.");
+                _data.Set(field.Name, submitted);
+                return;
+            case "TelField":
+                if (!exists && submitted.Length == 0) return;
                 _data.Set(field.Name, submitted);
                 return;
             case "Select":

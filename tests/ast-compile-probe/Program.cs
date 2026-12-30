@@ -3229,7 +3229,7 @@ if (args.Contains("--ui-regex-submit-runtime-only"))
             ?? throw new InvalidOperationException("Regex submit probe UIForm was not created.");
         var dispatch = form.GetType().GetMethod("DispatchRegisteredEvent", BindingFlags.NonPublic | BindingFlags.Instance)
             ?? throw new InvalidOperationException("UIForm submit dispatcher was not installed.");
-        var rejected = dispatch.Invoke(form, ["submit:OK", "{\"code\":\"bad-1\"}"])?.ToString() ?? "{}";
+        var rejected = dispatch.Invoke(form, ["submit:OK", "{\"code\":\"bad-1\",\"phone\":\"+1 555 0100\"}"])?.ToString() ?? "{}";
         using (var response = System.Text.Json.JsonDocument.Parse(rejected))
         {
             if (!response.RootElement.TryGetProperty("accepted", out var accepted) || accepted.ValueKind != System.Text.Json.JsonValueKind.False)
@@ -3238,12 +3238,14 @@ if (args.Contains("--ui-regex-submit-runtime-only"))
             if (!fieldState.TryGetProperty("validationError", out var validationError) || !validationError.GetString()!.Contains("required format", StringComparison.Ordinal))
                 throw new InvalidOperationException("Rejected regex submit did not return field validation feedback.");
         }
-        var acceptedState = dispatch.Invoke(form, ["submit:OK", "{\"code\":\"ABC-1234\"}"])?.ToString() ?? "{}";
+        var acceptedState = dispatch.Invoke(form, ["submit:OK", "{\"code\":\"ABC-1234\",\"phone\":\"+1 555 0100\"}"])?.ToString() ?? "{}";
         using var validResponse = System.Text.Json.JsonDocument.Parse(acceptedState);
         if (!validResponse.RootElement.TryGetProperty("accepted", out var valid) || valid.ValueKind != System.Text.Json.JsonValueKind.True ||
-            form.GetType().GetMethod("GetFieldValueString")!.Invoke(form, ["code"])?.ToString() != "ABC-1234")
+            form.GetType().GetMethod("GetFieldValueString")!.Invoke(form, ["code"])?.ToString() != "ABC-1234" ||
+            form.GetType().GetMethod("GetFieldValueString")!.Invoke(form, ["phone"])?.ToString() != "+1 555 0100")
             throw new InvalidOperationException("UIForm did not accept and retain a submitted value that matched RegexPattern.");
         Console.WriteLine("AST_UI_REGEX_SUBMIT_RUNTIME_OK");
+        Console.WriteLine("AST_UI_TELFIELD_SUBMIT_RUNTIME_OK");
     }
     finally { try { Directory.Delete(output, true); } catch { } }
     return;

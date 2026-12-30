@@ -1469,7 +1469,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   Invoke-MauiRegression '--maui-listview-rightclick-runtime-only' 'AST_MAUI_LISTVIEW_ROW_RIGHTCLICK_RUNTIME_OK' 'MAUI ListView pointer selection, sorting, and filtering' @('AST_MAUI_LISTVIEW_SORT_FILTER_SELECTION_RUNTIME_OK')
   Invoke-MauiRegression '--maui-file-accept-runtime-only' 'AST_MAUI_FILE_ACCEPT_FILTER_RUNTIME_OK' 'MAUI FileField accept filters'
   Invoke-MauiRegression '--maui-choice-state-runtime-only' 'AST_MAUI_CHOICE_STATE_RUNTIME_OK' 'MAUI choice state submission' @('AST_MAUI_CHOICE_OPTIONS_REFRESH_RUNTIME_OK')
-  Invoke-MauiRegression '--ui-regex-submit-runtime-only' 'AST_UI_REGEX_SUBMIT_RUNTIME_OK' 'MAUI-backed UIForm regex reject and accept submit cycle'
+  Invoke-MauiRegression '--ui-regex-submit-runtime-only' 'AST_UI_REGEX_SUBMIT_RUNTIME_OK' 'MAUI-backed UIForm regex reject and accept submit cycle' @('AST_UI_TELFIELD_SUBMIT_RUNTIME_OK')
   Invoke-MauiRegression '--maui-validation-submit-runtime-only' 'AST_MAUI_VALIDATION_SUBMIT_RUNTIME_OK' 'MAUI validation submit behavior'
   $mauiFixtureOutput = Join-Path $fullTestOutputRoot 'maui-windows-uiform-text'
   $mauiFixtureCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/maui-windows-uiform-text.xps','--platform','maui-windows','-o',$mauiFixtureOutput,'--debug','--runtime','false') 300000 'MAUI Windows UIForm fixture compile'
