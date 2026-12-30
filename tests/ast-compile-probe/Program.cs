@@ -2274,6 +2274,11 @@ if (args.Contains("--maui-announcement-priority-runtime-only"))
     if (!results.All(value => value)) throw new InvalidOperationException("MAUI live-region announcement priority mapping failed: " + string.Join(",", results));
     if (!host.Contains("AutomationProperties.SetLiveSetting(nativeAnnouncement, liveSetting);", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI announcement label does not apply the mapped native live-region priority.");
+    if (!host.Contains("FrameworkElementAutomationPeer.CreatePeerForElement(nativeAnnouncement)?", StringComparison.Ordinal) ||
+        !host.Contains("RaiseAutomationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationEvents.LiveRegionChanged);", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI announcements do not raise a native UI Automation LiveRegionChanged event.");
+    if (!host.Contains("Task.Delay(1000).ContinueWith", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI announcement region is removed before assistive technology can observe it.");
     if (!host.Contains("Announce(request.InstanceId, announcement, definition.AccessibleLive);", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI field AccessibleLive changes do not use the priority-aware announcement path.");
     if (!host.Contains("Announce(request.InstanceId, validationSummary.Text, \"Assertive\");", StringComparison.Ordinal))

@@ -465,19 +465,22 @@ public static class XpsMauiFormHost
             var announcement = new Label { Text = message, Opacity = 0, InputTransparent = true };
             if (FormWindows.TryGetValue(instanceId, out var window) && window.Page is ContentPage page && page.Content is Layout layout)
             {
-                void ApplyLiveSetting()
+                void ApplyLiveSetting(bool raiseLiveRegionChanged = false)
                 {
-                    if (announcement.Handler?.PlatformView is Microsoft.UI.Xaml.DependencyObject nativeAnnouncement)
+                    if (announcement.Handler?.PlatformView is Microsoft.UI.Xaml.UIElement nativeAnnouncement)
                     {
                         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(nativeAnnouncement, message);
                         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(nativeAnnouncement, liveSetting);
+                        if (raiseLiveRegionChanged)
+                            Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(nativeAnnouncement)?
+                                .RaiseAutomationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationEvents.LiveRegionChanged);
                     }
                 }
                 announcement.HandlerChanged += (_, _) => ApplyLiveSetting();
                 ApplyLiveSetting();
                 layout.Add(announcement);
-                ApplyLiveSetting();
-                MainThread.BeginInvokeOnMainThread(() => layout.Remove(announcement));
+                ApplyLiveSetting(raiseLiveRegionChanged: true);
+                _ = Task.Delay(1000).ContinueWith(_ => MainThread.BeginInvokeOnMainThread(() => layout.Remove(announcement)));
             }
         });
     }
