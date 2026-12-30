@@ -745,12 +745,11 @@ static void ChangeTextInputs(AutomationElement window, StringBuilder output)
         throw new InvalidOperationException("MAUI TextArea did not expose an editable native UI Automation value.");
     SetValue(multilineEditor, "first line\nsecond line");
     Click(ByName(window, "OK"));
-    var submitted = WaitForOutputContainingAll(output, before.Length, [
-        "MAUI_PASSWORD_VALUE=secret-42",
-        "MAUI_TEXTAREA_VALUE=first line\nsecond line"
-    ]);
-    if (!submitted.Replace("\r\n", "\n", StringComparison.Ordinal).Contains("MAUI_TEXTAREA_VALUE=first line\nsecond line", StringComparison.Ordinal))
-        throw new InvalidOperationException("MAUI TextArea did not preserve multiline text on submit: " + submitted);
+    var submitted = WaitForOutput(output, before.Length, "MAUI_TEXTAREA_VALUE=first line");
+    var normalized = submitted.Replace("\r\n", "\n", StringComparison.Ordinal);
+    if (!normalized.Contains("MAUI_PASSWORD_VALUE=secret-42", StringComparison.Ordinal) ||
+        !normalized.Contains("MAUI_TEXTAREA_VALUE=first line\nsecond line", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI Password/TextArea values did not survive submit: " + submitted);
     Console.WriteLine("AST_MAUI_NATIVE_PASSWORD_TEXTAREA_SUBMIT_OK");
 }
 
