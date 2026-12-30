@@ -1508,6 +1508,12 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
     $fixtureCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile',$fixture.Source,'--platform','maui-windows','-o',$fixtureOutput,'--debug','--runtime','false') 300000 "MAUI $($fixture.Name) native interaction fixture compile"
     if ($fixtureCompile.ExitCode -ne 0 -or $fixtureCompile.TimedOut -or $fixtureCompile.Output -notmatch 'AST compilation succeeded:' -or $fixtureCompile.Output -notmatch [regex]::Escape((Join-Path $fixtureOutput 'Generated.exe'))) { throw "MAUI $($fixture.Name) native interaction fixture compilation failed ($($fixture.Source)).`n$($fixtureCompile.Output)" }
   }
+  $mauiWebViewOutput = Join-Path $mauiFixtureOutput 'WebView'
+  $mauiWebViewCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-webview-interaction.xps','--platform','maui-windows','-o',$mauiWebViewOutput,'--debug','--runtime','false') 300000 'MAUI WebView HTML/script/navigation fixture compile'
+  if ($mauiWebViewCompile.ExitCode -ne 0 -or $mauiWebViewCompile.TimedOut -or $mauiWebViewCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiWebViewCompile.Output -notmatch [regex]::Escape((Join-Path $mauiWebViewOutput 'Generated.exe'))) { throw "MAUI WebView interaction fixture compilation failed (tests/ast-compile-probe/maui-webview-interaction.xps).`n$($mauiWebViewCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiWebViewOutput 'Generated.exe'),'webview') @('AST_MAUI_NATIVE_WEBVIEW_HTML_SCRIPT_NAVIGATION_OK') 'MAUI native WebView HTML, script, and NavigateToString'
+  }
   $mauiValidationOutput = Join-Path $mauiFixtureOutput 'Validation'
   $mauiValidationCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-validation-interaction.xps','--platform','maui-windows','-o',$mauiValidationOutput,'--debug','--runtime','false') 300000 'MAUI validation reject/correct fixture compile'
   if ($mauiValidationCompile.ExitCode -ne 0 -or $mauiValidationCompile.TimedOut -or $mauiValidationCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiValidationCompile.Output -notmatch [regex]::Escape((Join-Path $mauiValidationOutput 'Generated.exe'))) { throw "MAUI validation fixture compilation failed (tests/ast-compile-probe/maui-validation-interaction.xps).`n$($mauiValidationCompile.Output)" }

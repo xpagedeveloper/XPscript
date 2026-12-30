@@ -6,7 +6,7 @@ using System.Text;
 using System.Windows.Automation;
 using System.Runtime.InteropServices;
 
-if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listbox|listbox-keyboard|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|scroll]");
+if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|hotkey|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|scroll]");
 var suppliedPath = Path.GetFullPath(args[0]);
 var executable = Directory.Exists(suppliedPath) ? Path.Combine(suppliedPath, "Generated.exe") : suppliedPath;
 var mode = args.Length == 2 ? args[1].ToLowerInvariant() : "scroll";
@@ -17,6 +17,7 @@ executable = mode switch
 {
     "hotkey" when executableDirectoryName != "KeyboardShortcuts" => Path.Combine(fixtureDirectory, "KeyboardShortcuts", "Generated.exe"),
     "button" or "button-result" when executableDirectoryName != "Button" => Path.Combine(fixtureDirectory, "Button", "Generated.exe"),
+        "webview" when executableDirectoryName != "WebView" => Path.Combine(fixtureDirectory, "WebView", "Generated.exe"),
     "text-inputs" when executableDirectoryName != "TextInputs" => Path.Combine(fixtureDirectory, "TextInputs", "Generated.exe"),
     "listbox" or "listbox-keyboard" when !File.Exists(executable) => Path.Combine(fixtureDirectory, "ListBox", "Generated.exe"),
     "scalar-submit" when executableDirectoryName != "ScalarSubmit" => Path.Combine(fixtureDirectory, "ScalarSubmit", "Generated.exe"),
@@ -43,7 +44,7 @@ try
         "checkbox" => "active", "switch" => "notifications", "slider" => "rating", "text" => "name",
         "text-inputs" => "password",
         "initial-focus" => "email",
-        "button" => "save", "button-result" => "finish", "hotkey" => "save", "listbox" => "region", "listbox-keyboard" => "region__option_1", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
+        "button" => "save", "button-result" => "finish", "hotkey" => "save", "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
     "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "color" => "color-choose-color", "image" => "logo", _ => null
     };
     var window = WaitForFormWindow(process, requiredControl, output);
@@ -64,6 +65,7 @@ try
         case "button-result": ClickCustomButtonResult(window, output); break;
         case "hotkey": TriggerSaveHotKey(window, output); break;
         case "listbox-keyboard": ChangeListBox(process, window, output); break;
+        case "webview": VerifyWebView(window, output); break;
         case "validation": VerifyValidation(window, output); break;
         case "carousel": VerifyCarousel(window, output); break;
         case "image": VerifyImage(window); break;
@@ -236,6 +238,18 @@ static void VerifyInitialFocus(AutomationElement window)
     if (!email.Current.HasKeyboardFocus || code.Current.HasKeyboardFocus)
         throw new InvalidOperationException($"MAUI UIForm.InitialFocus did not focus email on first activation. emailFocused={email.Current.HasKeyboardFocus}; codeFocused={code.Current.HasKeyboardFocus}; foreground=0x{GetForegroundWindow():X}.");
     Console.WriteLine("AST_MAUI_NATIVE_INITIAL_FOCUS_OK|email");
+}
+
+static void VerifyWebView(AutomationElement window, StringBuilder output)
+{
+    string before;
+    lock (output) before = output.ToString();
+    Click(ById(window, "inspect"));
+    var observed = WaitForOutputContainingAll(output, before.Length,
+        ["MAUI_WEBVIEW_ADAPTER=WebView2 (MAUI Windows)", "MAUI_WEBVIEW_INITIAL_TITLE=First document", "MAUI_WEBVIEW_READY", "MAUI_WEBVIEW_NAVIGATED_TITLE=Second document"]);
+    if (!observed.Contains("MAUI_WEBVIEW_ADAPTER=WebView2 (MAUI Windows)", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI WebView did not report the expected WebView2 adapter: " + observed);
+    Console.WriteLine("AST_MAUI_NATIVE_WEBVIEW_HTML_SCRIPT_NAVIGATION_OK");
 }
 
 static void VerifyValidation(AutomationElement window, StringBuilder output)
