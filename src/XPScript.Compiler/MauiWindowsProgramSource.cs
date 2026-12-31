@@ -3062,13 +3062,10 @@ public static class XpsMauiFormHost
                         {
                             if (ReferenceEquals(attachedNativeRow, nativeRow)) return;
                             attachedNativeRow = nativeRow;
-                            nativeRow.AddHandler(Microsoft.UI.Xaml.UIElement.PointerReleasedEvent,
-                                new Microsoft.UI.Xaml.Input.PointerEventHandler((_, args) =>
+                            nativeRow.AddHandler(Microsoft.UI.Xaml.UIElement.RightTappedEvent,
+                                new Microsoft.UI.Xaml.Input.RightTappedEventHandler((_, args) =>
                                 {
-                                    var point = args.GetCurrentPoint(nativeRow);
-                                    if (args.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse &&
-                                        Equals(point.Properties.PointerUpdateKind, Windows.UI.Input.PointerUpdateKind.RightButtonReleased) &&
-                                        row.BindingContext is MauiListRow item)
+                                    if (row.BindingContext is MauiListRow item)
                                         DispatchPointer(Array.IndexOf(_rows, item), "rightclick", selectClickedRow: true);
                                 }), true);
                         }

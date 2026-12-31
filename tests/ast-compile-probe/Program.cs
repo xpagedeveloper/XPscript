@@ -2688,8 +2688,9 @@ if (args.Contains("--maui-listview-rightclick-runtime-only"))
     foreach (var contract in new[]
     {
         "if (_field.HasRightClickHandler)",
-        "PointerReleasedEvent,",
-        "PointerUpdateKind.RightButtonReleased)",
+        "RightTappedEvent,",
+        "RightTappedEventHandler((_, args) =>",
+        "DispatchPointer(Array.IndexOf(_rows, item), \"rightclick\", selectClickedRow: true);",
         "row.BindingContext is MauiListRow item)",
         "DispatchPointer(Array.IndexOf(_rows, item), \"rightclick\", selectClickedRow: true);",
         "DispatchPointer(Array.IndexOf(_rows, item), \"click\", selectClickedRow: true);",
