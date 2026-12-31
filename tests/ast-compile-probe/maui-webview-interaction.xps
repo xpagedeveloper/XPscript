@@ -1,18 +1,17 @@
-Public CurrentForm As Variant
-Public preview As UIWebView
-Public inspect As UIButton
 Public inspectCount As Integer
+Public preview As UIWebView
 
 Sub Main()
     Dim form As New UIForm("MAUI WebView check")
+    Dim inspect As New UIButton("inspect")
     Set preview = New UIWebView("preview")
-    Set inspect = New UIButton("inspect")
+    preview.TabIndex = 10
+    inspect.TabIndex = 20
     preview.Html = "<!doctype html><html><head><title>First document</title></head><body><h1>First</h1></body></html>"
     Call form.Add(preview)
     inspect.Label = "Inspect WebView"
     inspect.OnClick = CheckWebView
     Call form.Add(inspect)
-    Set CurrentForm = form
     Dim result As String
     result = form.ShowDialog()
 End Sub

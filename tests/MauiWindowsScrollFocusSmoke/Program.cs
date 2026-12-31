@@ -19,7 +19,7 @@ executable = mode switch
     "reactive-enabled" when executableDirectoryName != "ReactiveEnabled" => Path.Combine(fixtureDirectory, "ReactiveEnabled", "Generated.exe"),
     "button" or "button-result" when executableDirectoryName != "Button" => Path.Combine(fixtureDirectory, "Button", "Generated.exe"),
     "cancel" when executableDirectoryName != "ListBox" => Path.Combine(fixtureDirectory, "ListBox", "Generated.exe"),
-        "webview" when executableDirectoryName != "WebView" => Path.Combine(fixtureDirectory, "WebView", "Generated.exe"),
+        "webview" when executableDirectoryName != "WebView" && !File.Exists(executable) => Path.Combine(fixtureDirectory, "WebView", "Generated.exe"),
     "text-inputs" when executableDirectoryName != "TextInputs" => Path.Combine(fixtureDirectory, "TextInputs", "Generated.exe"),
     "listbox" or "listbox-keyboard" when !File.Exists(executable) => Path.Combine(fixtureDirectory, "ListBox", "Generated.exe"),
     "scalar-submit" when executableDirectoryName != "ScalarSubmit" => Path.Combine(fixtureDirectory, "ScalarSubmit", "Generated.exe"),
