@@ -1086,8 +1086,12 @@ public static class XpsMauiFormHost
                     if (editor is MonthFieldView monthField) monthField.SetReadOnly(readOnly.GetBoolean());
                     if (editor is WeekFieldView weekField) weekField.SetReadOnly(readOnly.GetBoolean());
                 }
-                if (field.TryGetProperty("value", out var value)) ApplyFieldValue(editor, definition, value);
-                if (field.TryGetProperty("values", out var selectedValuesElement) && selectedValuesElement.ValueKind == JsonValueKind.Array) ApplySelectedValues(editor, selectedValuesElement);
+                if (editor is ListChoiceView multiList && (definition.MultiSelect || definition.Type is "MultiListBox" or "MultiSelect") &&
+                    (field.TryGetProperty("values", out var multiValues) || field.TryGetProperty("value", out multiValues)) &&
+                    multiValues.ValueKind == JsonValueKind.Array)
+                    ApplySelectedValues(multiList, multiValues);
+                else if (field.TryGetProperty("value", out var value)) ApplyFieldValue(editor, definition, value);
+                if (field.TryGetProperty("values", out var selectedValuesElement) && selectedValuesElement.ValueKind == JsonValueKind.Array && editor is not ListChoiceView) ApplySelectedValues(editor, selectedValuesElement);
                 if (field.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array) ApplyOptions(editor, definition, options);
                 if (editor is MauiCarouselView carousel && field.TryGetProperty("carouselIndex", out var carouselIndex) && carouselIndex.TryGetInt32(out var carouselValue)) carousel.SetIndex(carouselValue);
                 if (editor is ProgressBar progress && field.TryGetProperty("progressValue", out var progressValue) && progressValue.TryGetDouble(out var progressNumber)) progress.Progress = NormalizeProgress(progressNumber);
@@ -1451,7 +1455,9 @@ public static class XpsMauiFormHost
     private static string SerializeEditorEventValue(View? editor, FormField field)
     {
         var value = ReadEditorValue(editor, field);
-        return value is Array ? JsonSerializer.Serialize(value) : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
+        return value is IEnumerable enumerable && value is not string
+            ? JsonSerializer.Serialize(enumerable.Cast<object?>().ToArray())
+            : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
     }
 
     private static void ApplySelectedValues(View editor, JsonElement values)

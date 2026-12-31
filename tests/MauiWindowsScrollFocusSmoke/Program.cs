@@ -1055,10 +1055,11 @@ static void ChangeListBox(Process process, AutomationElement window, StringBuild
         !selectionEvents.Contains("MAUI_MULTILISTBOX_CHANGE_SECOND=West", StringComparison.Ordinal))
         throw new InvalidOperationException("Second native MultiListBox toggle did not preserve the first selected value: " + eventOutput);
     Click(ByName(window, "OK"));
-    var submitted = WaitForOutput(output, eventOutput.Length, "MAUI_MULTILISTBOX_HAS_WEST=True");
+    var submitted = WaitForOutput(output, eventOutput.Length, "MAUI_MULTILISTBOX_JSON=[\"North\",\"West\"]");
     if (!submitted.Contains("MAUI_LISTBOX_VALUE=South", StringComparison.Ordinal) ||
-        !submitted.Contains("MAUI_MULTILISTBOX_HAS_NORTH=True", StringComparison.Ordinal) ||
-        !submitted.Contains("MAUI_MULTILISTBOX_HAS_WEST=True", StringComparison.Ordinal))
+        !submitted.Contains("MAUI_MULTILISTBOX_VALUE=2", StringComparison.Ordinal) ||
+        !submitted.Contains("MAUI_MULTILISTBOX_FIRST=North", StringComparison.Ordinal) ||
+        !submitted.Contains("MAUI_MULTILISTBOX_SECOND=West", StringComparison.Ordinal))
         throw new InvalidOperationException("ListBox/MultiListBox selection was not preserved on submit: " + submitted);
     Console.WriteLine("AST_MAUI_LISTBOX_NATIVE_KEYBOARD_SINGLE_MULTI_SUBMIT_OK");
 }
