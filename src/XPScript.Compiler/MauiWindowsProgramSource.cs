@@ -3373,7 +3373,6 @@ public static class XpsMauiFormHost
                 AutomationProperties.SetIsInAccessibleTree(check, true);
                 AutomationProperties.SetName(check, option.Text);
                 SemanticProperties.SetDescription(check, option.Text);
-                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
                 _checks.Add(check);
                 var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center, AutomationId = check.AutomationId + "__label" };
                 AutomationProperties.SetName(optionLabel, option.Text);
@@ -3395,6 +3394,7 @@ public static class XpsMauiFormHost
                     try { for (var index = 0; index < _checks.Count; index++) if (!ReferenceEquals(_checks[index], check)) _checks[index].IsChecked = false; }
                     finally { _updatingSelection = wasUpdatingSelection; }
                 };
+                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
             }
             }
             finally { _updatingSelection = wasUpdatingSelection; }
@@ -3423,7 +3423,6 @@ public static class XpsMauiFormHost
                 AutomationProperties.SetIsInAccessibleTree(check, true);
                 AutomationProperties.SetName(check, option.Text);
                 SemanticProperties.SetDescription(check, option.Text);
-                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
                 _checks.Add(check);
                 var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center, AutomationId = check.AutomationId + "__label" };
                 AutomationProperties.SetName(optionLabel, option.Text);
@@ -3445,6 +3444,7 @@ public static class XpsMauiFormHost
                     try { for (var index = 0; index < _checks.Count; index++) if (!ReferenceEquals(_checks[index], check)) _checks[index].IsChecked = false; }
                     finally { _updatingSelection = wasUpdatingSelection; }
                 };
+                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
             }
         }
         public void SetSelectedValue(string value) => SetValues(value.Length == 0 ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>([value], StringComparer.Ordinal));

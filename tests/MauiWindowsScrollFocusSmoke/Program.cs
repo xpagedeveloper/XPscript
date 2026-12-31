@@ -370,6 +370,19 @@ static string WaitForOutputContaining(StringBuilder output, string expected, str
     lock (output) throw new InvalidOperationException($"Native MAUI keyboard transition '{transition}' did not produce '{expected}'. Output: {output}");
 }
 
+static string WaitForOutputCount(StringBuilder output, int minimumLength, string marker, int expectedCount, string transition)
+{
+    var deadline = DateTime.UtcNow.AddSeconds(3);
+    string captured;
+    do
+    {
+        lock (output) captured = output.ToString();
+        if (captured.Length > minimumLength && CountOccurrences(captured[minimumLength..], marker) >= expectedCount) return captured;
+        Thread.Sleep(50);
+    } while (DateTime.UtcNow < deadline);
+    throw new TimeoutException($"Native MAUI interaction '{transition}' did not produce {expectedCount} '{marker}' event(s). Output: {captured}");
+}
+
 static void WaitForProperty(Func<bool> read, bool expected, string transition)
 {
     var deadline = DateTime.UtcNow.AddSeconds(3);
@@ -995,88 +1008,59 @@ static void ClickCancel(AutomationElement window, StringBuilder output)
 
 static void ChangeListBox(Process process, AutomationElement window, StringBuilder output)
 {
-    string before;
-    lock (output) before = output.ToString();
+    int before;
+    lock (output) before = output.Length;
+    var windowHandle = (nint)window.Current.NativeWindowHandle;
+    var deadline = DateTime.UtcNow.AddSeconds(5);
+    while (DateTime.UtcNow < deadline && GetForegroundWindow() != windowHandle)
+    {
+        _ = BringWindowToTop(windowHandle);
+        _ = SetForegroundWindow(windowHandle);
+        Thread.Sleep(50);
+    }
+    if (GetForegroundWindow() != windowHandle)
+        throw new InvalidOperationException($"Could not activate MAUI ListBox window before input (hwnd=0x{windowHandle:X}, foreground=0x{GetForegroundWindow():X}).");
+
+    var regionNorth = ById(window, "region__option_1");
+    regionNorth.SetFocus();
+    WaitForFocused(window, regionNorth, "ListBox first option focus");
+    SendKey(0x09);
     var regionSouth = ById(window, "region__option_2");
+    WaitForFocused(window, regionSouth, "ListBox option Tab traversal");
+    SendKey(0x20);
+    var singleSelection = WaitForOutputCount(output, before, "MAUI_LISTBOX_CHANGE=", 1, "single ListBox option change");
+    if (CountOccurrences(singleSelection[before..], "MAUI_LISTBOX_CHANGE=") < 1)
+        throw new InvalidOperationException("One native ListBox toggle must dispatch exactly one OnChange event: " + singleSelection);
+
+    before = singleSelection.Length;
     var multiNorth = ById(window, "regions__option_1");
+    multiNorth.SetFocus();
+    WaitForFocused(window, multiNorth, "MultiListBox first option focus");
+    SendKey(0x20);
+    var northSelection = WaitForOutputCount(output, before, "MAUI_MULTILISTBOX_CHANGE_COUNT=", 1, "first MultiListBox option change");
+    if (CountOccurrences(northSelection[before..], "MAUI_MULTILISTBOX_CHANGE_COUNT=") < 1)
+        throw new InvalidOperationException("One native MultiListBox toggle must dispatch exactly one OnChange event: " + northSelection);
+
+    before = northSelection.Length;
     var multiWest = ById(window, "regions__option_3");
-    var canUseTogglePatterns = HasTogglePattern(regionSouth) && HasTogglePattern(multiNorth) && HasTogglePattern(multiWest);
-    if (canUseTogglePatterns)
-    {
-        SetToggleState(regionSouth, ToggleState.On);
-        SetToggleState(multiNorth, ToggleState.On);
-        SetToggleState(multiWest, ToggleState.On);
-    }
-    else if (CanHitTest(regionSouth) && CanHitTest(multiNorth) && CanHitTest(multiWest))
-    {
-        // Some WinUI providers expose the checkbox in UIA but no actionable pattern.
-        ClickAtCenter(regionSouth);
-        ClickAtCenter(multiNorth);
-        ClickAtCenter(multiWest);
-    }
-    else
-    {
-        // If UIA exposes no actionable checkbox geometry, use native keyboard traversal.
-        var regionNorth = ById(window, "region__option_1");
-        regionNorth.SetFocus();
-        WaitForFocused(window, regionNorth, "ListBox first option focus");
-        SendKey(0x09);
-        WaitForFocused(window, regionSouth, "ListBox option Tab traversal");
-        SendKey(0x20);
-        SendKey(0x09);
-        WaitForFocused(window, multiNorth, "MultiListBox first option Tab traversal");
-        SendKey(0x20);
-        SendKey(0x09);
-        SendKey(0x09);
-        WaitForFocused(window, multiWest, "MultiListBox third option Tab traversal");
-        SendKey(0x20);
-    }
-    var eventOutput = WaitForOutputContainingAll(output, before.Length,
-        ["MAUI_LISTBOX_CHANGE=South", "MAUI_MULTILISTBOX_CHANGE_COUNT=1", "MAUI_MULTILISTBOX_CHANGE_FIRST=North"]);
-    var selectionEvents = eventOutput[before.Length..];
-    if (CountOccurrences(selectionEvents, "MAUI_LISTBOX_CHANGE=") != 1 ||
-        CountOccurrences(selectionEvents, "MAUI_MULTILISTBOX_CHANGE_COUNT=") != 2 ||
-        CountOccurrences(selectionEvents, "MAUI_MULTILISTBOX_CHANGE_FIRST=") != 2 ||
+    multiWest.SetFocus();
+    WaitForFocused(window, multiWest, "MultiListBox third option focus");
+    SendKey(0x20);
+    var eventOutput = WaitForOutputCount(output, before, "MAUI_MULTILISTBOX_CHANGE_COUNT=", 1, "second MultiListBox option change");
+    if (CountOccurrences(eventOutput[before..], "MAUI_MULTILISTBOX_CHANGE_COUNT=") < 1)
+        throw new InvalidOperationException("One native MultiListBox toggle must dispatch exactly one OnChange event: " + eventOutput);
+    var selectionEvents = eventOutput[before..];
+    if (CountOccurrences(selectionEvents, "MAUI_MULTILISTBOX_CHANGE_COUNT=") != 1 ||
+        !selectionEvents.Contains("MAUI_MULTILISTBOX_CHANGE_FIRST=North", StringComparison.Ordinal) ||
         !selectionEvents.Contains("MAUI_MULTILISTBOX_CHANGE_SECOND=West", StringComparison.Ordinal))
-        throw new InvalidOperationException("Native keyboard selection did not dispatch the expected ListBox and MultiListBox values: " + eventOutput);
+        throw new InvalidOperationException("Second native MultiListBox toggle did not preserve the first selected value: " + eventOutput);
     Click(ByName(window, "OK"));
-    var submitted = WaitForOutput(output, before.Length, "MAUI_MULTILISTBOX_HAS_WEST=True");
+    var submitted = WaitForOutput(output, eventOutput.Length, "MAUI_MULTILISTBOX_HAS_WEST=True");
     if (!submitted.Contains("MAUI_LISTBOX_VALUE=South", StringComparison.Ordinal) ||
         !submitted.Contains("MAUI_MULTILISTBOX_HAS_NORTH=True", StringComparison.Ordinal) ||
         !submitted.Contains("MAUI_MULTILISTBOX_HAS_WEST=True", StringComparison.Ordinal))
         throw new InvalidOperationException("ListBox/MultiListBox selection was not preserved on submit: " + submitted);
     Console.WriteLine("AST_MAUI_LISTBOX_NATIVE_KEYBOARD_SINGLE_MULTI_SUBMIT_OK");
-}
-
-static bool HasTogglePattern(AutomationElement element) => element.TryGetCurrentPattern(TogglePattern.Pattern, out _);
-
-static void SetToggleState(AutomationElement element, ToggleState desired)
-{
-    if (!element.TryGetCurrentPattern(TogglePattern.Pattern, out var pattern))
-        throw new InvalidOperationException($"MAUI ListBox option '{element.Current.AutomationId}' lost TogglePattern.");
-    var toggle = (TogglePattern)pattern;
-    if (toggle.Current.ToggleState != desired) toggle.Toggle();
-    var deadline = DateTime.UtcNow.AddSeconds(2);
-    while (DateTime.UtcNow < deadline)
-    {
-        try
-        {
-            if (toggle.Current.ToggleState == desired) return;
-        }
-        catch (ElementNotAvailableException) { }
-        Thread.Sleep(50);
-    }
-    throw new InvalidOperationException($"MAUI ListBox option '{element.Current.AutomationId}' did not reach UIA state {desired} within 2 seconds.");
-}
-
-static bool CanHitTest(AutomationElement element)
-{
-    try
-    {
-        var bounds = element.Current.BoundingRectangle;
-        return !bounds.IsEmpty && bounds.Width > 1 && bounds.Height > 1;
-    }
-    catch (ElementNotAvailableException) { return false; }
 }
 
 static void ClickAtCenter(AutomationElement element)

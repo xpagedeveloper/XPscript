@@ -1451,7 +1451,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   Invoke-MauiRegression '--maui-numeric-clamp-runtime-only' 'AST_MAUI_NUMERIC_CLAMP_RUNTIME_OK' 'MAUI numeric field bounds'
   Invoke-MauiRegression '--maui-single-choice-runtime-only' 'AST_MAUI_SINGLE_CHOICE_VALUE_CHANGE_RUNTIME_OK' 'MAUI Select value/change behavior'
   Invoke-MauiRegression '--maui-radio-group-runtime-only' 'AST_MAUI_RADIO_GROUP_SINGLE_CHANGE_RUNTIME_OK' 'MAUI RadioGroup and CheckBoxGroup selection behavior'
-  Invoke-MauiRegression '--maui-list-choice-runtime-only' 'AST_MAUI_LIST_CHOICE_SINGLE_MULTI_RUNTIME_OK' 'MAUI ListBox and MultiListBox selection behavior'
+  Invoke-MauiRegression '--maui-list-choice-runtime-only' 'AST_MAUI_LIST_CHOICE_SINGLE_MULTI_RUNTIME_OK' 'MAUI ListBox and MultiListBox selection behavior' @('MAUI callback observes current selected values')
   Invoke-MauiRegression '--maui-slider-bounds-runtime-only' 'AST_MAUI_SLIDER_BOUNDS_RUNTIME_OK' 'MAUI Slider and RangeField bounds/step behavior'
   Invoke-MauiRegression '--maui-slider-step-runtime-only' 'AST_MAUI_SLIDER_STEP_RUNTIME_OK' 'MAUI Slider and RangeField step snapping'
   Invoke-MauiRegression '--maui-date-clamp-runtime-only' 'AST_MAUI_DATE_CLAMP_RUNTIME_OK' 'MAUI DateField bounds'
