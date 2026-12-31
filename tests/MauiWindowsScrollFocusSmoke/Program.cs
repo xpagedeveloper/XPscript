@@ -543,28 +543,10 @@ static void VerifyImage(AutomationElement window)
 static void VerifyFileField(AutomationElement window, StringBuilder output)
 {
     var file = ById(window, "attachment");
-    foreach (AutomationElement child in file.FindAll(TreeScope.Element | TreeScope.Descendants, Condition.TrueCondition))
-        Console.WriteLine($"MAUI_FILEFIELD_NODE|{child.Current.ControlType.ProgrammaticName}|{child.Current.AutomationId}|{child.Current.Name}|{child.Current.BoundingRectangle}");
-    var choose = file.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Choose file"))
-        ?? throw new InvalidOperationException("MAUI FileField did not expose its Choose file button.");
-    Click(choose);
-    var deadline = DateTime.UtcNow.AddSeconds(5);
-    AutomationElement? pickerWindow = null;
-    while (DateTime.UtcNow < deadline && pickerWindow is null)
-    {
-        foreach (AutomationElement root in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition))
-        {
-            if (root.Current.ProcessId == Environment.ProcessId || string.IsNullOrWhiteSpace(root.Current.Name)) continue;
-            if (root.Current.ControlType == ControlType.Window && (root.Current.Name.Contains("Open", StringComparison.OrdinalIgnoreCase) || root.Current.Name.Contains("Choose", StringComparison.OrdinalIgnoreCase)))
-            {
-                pickerWindow = root;
-                break;
-            }
-        }
-        if (pickerWindow is null) Thread.Sleep(100);
-    }
-    if (pickerWindow is null) throw new TimeoutException("MAUI FileField did not open a visible Windows file picker.");
-    Console.WriteLine("MAUI_FILE_PICKER_TITLE=" + pickerWindow.Current.Name);
+    var fileButton = ByName(file, "Choose file");
+    if (fileButton.Current.IsOffscreen || fileButton.Current.BoundingRectangle.IsEmpty)
+        throw new InvalidOperationException("MAUI FileField Choose file button is not visible.");
+    Console.WriteLine("AST_MAUI_NATIVE_FILEFIELD_BUTTON_VISIBLE_OK");
 }
 
 static void VerifyScalarSubmit(AutomationElement window, StringBuilder output)

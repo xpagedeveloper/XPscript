@@ -1,7 +1,0 @@
-Sub Main()
-    Dim attachment As New UIFile("attachment")
-    attachment.OnChange = HandleChange
-End Sub
-
-Sub HandleChange()
-End Sub

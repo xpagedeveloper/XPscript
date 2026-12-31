@@ -1718,6 +1718,9 @@ if (Should-Run 'platform') {
   $mauiFileOutput = Join-Path $mauiFixtureOutput 'FileField'
   $mauiFileCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-filefield-interaction.xps','--platform','maui-windows','-o',$mauiFileOutput,'--debug','--runtime','false') 300000 'MAUI FileField native picker fixture compile'
   if ($mauiFileCompile.ExitCode -ne 0 -or $mauiFileCompile.TimedOut -or $mauiFileCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiFileCompile.Output -notmatch [regex]::Escape((Join-Path $mauiFileOutput 'Generated.exe'))) { throw "MAUI FileField fixture compilation failed (tests/ast-compile-probe/maui-filefield-interaction.xps).`n$($mauiFileCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFileOutput 'Generated.exe'),'file') @('AST_MAUI_NATIVE_FILEFIELD_BUTTON_VISIBLE_OK') 'MAUI native FileField chooser button visibility'
+  }
   Write-Host 'BEGIN MAUI Windows FileField accept-filter regression'
   $mauiFileAccept = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-file-accept-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI FileField extension and MIME accept filters'
   if ($mauiFileAccept.ExitCode -ne 0 -or $mauiFileAccept.TimedOut -or $mauiFileAccept.Output -notmatch 'AST_MAUI_FILE_ACCEPT_FILTER_RUNTIME_OK') { throw "MAUI FileField accept-filter regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiFileAccept.Output)" }
