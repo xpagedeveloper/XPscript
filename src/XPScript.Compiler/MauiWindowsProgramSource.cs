@@ -1177,7 +1177,7 @@ public static class XpsMauiFormHost
             case Switch toggle: toggle.IsToggled = FieldBoolean(value); break;
             case SingleChoicePicker choice: choice.SetSelectedValue(text); break;
             case SearchChoiceView searchChoice: searchChoice.SetSelectedValue(text); break;
-            case ListChoiceView listChoice when field.MultiSelect: listChoice.SetValues(text.Split('\u001f', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal)); break;
+            case ListChoiceView listChoice when field.MultiSelect || field.Type is "MultiListBox" or "MultiSelect": listChoice.SetValues(text.Split('\u001f', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal)); break;
             case ListChoiceView listChoice: listChoice.SetSelectedValue(text); break;
             case ChoiceGroupView choiceGroup when field.MultiSelect || field.Type == "CheckBoxGroup": choiceGroup.SetValues(text.Split('\u001f', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal)); break;
             case ChoiceGroupView choiceGroup: choiceGroup.SetSelectedValue(text); break;
@@ -1845,7 +1845,7 @@ public static class XpsMauiFormHost
         SearchChoiceView searchChoice => searchChoice.SelectedValue,
         ChoiceGroupView choiceGroup when field.MultiSelect || field.Type == "CheckBoxGroup" => choiceGroup.SelectedValues,
         ChoiceGroupView choiceGroup => choiceGroup.SelectedValue,
-        ListChoiceView listChoice when field.MultiSelect => listChoice.SelectedValues,
+        ListChoiceView listChoice when field.MultiSelect || field.Type is "MultiListBox" or "MultiSelect" => listChoice.SelectedValues,
         ListChoiceView listChoice => listChoice.SelectedValue,
         MauiCarouselView carousel => carousel.SelectedIndex,
         ListViewControl listView => listView.SelectedRows.Select(row => (object?)row.ToJson()).ToArray(),

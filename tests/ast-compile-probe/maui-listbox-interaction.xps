@@ -25,8 +25,9 @@ Sub Main()
     Print "MAUI_MULTILISTBOX_VALUE=" & CStr(form.GetFieldValues("regions").Count)
     Dim selectedRegions As XPJsonArray
     Set selectedRegions = form.GetFieldValues("regions")
-    Print "MAUI_MULTILISTBOX_HAS_NORTH=" & CStr(selectedRegions.Get(0) = "North")
-    Print "MAUI_MULTILISTBOX_HAS_WEST=" & CStr(selectedRegions.Get(1) = "West")
+    Print "MAUI_MULTILISTBOX_JSON=" & selectedRegions.Stringify()
+    If selectedRegions.Count > 0 Then Print "MAUI_MULTILISTBOX_FIRST=" & selectedRegions.Get(0)
+    If selectedRegions.Count > 1 Then Print "MAUI_MULTILISTBOX_SECOND=" & selectedRegions.Get(1)
 End Sub
 
 Sub SubmitClicked(evt As UIEventObject)
