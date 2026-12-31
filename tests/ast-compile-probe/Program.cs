@@ -4787,7 +4787,6 @@ if (args.Contains("--ui-event-setter-retired-only"))
         ("ui-list-view-options-negative.xps", "AST_UI_LISTVIEW_OPTIONS_REJECTED", "UIListView.Options"),
         ("ui-list-view-add-option-negative.xps", "AST_UI_LISTVIEW_ADD_OPTION_REJECTED", "UIListView.AddOption"),
         ("ui-image-media-event-negative.xps", "AST_UI_IMAGE_MEDIA_EVENT_REJECTED", "UIImage.OnPlay"),
-        ("ui-file-change-event-negative.xps", "AST_UI_FILE_CHANGE_EVENT_REJECTED", "UIFile.OnChange"),
         ("ui-image-change-event-negative.xps", "AST_UI_IMAGE_CHANGE_EVENT_REJECTED", "UIImage.OnChange"),
         ("ui-separator-event-negative.xps", "AST_UI_SEPARATOR_EVENT_REJECTED", "UISeparator.OnClick"),
         ("ui-image-readonly-negative.xps", "AST_UI_IMAGE_READONLY_REJECTED", "UIImage.ReadOnly")
@@ -7378,18 +7377,12 @@ try
         throw new InvalidOperationException($"UIListView ClearSelection, single-select reduction, or data replacement left {syncRowCount} stale rows in UIForm.Data.");
     Console.WriteLine("AST_UI_LISTVIEW_SELECTION_DATA_SYNC_OK");
     Console.WriteLine("AST_UI_LIST_VIEW_EVENT_DISPATCH_OK");
-    var fileChangeFixture = Path.Combine(listEventFixtureRoot!.FullName, "ui-file-change-event-negative.xps");
-    try
-    {
-        await XPScript.Compiler.AstCompiler.GenerateSourceAsync(fileChangeFixture,
-            Path.Combine(Path.GetTempPath(), "xps-ui-file-change-negative-" + Guid.NewGuid().ToString("N")),
-            RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
-        throw new InvalidOperationException("UIFile.OnChange was accepted despite having no shared picker-change contract.");
-    }
-    catch (CompilerException exception) when (exception.DiagnosticCode == CompilerDiagnosticCodes.UnknownMember)
-    {
-        Console.WriteLine("AST_UI_FILE_CHANGE_EVENT_REJECTED");
-    }
+    var fileChangeFixture = Path.Combine(listEventFixtureRoot!.FullName, "ui-file-change-event.xps");
+    var fileChangeOutput = Path.Combine(Path.GetTempPath(), "xps-ui-file-change-event-" + Guid.NewGuid().ToString("N"));
+    var fileChangeGenerated = await XPScript.Compiler.AstCompiler.GenerateSourceAsync(fileChangeFixture,
+        fileChangeOutput, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
+    await RunRoslynCompiler.CompileAsync(fileChangeGenerated, fileChangeOutput, true);
+    Console.WriteLine("AST_UI_FILE_CHANGE_EVENT_COMPILES_OK");
 }
 finally
 {

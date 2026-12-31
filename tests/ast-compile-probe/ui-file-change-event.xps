@@ -1,0 +1,20 @@
+Sub Main()
+    Dim form As New UIForm("File change event")
+    Dim attachment As New UIFile("attachment")
+    Call form.Add(attachment)
+    attachment.OnChange = HandleChange
+    Call attachment.SetFiles(Array(NewFile("note.txt", "text/plain", "YWJj")))
+    Print "UIFILE_EVENT_CURRENT_VALUE=" & attachment.SelectedValue.Get("fileName")
+End Sub
+
+Sub HandleChange(evt As UIEventObject)
+    Print "UIFILE_EVENT_CALLBACK=" & evt.EventType & ":" & evt.EventId
+End Sub
+
+Function NewFile(fileName As String, contentType As String, base64 As String) As XPJsonObject
+    Dim value As New XPJsonObject()
+    value.Set("fileName", fileName)
+    value.Set("contentType", contentType)
+    value.Set("base64", base64)
+    Set NewFile = value
+End Function

@@ -35,7 +35,7 @@ internal static class AstUiFormSupport
         "AutoCompleteField", "LookupField", "WeekField", "DecimalField", "CurrencyField", "RangeField", "Button"
     };
     private static bool SupportsOnChange(string componentType) =>
-        componentType is not ("UIListView" or "UIFile") &&
+        componentType is not "UIListView" &&
         (GenericEventComponentKinds.Contains(ComponentKinds.GetValueOrDefault(componentType, string.Empty)) ||
          componentType.Equals("UICarousel", StringComparison.OrdinalIgnoreCase) ||
          componentType.Equals("UICameraPreview", StringComparison.OrdinalIgnoreCase));

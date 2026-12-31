@@ -6,7 +6,7 @@ using System.Text;
 using System.Windows.Automation;
 using System.Runtime.InteropServices;
 
-if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|button|button-result|cancel|hotkey|reactive-enabled|listview|listview-rightclick|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
+if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|file|button|button-result|cancel|hotkey|reactive-enabled|listview|listview-rightclick|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
 var suppliedPath = Path.GetFullPath(args[0]);
 var executable = Directory.Exists(suppliedPath) ? Path.Combine(suppliedPath, "Generated.exe") : suppliedPath;
 var mode = args.Length == 2 ? args[1].ToLowerInvariant() : "scroll";
@@ -50,7 +50,7 @@ try
         "checkbox" => "active", "switch" => "notifications", "slider" => executableDirectoryName == "Range" ? "range" : "rating", "text" => "name",
         "text-inputs" => "password",
         "initial-focus" => "email",
-        "button" => "save", "button-result" => "finish", "hotkey" => "save", "reactive-enabled" => "target", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
+        "file" => "attachment", "button" => "save", "button-result" => "finish", "hotkey" => "save", "reactive-enabled" => "target", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
         "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
     var window = WaitForFormWindow(process, requiredControl, output);
@@ -67,6 +67,7 @@ try
         case "slider": ChangeSlider(window, output); break;
         case "text": ChangeText(window, output); break;
         case "text-inputs": ChangeTextInputs(window, output); break;
+        case "file": VerifyFileField(window, output); break;
         case "button": ClickCustomButton(process, window, output); break;
         case "button-result": ClickCustomButtonResult(window, output); break;
         case "cancel": ClickCancel(window, output); break;
@@ -537,6 +538,33 @@ static void VerifyImage(AutomationElement window)
     if (!name.Contains("Blue product logo", StringComparison.OrdinalIgnoreCase) && !help.Contains("Blue product logo", StringComparison.OrdinalIgnoreCase))
         throw new InvalidOperationException($"MAUI UIImage did not expose ImageAltText through its native accessible name/help text; name='{name}', help='{help}'.");
     Console.WriteLine("AST_MAUI_NATIVE_IMAGE_VISIBLE_ALT_TEXT_OK|bounds=" + bounds + "|name=" + name + "|help=" + help);
+}
+
+static void VerifyFileField(AutomationElement window, StringBuilder output)
+{
+    var file = ById(window, "attachment");
+    foreach (AutomationElement child in file.FindAll(TreeScope.Element | TreeScope.Descendants, Condition.TrueCondition))
+        Console.WriteLine($"MAUI_FILEFIELD_NODE|{child.Current.ControlType.ProgrammaticName}|{child.Current.AutomationId}|{child.Current.Name}|{child.Current.BoundingRectangle}");
+    var choose = file.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Choose file"))
+        ?? throw new InvalidOperationException("MAUI FileField did not expose its Choose file button.");
+    Click(choose);
+    var deadline = DateTime.UtcNow.AddSeconds(5);
+    AutomationElement? pickerWindow = null;
+    while (DateTime.UtcNow < deadline && pickerWindow is null)
+    {
+        foreach (AutomationElement root in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition))
+        {
+            if (root.Current.ProcessId == Environment.ProcessId || string.IsNullOrWhiteSpace(root.Current.Name)) continue;
+            if (root.Current.ControlType == ControlType.Window && (root.Current.Name.Contains("Open", StringComparison.OrdinalIgnoreCase) || root.Current.Name.Contains("Choose", StringComparison.OrdinalIgnoreCase)))
+            {
+                pickerWindow = root;
+                break;
+            }
+        }
+        if (pickerWindow is null) Thread.Sleep(100);
+    }
+    if (pickerWindow is null) throw new TimeoutException("MAUI FileField did not open a visible Windows file picker.");
+    Console.WriteLine("MAUI_FILE_PICKER_TITLE=" + pickerWindow.Current.Name);
 }
 
 static void VerifyScalarSubmit(AutomationElement window, StringBuilder output)

@@ -35,6 +35,8 @@ On web forms this uses multipart/form-data. A single file is stored in `form.Dat
 
 The configured per-file maximum is enforced before the value is exposed to the form. The supported maximum configuration is 64 MiB per file. On web/WASM this is an HTML upload field; on Windows desktop and MAUI Windows it is a native file-picker button that reads the selected file and returns the same validated JSON file object. `CameraPreview` is the picker control that returns a selected image path. Android remains capability-dependent until the picker result is connected to the generated UI host.
 
+Assign `UIFile.OnChange` to a procedure name to handle a successful native selection. The handler runs after all selected files pass the `Accept` and `MaxFileBytes` checks and the field value has been updated. `EventValue` contains the selected file object, or an array of file objects when `Multiple = True`. Cancelled selections and rejected files do not dispatch `OnChange`.
+
 `UIFile.SetFiles(files)` accepts an XPscript array or `XPJsonArray` containing objects with `fileName`, `contentType` and `base64`. It validates Base64, the configured `MaxFileBytes`, `Accept` and `Multiple` settings, then stores the same JSON object used by web uploads. With `Multiple = False`, `SelectedValue` is the file object (or an empty string when cleared); with `Multiple = True`, it is an array of file objects. `length` is computed from decoded bytes and is not accepted from caller input.
 
 ## MultiSelect

@@ -1,0 +1,17 @@
+Sub Main()
+    Dim form As New UIForm("MAUI FileField check")
+    Dim attachment As New UIFile("attachment")
+    attachment.Label = "Attachment"
+    attachment.Accept = ".txt"
+    attachment.MaxFileBytes = 1024
+    attachment.OnChange = FileChanged
+    Call form.Add(attachment)
+    Dim result As String
+    result = form.ShowDialog()
+    Print "MAUI_FILE_RESULT=" & result
+    Print "MAUI_FILE_VALUE=" & form.GetFieldValue("attachment").Stringify()
+End Sub
+
+Sub FileChanged(evt As UIEventObject)
+    Print "MAUI_FILE_CHANGE=" & evt.EventType & ":" & evt.EventValue.Stringify()
+End Sub
