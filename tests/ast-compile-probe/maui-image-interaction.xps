@@ -1,0 +1,13 @@
+Sub Main()
+    Dim form As New UIForm("MAUI image check")
+    Dim image As New UIImage("logo")
+    Dim pixels As New XPImage(160, 100, "#336699")
+    image.Label = "Product logo"
+    image.Source = pixels
+    image.ImageAltText = "Blue product logo"
+    image.Width = 160
+    image.Height = 100
+    Call form.Add(image)
+    Dim result As String
+    result = form.ShowDialog()
+End Sub
