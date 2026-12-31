@@ -1,0 +1,21 @@
+Sub Main()
+    Dim form As New UIForm("MAUI Carousel check")
+    Dim slides As New UICarousel("slides")
+    Dim first As New XPImage(48, 48, "#336699")
+    Dim second As New XPImage(48, 48, "#ff9900")
+    slides.Label = "Product images"
+    slides.AccessibleName = "Product image carousel"
+    slides.Width = 320
+    slides.Height = 180
+    slides.Source = Array(first, second)
+    slides.OnChange = SlideChanged
+    Call form.Add(slides)
+    Dim result As String
+    result = form.ShowDialog()
+    Print "MAUI_CAROUSEL_RESULT=" & result
+    Print "MAUI_CAROUSEL_VALUE=" & CStr(form.GetFieldValue("slides"))
+End Sub
+
+Sub SlideChanged(evt As UIEventObject)
+    Print "MAUI_CAROUSEL_CHANGE=" & CStr(evt.EventValue)
+End Sub
