@@ -1466,13 +1466,16 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   Invoke-MauiRegression '--maui-progress-reactive-runtime-only' 'AST_MAUI_PROGRESS_ACTIVITY_REACTIVE_STATE_OK' 'MAUI progress/activity reactive state'
   Invoke-MauiRegression '--maui-button-result-runtime-only' 'AST_MAUI_BUTTON_RESULT_PARITY_OK' 'MAUI button result mapping'
   Invoke-MauiRegression '--maui-access-key-runtime-only' 'AST_MAUI_ACCESS_KEY_DISPATCH_RUNTIME_OK' 'MAUI native button AccessKey dispatch and enabled state'
+  $mauiFixtureOutput = Join-Path $fullTestOutputRoot 'maui-windows-uiform-text'
   Invoke-MauiRegression '--maui-color-palette-runtime-only' 'AST_MAUI_COLOR_PALETTE_RUNTIME_OK' 'MAUI color palette mapping'
+  $mauiColorOutput = Join-Path $mauiFixtureOutput 'Color'
+  $mauiColorCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-color-interaction.xps','--platform','maui-windows','-o',$mauiColorOutput,'--debug','--runtime','false') 300000 'MAUI ColorField native interaction fixture compile'
+  if ($mauiColorCompile.ExitCode -ne 0 -or $mauiColorCompile.TimedOut -or $mauiColorCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiColorCompile.Output -notmatch [regex]::Escape((Join-Path $mauiColorOutput 'Generated.exe'))) { throw "MAUI ColorField fixture compilation failed (tests/ast-compile-probe/maui-color-interaction.xps).`n$($mauiColorCompile.Output)" }
   Invoke-MauiRegression '--maui-listview-rightclick-runtime-only' 'AST_MAUI_LISTVIEW_ROW_RIGHTCLICK_RUNTIME_OK' 'MAUI ListView pointer selection, sorting, and filtering' @('AST_MAUI_LISTVIEW_SORT_FILTER_SELECTION_RUNTIME_OK')
   Invoke-MauiRegression '--maui-file-accept-runtime-only' 'AST_MAUI_FILE_ACCEPT_FILTER_RUNTIME_OK' 'MAUI FileField accept filters'
   Invoke-MauiRegression '--maui-choice-state-runtime-only' 'AST_MAUI_CHOICE_STATE_RUNTIME_OK' 'MAUI choice state submission' @('AST_MAUI_CHOICE_OPTIONS_REFRESH_RUNTIME_OK')
   Invoke-MauiRegression '--ui-regex-submit-runtime-only' 'AST_UI_REGEX_SUBMIT_RUNTIME_OK' 'MAUI-backed UIForm regex reject and accept submit cycle' @('AST_UI_TELFIELD_SUBMIT_RUNTIME_OK')
   Invoke-MauiRegression '--maui-validation-submit-runtime-only' 'AST_MAUI_VALIDATION_SUBMIT_RUNTIME_OK' 'MAUI validation submit behavior'
-  $mauiFixtureOutput = Join-Path $fullTestOutputRoot 'maui-windows-uiform-text'
   $mauiFixtureCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/maui-windows-uiform-text.xps','--platform','maui-windows','-o',$mauiFixtureOutput,'--debug','--runtime','false') 300000 'MAUI Windows UIForm fixture compile'
   if ($mauiFixtureCompile.ExitCode -ne 0 -or $mauiFixtureCompile.TimedOut -or $mauiFixtureCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiFixtureCompile.Output -notmatch [regex]::Escape((Join-Path $mauiFixtureOutput 'Generated.exe'))) { throw "MAUI Windows UIForm fixture compilation failed (samples/maui-windows-uiform-text.xps).`n$($mauiFixtureCompile.Output)" }
   $mauiWeekOutput = Join-Path $mauiFixtureOutput 'WeekField'
@@ -1545,6 +1548,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   $mauiScalarCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-scalar-submit-interaction.xps','--platform','maui-windows','-o',$mauiScalarOutput,'--debug','--runtime','false') 300000 'MAUI mixed scalar submit fixture compile'
   if ($mauiScalarCompile.ExitCode -ne 0 -or $mauiScalarCompile.TimedOut -or $mauiScalarCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiScalarCompile.Output -notmatch [regex]::Escape((Join-Path $mauiScalarOutput 'Generated.exe'))) { throw "MAUI mixed scalar submit fixture compilation failed (tests/ast-compile-probe/maui-scalar-submit-interaction.xps).`n$($mauiScalarCompile.Output)" }
   if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiColorOutput 'Generated.exe'),'color') @('AST_MAUI_COLORFIELD_NATIVE_CHANGE_SUBMIT_OK') 'MAUI native ColorField palette selection and submit'
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiScalarOutput 'Generated.exe'),'scalar-submit') @('AST_MAUI_NATIVE_SCALAR_NUMBER_DECIMAL_SUBMIT_OK') 'MAUI native Checkbox, Switch, Number, Decimal, and RangeField submit round trip'
   }
   $mauiRangeOutput = Join-Path $mauiFixtureOutput 'Range'
