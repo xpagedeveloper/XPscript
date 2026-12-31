@@ -395,9 +395,22 @@ static void WaitForProperty(Func<bool> read, bool expected, string transition)
     throw new TimeoutException($"Native MAUI control state did not become {expected} for {transition}.");
 }
 
-static AutomationElement ById(AutomationElement window, string id) =>
-    window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id))
-    ?? throw new InvalidOperationException($"MAUI automation element '{id}' was not found.");
+static AutomationElement ById(AutomationElement window, string id)
+{
+    var match = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+    if (match is not null) return match;
+    var elements = window.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+    var tree = string.Join(" | ", elements.Cast<AutomationElement>().Select(element =>
+    {
+        try
+        {
+            var current = element.Current;
+            return $"id='{current.AutomationId}',name='{current.Name}',type='{current.ControlType.ProgrammaticName}',bounds={current.BoundingRectangle},offscreen={current.IsOffscreen}";
+        }
+        catch (ElementNotAvailableException) { return "<unavailable>"; }
+    }));
+    throw new InvalidOperationException($"MAUI automation element '{id}' was not found. Exposed descendants: {tree}");
+}
 
 static AutomationElement ByName(AutomationElement window, string name) =>
     window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name))
