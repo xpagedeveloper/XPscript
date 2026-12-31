@@ -3348,9 +3348,18 @@ public static class XpsMauiFormHost
         private readonly bool _readOnly;
         private readonly string _fieldName;
         private bool _updatingSelection;
+        private string _lastNotifiedSelection = string.Empty;
         public event Action? SelectionChanged;
         public string SelectedValue => _checks.Select((check, index) => (check, index)).Where(item => item.check.IsChecked).Select(item => _options[item.index].Value).FirstOrDefault() ?? string.Empty;
         public string[] SelectedValues => _checks.Select((check, index) => (check, index)).Where(item => item.check.IsChecked).Select(item => _options[item.index].Value).ToArray();
+        private string SelectionFingerprint() => string.Join("\u001f", SelectedValues);
+        private void NotifySelectionChangedIfChanged()
+        {
+            var selection = SelectionFingerprint();
+            if (selection.Equals(_lastNotifiedSelection, StringComparison.Ordinal)) return;
+            _lastNotifiedSelection = selection;
+            SelectionChanged?.Invoke();
+        }
         public void SetOptions(FormOption[] options, IReadOnlySet<string> values)
         {
             var wasUpdatingSelection = _updatingSelection;
@@ -3394,17 +3403,18 @@ public static class XpsMauiFormHost
                     try { for (var index = 0; index < _checks.Count; index++) if (!ReferenceEquals(_checks[index], check)) _checks[index].IsChecked = false; }
                     finally { _updatingSelection = wasUpdatingSelection; }
                 };
-                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
+                check.CheckedChanged += (_, _) => { if (!_updatingSelection) NotifySelectionChangedIfChanged(); };
             }
             }
             finally { _updatingSelection = wasUpdatingSelection; }
+            _lastNotifiedSelection = SelectionFingerprint();
         }
         private readonly int _tabIndex;
         public ListChoiceView(FormField field, bool multiple)
         {
             Content = _layout;
             _options = field.Options;
-            _multiple = multiple;
+            _multiple = multiple || field.MultiSelect || field.Type is "MultiListBox" or "MultiSelect";
             _enabled = field.Enabled;
             _readOnly = field.ReadOnly;
             _fieldName = field.Name;
@@ -3436,7 +3446,7 @@ public static class XpsMauiFormHost
                 optionRow.Children.Add(check);
                 optionRow.Children.Add(optionLabel);
                 _layout.Children.Add(optionRow);
-                if (!multiple) check.CheckedChanged += (_, args) =>
+                if (!_multiple) check.CheckedChanged += (_, args) =>
                 {
                     if (!args.Value) return;
                     var wasUpdatingSelection = _updatingSelection;
@@ -3444,8 +3454,9 @@ public static class XpsMauiFormHost
                     try { for (var index = 0; index < _checks.Count; index++) if (!ReferenceEquals(_checks[index], check)) _checks[index].IsChecked = false; }
                     finally { _updatingSelection = wasUpdatingSelection; }
                 };
-                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
+                check.CheckedChanged += (_, _) => { if (!_updatingSelection) NotifySelectionChangedIfChanged(); };
             }
+            _lastNotifiedSelection = SelectionFingerprint();
         }
         public void SetSelectedValue(string value) => SetValues(value.Length == 0 ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>([value], StringComparer.Ordinal));
         public void SetValues(IReadOnlySet<string> values)
@@ -3453,6 +3464,7 @@ public static class XpsMauiFormHost
             _updatingSelection = true;
             try { for (var index = 0; index < _checks.Count; index++) _checks[index].IsChecked = values.Contains(_options[index].Value); }
             finally { _updatingSelection = false; }
+            _lastNotifiedSelection = SelectionFingerprint();
         }
     }
 
