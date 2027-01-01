@@ -474,6 +474,8 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
     public string DataSourceUrl { get; set; } = string.Empty;
     private string _valueMember = "value";
     private string _labelMember = "label";
+    internal bool OptionsLoadedFromSource { get; set; }
+    internal bool OptionsConfiguredExplicitly { get; set; }
     private string _searchParameter = "q";
     private string _valueParameter = "value";
     private int _remoteSearchMinChars = 2;
@@ -948,6 +950,8 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
         var optionValue = XPScriptRuntime.CStr(value);
         if (optionText.Length is < 1 or > 256 || optionValue.Length is < 1 or > 256)
             throw new XPScriptRuntimeException(5, "UIForm option text and value must each contain between 1 and 256 characters.");
+        OptionsConfiguredExplicitly = true;
+        OptionsLoadedFromSource = false;
         if (ChoiceOptions.Any(option => option.Value.Equals(optionValue, StringComparison.Ordinal))) return;
         _options.Add(new ChoiceOption(optionText, optionValue));
         _owner?.ReconcileFieldChoiceValue(this);
@@ -957,6 +961,7 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
     {
         if (_controlType is not ("Select" or "RadioGroup" or "ListBox" or "ListView" or "MultiListBox" or "MultiSelect" or "CheckBoxGroup" or "LookupField" or "AutoCompleteField"))
             throw new XPScriptRuntimeException(5, "Options are not supported for this UIForm control.");
+        OptionsLoadedFromSource = false;
         var source = values switch
         {
             XPScriptJsonArray jsonArray => Enumerable.Range(0, jsonArray.Count).Select(index => jsonArray.Get(index)).ToArray(),
@@ -996,6 +1001,7 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
                 parsed.Add(new ChoiceOption(text, text));
             }
         }
+        OptionsConfiguredExplicitly = true;
         _options.Clear();
         _options.AddRange(parsed);
         if (_owner is null) return;
@@ -1043,6 +1049,8 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
     {
         if (_controlType is not ("Select" or "RadioGroup" or "ListBox" or "ListView" or "MultiListBox" or "MultiSelect" or "CheckBoxGroup" or "LookupField" or "AutoCompleteField"))
             throw new XPScriptRuntimeException(5, "Options are not supported for this UIForm control.");
+        OptionsConfiguredExplicitly = true;
+        OptionsLoadedFromSource = false;
         _options.Clear();
         RemoteOptions.Clear();
         _owner?.ClearFieldChoiceValue(Name, _controlType is "MultiListBox" or "MultiSelect" or "CheckBoxGroup");
@@ -1361,6 +1369,12 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
             if (Type is "LookupField" or "AutoCompleteField")
             {
                 DataSourceUrl = XPScriptUIAdditionalFieldRuntime.AbsoluteHttpUrl(value);
+                if (!OptionsConfiguredExplicitly)
+                {
+                    _options.Clear();
+                    RemoteOptions.Clear();
+                    OptionsLoadedFromSource = false;
+                }
                 return;
             }
             if (Type is "Video" or "Audio")

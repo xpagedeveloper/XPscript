@@ -358,11 +358,19 @@ internal static class XPScriptUIMauiAdapter
     private static void PreloadStaticLookup(XPScriptUIField field)
     {
         if (field.Type is not ("LookupField" or "AutoCompleteField") || field.RemoteSearch ||
-            string.IsNullOrWhiteSpace(field.DataSourceUrl) || field.ChoiceOptions.Count > 0)
+            string.IsNullOrWhiteSpace(field.DataSourceUrl) || field.OptionsConfiguredExplicitly ||
+            field.ChoiceOptions.Count > 0 && !field.OptionsLoadedFromSource)
             return;
 
-        foreach (var option in XPScriptUIAdditionalFieldRuntime.LoadOptions(field.DataSourceUrl, field.ValueMember, field.LabelMember))
+        var selectedValue = XPScriptRuntime.CStr(field.SelectedValue);
+        var options = XPScriptUIAdditionalFieldRuntime.LoadOptions(field.DataSourceUrl, field.ValueMember, field.LabelMember);
+        field.ClearOptions();
+        foreach (var option in options)
             field.AddOption(option.Label, option.Value);
+        field.OptionsConfiguredExplicitly = false;
+        field.OptionsLoadedFromSource = true;
+        if (selectedValue.Length > 0 && options.Any(option => option.Value.Equals(selectedValue, StringComparison.Ordinal)))
+            field.SelectedValue = selectedValue;
     }
 
     private sealed record FormRequest(string InstanceId, string Title, FormField[] Fields, FormButton[] Buttons, FormGrid[] Grids,

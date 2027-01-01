@@ -1447,7 +1447,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   Invoke-MauiRegression '--maui-datetime-clamp-runtime-only' 'AST_MAUI_DATETIME_CLAMP_RUNTIME_OK' 'MAUI DateTimeField bounds'
   Invoke-MauiRegression '--maui-time-clamp-runtime-only' 'AST_MAUI_TIME_CLAMP_RUNTIME_OK' 'MAUI TimeField bounds'
   Invoke-MauiRegression '--maui-time-serialization-runtime-only' 'AST_MAUI_TIME_SERIALIZATION_RUNTIME_OK' 'MAUI time serialization'
-  Invoke-MauiRegression '--maui-event-value-serialization-runtime-only' 'AST_MAUI_EVENT_VALUE_SERIALIZATION_RUNTIME_OK' 'MAUI event payload and static lookup option serialization' @('AST_MAUI_STATIC_LOOKUP_OPTIONS_SERIALIZATION_OK')
+  Invoke-MauiRegression '--maui-event-value-serialization-runtime-only' 'AST_MAUI_EVENT_VALUE_SERIALIZATION_RUNTIME_OK' 'MAUI event payload and static lookup option serialization' @('AST_MAUI_STATIC_LOOKUP_OPTIONS_SERIALIZATION_OK','AST_MAUI_STATIC_LOOKUP_MEMBER_MAPPING_RUNTIME_OK')
   Invoke-MauiRegression '--maui-key-event-payload-runtime-only' 'AST_MAUI_KEY_EVENT_PAYLOAD_RUNTIME_OK' 'MAUI key event payload and modifier flags'
   Invoke-MauiRegression '--maui-initial-focus-runtime-only' 'AST_MAUI_INITIAL_FOCUS_RETRY_RUNTIME_OK' 'MAUI initial focus retry and one-shot behavior'
   Invoke-MauiRegression '--maui-request-runtime-only' 'AST_MAUI_PASSWORD_REQUEST_REDACTION_AND_SUBMIT_OK' 'MAUI request/value/redaction contracts' @('AST_MAUI_TAB_REQUEST_RUNTIME_OK','AST_MAUI_INITIAL_FOCUS_NATIVE_FIXTURE_CONTRACT_OK')

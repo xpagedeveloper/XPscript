@@ -90,6 +90,8 @@ internal sealed class UIFormAdditionalFieldsPostProcessor
                 field.RemoteOptions.Add(option);
                 field.AddOption(option.Label, option.Value);
             }
+        field.OptionsConfiguredExplicitly = false;
+        field.OptionsLoadedFromSource = true;
         return field;
     }
 

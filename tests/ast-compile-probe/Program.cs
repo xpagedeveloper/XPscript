@@ -770,6 +770,7 @@ if (args.Contains("--maui-event-value-serialization-runtime-only"))
     var repo = probeRoot?.Parent?.Parent ?? throw new InvalidOperationException("Repository root not found for MAUI event serialization check.");
     var hostSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
     var integrationSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsIntegration.cs"));
+    var extensionSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
     foreach (var remoteContract in new[]
     {
         "field.AutoCompleteProviderHandler.Length > 0, field.RemoteSearchMinChars, field.DataSourceUrl, field.RemoteSearch,",
@@ -789,10 +790,35 @@ if (args.Contains("--maui-event-value-serialization-runtime-only"))
         !integrationSource.Contains("field.ChoiceOptions.Select(option => new FormOption(option.Text, option.Value)).ToArray()", StringComparison.Ordinal) ||
         !integrationSource.Contains("PreloadStaticLookup(lookup)", StringComparison.Ordinal) ||
         !integrationSource.Contains("private static void PreloadStaticLookup(XPScriptUIField field)", StringComparison.Ordinal) ||
-        !integrationSource.Contains("string.IsNullOrWhiteSpace(field.DataSourceUrl) || field.ChoiceOptions.Count > 0", StringComparison.Ordinal) ||
+        !integrationSource.Contains("field.OptionsConfiguredExplicitly", StringComparison.Ordinal) ||
+        !integrationSource.Contains("field.OptionsLoadedFromSource", StringComparison.Ordinal) ||
         !integrationSource.Contains("XPScriptUIAdditionalFieldRuntime.LoadOptions(field.DataSourceUrl, field.ValueMember, field.LabelMember)", StringComparison.Ordinal) ||
-        !integrationSource.Contains("field.AddOption(option.Label, option.Value)", StringComparison.Ordinal))
+        !integrationSource.Contains("field.AddOption(option.Label, option.Value)", StringComparison.Ordinal) ||
+        !integrationSource.Contains("if (selectedValue.Length > 0 && options.Any(option => option.Value.Equals(selectedValue, StringComparison.Ordinal)))", StringComparison.Ordinal) ||
+        !extensionSource.Contains("if (!OptionsConfiguredExplicitly)", StringComparison.Ordinal) ||
+        !extensionSource.Contains("OptionsLoadedFromSource = false;", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI static UILookup/UIAutoComplete options must be serialized from configured ChoiceOptions while RemoteSearch stays unpreloaded.");
+    const string preloadSignature = "    private static void PreloadStaticLookup(XPScriptUIField field)";
+    var preloadStart = integrationSource.IndexOf(preloadSignature, StringComparison.Ordinal);
+    var preloadOpen = integrationSource.IndexOf('{', preloadStart);
+    var preloadDepth = 0;
+    var preloadEnd = preloadOpen;
+    for (; preloadEnd < integrationSource.Length; preloadEnd++)
+    {
+        if (integrationSource[preloadEnd] == '{') preloadDepth++;
+        else if (integrationSource[preloadEnd] == '}' && --preloadDepth == 0) { preloadEnd++; break; }
+    }
+    if (preloadStart < 0 || preloadEnd <= preloadStart) throw new InvalidOperationException("Production MAUI static lookup preload helper could not be isolated.");
+    var preloadMethod = integrationSource[preloadStart..preloadEnd].Replace("private static void PreloadStaticLookup", "public static void PreloadStaticLookup", StringComparison.Ordinal);
+    var preloadProbeSource = "using System; using System.Collections.Generic; using System.Linq; public sealed class Option(string label,string value) { public string Text {get;}=label; public string Label {get;}=label; public string Value {get;}=value; } public sealed class XPScriptUIField { public string Type=\"LookupField\", DataSourceUrl=\"http://local/options\", ValueMember=\"key\", LabelMember=\"caption\"; public bool RemoteSearch, OptionsConfiguredExplicitly, OptionsLoadedFromSource; public List<Option> ChoiceOptions=new(); public object? SelectedValue=\"k-2\"; public void ClearOptions(){ChoiceOptions.Clear();OptionsConfiguredExplicitly=true;OptionsLoadedFromSource=false;} public void AddOption(string text,string value){ChoiceOptions.Add(new Option(text,value));OptionsConfiguredExplicitly=true;OptionsLoadedFromSource=false;} } public static class XPScriptRuntime { public static string CStr(object? value)=>Convert.ToString(value,System.Globalization.CultureInfo.InvariantCulture)??string.Empty; } public static class XPScriptUIAdditionalFieldRuntime { public static string SeenValueMember=\"\",SeenLabelMember=\"\"; public static IReadOnlyList<Option> LoadOptions(string url,string valueMember,string labelMember){SeenValueMember=valueMember;SeenLabelMember=labelMember;return new[]{new Option(\"North\",\"k-1\"),new Option(\"South\",\"k-2\")};} } public static class Probe { " + preloadMethod + " public static string[] Verify(){var sourceLoaded=new XPScriptUIField{OptionsLoadedFromSource=true,ChoiceOptions={new Option(\"Default label\",\"old\")}}; PreloadStaticLookup(sourceLoaded); if(XPScriptUIAdditionalFieldRuntime.SeenValueMember!=\"key\"||XPScriptUIAdditionalFieldRuntime.SeenLabelMember!=\"caption\"||sourceLoaded.ChoiceOptions.Count!=2||sourceLoaded.ChoiceOptions[1].Text!=\"South\"||sourceLoaded.SelectedValue as string!=\"k-2\"||sourceLoaded.OptionsConfiguredExplicitly||!sourceLoaded.OptionsLoadedFromSource)throw new Exception(\"source options did not reload with final member mappings and preserve selection\"); XPScriptUIAdditionalFieldRuntime.SeenValueMember=\"\";var explicitOptions=new XPScriptUIField{OptionsConfiguredExplicitly=true,ChoiceOptions={new Option(\"Manual\",\"m-1\")}};PreloadStaticLookup(explicitOptions);if(XPScriptUIAdditionalFieldRuntime.SeenValueMember.Length!=0||explicitOptions.ChoiceOptions.Count!=1||explicitOptions.ChoiceOptions[0].Value!=\"m-1\")throw new Exception(\"explicit options were replaced by static source\");var explicitEmpty=new XPScriptUIField{OptionsConfiguredExplicitly=true};PreloadStaticLookup(explicitEmpty);if(XPScriptUIAdditionalFieldRuntime.SeenValueMember.Length!=0||explicitEmpty.ChoiceOptions.Count!=0)throw new Exception(\"explicitly empty options were repopulated\");var remote=new XPScriptUIField{RemoteSearch=true};PreloadStaticLookup(remote);if(XPScriptUIAdditionalFieldRuntime.SeenValueMember.Length!=0)throw new Exception(\"RemoteSearch source was preloaded\");return new[]{\"configured-members\",\"selection-preserved\",\"explicit-options-precedence\",\"explicit-empty-preserved\",\"remote-search-skipped\"};} }";
+    var preloadSyntax = CSharpSyntaxTree.ParseText(preloadProbeSource);
+    var preloadReferences = ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? throw new InvalidOperationException("Trusted platform assemblies were unavailable.")).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path));
+    var preloadCompilation = CSharpCompilation.Create("MauiStaticLookupPreloadProbe" + Guid.NewGuid().ToString("N"), [preloadSyntax], preloadReferences, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    using var preloadImage = new MemoryStream();
+    var preloadEmit = preloadCompilation.Emit(preloadImage);
+    if (!preloadEmit.Success) throw new InvalidOperationException(string.Join(Environment.NewLine, preloadEmit.Diagnostics));
+    var preloadResult = (string[])Assembly.Load(preloadImage.ToArray()).GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
+    Console.WriteLine("AST_MAUI_STATIC_LOOKUP_MEMBER_MAPPING_RUNTIME_OK|" + string.Join(";", preloadResult));
     Console.WriteLine("AST_MAUI_STATIC_LOOKUP_OPTIONS_SERIALIZATION_OK");
     var desktopSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
     const string contract = "return value is IEnumerable enumerable && value is not string";
