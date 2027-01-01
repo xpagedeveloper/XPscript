@@ -27,3 +27,7 @@ The `--platform maui-windows` host supports `Source`, `Html`, `UserAgent`,
 to the current WebView URL; setting and deleting use the WebView2 profile and
 the shared name/domain/path arguments. `AdapterInfo` returns `WebView2 (MAUI
 Windows)`. `PlatformHandle` is not available from the MAUI WebView wrapper.
+
+`UIDocumentViewer` also supports `ShowPrintUI()` and `PrintToPdf(path)` on
+desktop and MAUI Windows. These methods print the document currently loaded by
+the viewer; `PrintToPdf` writes the generated PDF to the supplied path.

@@ -1,0 +1,40 @@
+Dim lastSearch As String
+Dim lastChange As String
+
+Sub Main()
+    Dim form As New UIForm("MAUI AutoComplete check")
+    Dim lookup As New UIAutoComplete("product")
+    lookup.Label = "Product"
+    lookup.Placeholder = "Search products"
+    lookup.RemoteSearchMinChars = 2
+    lookup.OnSearch = FindProducts
+    lookup.OnChange = ProductChanged
+    Call form.Add(lookup)
+    Dim result As String
+    result = form.ShowDialog()
+    Dim fileNumber As Integer
+    fileNumber = FreeFile
+    Open Environ("XPSCRIPT_MAUI_RESULT_PATH") For Output As #fileNumber Charset "utf-8"
+    Dim output As New XPJsonObject
+    Call output.Set("result", result)
+    Call output.Set("search", lastSearch)
+    Call output.Set("value", CStr(form.GetFieldValue("product")))
+    Call output.Set("change", lastChange)
+    Print #fileNumber, output.Stringify()
+    Close #fileNumber
+End Sub
+
+Function FindProducts(query As String) As XPJsonArray
+    lastSearch = query
+    Print "MAUI_AUTOCOMPLETE_SEARCH=" & query
+    Dim result As New XPJsonArray
+    Dim item As New XPJsonObject
+    Call item.Set("text", "Product " & query)
+    Call item.Set("value", query & "-value")
+    Call result.Add(item)
+    Set FindProducts = result
+End Function
+
+Sub ProductChanged(evt As UIEventObject)
+    lastChange = CStr(evt.EventValue)
+End Sub

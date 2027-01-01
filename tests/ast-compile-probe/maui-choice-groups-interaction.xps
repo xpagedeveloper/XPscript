@@ -1,0 +1,37 @@
+Dim lastChange As String
+Dim lastPriorityChange As String
+
+Sub Main()
+    Dim form As New UIForm("MAUI Choice Groups")
+    Dim checkField As New UICheckBoxGroup("channels")
+    checkField.Label = "Channels"
+    checkField.SetOptions(Array("Email", "SMS"))
+    checkField.OnChange = ChannelsChanged
+    Call form.Add(checkField)
+    Dim priorityField As New UIRadioButton("priority")
+    priorityField.Label = "Priority"
+    priorityField.SetOptions(Array("Normal", "Urgent"))
+    priorityField.OnChange = PriorityChanged
+    Call form.Add(priorityField)
+    Dim result As String
+    result = form.ShowDialog()
+    Dim channels As XPJsonArray
+    Set channels = form.GetFieldValues("channels")
+    Dim priority As String
+    priority = CStr(form.GetFieldValue("priority"))
+    Dim fileNumber As Integer
+    fileNumber = FreeFile
+    Open Environ("XPSCRIPT_MAUI_RESULT_PATH") For Output As #fileNumber Charset "utf-8"
+    Print #fileNumber, "{""result"":" & JsonStringify(result) & ",""channels"":" & channels.Stringify() & ",""priority"":" & JsonStringify(priority) & ",""change"":" & JsonStringify(lastChange) & ",""priorityChange"":" & JsonStringify(lastPriorityChange) & "}"
+    Close #fileNumber
+End Sub
+
+Sub ChannelsChanged(evt As UIEventObject)
+    lastChange = JsonStringify(evt.EventValue)
+    Print "MAUI_CHECKBOX_GROUP_CHANGE=" & lastChange
+End Sub
+
+Sub PriorityChanged(evt As UIEventObject)
+    lastPriorityChange = CStr(evt.EventValue)
+    Print "MAUI_RADIO_GROUP_CHANGE=" & lastPriorityChange
+End Sub

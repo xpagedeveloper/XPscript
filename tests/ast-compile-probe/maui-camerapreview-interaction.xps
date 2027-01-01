@@ -1,0 +1,15 @@
+Sub Main()
+    Dim form As New UIForm("MAUI CameraPreview check")
+    Dim photo As New UICameraPreview("photo")
+    photo.Label = "Choose image"
+    photo.OnChange = PhotoChanged
+    Call form.Add(photo)
+    Dim result As String
+    result = form.ShowDialog()
+    Print "MAUI_CAMERA_RESULT=" & result
+    Print "MAUI_CAMERA_VALUE=" & CStr(form.GetFieldValue("photo"))
+End Sub
+
+Sub PhotoChanged(evt As UIEventObject)
+    Print "MAUI_CAMERA_CHANGE=" & evt.EventType & ":" & evt.EventValue.Stringify()
+End Sub

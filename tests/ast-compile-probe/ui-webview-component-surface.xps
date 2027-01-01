@@ -34,6 +34,11 @@ Sub Main()
     Call browser.SetCookie("name", "value", "example.com", "/")
     Call browser.DeleteCookie("name", "example.com", "/")
     browser.ClearCookies()
+    Dim document As New UIDocumentViewer("document")
+    document.Html = "<html><body>printable</body></html>"
+    document.ShowPrintUI()
+    document.PrintToPdf("document.pdf")
     Call form.Add(browser)
+    Call form.Add(document)
     Print "UI_WEBVIEW_COMPONENT_SURFACE_COMPILED"
 End Sub

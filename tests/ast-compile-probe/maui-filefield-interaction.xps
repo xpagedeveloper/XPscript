@@ -9,7 +9,7 @@ Sub Main()
     Dim result As String
     result = form.ShowDialog()
     Print "MAUI_FILE_RESULT=" & result
-    Print "MAUI_FILE_VALUE=" & form.GetFieldValue("attachment").Stringify()
+    Print "MAUI_FILE_VALUE=" & CStr(form.GetFieldValue("attachment"))
 End Sub
 
 Sub FileChanged(evt As UIEventObject)

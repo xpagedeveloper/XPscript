@@ -1,0 +1,11 @@
+Sub Main()
+    Dim form As New UIForm("MAUI accepted values check")
+    Dim acceptedName As New UIText("acceptedName")
+    Dim result As String
+    acceptedName.Label = "Accepted name"
+    Call form.Add(acceptedName)
+    acceptedName.SelectedValue = "initial"
+    result = form.ShowDialog()
+    Print "MAUI_ACCEPTED_RESULT=" & result
+    Print "MAUI_ACCEPTED_VALUE=" & form.GetFieldValueString("acceptedName")
+End Sub

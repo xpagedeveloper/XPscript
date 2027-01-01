@@ -1,0 +1,22 @@
+Dim lastChange As String
+
+Sub Main()
+    Dim form As New UIForm("MAUI ComboBox check")
+    Dim choice As New UIComboBox("choice")
+    choice.Label = "Delivery"
+    choice.AddOption("Standard", "std")
+    choice.AddOption("Express", "exp")
+    choice.OnChange = ChoiceChanged
+    Call form.Add(choice)
+    Dim result As String
+    result = form.ShowDialog()
+    Dim fileNumber As Integer
+    fileNumber = FreeFile
+    Open Environ("XPSCRIPT_MAUI_RESULT_PATH") For Output As #fileNumber Charset "utf-8"
+    Print #fileNumber, "{""result"":""" & result & """,""value"":""" & CStr(form.GetFieldValue("choice")) & """,""change"":""" & lastChange & """}"
+    Close #fileNumber
+End Sub
+
+Sub ChoiceChanged(evt As UIEventObject)
+    lastChange = CStr(evt.EventValue)
+End Sub

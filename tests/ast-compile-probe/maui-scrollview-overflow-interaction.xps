@@ -1,0 +1,25 @@
+Sub Main()
+    Dim form As New UIForm("Nested scroll check")
+    Dim history As New UIScrollView("historyScroll")
+    history.Height = 120
+    Dim item1 As New UIText("item1")
+    Dim item2 As New UIText("item2")
+    Dim item3 As New UIText("item3")
+    Dim item4 As New UIText("item4")
+    Dim item5 As New UIText("item5")
+    Dim item6 As New UIText("item6")
+    item1.Label = "Item one"
+    item2.Label = "Item two"
+    item3.Label = "Item three"
+    item4.Label = "Item four"
+    item5.Label = "Item five"
+    item6.Label = "Item six"
+    Call history.Add(item1)
+    Call history.Add(item2)
+    Call history.Add(item3)
+    Call history.Add(item4)
+    Call history.Add(item5)
+    Call history.Add(item6)
+    Call form.Add(history)
+    Call form.ShowDialog()
+End Sub

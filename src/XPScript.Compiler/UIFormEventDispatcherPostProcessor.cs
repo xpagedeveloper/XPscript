@@ -136,7 +136,14 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 }
             }
             else
-            if (IsMultiValueType(field.Type))
+            if (field.Type == "RadioGroup")
+            {
+                var submittedValues = ReadSubmittedValues(submittedValue);
+                if (submittedValues.Length > 1)
+                    throw new XPScriptRuntimeException(13, $"UIForm radio group '{field.Name}' submitted more than one selected value.");
+                ApplySubmittedValue(field, submittedValues.FirstOrDefault() ?? string.Empty);
+            }
+            else if (IsMultiValueType(field.Type))
             {
                 var submittedValues = ReadSubmittedValues(submittedValue);
                 ApplySubmittedValues(field, submittedValues);
@@ -154,7 +161,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
 
             useEventCallback = field.OnChangeHandler.Length > 0 || field.UseEventCallback;
             callbackArguments = field.EventCallbackArguments;
-            var values = IsMultiValueType(field.Type) ? ReadSelectedValues(field.Name) : Array.Empty<string>();
+            var values = field.Type == "RadioGroup" || IsMultiValueType(field.Type) ? ReadSelectedValues(field.Name) : Array.Empty<string>();
             callbackEvent = new XPScriptUIFormEvent(
                 this,
                 "onchange",

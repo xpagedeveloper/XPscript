@@ -1,0 +1,23 @@
+Sub Main()
+    Dim form As New UIForm("MAUI remote lookup")
+    Dim customer As New UILookup("customer")
+    Dim result As String
+    customer.Label = "Customer"
+    customer.RemoteSearch = True
+    customer.Source = "http://127.0.0.1:18765/customers?fixed=yes"
+    customer.SearchParameter = "term"
+    customer.ValueParameter = "key"
+    customer.ValueMember = "key"
+    customer.LabelMember = "name"
+    customer.RemoteSearchMinChars = 2
+    customer.RemoteSearchMaxResults = 2
+    customer.OnChange = CustomerChanged
+    Call form.Add(customer)
+    result = form.ShowDialog()
+    Print "MAUI_REMOTE_LOOKUP_RESULT=" & result
+    Print "MAUI_REMOTE_LOOKUP_VALUE=" & CStr(form.GetFieldValue("customer"))
+End Sub
+
+Sub CustomerChanged(evt As UIEventObject)
+    Print "MAUI_REMOTE_LOOKUP_CHANGE=" & CStr(evt.EventValue)
+End Sub

@@ -1,0 +1,17 @@
+Sub Main()
+    Dim form As New UIForm("MAUI Lookup check")
+    Dim lookup As New UILookup("customer")
+    lookup.Label = "Customer"
+    Call lookup.AddOption("Acme", "c-7")
+    Call form.Add(lookup)
+    Dim result As String
+    result = form.ShowDialog()
+    Dim fileNumber As Integer
+    fileNumber = FreeFile
+    Open Environ("XPSCRIPT_MAUI_RESULT_PATH") For Output As #fileNumber Charset "utf-8"
+    Dim output As New XPJsonObject
+    Call output.Set("result", result)
+    Call output.Set("value", CStr(form.GetFieldValue("customer")))
+    Print #fileNumber, output.Stringify()
+    Close #fileNumber
+End Sub

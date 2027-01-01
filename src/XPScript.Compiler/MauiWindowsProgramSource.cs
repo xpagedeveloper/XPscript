@@ -169,6 +169,8 @@ public static class XpsMauiFormHost
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, FormRequest> ActiveRequests = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, Label>> ValidationLabels = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> ApplyingActionState = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, FieldEventQueue> FieldEventQueues = new(StringComparer.Ordinal);
+    private static readonly System.Net.Http.HttpClient RemoteSearchClient = new() { Timeout = TimeSpan.FromSeconds(10) };
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, EnabledState> EnabledStates = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, MauiWebViewControl>> WebViews = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, MauiMediaControl>> MediaViews = new(StringComparer.Ordinal);
@@ -305,7 +307,11 @@ public static class XpsMauiFormHost
         var window = new Microsoft.Maui.Controls.Window(page) { Title = request.Title };
         var initialFocusApplied = 0;
         window.Destroying += (_, _) => CleanupForm(request.InstanceId);
-        window.Created += (_, _) => ApplyWindowPosition(window, request);
+        window.Activated += (_, _) =>
+        {
+            if (window.Handler?.PlatformView is Microsoft.UI.Xaml.Window nativeWindow)
+                nativeWindow.DispatcherQueue.TryEnqueue(() => ApplyWindowPosition(window, request));
+        };
         window.Activated += (_, _) =>
         {
             if (request.InitialFocus.Length == 0 || Volatile.Read(ref initialFocusApplied) != 0 || !Editors.TryGetValue(request.InstanceId, out var editors) || !editors.TryGetValue(request.InitialFocus, out var initialEditor)) return;
@@ -334,11 +340,9 @@ public static class XpsMauiFormHost
         if (window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window nativeWindow) return;
         var displayArea = Microsoft.UI.Windowing.DisplayArea.Primary;
         var bounds = displayArea.WorkArea;
-        var scale = nativeWindow.Content?.XamlRoot?.RasterizationScale ?? 1d;
-        var position = ResolveWindowPosition(bounds.X, bounds.Y, bounds.Width, bounds.Height, scale,
-            window.Width, window.Height, request.Centered, request.Left, request.Top, request.Right, request.Bottom);
-        window.X = position.X;
-        window.Y = position.Y;
+        var pixelPosition = ResolveWindowPosition(bounds.X, bounds.Y, bounds.Width, bounds.Height, 1d,
+            nativeWindow.AppWindow.Size.Width, nativeWindow.AppWindow.Size.Height, request.Centered, request.Left, request.Top, request.Right, request.Bottom);
+        nativeWindow.AppWindow.Move(new Windows.Graphics.PointInt32((int)Math.Round(pixelPosition.X), (int)Math.Round(pixelPosition.Y)));
     }
 
     private static (double X, double Y) ResolveWindowPosition(int areaX, int areaY, int areaWidth, int areaHeight,
@@ -391,6 +395,8 @@ public static class XpsMauiFormHost
         WebViews.TryRemove(instanceId, out _);
         MediaViews.TryRemove(instanceId, out _);
         if (Carousels.TryRemove(instanceId, out var carousels)) foreach (var carousel in carousels) carousel.Dispose();
+        foreach (var key in FieldEventQueues.Keys.Where(key => key.StartsWith(instanceId + "\u001f", StringComparison.Ordinal)).ToArray())
+            FieldEventQueues.TryRemove(key, out _);
         VisibleForms[instanceId] = false;
     }
 
@@ -511,11 +517,9 @@ public static class XpsMauiFormHost
             if (window.Handler?.PlatformView is not Microsoft.UI.Xaml.Window nativeWindow) return;
             var displayArea = Microsoft.UI.Windowing.DisplayArea.Primary;
             var bounds = displayArea.WorkArea;
-            var scale = nativeWindow.Content?.XamlRoot?.RasterizationScale ?? 1d;
-            var position = ResolveWindowPosition(bounds.X, bounds.Y, bounds.Width, bounds.Height, scale,
-                window.Width, window.Height, true, -1, -1, -1, -1);
-            window.X = position.X;
-            window.Y = position.Y;
+            var position = ResolveWindowPosition(bounds.X, bounds.Y, bounds.Width, bounds.Height, 1d,
+                nativeWindow.AppWindow.Size.Width, nativeWindow.AppWindow.Size.Height, true, -1, -1, -1, -1);
+            nativeWindow.AppWindow.Move(new Windows.Graphics.PointInt32((int)Math.Round(position.X), (int)Math.Round(position.Y)));
         });
     }
     public static void BringToFront(string instanceId)
@@ -532,6 +536,12 @@ public static class XpsMauiFormHost
         if (!WebViews.TryGetValue(instanceId, out var views) || !views.TryGetValue(fieldName, out var view))
             throw new InvalidOperationException("MAUI UIForm WebView is not active: " + fieldName);
         view.WaitForReadinessBeforeDispatch(command);
+        if (command.Equals("script", StringComparison.OrdinalIgnoreCase))
+        {
+            if (MainThread.IsMainThread)
+                throw new InvalidOperationException("UIWebView.InvokeScript cannot run on the MAUI UI thread; invoke it from a UI event handler.");
+            return MainThread.InvokeOnMainThreadAsync(() => view.ExecuteScriptAsync(argument ?? string.Empty)).GetAwaiter().GetResult();
+        }
         return MainThread.InvokeOnMainThreadAsync(() => view.Command(command, argument)).GetAwaiter().GetResult();
     }
 
@@ -584,7 +594,6 @@ public static class XpsMauiFormHost
                 ? tabGrid
                 : CreateGrid(grid.Columns, grid.Width, grid.Height, grid.Background, grid.Padding), StringComparer.Ordinal);
         var gridVisibleViews = request.Grids.ToDictionary(grid => grid.Id, grid => gridViews[grid.Id], StringComparer.Ordinal);
-        EnabledStates[request.InstanceId] = new(request, fieldEditors, fieldContainers, actionButtons, gridViews, gridVisibleViews, fieldOwnEnabled, buttonOwnEnabled, gridOwnEnabled, fieldOwnVisible, buttonOwnVisible, gridOwnVisible, fieldParentIds, buttonParentIds, gridParentIds, fieldIds, fieldReadOnly, fieldFocusProperties, buttonFocusProperties, focusTargets);
         WebViews[request.InstanceId] = webViews;
         MediaViews[request.InstanceId] = mediaViews;
         Carousels[request.InstanceId] = carouselViews;
@@ -716,38 +725,30 @@ public static class XpsMauiFormHost
             buttonParentIds[button.Name] = button.ParentId;
             WireComponentEvents(action, button.Name, false, button.HasDoubleClickHandler, button.HasRightClickHandler, button.HasFocusHandler, button.HasBlurHandler, button.HasKeyDownHandler, button.HasKeyUpHandler,
                 request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
-            action.Clicked += (_, _) =>
+            action.Clicked += async (_, _) =>
             {
                 var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
-                if (button.HasClickHandler)
-                {
-                    var clickDispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                    var clickState = clickDispatch?.Invoke(null, [request.InstanceId, "click:" + button.Name, JsonSerializer.Serialize(ReadEditorValues(request, fieldEditors))]) as string;
-                    ApplyActionState(clickState ?? string.Empty, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
-                    var clickAccepted = true;
-                    if (!string.IsNullOrWhiteSpace(clickState))
-                    {
-                        using var response = JsonDocument.Parse(clickState);
-                        if (response.RootElement.TryGetProperty("accepted", out var result) && result.ValueKind == JsonValueKind.False) clickAccepted = false;
-                    }
-                    if (clickAccepted && completion is not null)
-                    {
-                        completion.TrySetResult(JsonSerializer.Serialize(new { result = button.Result.Length > 0 ? button.Result : button.Name, values = ReadEditorValues(request, fieldEditors) }));
-                    }
-                    return;
-                }
-                var dispatch = adapter?.GetMethod("DispatchButton", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                var dispatchResult = dispatch?.Invoke(null, [request.InstanceId, button.Name, JsonSerializer.Serialize(ReadEditorValues(request, fieldEditors))]) as string;
+                var submittedValues = JsonSerializer.Serialize(ReadEditorValues(request, fieldEditors));
+                var dispatch = button.HasClickHandler
+                    ? adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+                    : adapter?.GetMethod("DispatchButton", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                var dispatchResult = await Task.Run(() => button.HasClickHandler
+                    ? dispatch?.Invoke(null, [request.InstanceId, "click:" + button.Name, submittedValues]) as string
+                    : dispatch?.Invoke(null, [request.InstanceId, button.Name, submittedValues]) as string);
+                if (!FormWindows.ContainsKey(request.InstanceId)) return;
                 var buttonSubmittedValues = ReadEditorValues(request, fieldEditors);
                 var accepted = true;
                 if (!string.IsNullOrWhiteSpace(dispatchResult))
                 {
                     using var response = JsonDocument.Parse(dispatchResult);
                     if (response.RootElement.TryGetProperty("accepted", out var result) && result.ValueKind == JsonValueKind.False) accepted = false;
-                    if (response.RootElement.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String)
+                    if (response.RootElement.ValueKind == JsonValueKind.Object && response.RootElement.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String)
                         ApplyActionState(state.GetString() ?? string.Empty, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
+                    else if (response.RootElement.ValueKind == JsonValueKind.Object)
+                        ApplyActionState(dispatchResult, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
                 }
-                if (accepted) completion?.TrySetResult(JsonSerializer.Serialize(new { result = button.Result.Length > 0 ? button.Result : button.Name, values = buttonSubmittedValues }));
+                if (accepted && (!button.HasClickHandler || button.Result.Length > 0))
+                    completion?.TrySetResult(JsonSerializer.Serialize(new { result = button.Result.Length > 0 ? button.Result : button.Name, values = buttonSubmittedValues }));
             };
             AttachButtonAccessKey(action);
             if (button.TabName.Length > 0 && tabRoots.TryGetValue(button.TabName, out var buttonTabRoot) && rootLayoutOrderByTab.TryGetValue(button.TabName, out var buttonTabOrder) && tabGridViews.TryGetValue(button.TabName, out var buttonTabGrids) && tabGridLayoutOrder.TryGetValue(button.TabName, out var buttonTabGridOrders))
@@ -854,6 +855,7 @@ public static class XpsMauiFormHost
         }
         editors = fieldEditors;
         validationLabels = fieldValidationLabels;
+        EnabledStates[request.InstanceId] = new(request, fieldEditors, fieldContainers, actionButtons, gridViews, gridVisibleViews, fieldOwnEnabled, buttonOwnEnabled, gridOwnEnabled, fieldOwnVisible, buttonOwnVisible, gridOwnVisible, fieldParentIds, buttonParentIds, gridParentIds, fieldIds, fieldReadOnly, fieldFocusProperties, buttonFocusProperties, focusTargets);
         return layout;
     }
 
@@ -876,6 +878,7 @@ public static class XpsMauiFormHost
     {
         if (string.IsNullOrWhiteSpace(stateJson)) return;
         EnabledStates.TryGetValue(request.InstanceId, out var enabledState);
+        var deferredSelectionChanges = new List<string>();
         ApplyingActionState.AddOrUpdate(request.InstanceId, 1, static (_, count) => count + 1);
         try
         {
@@ -1091,8 +1094,16 @@ public static class XpsMauiFormHost
                     multiValues.ValueKind == JsonValueKind.Array)
                     ApplySelectedValues(multiList, multiValues);
                 else if (field.TryGetProperty("value", out var value)) ApplyFieldValue(editor, definition, value);
-                if (field.TryGetProperty("values", out var selectedValuesElement) && selectedValuesElement.ValueKind == JsonValueKind.Array && editor is not ListChoiceView) ApplySelectedValues(editor, selectedValuesElement);
-                if (field.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array) ApplyOptions(editor, definition, options);
+                if (field.TryGetProperty("values", out var selectedValuesElement) && selectedValuesElement.ValueKind == JsonValueKind.Array &&
+                    (definition.MultiSelect || definition.Type is "MultiListBox" or "MultiSelect" or "CheckBoxGroup") && editor is not ListChoiceView)
+                    ApplySelectedValues(editor, selectedValuesElement);
+                if (field.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array)
+                {
+                    var selectionBeforeOptions = SerializeEditorEventValue(editor, definition);
+                    ApplyOptions(editor, definition, options);
+                    if (definition.HasChangeHandler && !selectionBeforeOptions.Equals(SerializeEditorEventValue(editor, definition), StringComparison.Ordinal))
+                        deferredSelectionChanges.Add(name);
+                }
                 if (editor is MauiCarouselView carousel && field.TryGetProperty("carouselIndex", out var carouselIndex) && carouselIndex.TryGetInt32(out var carouselValue)) carousel.SetIndex(carouselValue);
                 if (editor is ProgressBar progress && field.TryGetProperty("progressValue", out var progressValue) && progressValue.TryGetDouble(out var progressNumber)) progress.Progress = NormalizeProgress(progressNumber);
                 if (editor is ActivityIndicator activity && field.TryGetProperty("activityRunning", out var running) && running.ValueKind is JsonValueKind.True or JsonValueKind.False) activity.IsRunning = running.GetBoolean();
@@ -1165,6 +1176,8 @@ public static class XpsMauiFormHost
             if (ApplyingActionState.AddOrUpdate(request.InstanceId, 0, static (_, count) => Math.Max(0, count - 1)) == 0)
                 ApplyingActionState.TryRemove(request.InstanceId, out _);
         }
+        foreach (var name in deferredSelectionChanges)
+            EnqueueFieldEvent("change", name, request, editors, validationLabels, gridViews, actionButtons);
     }
 
     private static void ApplyFieldValue(View editor, FormField field, JsonElement value)
@@ -1338,7 +1351,7 @@ public static class XpsMauiFormHost
     private static void WireChangeEvent(View editor, FormField field, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
     {
         if (!field.HasChangeHandler || ApplyingActionState.TryGetValue(request.InstanceId, out var applying) && applying > 0) return;
-        void Dispatch() => DispatchFieldEvent("change", field.Name, request, editors, validationLabels, gridViews, buttons);
+        void Dispatch() => EnqueueFieldEvent("change", field.Name, request, editors, validationLabels, gridViews, buttons);
         switch (editor)
         {
             case Entry entry: entry.TextChanged += (_, _) => Dispatch(); break;
@@ -1355,18 +1368,153 @@ public static class XpsMauiFormHost
             case RangeControlView range: range.ValueChanged += Dispatch; break;
             case SingleChoicePicker choice: choice.SelectionChanged += Dispatch; break;
             case ListChoiceView list: list.SelectionChanged += Dispatch; break;
-            case ChoiceGroupView group: group.SelectionChanged += Dispatch; break;
+            case ChoiceGroupView group: group.SelectionChanged += () => EnqueueFieldEvent("change", field.Name, request, editors, validationLabels, gridViews, buttons); break;
+        }
+    }
+
+    private static void DispatchChoiceGroupChange(string name, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
+    {
+        var editor = editors.GetValueOrDefault(name);
+        if (editor is null) return;
+        var definition = request.Fields.First(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var submitted = SerializeEditorEventValue(editor, definition);
+        EnqueueFieldEvent("change", name, request, editors, validationLabels, gridViews, buttons, submitted);
+    }
+
+    private static void EnqueueFieldEvent(string kind, string name, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons, string? submittedOverride = null, CancellationToken cancellationToken = default)
+    {
+        var editor = editors.GetValueOrDefault(name);
+        if (editor is null) return;
+        var submitted = submittedOverride ?? (kind == "search" ? string.Empty : kind == "change"
+            ? SerializeEditorEventValue(editor, request.Fields.First(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            : JsonSerializer.Serialize(ReadEditorValues(request, editors)));
+        var queue = FieldEventQueues.GetOrAdd(request.InstanceId + "\u001f" + name, static _ => new FieldEventQueue(StringComparer.OrdinalIgnoreCase));
+        if (!queue.Enqueue(new FieldEvent(kind, name, submitted, cancellationToken))) return;
+        DrainFieldEvents(queue, request, editors, validationLabels, gridViews, buttons, editor.Dispatcher);
+    }
+
+    private static void DrainFieldEvents(FieldEventQueue queue, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons, IDispatcher dispatcher)
+    {
+        dispatcher.Dispatch(async () =>
+        {
+            while (true)
+            {
+                if (!queue.TryDequeue(out var fieldEvent))
+                {
+                    if (queue.FinishDrain()) continue;
+                    return;
+                }
+                try
+                {
+                    if (fieldEvent.CancellationToken.IsCancellationRequested) continue;
+                    var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+                    var dispatch = adapter?.GetMethod("TryDispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    var state = await Task.Run(() => dispatch?.Invoke(null, [request.InstanceId, fieldEvent.Kind + ":" + fieldEvent.Name, fieldEvent.Submitted]) as string ?? string.Empty);
+                    if (!FormWindows.ContainsKey(request.InstanceId)) continue;
+                    if (!string.IsNullOrWhiteSpace(state))
+                    {
+                        using var response = JsonDocument.Parse(state);
+                        if (response.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
+                        {
+                            if (validationLabels.TryGetValue(fieldEvent.Name, out var label)) { label.Text = error.GetString() ?? string.Empty; label.IsVisible = label.Text.Length > 0; }
+                            continue;
+                        }
+                    }
+                    ApplyActionState(state, request, editors, validationLabels, gridViews, buttons);
+                    if (fieldEvent.Kind == "change")
+                    {
+                        var definition = request.Fields.First(field => field.Name.Equals(fieldEvent.Name, StringComparison.OrdinalIgnoreCase));
+                        if (definition.AccessibleLive is "Polite" or "Assertive")
+                        {
+                            var value = ReadEditorValue(editors.GetValueOrDefault(fieldEvent.Name), definition);
+                            Announce(request.InstanceId, definition.Label.Length > 0 ? definition.Label + ": " + value : fieldEvent.Name + ": " + value, definition.AccessibleLive);
+                        }
+                    }
+                }
+                catch (Exception exception) { Console.Error.WriteLine("MAUI field event failed: " + exception); }
+                finally { queue.Complete(fieldEvent); }
+            }
+        });
+    }
+
+    private sealed record FieldEvent(string Kind, string Name, string Submitted, CancellationToken CancellationToken = default);
+
+    private sealed class FieldEventQueue(StringComparer comparer)
+    {
+        private readonly object _sync = new();
+        private readonly List<FieldEvent> _pending = [];
+        private readonly Dictionary<string, int> _pendingKinds = new(comparer);
+        private bool _running;
+        private string? _activeKind;
+
+        public bool Enqueue(FieldEvent fieldEvent)
+        {
+            lock (_sync)
+            {
+                var kindKey = fieldEvent.Kind;
+                var preserveEveryEvent = kindKey.Equals("keydown", StringComparison.OrdinalIgnoreCase) ||
+                    kindKey.Equals("keyup", StringComparison.OrdinalIgnoreCase);
+                if (!preserveEveryEvent && _pendingKinds.ContainsKey(kindKey))
+                {
+                    // Keep the first same-kind event waiting in the FIFO. An event
+                    // arriving during an active callback gets its own pending slot.
+                    return false;
+                }
+                if (!preserveEveryEvent) _pendingKinds[kindKey] = _pending.Count;
+                _pending.Add(fieldEvent);
+                if (_running) return false;
+                _running = true;
+                return true;
+            }
+        }
+
+        public bool TryDequeue(out FieldEvent fieldEvent)
+        {
+            lock (_sync)
+            {
+                if (_activeKind is not null || _pending.Count == 0) { fieldEvent = null!; return false; }
+                fieldEvent = _pending[0];
+                _pending.RemoveAt(0);
+                _activeKind = fieldEvent.Kind;
+                ReindexPendingKinds();
+                return true;
+            }
+        }
+
+        public void Complete(FieldEvent fieldEvent)
+        {
+            lock (_sync)
+            {
+                if (_activeKind is not null && comparer.Equals(_activeKind, fieldEvent.Kind))
+                    _activeKind = null;
+            }
+        }
+
+        public bool FinishDrain()
+        {
+            lock (_sync)
+            {
+                if (_pending.Count > 0) return true;
+                _running = false;
+                return false;
+            }
+        }
+
+        private void ReindexPendingKinds()
+        {
+            _pendingKinds.Clear();
+            for (var index = 0; index < _pending.Count; index++) _pendingKinds[_pending[index].Kind] = index;
         }
     }
 
     private static void DispatchFieldEvent(string kind, string name, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
     {
         if (ApplyingActionState.TryGetValue(request.InstanceId, out var applying) && applying > 0) return;
-        var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
-        var dispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
         var submitted = kind is "change" or "search"
             ? SerializeEditorEventValue(editors.GetValueOrDefault(name), request.Fields.First(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
             : JsonSerializer.Serialize(ReadEditorValues(request, editors));
+        var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+        var dispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
         var state = dispatch?.Invoke(null, [request.InstanceId, kind + ":" + name, submitted]) as string;
         ApplyActionState(state ?? string.Empty, request, editors, validationLabels, gridViews, buttons);
         if (kind == "change")
@@ -1442,14 +1590,12 @@ public static class XpsMauiFormHost
 
     private static void DispatchFieldEvent(string kind, string name, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons, object? payload)
     {
-        if (ApplyingActionState.TryGetValue(request.InstanceId, out var applying) && applying > 0) return;
-        var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
-        var dispatch = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
         var submitted = kind is "keydown" or "keyup" ? JsonSerializer.Serialize(payload ?? new { key = string.Empty }) :
+            kind == "change" && request.Fields.First(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Type == "RadioGroup"
+                ? JsonSerializer.Serialize(new[] { SerializeEditorEventValue(editors.GetValueOrDefault(name), request.Fields.First(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) }) :
             kind == "change" ? SerializeEditorEventValue(editors.GetValueOrDefault(name), request.Fields.First(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) :
             JsonSerializer.Serialize(ReadEditorValues(request, editors));
-        var state = dispatch?.Invoke(null, [request.InstanceId, kind + ":" + name, submitted]) as string;
-        ApplyActionState(state ?? string.Empty, request, editors, validationLabels, gridViews, buttons);
+        EnqueueFieldEvent(kind, name, request, editors, validationLabels, gridViews, buttons, submitted);
     }
 
     private static string SerializeEditorEventValue(View? editor, FormField field)
@@ -1883,10 +2029,12 @@ public static class XpsMauiFormHost
         var picker = new SearchChoiceView(field);
         if (field.HasSearchHandler)
             picker.SearchRequested += async (query, token) => await DispatchSearchEvent(field, query, token, request, editors, validationLabels, gridViews, buttons);
+        else if (field.RemoteSearch)
+            picker.SearchRequested += async (query, token) => await DispatchRemoteSearch(field, query, token, picker, validationLabels);
         picker.SelectionChanged += () =>
         {
             if (!field.HasChangeHandler || ApplyingActionState.TryGetValue(request.InstanceId, out var applying) && applying > 0) return;
-            DispatchFieldEvent("change", field.Name, request, editors, validationLabels, gridViews, buttons);
+            EnqueueFieldEvent("change", field.Name, request, editors, validationLabels, gridViews, buttons);
         };
         return picker;
     }
@@ -1897,11 +2045,12 @@ public static class XpsMauiFormHost
         try { await Task.Delay(250, token); }
         catch (OperationCanceledException) { return; }
         if (token.IsCancellationRequested) return;
+        if (token.IsCancellationRequested) return;
         var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
         var dispatch = adapter?.GetMethod("TryDispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-        var state = dispatch?.Invoke(null, [request.InstanceId, "search:" + field.Name, query]) as string;
-        if (token.IsCancellationRequested) return;
-        if (!string.IsNullOrWhiteSpace(state))
+        var state = dispatch?.Invoke(null, [request.InstanceId, "search:" + field.Name, JsonSerializer.Serialize(query)]) as string ?? string.Empty;
+        if (token.IsCancellationRequested || string.IsNullOrWhiteSpace(state)) return;
+        try
         {
             using var response = JsonDocument.Parse(state);
             if (response.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
@@ -1909,8 +2058,67 @@ public static class XpsMauiFormHost
                 if (validationLabels.TryGetValue(field.Name, out var label)) { label.Text = error.GetString() ?? string.Empty; label.IsVisible = label.Text.Length > 0; }
                 return;
             }
+            ApplyActionState(state, request, editors, validationLabels, gridViews, buttons);
         }
-        ApplyActionState(state ?? string.Empty, request, editors, validationLabels, gridViews, buttons);
+        catch (JsonException exception) { Console.Error.WriteLine("MAUI search response was invalid: " + exception.Message); }
+    }
+
+    private static async Task DispatchRemoteSearch(FormField field, string query, CancellationToken token, SearchChoiceView picker, Dictionary<string, Label> validationLabels)
+    {
+        query = query.Trim();
+        if (query.Length < field.SearchMinimumCharacters || token.IsCancellationRequested) return;
+        try
+        {
+            var uriBuilder = new UriBuilder(field.DataSourceUrl);
+            var queryString = uriBuilder.Query.TrimStart('?');
+            var parameters = queryString.Length == 0 ? new List<string>() : queryString.Split('&').ToList();
+            parameters.RemoveAll(parameter => parameter.StartsWith(Uri.EscapeDataString(field.SearchParameter) + "=", StringComparison.OrdinalIgnoreCase) || parameter.StartsWith("limit=", StringComparison.OrdinalIgnoreCase));
+            parameters.Add(Uri.EscapeDataString(field.SearchParameter) + "=" + Uri.EscapeDataString(query));
+            parameters.Add("limit=" + field.RemoteSearchMaxResults.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            uriBuilder.Query = string.Join('&', parameters);
+            using var response = await RemoteSearchClient.GetAsync(uriBuilder.Uri, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, token);
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength is > 1_048_576)
+                throw new InvalidOperationException("Remote search response exceeds the 1 MiB limit.");
+            await using var stream = await response.Content.ReadAsStreamAsync(token);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[16 * 1024];
+            while (true)
+            {
+                var read = await stream.ReadAsync(chunk, token);
+                if (read == 0) break;
+                if (buffer.Length + read > 1_048_576)
+                    throw new InvalidOperationException("Remote search response exceeds the 1 MiB limit.");
+                buffer.Write(chunk, 0, read);
+            }
+            using var document = JsonDocument.Parse(buffer.ToArray());
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                throw new InvalidOperationException("Remote search response must be a JSON array.");
+            var options = document.RootElement.EnumerateArray().Take(field.RemoteSearchMaxResults)
+                .Where(row => row.ValueKind == JsonValueKind.Object)
+                .Select(row => new FormOption(ReadRemoteMember(row, field.LabelMember), ReadRemoteMember(row, field.ValueMember)))
+                .Where(option => option.Value.Length > 0)
+                .ToArray();
+            if (token.IsCancellationRequested) return;
+            picker.SetOptions(options, picker.SelectedValue);
+            if (validationLabels.TryGetValue(field.Name, out var errorLabel)) errorLabel.IsVisible = false;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            if (token.IsCancellationRequested) return;
+            if (validationLabels.TryGetValue(field.Name, out var errorLabel))
+            {
+                errorLabel.Text = "Remote search failed: " + exception.Message;
+                errorLabel.IsVisible = true;
+            }
+        }
+    }
+
+    private static string ReadRemoteMember(JsonElement row, string member)
+    {
+        if (!row.TryGetProperty(member, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return string.Empty;
+        return value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : value.ToString();
     }
 
     private static View CreateListChoice(FormField field) => new ListChoiceView(field, field.Type is "MultiListBox" or "MultiSelect");
@@ -2055,7 +2263,7 @@ public static class XpsMauiFormHost
                 case "forward": return WithCoreWebView2(core => { if (!core.CanGoForward) return "false"; core.GoForward(); return "true"; });
                 case "cangoback": return WithCoreWebView2(core => core.CanGoBack.ToString().ToLowerInvariant());
                 case "cangoforward": return WithCoreWebView2(core => core.CanGoForward.ToString().ToLowerInvariant());
-                case "script": return WithCoreWebView2(core => NormalizeScriptResult(core.ExecuteScriptAsync(argument ?? string.Empty).GetAwaiter().GetResult()));
+                case "script": return ExecuteScriptAsync(argument ?? string.Empty).GetAwaiter().GetResult();
                 case "adapterinfo": return "WebView2 (MAUI Windows)";
                 case "copy": return ExecuteEditCommand("copy");
                 case "cut": return ExecuteEditCommand("cut");
@@ -2125,6 +2333,12 @@ public static class XpsMauiFormHost
                     return _background;
                 default: throw new NotSupportedException($"MAUI UIForm WebView command '{command}' is not supported on Windows.");
             }
+        }
+        public async Task<string> ExecuteScriptAsync(string script)
+        {
+            if (_view.Handler?.PlatformView is not Microsoft.UI.Xaml.Controls.WebView2 nativeView || nativeView.CoreWebView2 is null)
+                throw new InvalidOperationException("MAUI UIForm WebView2 is not ready.");
+            return NormalizeScriptResult(await nativeView.CoreWebView2.ExecuteScriptAsync(script));
         }
         private string WithCoreWebView2(Func<Microsoft.Web.WebView2.Core.CoreWebView2, string> action)
         {
@@ -2567,7 +2781,7 @@ public static class XpsMauiFormHost
         private double _step;
         private bool _updating;
         public event Action? ValueChanged;
-        public double Value => _slider.Value;
+        public double Value => SnapValue(_slider.Value, _slider.Minimum, _slider.Maximum, _step);
 
         public RangeControlView(FormField field)
         {
@@ -3280,12 +3494,14 @@ public static class XpsMauiFormHost
         private readonly Entry _query;
         private readonly Picker _picker;
         private FormOption[] _options;
+        private string _selectedValue = string.Empty;
         private CancellationTokenSource? _searchCancellation;
         private bool _updatingOptions;
+        private bool _settingSelectionText;
         private bool _disposed;
         public event Func<string, CancellationToken, Task>? SearchRequested;
         public event Action? SelectionChanged;
-        public string SelectedValue => _picker.SelectedIndex >= 0 && _picker.SelectedIndex < _options.Length ? _options[_picker.SelectedIndex].Value : _query.Text ?? string.Empty;
+        public string SelectedValue => _picker.SelectedIndex >= 0 && _picker.SelectedIndex < _options.Length ? _options[_picker.SelectedIndex].Value : _selectedValue.Length > 0 ? _selectedValue : _query.Text ?? string.Empty;
         public void SetPlaceholder(string placeholder)
         {
             _query.Placeholder = placeholder;
@@ -3295,12 +3511,13 @@ public static class XpsMauiFormHost
         {
             Spacing = 6;
             _options = field.Options;
-            _query = new Entry { Text = FieldText(field), Placeholder = field.Placeholder, IsEnabled = field.Enabled && !field.ReadOnly, IsReadOnly = field.ReadOnly };
-            _picker = new Picker { Title = field.Placeholder, IsEnabled = field.Enabled && !field.ReadOnly };
+            _query = new Entry { AutomationId = field.Name + "__query", Text = FieldText(field), Placeholder = field.Placeholder, IsEnabled = field.Enabled && !field.ReadOnly, IsReadOnly = field.ReadOnly };
+            _picker = new Picker { AutomationId = field.Name + "__options", Title = field.Placeholder, IsEnabled = field.Enabled && !field.ReadOnly };
             SetOptions(field.Options, FieldText(field));
             _query.TextChanged += async (_, args) =>
             {
                 if (_disposed) return;
+                if (_settingSelectionText) return;
                 _searchCancellation?.Cancel();
                 _searchCancellation?.Dispose();
                 _searchCancellation = new CancellationTokenSource();
@@ -3308,6 +3525,7 @@ public static class XpsMauiFormHost
                 var handler = SearchRequested;
                 if (!_updatingOptions)
                 {
+                    _selectedValue = string.Empty;
                     _picker.SelectedIndex = -1;
                     if (handler is not null) await handler(args.NewTextValue ?? string.Empty, token);
                 }
@@ -3316,8 +3534,9 @@ public static class XpsMauiFormHost
             {
                 if (_updatingOptions || _picker.SelectedIndex < 0) return;
                 _updatingOptions = true;
-                _query.Text = _options[_picker.SelectedIndex].Text;
-                _updatingOptions = false;
+                _settingSelectionText = true;
+                try { _selectedValue = _options[_picker.SelectedIndex].Value; _query.Text = _options[_picker.SelectedIndex].Text; }
+                finally { _settingSelectionText = false; _updatingOptions = false; }
                 SelectionChanged?.Invoke();
             };
             Children.Add(_query);
@@ -3330,10 +3549,12 @@ public static class XpsMauiFormHost
             _picker.Items.Clear();
             foreach (var option in options) _picker.Items.Add(option.Text);
             _picker.SelectedIndex = Array.FindIndex(options, option => option.Value.Equals(selected, StringComparison.Ordinal));
-            _query.Text = _picker.SelectedIndex >= 0 ? options[_picker.SelectedIndex].Text : selected;
+            if (_picker.SelectedIndex >= 0) _selectedValue = options[_picker.SelectedIndex].Value;
+            else if (!options.Any(option => option.Value.Equals(_selectedValue, StringComparison.Ordinal))) _selectedValue = string.Empty;
+            _query.Text = _picker.SelectedIndex >= 0 ? options[_picker.SelectedIndex].Text : selected.Length > 0 ? selected : _query.Text;
             _updatingOptions = false;
         }
-        public void SetSelectedValue(string value) => SetOptions(_options, value);
+        public void SetSelectedValue(string value) { _selectedValue = value; SetOptions(_options, value); }
         public void Dispose()
         {
             if (_disposed) return;
@@ -3353,6 +3574,7 @@ public static class XpsMauiFormHost
         private readonly bool _enabled;
         private readonly bool _readOnly;
         private readonly string _fieldName;
+        private readonly int _tabIndex;
         private bool _updatingSelection;
         private string _lastNotifiedSelection = string.Empty;
         public event Action? SelectionChanged;
@@ -3415,7 +3637,6 @@ public static class XpsMauiFormHost
             finally { _updatingSelection = wasUpdatingSelection; }
             _lastNotifiedSelection = SelectionFingerprint();
         }
-        private readonly int _tabIndex;
         public ListChoiceView(FormField field, bool multiple)
         {
             Content = _layout;
@@ -3476,16 +3697,31 @@ public static class XpsMauiFormHost
 
     private sealed class ChoiceGroupView : ContentView
     {
+        private readonly List<RadioButton> _radioButtons = [];
         private readonly List<CheckBox> _checks = [];
         private readonly VerticalStackLayout _layout = new() { Spacing = 6 };
         private FormOption[] _options;
         private readonly bool _radio;
         private readonly bool _enabled;
         private readonly bool _readOnly;
+        private string _lastNotifiedSelection = string.Empty;
         private bool _updatingSelection;
+        private readonly string _fieldName;
         public event Action? SelectionChanged;
-        public string SelectedValue => _checks.Select((check, index) => (check, index)).Where(item => item.check.IsChecked).Select(item => _options[item.index].Value).FirstOrDefault() ?? string.Empty;
-        public string[] SelectedValues => _checks.Select((check, index) => (check, index)).Where(item => item.check.IsChecked).Select(item => _options[item.index].Value).ToArray();
+        public string SelectedValue => _radio
+            ? _radioButtons.Select((button, index) => (button, index)).Where(item => item.button.IsChecked).Select(item => _options[item.index].Value).FirstOrDefault() ?? string.Empty
+            : _checks.Select((check, index) => (check, index)).Where(item => item.check.IsChecked).Select(item => _options[item.index].Value).FirstOrDefault() ?? string.Empty;
+        public string[] SelectedValues => _radio
+            ? _radioButtons.Select((button, index) => (button, index)).Where(item => item.button.IsChecked).Select(item => _options[item.index].Value).ToArray()
+            : _checks.Select((check, index) => (check, index)).Where(item => item.check.IsChecked).Select(item => _options[item.index].Value).ToArray();
+        private string SelectionFingerprint() => string.Join("\u001f", SelectedValues);
+        private void NotifySelectionChangedIfChanged()
+        {
+            var selection = SelectionFingerprint();
+            if (selection.Equals(_lastNotifiedSelection, StringComparison.Ordinal)) return;
+            _lastNotifiedSelection = selection;
+            SelectionChanged?.Invoke();
+        }
         public void SetOptions(FormOption[] options, IReadOnlySet<string> values)
         {
             if (_radio)
@@ -3493,43 +3729,30 @@ public static class XpsMauiFormHost
                 var firstSelected = options.FirstOrDefault(option => values.Contains(option.Value))?.Value;
                 values = firstSelected is null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>([firstSelected], StringComparer.Ordinal);
             }
+            var optionsChanged = options.Length != _options.Length || options.Where((option, index) =>
+                !option.Text.Equals(_options[index].Text, StringComparison.Ordinal) || !option.Value.Equals(_options[index].Value, StringComparison.Ordinal)).Any();
+            if (!optionsChanged && (_radio ? _radioButtons.Count : _checks.Count) == options.Length)
+            {
+                SetValues(values);
+                return;
+            }
             var wasUpdatingSelection = _updatingSelection;
             _updatingSelection = true;
             try
             {
             _options = options;
+            _radioButtons.Clear();
             _checks.Clear();
             _layout.Children.Clear();
-            foreach (var option in options)
-            {
-                var check = new CheckBox { IsChecked = values.Contains(option.Value), IsEnabled = _enabled && !_readOnly };
-                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
-                _checks.Add(check);
-                var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center };
-                var tapOption = new TapGestureRecognizer();
-                tapOption.Tapped += (_, _) =>
-                {
-                    if (!check.IsEnabled) return;
-                    if (_radio) check.IsChecked = true;
-                    else check.IsChecked = !check.IsChecked;
-                };
-                optionLabel.GestureRecognizers.Add(tapOption);
-                _layout.Children.Add(new HorizontalStackLayout { Children = { check, optionLabel } });
-                if (_radio) check.CheckedChanged += (_, args) =>
-                {
-                    if (!args.Value) return;
-                    var wasUpdatingSelection = _updatingSelection;
-                    _updatingSelection = true;
-                    try { for (var index = 0; index < _checks.Count; index++) if (!ReferenceEquals(_checks[index], check)) _checks[index].IsChecked = false; }
-                    finally { _updatingSelection = wasUpdatingSelection; }
-                };
-            }
+            for (var index = 0; index < options.Length; index++) AddOption(options[index], index, values.Contains(options[index].Value));
             }
             finally { _updatingSelection = wasUpdatingSelection; }
+            _lastNotifiedSelection = SelectionFingerprint();
         }
         public ChoiceGroupView(FormField field, bool radio)
         {
             Content = _layout;
+            _fieldName = field.Name;
             _radio = radio;
             _enabled = field.Enabled;
             _readOnly = field.ReadOnly;
@@ -3540,37 +3763,70 @@ public static class XpsMauiFormHost
                 var firstSelected = _options.FirstOrDefault(option => selected.Contains(option.Value) || option.Value.Equals(FieldText(field), StringComparison.Ordinal))?.Value;
                 selected = firstSelected is null ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>([firstSelected], StringComparer.Ordinal);
             }
-            foreach (var option in _options)
+            for (var index = 0; index < _options.Length; index++)
+                AddOption(_options[index], index, selected.Contains(_options[index].Value) || _options[index].Value.Equals(FieldText(field), StringComparison.Ordinal));
+            _lastNotifiedSelection = SelectionFingerprint();
+        }
+        private void AddOption(FormOption option, int index, bool selected)
+        {
+            View choice;
+            if (_radio)
             {
-                var check = new CheckBox { IsChecked = selected.Contains(option.Value) || option.Value.Equals(FieldText(field), StringComparison.Ordinal), IsEnabled = field.Enabled && !field.ReadOnly };
-                check.CheckedChanged += (_, _) => { if (!_updatingSelection) SelectionChanged?.Invoke(); };
-                _checks.Add(check);
-                var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center };
-                var tapOption = new TapGestureRecognizer();
-                tapOption.Tapped += (_, _) =>
+                var button = new RadioButton { AutomationId = $"{_fieldName}__option_{index + 1}", Content = option.Text, GroupName = _fieldName, IsChecked = selected, IsEnabled = _enabled && !_readOnly };
+                AutomationProperties.SetIsInAccessibleTree(button, true);
+                AutomationProperties.SetName(button, option.Text);
+                SemanticProperties.SetDescription(button, option.Text);
+                _radioButtons.Add(button);
+                button.CheckedChanged += (_, _) =>
                 {
-                    if (!check.IsEnabled) return;
-                    if (radio) check.IsChecked = true;
-                    else check.IsChecked = !check.IsChecked;
+                    if (!button.IsChecked || _updatingSelection) return;
+                    SelectionChanged?.Invoke();
                 };
-                optionLabel.GestureRecognizers.Add(tapOption);
-                _layout.Children.Add(new HorizontalStackLayout { Children = { check, optionLabel } });
-                if (radio) check.CheckedChanged += (_, args) =>
-                {
-                    if (!args.Value) return;
-                    var wasUpdatingSelection = _updatingSelection;
-                    _updatingSelection = true;
-                    try { for (var index = 0; index < _checks.Count; index++) if (!ReferenceEquals(_checks[index], check)) _checks[index].IsChecked = false; }
-                    finally { _updatingSelection = wasUpdatingSelection; }
-                };
+                choice = button;
             }
+            else
+            {
+                var check = new CheckBox { AutomationId = $"{_fieldName}__option_{index + 1}", IsChecked = selected, IsEnabled = _enabled && !_readOnly };
+                AutomationProperties.SetIsInAccessibleTree(check, true);
+                AutomationProperties.SetName(check, option.Text);
+                SemanticProperties.SetDescription(check, option.Text);
+                check.CheckedChanged += (_, _) => { if (!_updatingSelection) NotifySelectionChangedIfChanged(); };
+                _checks.Add(check);
+                choice = check;
+            }
+            var optionLabel = new Label { Text = option.Text, VerticalTextAlignment = TextAlignment.Center };
+            AutomationProperties.SetName(optionLabel, option.Text);
+            SemanticProperties.SetDescription(optionLabel, option.Text);
+            var tapOption = new TapGestureRecognizer();
+            tapOption.Tapped += (_, _) =>
+            {
+                if (!choice.IsEnabled) return;
+                if (_radio) ((RadioButton)choice).IsChecked = true;
+                else ((CheckBox)choice).IsChecked = !((CheckBox)choice).IsChecked;
+            };
+            optionLabel.GestureRecognizers.Add(tapOption);
+            var optionRow = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 4 };
+            Grid.SetColumn(choice, 0);
+            Grid.SetColumn(optionLabel, 1);
+            optionRow.Children.Add(choice);
+            optionRow.Children.Add(optionLabel);
+            _layout.Children.Add(optionRow);
         }
         public void SetSelectedValue(string value) => SetValues(value.Length == 0 ? new HashSet<string>(StringComparer.Ordinal) : new HashSet<string>([value], StringComparer.Ordinal));
         public void SetValues(IReadOnlySet<string> values)
         {
             _updatingSelection = true;
-            try { for (var index = 0; index < _checks.Count; index++) _checks[index].IsChecked = values.Contains(_options[index].Value); }
+            try
+            {
+                if (_radio)
+                {
+                    var selected = _options.FirstOrDefault(option => values.Contains(option.Value))?.Value;
+                    for (var index = 0; index < _radioButtons.Count; index++) _radioButtons[index].IsChecked = selected is not null && _options[index].Value.Equals(selected, StringComparison.Ordinal);
+                }
+                else for (var index = 0; index < _checks.Count; index++) _checks[index].IsChecked = values.Contains(_options[index].Value);
+            }
             finally { _updatingSelection = false; }
+            _lastNotifiedSelection = SelectionFingerprint();
         }
     }
 
@@ -3934,7 +4190,7 @@ public static class XpsMauiFormHost
     private sealed record FormTab(string Name, string Label, string Background, string FontColor, string Font, double FontSize, bool Bold,
         string SelectedBackground, string SelectedFontColor, string SelectedFont, double SelectedFontSize, bool SelectedBold);
     private sealed record FormOption(string Text, string Value);
-    private sealed record FormField(int RenderIndex, string Name, string Id, string ParentId, string Label, string Type, JsonElement Value, string[] Values, bool Visible, bool Enabled, bool OwnEnabled, FormOption[] Options, string Placeholder, bool Password, bool ReadOnly, bool Required, string RegexPattern, long? MinLength, long? MaxLength, bool MultiSelect, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, FormOption[] ListColumns, string[] ListRows, int[] SelectedIndexes, bool Sortable, bool FilterEnabled, string IconName, string IconAccessibleName, bool IconAccessibilityHidden, string ImageSource, string ImageAltText, string ImageCertificateValidation, string[] CarouselSources, int CarouselIndex, bool CarouselLoop, int CarouselAutoAdvance, string WebViewSource, string WebViewHtml, string WebViewUserAgent, string WebViewBackground, string MediaSource, bool MediaAutoPlay, bool MediaLoop, bool MediaMuted, string OnPlayHandler, string OnPauseHandler, string OnEndedHandler, string OnErrorHandler, string MonthMinimum, string MonthMaximum, double ProgressValue, bool ProgressIndeterminate, bool ActivityRunning, double RangeValue, double RangeMinimum, double RangeMaximum, double RangeStep, string DateMinimum, string DateMaximum, string TimeMinimum, string TimeMaximum, string DateTimeMinimum, string DateTimeMaximum, string Accept, long MaxFileBytes, bool Multiple, bool HasChangeHandler, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, double Padding, string Background, string Tooltip, string AccessibleName, string AccessibleLive, string AccessibleDescription, string AccessibleHelpText, bool AccessibilityHidden, bool Focusable, bool IsTabStop, int TabIndex, string AccessKey, bool HasSearchHandler, int SearchMinimumCharacters, string TabName);
+    private sealed record FormField(int RenderIndex, string Name, string Id, string ParentId, string Label, string Type, JsonElement Value, string[] Values, bool Visible, bool Enabled, bool OwnEnabled, FormOption[] Options, string Placeholder, bool Password, bool ReadOnly, bool Required, string RegexPattern, long? MinLength, long? MaxLength, bool MultiSelect, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, FormOption[] ListColumns, string[] ListRows, int[] SelectedIndexes, bool Sortable, bool FilterEnabled, string IconName, string IconAccessibleName, bool IconAccessibilityHidden, string ImageSource, string ImageAltText, string ImageCertificateValidation, string[] CarouselSources, int CarouselIndex, bool CarouselLoop, int CarouselAutoAdvance, string WebViewSource, string WebViewHtml, string WebViewUserAgent, string WebViewBackground, string MediaSource, bool MediaAutoPlay, bool MediaLoop, bool MediaMuted, string OnPlayHandler, string OnPauseHandler, string OnEndedHandler, string OnErrorHandler, string MonthMinimum, string MonthMaximum, double ProgressValue, bool ProgressIndeterminate, bool ActivityRunning, double RangeValue, double RangeMinimum, double RangeMaximum, double RangeStep, string DateMinimum, string DateMaximum, string TimeMinimum, string TimeMaximum, string DateTimeMinimum, string DateTimeMaximum, string Accept, long MaxFileBytes, bool Multiple, bool HasChangeHandler, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, double Padding, string Background, string Tooltip, string AccessibleName, string AccessibleLive, string AccessibleDescription, string AccessibleHelpText, bool AccessibilityHidden, bool Focusable, bool IsTabStop, int TabIndex, string AccessKey, bool HasSearchHandler, int SearchMinimumCharacters, string DataSourceUrl, bool RemoteSearch, string SearchParameter, string ValueParameter, string ValueMember, string LabelMember, int RemoteSearchMaxResults, string TabName);
     private sealed record FormButton(int RenderIndex, string Name, string Id, string ParentId, string Label, string Result, bool Visible, bool OwnVisible, bool Enabled, bool OwnEnabled, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, bool HasClickHandler, bool HasDoubleClickHandler, bool HasRightClickHandler, bool HasFocusHandler, bool HasBlurHandler, bool HasKeyDownHandler, bool HasKeyUpHandler, string Font, double FontSize, double Width, double Height, double CornerRadius, bool Focusable, bool IsTabStop, bool AccessibilityHidden, int TabIndex, string HotKey, string AccessibleName, string AccessibleDescription, string AccessibleHelpText, string AccessKey, string TabName);
     private sealed record FormGrid(string Name, string Id, string ParentId, int Columns, bool Enabled, bool OwnEnabled, bool Visible, bool OwnVisible, int Row, int Column, int ColumnSpan, int RowSpan, int SiblingIndex, string Font, double FontSize, double Width, double Height, string Background, double Padding, string TabName);
 }

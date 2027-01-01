@@ -5,8 +5,10 @@ using System.Threading;
 using System.Text;
 using System.Windows.Automation;
 using System.Runtime.InteropServices;
+using System.Net;
+using System.Net.Sockets;
 
-if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|color|checkbox|switch|slider|text|text-inputs|file|button|button-result|cancel|hotkey|reactive-enabled|listview|listview-rightclick|listbox|listbox-keyboard|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds]");
+if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|week|color|checkbox|switch|slider|text|accepted-values|text-inputs|file|camera|button|button-result|cancel|hotkey|reactive-enabled|listview|listview-rightclick|listbox|listbox-keyboard|choice-groups|combobox|autocomplete|lookup|remote-lookup|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds|geometry]");
 var suppliedPath = Path.GetFullPath(args[0]);
 var executable = Directory.Exists(suppliedPath) ? Path.Combine(suppliedPath, "Generated.exe") : suppliedPath;
 var mode = args.Length == 2 ? args[1].ToLowerInvariant() : "scroll";
@@ -35,6 +37,46 @@ if (currentForegroundProcessId != 0 && Process.GetProcessById((int)currentForegr
     throw new InvalidOperationException($"Native MAUI UI Automation requires an unlocked interactive Windows desktop. The lock screen owns the foreground (process={Process.GetProcessById((int)currentForegroundProcessId).ProcessName}, hwnd=0x{currentForeground:X}). No fixture was launched.");
 if (!File.Exists(executable)) throw new FileNotFoundException($"Generated MAUI fixture for mode '{mode}' was not found.", executable);
 var startInfo = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = false };
+if (mode == "choice-groups")
+{
+    var choiceResultDirectory = Path.Combine(Directory.GetCurrentDirectory(), "maui-choice-groups-test-output");
+    Directory.CreateDirectory(choiceResultDirectory);
+    Environment.SetEnvironmentVariable("XPSCRIPT_MAUI_RESULT_PATH", Path.Combine(choiceResultDirectory, "maui-checkbox-result.json"));
+    var staleChoiceResult = Path.Combine(choiceResultDirectory, "maui-checkbox-result.json");
+    if (File.Exists(staleChoiceResult)) File.Delete(staleChoiceResult);
+}
+else if (mode == "combobox")
+{
+    var choiceResultDirectory = Path.Combine(Directory.GetCurrentDirectory(), "maui-combobox-test-output");
+    Directory.CreateDirectory(choiceResultDirectory);
+    Environment.SetEnvironmentVariable("XPSCRIPT_MAUI_RESULT_PATH", Path.Combine(choiceResultDirectory, "maui-combobox-result.json"));
+    var staleChoiceResult = Path.Combine(choiceResultDirectory, "maui-combobox-result.json");
+    if (File.Exists(staleChoiceResult)) File.Delete(staleChoiceResult);
+}
+else if (mode == "autocomplete")
+{
+    var searchResultDirectory = Path.Combine(Directory.GetCurrentDirectory(), "maui-autocomplete-test-output");
+    Directory.CreateDirectory(searchResultDirectory);
+    Environment.SetEnvironmentVariable("XPSCRIPT_MAUI_RESULT_PATH", Path.Combine(searchResultDirectory, "maui-autocomplete-result.json"));
+    var staleSearchResult = Path.Combine(searchResultDirectory, "maui-autocomplete-result.json");
+    if (File.Exists(staleSearchResult)) File.Delete(staleSearchResult);
+}
+else if (mode == "lookup")
+{
+    var lookupResultDirectory = Path.Combine(Directory.GetCurrentDirectory(), "maui-lookup-test-output");
+    Directory.CreateDirectory(lookupResultDirectory);
+    Environment.SetEnvironmentVariable("XPSCRIPT_MAUI_RESULT_PATH", Path.Combine(lookupResultDirectory, "maui-lookup-result.json"));
+    var staleLookupResult = Path.Combine(lookupResultDirectory, "maui-lookup-result.json");
+    if (File.Exists(staleLookupResult)) File.Delete(staleLookupResult);
+}
+else if (mode == "file")
+{
+    var fileResultDirectory = Path.Combine(Directory.GetCurrentDirectory(), "maui-filefield-test-output");
+    Directory.CreateDirectory(fileResultDirectory);
+    Environment.SetEnvironmentVariable("XPSCRIPT_MAUI_RESULT_PATH", Path.Combine(fileResultDirectory, "maui-filefield-result.json"));
+    var staleFileResult = Path.Combine(fileResultDirectory, "maui-filefield-result.json");
+    if (File.Exists(staleFileResult)) File.Delete(staleFileResult);
+}
 using var process = Process.Start(startInfo)
     ?? throw new InvalidOperationException("Could not start generated MAUI fixture.");
 var output = new StringBuilder();
@@ -46,14 +88,15 @@ try
 {
     var requiredControl = mode switch
     {
+        "week" => "week__year",
         "date" => "meeting", "time" => "start", "datetime" => "startsAt", "month" => "billingMonth",
         "checkbox" => "active", "switch" => "notifications", "slider" => executableDirectoryName == "Range" ? "range" : "rating", "text" => "name",
-        "text-inputs" => "password",
+        "text-inputs" => "password", "accepted-values" => "acceptedName",
         "initial-focus" => "email",
-        "file" => "attachment", "button" => "save", "button-result" => "finish", "hotkey" => "save", "reactive-enabled" => "target", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
-        "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
+        "file" => "attachment", "camera" => "photo", "button" => "save", "button-result" => "finish", "hotkey" => "save", "reactive-enabled" => "target", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "choice-groups" => "priority__option_2", "combobox" => "choice", "autocomplete" => "product", "lookup" or "remote-lookup" => "customer", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
+        "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "scroll-overflow" => "item6", "geometry" => "name", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
-    var window = WaitForFormWindow(process, requiredControl, output);
+        var window = WaitForFormWindow(process, requiredControl, output);
     switch (mode)
     {
         case "layout": VerifyLayout(window); break;
@@ -61,13 +104,16 @@ try
         case "time": ChangePicker(process, window, "start", "Start time", ControlType.Button, "AST_MAUI_TIMEFIELD_NATIVE_CHANGE_SUBMIT_OK", output); break;
         case "datetime": ChangePicker(process, window, "startsAt", "Starts at", ControlType.Calendar, "AST_MAUI_DATETIMEFIELD_NATIVE_CHANGE_SUBMIT_OK", output); break;
         case "month": ChangePicker(process, window, "billingMonth", "Billing month", ControlType.ComboBox, "AST_MAUI_MONTHFIELD_NATIVE_CHANGE_SUBMIT_OK", output); break;
+        case "week": ChangeWeek(process, window, output); break;
         case "color": ChangeColor(window, output); break;
         case "checkbox": ToggleAndSubmit(window, "active", "Active", "AST_MAUI_CHECKBOX_NATIVE_CHANGE_SUBMIT_OK", output); break;
         case "switch": ToggleAndSubmit(window, "notifications", "Notifications", "AST_MAUI_SWITCH_NATIVE_CHANGE_SUBMIT_OK", output); break;
         case "slider": ChangeSlider(window, output); break;
         case "text": ChangeText(window, output); break;
+        case "accepted-values": VerifyAcceptedValues(window, output); break;
         case "text-inputs": ChangeTextInputs(window, output); break;
         case "file": VerifyFileField(window, output); break;
+        case "camera": VerifyCameraPreview(window); break;
         case "button": ClickCustomButton(process, window, output); break;
         case "button-result": ClickCustomButtonResult(window, output); break;
         case "cancel": ClickCancel(window, output); break;
@@ -78,6 +124,11 @@ try
         case "listview-sort-filter": VerifyListViewSortFilter(window); break;
         case "listview-rightclick": VerifyListViewRightClick(window, output); break;
         case "listbox-keyboard": ChangeListBox(process, window, output); break;
+        case "choice-groups": ChangeChoiceGroups(process, window, output); break;
+        case "combobox": ChangeComboBox(process, window, output); break;
+        case "autocomplete": ChangeAutoComplete(process, window, output); break;
+        case "lookup": ChangeLookup(process, window); break;
+        case "remote-lookup": VerifyRemoteLookup(process, window, output); break;
         case "webview": VerifyWebView(window, output); break;
         case "validation": VerifyValidation(window, output); break;
         case "carousel": VerifyCarousel(window, output); break;
@@ -87,7 +138,9 @@ try
         case "tabs": VerifyTabs(window, output); break;
         case "initial-focus": VerifyInitialFocus(window); break;
         case "progress": VerifyProgressAndActivity(window); break;
+        case "geometry": VerifyWindowGeometry(window, output); break;
         case "scroll-bounds": VerifyScrollBounds(window); break;
+        case "scroll-overflow": VerifyNestedScrollOverflow(window); break;
         case "scroll": VerifyScroll(window); break;
         default: throw new ArgumentException($"Unknown MAUI UI Automation mode: {mode}");
     }
@@ -101,6 +154,25 @@ finally
         if (!process.WaitForExit(3000)) process.Kill(true);
         process.WaitForExit(3000);
     }
+}
+
+static void ChangeWeek(Process process, AutomationElement window, StringBuilder output)
+{
+    var year = ById(window, "week__year");
+    var week = ById(window, "week__week");
+    if (year.Current.Name != "Year" || week.Current.Name != "Week")
+        throw new InvalidOperationException($"MAUI Week child controls lost accessible names: year='{year.Current.Name}', week='{week.Current.Name}'.");
+    SetText(year, "2027");
+    _ = WaitForOutputContainingAll(output, 0, ["MAUI_WEEK_CHANGE=2027-W25"]);
+    SetText(week, "03");
+    var changed = WaitForOutputContainingAll(output, 0, ["MAUI_WEEK_CHANGE=2027-W03"]);
+    if (!changed.Contains("MAUI_WEEK_CHANGE=2027-W03", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI Week edit did not dispatch the normalized ISO week callback: " + changed);
+    Click(ByName(window, "OK"));
+    var submitted = WaitForOutputContainingAll(output, 0, ["MAUI_WEEK_RESULT=OK", "MAUI_WEEK_VALUE=2027-W03"]);
+    if (!submitted.Contains("MAUI_WEEK_VALUE=2027-W03", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI Week submit did not preserve the edited ISO week: " + submitted);
+    Console.WriteLine("AST_MAUI_WEEKFIELD_NATIVE_CHANGE_SUBMIT_OK");
 }
 
 static void VerifyProgressAndActivity(AutomationElement window)
@@ -131,14 +203,88 @@ static void VerifyProgressAndActivity(AutomationElement window)
     Console.WriteLine("AST_MAUI_NATIVE_ACTIVITY_BUSY_ACCESSIBILITY_OK");
 }
 
+static void VerifyWindowGeometry(AutomationElement window, StringBuilder output)
+{
+    var bounds = window.Current.BoundingRectangle;
+    var workArea = System.Windows.Forms.Screen.FromRectangle(new System.Drawing.Rectangle(
+        (int)Math.Round(bounds.Left), (int)Math.Round(bounds.Top),
+        Math.Max(1, (int)Math.Round(bounds.Width)), Math.Max(1, (int)Math.Round(bounds.Height)))).WorkingArea;
+    if (bounds.IsEmpty || bounds.Width < 500 || bounds.Height < 350)
+        throw new InvalidOperationException($"MAUI window geometry did not expose the requested 640x480-DIP size: bounds={bounds}.");
+    var expectedCenterX = workArea.Left + workArea.Width / 2d;
+    var expectedCenterY = workArea.Top + workArea.Height / 2d;
+    var actualCenterX = bounds.Left + bounds.Width / 2d;
+    var actualCenterY = bounds.Top + bounds.Height / 2d;
+    lock (output)
+    {
+        var fixtureOutput = output.ToString();
+        if (Math.Abs(actualCenterX - expectedCenterX) > 40 || Math.Abs(actualCenterY - expectedCenterY) > 40)
+            throw new InvalidOperationException($"MAUI Center() did not center the actual native window in its monitor work area: bounds={bounds}; workArea={workArea}; centerError=({actualCenterX - expectedCenterX:0.0},{actualCenterY - expectedCenterY:0.0}). Fixture output: {fixtureOutput}");
+        Console.WriteLine($"AST_MAUI_NATIVE_WINDOW_SIZE_AND_CENTER_OK|bounds={bounds}|workArea={workArea}|fixture={fixtureOutput.Replace(Environment.NewLine, "|")}");
+    }
+}
+
+static void VerifyRemoteLookup(Process process, AutomationElement window, StringBuilder output)
+{
+    using var listener = new TcpListener(IPAddress.Loopback, 18765);
+    listener.Start();
+    string? requestLine = null;
+    var server = Task.Run(async () =>
+    {
+        using var client = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(8));
+        await using var stream = client.GetStream();
+        using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+        requestLine = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        string? line;
+        do { line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(3)); } while (!string.IsNullOrEmpty(line));
+        var body = "[{\"key\":\"c-9\",\"name\":\"Acme North\"},{\"key\":\"c-10\",\"name\":\"Acme South\"},{\"key\":\"c-11\",\"name\":\"Acme West\"}]";
+        var header = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n");
+        await stream.WriteAsync(header);
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(body));
+        await stream.FlushAsync();
+    });
+    try
+    {
+        var query = ById(window, "customer__query");
+        SetText(query, "Acme North");
+        server.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+        var request = requestLine ?? string.Empty;
+        if (!request.Contains("term=Acme%20North", StringComparison.OrdinalIgnoreCase) || !request.Contains("limit=2", StringComparison.OrdinalIgnoreCase) || !request.Contains("fixed=yes", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("MAUI remote lookup did not preserve the fixed URL query and add encoded search/limit parameters: " + request);
+        var picker = ById(window, "customer__options");
+        Click(picker);
+        var option = ByName(window, "Acme North");
+        Click(option);
+        WaitForOutputContaining(output, "MAUI_REMOTE_LOOKUP_CHANGE=c-9", "remote lookup OnChange stored value");
+        Click(ByName(window, "OK"));
+        var submitted = WaitForOutputContainingAll(output, 0, ["MAUI_REMOTE_LOOKUP_RESULT=OK", "MAUI_REMOTE_LOOKUP_VALUE=c-9"]);
+        if (!submitted.Contains("MAUI_REMOTE_LOOKUP_VALUE=c-9", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI remote lookup submitted the display text instead of the selected stored value: " + submitted);
+        Console.WriteLine("AST_MAUI_NATIVE_REMOTE_LOOKUP_QUERY_LIMIT_SELECT_SUBMIT_OK");
+    }
+    finally
+    {
+        listener.Stop();
+        if (!server.IsCompleted) { try { server.Wait(TimeSpan.FromSeconds(1)); } catch { } }
+    }
+}
+
 static AutomationElement WaitForFormWindow(Process process, string? requiredControl, StringBuilder output)
 {
     var deadline = DateTime.UtcNow.AddSeconds(35);
     while (DateTime.UtcNow < deadline && !process.HasExited)
     {
-        foreach (AutomationElement candidate in AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id)))
-            if (candidate.Current.Name.Length > 0 &&
-                (requiredControl is null || candidate.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, requiredControl)) is not null)) return candidate;
+        foreach (AutomationElement root in AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, process.Id)))
+        {
+            if (root.Current.Name.Length == 0) continue;
+            if (requiredControl is null) return root;
+            if (root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, requiredControl)) is not null) return root;
+        }
+        if (requiredControl is not null)
+            foreach (AutomationElement candidate in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition))
+                if (candidate.Current.ProcessId == process.Id && candidate.Current.Name.Length > 0 &&
+                    candidate.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, requiredControl)) is not null)
+                    return candidate;
         Thread.Sleep(150);
     }
     var visibleWindows = AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition)
@@ -146,6 +292,7 @@ static AutomationElement WaitForFormWindow(Process process, string? requiredCont
         .Select(element => $"pid={element.Current.ProcessId};name='{element.Current.Name}';hwnd=0x{element.Current.NativeWindowHandle:X}")
         .ToArray();
     process.Refresh();
+    if (!process.HasExited) { try { process.Kill(entireProcessTree: true); process.WaitForExit(3000); } catch (InvalidOperationException) { } }
     string captured;
     lock (output) captured = output.ToString();
     throw new TimeoutException($"Generated MAUI fixture did not expose a form window for mode '{requiredControl ?? "control interaction"}' within 35 seconds. ChildPid={process.Id}; exited={process.HasExited}; hwnd=0x{process.MainWindowHandle.ToInt64():X}; title='{process.MainWindowTitle}'. Root windows: {string.Join(" | ", visibleWindows)}. Fixture output: {captured}");
@@ -165,6 +312,20 @@ static extern bool SetForegroundWindow(nint window);
 static extern bool BringWindowToTop(nint window);
 [DllImport("user32.dll", SetLastError = true)]
 static extern bool SetCursorPos(int x, int y);
+static void ActivateWindowForInput(AutomationElement window, string description)
+{
+    var windowHandle = (nint)window.Current.NativeWindowHandle;
+    var deadline = DateTime.UtcNow.AddSeconds(5);
+    while (DateTime.UtcNow < deadline)
+    {
+        if (GetForegroundWindow() == windowHandle) return;
+        _ = BringWindowToTop(windowHandle);
+        _ = SetForegroundWindow(windowHandle);
+        Thread.Sleep(50);
+    }
+    throw new InvalidOperationException($"Could not activate MAUI {description} window before input (hwnd=0x{windowHandle:X}, foreground=0x{GetForegroundWindow():X}).");
+}
+
 static void TriggerSaveHotKey(AutomationElement window, StringBuilder output)
 {
     string before;
@@ -295,8 +456,9 @@ static void VerifyReactiveEnabled(AutomationElement window, StringBuilder output
     Console.WriteLine("AST_MAUI_NATIVE_GRID_SPAN_ORDER_OK");
     if (!target.Current.IsEnabled) throw new InvalidOperationException("Reactive enabled fixture target was not initially enabled.");
     Click(toggle);
-    WaitForOutputContaining(output, "MAUI_REACTIVE_ENABLED=False", "reactive target disable callback");
-    WaitForProperty(() => target.Current.IsEnabled, false, "reactively disabled target");
+    var disabledStateOutput = WaitForOutputContaining(output, "MAUI_REACTIVE_ENABLED=False", "reactive target disable callback");
+    try { WaitForProperty(() => target.Current.IsEnabled, false, "reactively disabled target"); }
+    catch (TimeoutException ex) { throw new TimeoutException(ex.Message + " Output: " + disabledStateOutput); }
     WaitForOutputContaining(output, "MAUI_CONTAINER_ENABLED=False", "reactive container disable callback");
     WaitForProperty(() => nestedTarget.Current.IsEnabled, false, "reactively disabled nested field");
     WaitForProperty(() => nestedButton.Current.IsEnabled, false, "reactively disabled nested button");
@@ -340,6 +502,20 @@ static void SendKey(byte key, byte modifier = 0)
         Type = 1,
         Data = new NativeInputUnion { Keyboard = new NativeKeyboardInput { VirtualKey = virtualKey, Flags = flags } }
     };
+}
+
+static void SendCharacter(char character)
+{
+    const uint unicode = 0x0004;
+    const uint keyUp = 0x0002;
+    var code = (ushort)character;
+    var inputs = new[]
+    {
+        new NativeInput { Type = 1, Data = new NativeInputUnion { Keyboard = new NativeKeyboardInput { ScanCode = code, Flags = unicode } } },
+        new NativeInput { Type = 1, Data = new NativeInputUnion { Keyboard = new NativeKeyboardInput { ScanCode = code, Flags = unicode | keyUp } } }
+    };
+    if (SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeInput>()) != inputs.Length)
+        throw new InvalidOperationException($"Windows SendInput could not type a native TelField character (U+{code:X4}, win32={Marshal.GetLastWin32Error()}).");
 }
 
 static void WaitForFocused(AutomationElement window, AutomationElement target, string transition, StringBuilder? output = null)
@@ -406,7 +582,7 @@ static AutomationElement ById(AutomationElement window, string id)
         try
         {
             var current = element.Current;
-            return $"id='{current.AutomationId}',name='{current.Name}',type='{current.ControlType.ProgrammaticName}',bounds={current.BoundingRectangle},offscreen={current.IsOffscreen}";
+            return $"id='{current.AutomationId}',name='{current.Name}',type='{current.ControlType?.ProgrammaticName ?? "<none>"}',bounds={current.BoundingRectangle},offscreen={current.IsOffscreen}";
         }
         catch (ElementNotAvailableException) { return "<unavailable>"; }
     }));
@@ -416,6 +592,18 @@ static AutomationElement ById(AutomationElement window, string id)
 static AutomationElement ByName(AutomationElement window, string name) =>
     window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name))
     ?? throw new InvalidOperationException($"MAUI automation element '{name}' was not found.");
+
+static AutomationElement WaitForNamedElement(AutomationElement window, string name, TimeSpan timeout)
+{
+    var deadline = DateTime.UtcNow + timeout;
+    while (DateTime.UtcNow < deadline)
+    {
+        var element = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
+        if (element is not null) return element;
+        Thread.Sleep(50);
+    }
+    throw new TimeoutException($"MAUI automation element '{name}' did not appear within {timeout}.");
+}
 
 static void VerifyInitialFocus(AutomationElement window)
 {
@@ -430,29 +618,33 @@ static void VerifyWebView(AutomationElement window, StringBuilder output)
 {
     string before;
     lock (output) before = output.ToString();
-    var inspect = ById(window, "inspect");
-    Click(inspect);
-    var firstDocument = WaitForOutputContainingAll(output, before.Length,
-        ["MAUI_WEBVIEW_ADAPTER=WebView2 (MAUI Windows)", "MAUI_WEBVIEW_INITIAL_TITLE_OK=true", "MAUI_WEBVIEW_READY"]);
-    var observed = firstDocument;
-    var navigationDeadline = DateTime.UtcNow.AddSeconds(12);
-    while (DateTime.UtcNow < navigationDeadline)
+    AutomationElement? inspect = null;
+    var inspectDeadline = DateTime.UtcNow.AddSeconds(2);
+    while (DateTime.UtcNow < inspectDeadline && inspect is null)
     {
-        Click(inspect);
-        var titleDeadline = DateTime.UtcNow.AddMilliseconds(250);
-        while (DateTime.UtcNow < titleDeadline)
-        {
-            lock (output) observed = output.ToString();
-            if (observed.Contains("MAUI_WEBVIEW_NAVIGATED_TITLE_OK=true", StringComparison.Ordinal)) break;
-            Thread.Sleep(50);
-        }
-        if (observed.Contains("MAUI_WEBVIEW_NAVIGATED_TITLE_OK=true", StringComparison.Ordinal)) break;
+        inspect = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "inspect"));
+        if (inspect is null) Thread.Sleep(100);
     }
+    if (inspect is null)
+        throw new InvalidOperationException("MAUI WebView Inspect button was not rendered. Native UIA tree: " + DescribeTree(window));
+    Click(inspect);
+    var observed = WaitForOutputContainingAll(output, before.Length,
+        ["MAUI_WEBVIEW_ADAPTER=WebView2 (MAUI Windows)", "MAUI_WEBVIEW_INITIAL_TITLE_OK=true", "MAUI_WEBVIEW_NAVIGATED_TITLE_OK="]);
+    if (!observed.Contains("MAUI_WEBVIEW_NAVIGATED_TITLE_OK=True", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("MAUI WebView did not confirm the navigated document title: " + observed);
     if (!observed.Contains("MAUI_WEBVIEW_ADAPTER=WebView2 (MAUI Windows)", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI WebView did not report the expected WebView2 adapter: " + observed);
-    if (!observed.Contains("MAUI_WEBVIEW_NAVIGATED_TITLE_OK=true", StringComparison.Ordinal))
-        throw new TimeoutException("MAUI WebView did not finish NavigateToString within 12 seconds. Output: " + observed);
     Console.WriteLine("AST_MAUI_NATIVE_WEBVIEW_HTML_SCRIPT_NAVIGATION_OK");
+}
+
+static string DescribeTree(AutomationElement root) => string.Join(" | ", root.FindAll(TreeScope.Element | TreeScope.Descendants, Condition.TrueCondition)
+    .Cast<AutomationElement>()
+    .Select(element => DescribeElement(element)));
+
+static string DescribeElement(AutomationElement element)
+{
+    try { return $"id='{element.Current.AutomationId}',name='{element.Current.Name}',type='{element.Current.ControlType.ProgrammaticName}',bounds={element.Current.BoundingRectangle},offscreen={element.Current.IsOffscreen}"; }
+    catch (Exception exception) when (exception is NullReferenceException or ElementNotAvailableException or InvalidOperationException) { return "<unavailable>"; }
 }
 
 static void VerifyValidation(AutomationElement window, StringBuilder output)
@@ -547,6 +739,75 @@ static void VerifyFileField(AutomationElement window, StringBuilder output)
     if (fileButton.Current.IsOffscreen || fileButton.Current.BoundingRectangle.IsEmpty)
         throw new InvalidOperationException("MAUI FileField Choose file button is not visible.");
     Console.WriteLine("AST_MAUI_NATIVE_FILEFIELD_BUTTON_VISIBLE_OK");
+    Click(fileButton);
+    var picker = WaitForCameraPicker(window);
+    if (picker is null) throw new InvalidOperationException("MAUI FileField did not open a native Windows file picker. Root windows: " + DescribeRootWindows());
+    Console.WriteLine("AST_MAUI_NATIVE_FILEFIELD_PICKER_OPEN_OK|title=" + picker.Current.Name + "|pid=" + picker.Current.ProcessId);
+    picker.SetFocus();
+    var pickerHandle = new nint(picker.Current.NativeWindowHandle);
+    if (!SetForegroundWindow(pickerHandle)) throw new InvalidOperationException("Could not activate MAUI FileField picker before cancellation.");
+    Thread.Sleep(150);
+    SendVirtualKey(0x1B, keyUp: false);
+    SendVirtualKey(0x1B, keyUp: true);
+    if (fileButton.Current.IsOffscreen || !fileButton.Current.IsEnabled)
+        throw new InvalidOperationException("MAUI FileField chooser did not recover after cancelling the native file picker.");
+    Console.WriteLine("AST_MAUI_NATIVE_FILEFIELD_PICKER_CANCEL_OK");
+}
+
+static void VerifyCameraPreview(AutomationElement window)
+{
+    var camera = ById(window, "photo");
+    var choose = ByName(camera, "Choose image");
+    if (choose.Current.IsOffscreen || choose.Current.BoundingRectangle.IsEmpty)
+        throw new InvalidOperationException("MAUI CameraPreview Choose image button is not visible.");
+    Click(choose);
+    Thread.Sleep(500);
+    var picker = WaitForCameraPicker(window);
+    if (picker is null) throw new InvalidOperationException("MAUI CameraPreview did not open a native Windows image picker. Root windows: " + DescribeRootWindows());
+    Console.WriteLine("AST_MAUI_NATIVE_CAMERAPREVIEW_PICKER_OPEN_OK|title=" + picker.Current.Name + "|pid=" + picker.Current.ProcessId);
+    picker.SetFocus();
+    var pickerHandle = new nint(picker.Current.NativeWindowHandle);
+    if (!SetForegroundWindow(pickerHandle)) throw new InvalidOperationException("Could not activate MAUI CameraPreview picker before cancellation.");
+    Thread.Sleep(150);
+    SendVirtualKey(0x12, keyUp: false);
+    SendVirtualKey(0x73, keyUp: false);
+    SendVirtualKey(0x73, keyUp: true);
+    SendVirtualKey(0x12, keyUp: true);
+    if (choose.Current.IsOffscreen) throw new InvalidOperationException("MAUI CameraPreview chooser became unavailable after cancelling the image picker.");
+    Console.WriteLine("AST_MAUI_NATIVE_CAMERAPREVIEW_PICKER_CANCEL_OK");
+}
+
+static AutomationElement? WaitForCameraPicker(AutomationElement form)
+{
+    var deadline = DateTime.UtcNow.AddSeconds(5);
+    while (DateTime.UtcNow < deadline)
+    {
+        foreach (AutomationElement root in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition))
+        {
+            if (root.Current.ProcessId != form.Current.ProcessId || root.Current.NativeWindowHandle == form.Current.NativeWindowHandle) continue;
+            if (root.Current.ControlType == ControlType.Window) return root;
+        }
+        Thread.Sleep(100);
+    }
+    return null;
+}
+
+static string DescribeRootWindows() => string.Join(" | ", AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition)
+    .Cast<AutomationElement>()
+    .Select(root => $"pid={root.Current.ProcessId};title='{root.Current.Name}';hwnd=0x{root.Current.NativeWindowHandle:X};type={root.Current.ControlType.ProgrammaticName}"));
+
+static void SendVirtualKey(byte key, bool keyUp)
+{
+    var input = new NativeInput
+    {
+        Type = 1,
+        Data = new NativeInputUnion
+        {
+            Keyboard = new NativeKeyboardInput { VirtualKey = key, Flags = keyUp ? 2u : 0u }
+        }
+    };
+    if (SendInput(1, [input], Marshal.SizeOf<NativeInput>()) != 1)
+        throw new InvalidOperationException($"Could not send native picker keyboard input (vk=0x{key:X2}, keyUp={keyUp}, win32={Marshal.GetLastWin32Error()}).");
 }
 
 static void VerifyScalarSubmit(AutomationElement window, StringBuilder output)
@@ -755,7 +1016,7 @@ static void ChangePicker(Process process, AutomationElement window, string id, s
         // DateTimeField hosts independent DatePicker and TimePicker controls.
         var dateChild = picker.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
         if (dateChild is null) throw new InvalidOperationException("MAUI DateTimeField did not expose its date picker button.");
-        Click(dateChild);
+        ClickAtCenter(dateChild);
         AutomationElement? calendar = null;
         var calendarDeadline = DateTime.UtcNow.AddSeconds(5);
         while (DateTime.UtcNow < calendarDeadline && calendar is null)
@@ -768,10 +1029,74 @@ static void ChangePicker(Process process, AutomationElement window, string id, s
         {
             throw new InvalidOperationException("MAUI DateTimeField calendar flyout was not found.");
         }
-        var day = calendar.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), new PropertyCondition(AutomationElement.NameProperty, "Saturday, June 20, 2026")));
-        day ??= calendar.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem), new PropertyCondition(AutomationElement.NameProperty, "20")));
-        if (day is null) throw new InvalidOperationException("DateTimeField calendar day 20 was not found.");
-        Click(day);
+        var calendarHeader = calendar.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "HeaderButton"));
+        var headerName = calendarHeader?.Current.Name?.Replace("\u200e", string.Empty, StringComparison.Ordinal).Replace("\u200f", string.Empty, StringComparison.Ordinal).Trim();
+        var dateText = picker.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "DateText"));
+        var currentDateText = dateText?.Current.Name?.Replace("\u200e", string.Empty, StringComparison.Ordinal).Replace("\u200f", string.Empty, StringComparison.Ordinal).Trim();
+        if (currentDateText != "2026-06-15")
+            throw new InvalidOperationException($"DateTimeField started on unexpected date '{currentDateText}' (calendar header '{headerName}').");
+        // CalendarView may omit day peers from the descendant tree. Query the
+        // native GridPattern as a separate UIA surface before declaring the
+        // date picker interaction unavailable.
+        var calendarView = calendar.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "CalendarView"))
+            ?? throw new InvalidOperationException("MAUI DateTimeField did not expose its CalendarView automation element.");
+        if (!calendarView.TryGetCurrentPattern(GridPattern.Pattern, out var gridPatternObject))
+            throw new InvalidOperationException("MAUI DateTimeField CalendarView did not expose a UIA GridPattern.");
+        var gridPattern = (GridPattern)gridPatternObject;
+        // The UIA view can open on either the month grid (4x4) or day grid
+        // (6x7), depending on how quickly the native flyout finishes opening.
+        // Both views omit their cells from FindFirst(TreeScope.Descendants).
+        if (gridPattern.Current.RowCount == 4 && gridPattern.Current.ColumnCount == 4)
+        {
+            AutomationElement? june = null;
+            for (var row = 0; row < gridPattern.Current.RowCount && june is null; row++)
+            for (var column = 0; column < gridPattern.Current.ColumnCount && june is null; column++)
+            {
+                try
+                {
+                    var cell = gridPattern.GetItem(row, column);
+                    var name = cell.Current.Name.Replace("\u200e", string.Empty, StringComparison.Ordinal).Replace("\u200f", string.Empty, StringComparison.Ordinal).Trim();
+                    if (name == "June") june = cell;
+                }
+                catch (Exception exception) when (exception is NullReferenceException or ElementNotAvailableException or InvalidOperationException) { }
+            }
+            if (june is null) throw new InvalidOperationException("DateTimeField CalendarView month grid did not expose June.");
+            ClickAtCenter(june);
+            Thread.Sleep(150);
+            if (!calendarView.TryGetCurrentPattern(GridPattern.Pattern, out gridPatternObject))
+                throw new InvalidOperationException("MAUI DateTimeField CalendarView did not expose a UIA day grid after selecting June.");
+            gridPattern = (GridPattern)gridPatternObject;
+        }
+        AutomationElement? day = null;
+        for (var row = 0; row < gridPattern.Current.RowCount && day is null; row++)
+        for (var column = 0; column < gridPattern.Current.ColumnCount && day is null; column++)
+        {
+            AutomationElement cell;
+            try { cell = gridPattern.GetItem(row, column); }
+            catch (NullReferenceException) { continue; }
+            catch (ElementNotAvailableException) { continue; }
+            catch (InvalidOperationException) { continue; }
+            string? cellName;
+            try { cellName = cell.Current.Name; }
+            catch (NullReferenceException) { continue; }
+            catch (ElementNotAvailableException) { continue; }
+            var normalizedCellName = cellName?.Replace("\u200e", string.Empty, StringComparison.Ordinal).Replace("\u200f", string.Empty, StringComparison.Ordinal).Trim();
+            if (normalizedCellName == "20") day = cell;
+        }
+        if (day is null)
+            throw new InvalidOperationException($"DateTimeField CalendarView day grid ({gridPattern.Current.RowCount}x{gridPattern.Current.ColumnCount}) did not expose day 20.");
+        ClickAtCenter(day);
+        var dateDeadline = DateTime.UtcNow.AddSeconds(3);
+        string? selectedDateText;
+        do
+        {
+            Thread.Sleep(100);
+            dateText = picker.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "DateText"));
+            selectedDateText = dateText?.Current.Name?.Replace("\u200e", string.Empty, StringComparison.Ordinal).Replace("\u200f", string.Empty, StringComparison.Ordinal).Trim();
+        } while (selectedDateText != "2026-06-20" && DateTime.UtcNow < dateDeadline);
+        dateText = picker.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "DateText"));
+        if (selectedDateText != "2026-06-20")
+            throw new InvalidOperationException($"DateTimeField GridPattern selection produced '{selectedDateText}' instead of June 20, 2026.");
         var timeButton = picker.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "FlyoutButton"));
         if (timeButton is null) throw new InvalidOperationException("MAUI DateTimeField time picker button was not found.");
         Click(timeButton);
@@ -923,24 +1248,24 @@ static void ChangeSlider(AutomationElement window, StringBuilder output)
     if (pattern is null) throw new InvalidOperationException("MAUI slider did not expose RangeValuePattern on itself or descendants.");
     var range = (RangeValuePattern)pattern;
     range.SetValue(Math.Min(range.Current.Maximum, range.Current.Value + Math.Max(1, (range.Current.Maximum - range.Current.Minimum) / 3)));
-    var selected = range.Current.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var selected = Math.Round((range.Current.Value - range.Current.Minimum) / 0.5, MidpointRounding.AwayFromZero) * 0.5 + range.Current.Minimum;
+    var selectedText = selected.ToString(System.Globalization.CultureInfo.InvariantCulture);
     var changed = WaitForOutputContaining(output, "MAUI_RANGE_CHANGE=", "native RangeField OnChange event");
     var changedValues = changed.Split("MAUI_RANGE_CHANGE=", StringSplitOptions.RemoveEmptyEntries)
         .SelectMany(line => line.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         .Select(line => double.TryParse(line, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out var value) ? value : double.NaN)
         .Where(double.IsFinite)
         .ToArray();
-    if (!changedValues.Any(value => Math.Abs(value - double.Parse(selected, System.Globalization.CultureInfo.InvariantCulture)) <= 0.0001))
-        throw new InvalidOperationException($"RangeField OnChange did not report the native selected value '{selected}'. Output: {changed}");
+    if (!changedValues.Any(value => Math.Abs(value - selected) <= 0.0001))
+        throw new InvalidOperationException($"RangeField OnChange did not report the snapped selected value '{selectedText}'. Output: {changed}");
     Click(ByName(window, "OK"));
     var captured = WaitForOutput(output, before.Length, "MAUI_SLIDER_VALUE=");
     var actual = captured.Split("MAUI_SLIDER_VALUE=", StringSplitOptions.None).Last().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
     if (!double.TryParse(actual, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out var actualValue) ||
-        !double.TryParse(selected, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var selectedValue) ||
-        Math.Abs(actualValue - selectedValue) > 0.0001)
-        throw new InvalidOperationException($"Slider submit did not preserve selected value '{selected}'. Output: {captured}");
-    Console.WriteLine("AST_MAUI_SLIDER_INTERACTION_OK|value=" + selected);
-    Console.WriteLine("AST_MAUI_RANGEFIELD_NATIVE_CHANGE_EVENT_OK|value=" + selected);
+        Math.Abs(actualValue - selected) > 0.0001)
+        throw new InvalidOperationException($"Slider submit did not preserve snapped selected value '{selectedText}'. Output: {captured}");
+    Console.WriteLine("AST_MAUI_SLIDER_INTERACTION_OK|value=" + selectedText);
+    Console.WriteLine("AST_MAUI_RANGEFIELD_NATIVE_CHANGE_EVENT_OK|value=" + selectedText);
 }
 
 static void ChangeText(AutomationElement window, StringBuilder output)
@@ -958,6 +1283,16 @@ static void ChangeText(AutomationElement window, StringBuilder output)
     Console.WriteLine("AST_MAUI_TEXT_EDIT_AND_SAVE_EVENT_OK|value=Maui typed");
 }
 
+static void VerifyAcceptedValues(AutomationElement window, StringBuilder output)
+{
+    SetValue(ById(window, "acceptedName"), "accepted native edit");
+    Click(ByName(window, "OK"));
+    var submitted = WaitForOutputContainingAll(output, 0, ["MAUI_ACCEPTED_RESULT=OK", "MAUI_ACCEPTED_VALUE=accepted native edit"]);
+    if (!submitted.Contains("MAUI_ACCEPTED_RESULT=OK", StringComparison.Ordinal) || !submitted.Contains("MAUI_ACCEPTED_VALUE=accepted native edit", StringComparison.Ordinal))
+        throw new InvalidOperationException("Accepted MAUI ShowDialog result did not return the edited native field value: " + submitted);
+    Console.WriteLine("AST_MAUI_NATIVE_ACCEPTED_DIALOG_VALUES_OK");
+}
+
 static void ChangeTextInputs(AutomationElement window, StringBuilder output)
 {
     string before;
@@ -973,19 +1308,35 @@ static void ChangeTextInputs(AutomationElement window, StringBuilder output)
     if (multilineEditor is null)
         throw new InvalidOperationException("MAUI TextArea did not expose an editable native UI Automation value.");
     SetValue(multilineEditor, "first line\nsecond line");
+    var rich = ById(window, "rich");
+    AutomationElement? richEditor = rich.TryGetCurrentPattern(ValuePattern.Pattern, out _)
+        ? rich
+        : rich.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.IsValuePatternAvailableProperty, true));
+    if (richEditor is null)
+        throw new InvalidOperationException("MAUI RichTextField did not expose an editable native UI Automation value.");
+    SetValue(richEditor, "rich first line\nrich second line");
     SetValue(ById(window, "email"), "person@example.com");
     SetValue(ById(window, "website"), "https://example.com");
-    SetValue(ById(window, "phone"), "+1 555 0100");
+    var phone = ById(window, "phone");
+    phone.SetFocus();
+    WaitForFocused(window, phone, "native TelField input");
+    SendKey(0x41, modifier: 0x11);
+    foreach (var character in "+1 555 0100")
+    {
+        SendCharacter(character);
+        Thread.Sleep(35);
+    }
     Click(ByName(window, "OK"));
-    var submitted = WaitForOutput(output, before.Length, "MAUI_TEL_VALUE=+1 555 0100");
+    var submitted = WaitForOutput(output, before.Length, "MAUI_RICHTEXT_VALUE=rich first line");
     var normalized = submitted.Replace("\r\n", "\n", StringComparison.Ordinal);
     if (!normalized.Contains("MAUI_PASSWORD_VALUE=secret-42", StringComparison.Ordinal) ||
         !normalized.Contains("MAUI_TEXTAREA_VALUE=first line\nsecond line", StringComparison.Ordinal) ||
+        !normalized.Contains("MAUI_RICHTEXT_VALUE=rich first line\nrich second line", StringComparison.Ordinal) ||
         !normalized.Contains("MAUI_EMAIL_VALUE=person@example.com", StringComparison.Ordinal) ||
         !normalized.Contains("MAUI_URL_VALUE=https://example.com", StringComparison.Ordinal) ||
         !normalized.Contains("MAUI_TEL_VALUE=+1 555 0100", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI text and specialized input values did not survive submit: " + submitted);
-    Console.WriteLine("AST_MAUI_NATIVE_PASSWORD_TEXTAREA_EMAIL_URL_TEL_SUBMIT_OK");
+    Console.WriteLine("AST_MAUI_NATIVE_PASSWORD_TEXTAREA_RICHTEXT_EMAIL_URL_TEL_SUBMIT_OK");
 }
 
 static void ClickCustomButton(Process process, AutomationElement window, StringBuilder output)
@@ -1033,16 +1384,7 @@ static void ChangeListBox(Process process, AutomationElement window, StringBuild
 {
     int before;
     lock (output) before = output.Length;
-    var windowHandle = (nint)window.Current.NativeWindowHandle;
-    var deadline = DateTime.UtcNow.AddSeconds(5);
-    while (DateTime.UtcNow < deadline && GetForegroundWindow() != windowHandle)
-    {
-        _ = BringWindowToTop(windowHandle);
-        _ = SetForegroundWindow(windowHandle);
-        Thread.Sleep(50);
-    }
-    if (GetForegroundWindow() != windowHandle)
-        throw new InvalidOperationException($"Could not activate MAUI ListBox window before input (hwnd=0x{windowHandle:X}, foreground=0x{GetForegroundWindow():X}).");
+    ActivateWindowForInput(window, "ListBox");
 
     var regionNorth = ById(window, "region__option_1");
     regionNorth.SetFocus();
@@ -1085,6 +1427,160 @@ static void ChangeListBox(Process process, AutomationElement window, StringBuild
         !submitted.Contains("MAUI_MULTILISTBOX_SECOND=West", StringComparison.Ordinal))
         throw new InvalidOperationException("ListBox/MultiListBox selection was not preserved on submit: " + submitted);
     Console.WriteLine("AST_MAUI_LISTBOX_NATIVE_KEYBOARD_SINGLE_MULTI_SUBMIT_OK");
+}
+
+static void ChangeChoiceGroups(Process process, AutomationElement window, StringBuilder output)
+{
+    ActivateWindowForInput(window, "choice-group");
+
+    var sms = ById(window, "channels__option_2");
+    if (!sms.TryGetCurrentPattern(TogglePattern.Pattern, out var smsPattern))
+        throw new InvalidOperationException("MAUI CheckBoxGroup SMS option did not expose TogglePattern.");
+    string beforeCheckbox;
+    lock (output) beforeCheckbox = output.ToString();
+    ((TogglePattern)smsPattern).Toggle();
+    WaitForOutput(output, beforeCheckbox.Length, "MAUI_CHECKBOX_GROUP_CHANGE=[\"SMS\"]");
+    var urgent = ById(window, "priority__option_2");
+    if (!urgent.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var urgentPattern))
+        throw new InvalidOperationException("MAUI RadioGroup Urgent option did not expose SelectionItemPattern.");
+    string beforeRadio;
+    lock (output) beforeRadio = output.ToString();
+    ((SelectionItemPattern)urgentPattern).Select();
+    WaitForOutput(output, beforeRadio.Length, "MAUI_RADIO_GROUP_CHANGE=Urgent");
+    Click(ByName(window, "OK"));
+    var resultPath = Path.Combine(Directory.GetCurrentDirectory(), "maui-choice-groups-test-output", "maui-checkbox-result.json");
+    var resultDeadline = DateTime.UtcNow.AddSeconds(5);
+    while (!File.Exists(resultPath) && DateTime.UtcNow < resultDeadline) Thread.Sleep(50);
+    if (!File.Exists(resultPath)) throw new FileNotFoundException("MAUI choice-group result file was not created after submit.", resultPath);
+    using var result = System.Text.Json.JsonDocument.Parse(File.ReadAllText(resultPath));
+    var root = result.RootElement;
+    if (root.GetProperty("result").GetString() != "OK" ||
+        !root.GetProperty("channels").EnumerateArray().Select(value => value.GetString()).SequenceEqual(["SMS"]) ||
+        root.GetProperty("priority").GetString() != "Urgent" ||
+        root.GetProperty("change").GetString() != "[\"SMS\"]" ||
+        root.GetProperty("priorityChange").GetString() != "Urgent")
+        throw new InvalidOperationException("MAUI choice-group callback or submitted values did not match: " + root.GetRawText());
+    Console.WriteLine("AST_MAUI_NATIVE_CHOICE_GROUPS_CALLBACK_AND_SUBMIT_OK");
+}
+
+static void ChangeComboBox(Process process, AutomationElement window, StringBuilder output)
+{
+    Console.WriteLine("MAUI_COMBOBOX_SMOKE_STEP=find-picker");
+    var picker = ById(window, "choice");
+    var windowHandle = (nint)window.Current.NativeWindowHandle;
+    _ = BringWindowToTop(windowHandle);
+    _ = SetForegroundWindow(windowHandle);
+    picker.SetFocus();
+    SendKey(0x20);
+    Thread.Sleep(150);
+    ClickAtCenter(picker);
+    Console.WriteLine("MAUI_COMBOBOX_SMOKE_STEP=find-option");
+    var express = WaitForNamedElement(AutomationElement.RootElement, "Express", TimeSpan.FromSeconds(5));
+    if (!express.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selectionObject))
+        throw new InvalidOperationException("MAUI ComboBox Express option did not expose SelectionItemPattern.");
+    ((SelectionItemPattern)selectionObject).Select();
+    Console.WriteLine("MAUI_COMBOBOX_SMOKE_STEP=selected-option");
+    var submit = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "OK"))
+        ?? AutomationElement.RootElement.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "OK"))
+        ?? throw new InvalidOperationException("MAUI ComboBox submit button was not exposed after closing the picker.");
+    Click(submit);
+    Console.WriteLine("MAUI_COMBOBOX_SMOKE_STEP=submitted");
+    var resultPath = Path.Combine(Directory.GetCurrentDirectory(), "maui-combobox-test-output", "maui-combobox-result.json");
+    var resultDeadline = DateTime.UtcNow.AddSeconds(5);
+    while (!File.Exists(resultPath) && DateTime.UtcNow < resultDeadline) Thread.Sleep(50);
+    if (!File.Exists(resultPath)) throw new FileNotFoundException("MAUI ComboBox result file was not created after submit.", resultPath);
+    using var result = System.Text.Json.JsonDocument.Parse(File.ReadAllText(resultPath));
+    var root = result.RootElement;
+    if (root.GetProperty("value").GetString() != "exp" || root.GetProperty("change").GetString() != "exp")
+        throw new InvalidOperationException("MAUI ComboBox did not map the selected Express label to exp for both OnChange and submit: " + root);
+    Console.WriteLine("AST_MAUI_NATIVE_COMBOBOX_CHANGE_AND_SUBMIT_OK");
+}
+
+static void ChangeAutoComplete(Process process, AutomationElement window, StringBuilder output)
+{
+    Console.WriteLine("MAUI_AUTOCOMPLETE_SMOKE_STEP=find-query");
+    var composite = ById(window, "product");
+    var query = composite.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)) ?? composite;
+    var windowHandle = (nint)window.Current.NativeWindowHandle;
+    _ = BringWindowToTop(windowHandle);
+    _ = SetForegroundWindow(windowHandle);
+    query.SetFocus();
+    WaitForFocused(window, query, "AutoComplete query Entry focus");
+    Console.WriteLine("MAUI_AUTOCOMPLETE_SMOKE_STEP=type-query");
+    foreach (var character in "widget") SendKey((byte)char.ToUpperInvariant(character));
+    Thread.Sleep(1500);
+    Console.WriteLine("MAUI_AUTOCOMPLETE_SMOKE_STEP=find-result");
+    var picker = composite.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox));
+    if (picker is not null) ClickAtCenter(picker);
+    var option = AutomationElement.RootElement.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Product \"widget\""));
+    if (option is null)
+    {
+        string capturedOutput;
+        lock (output) capturedOutput = output.ToString();
+        var details = window.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().Select(element => $"id='{element.Current.AutomationId}',name='{element.Current.Name}',type={element.Current.ControlType.ProgrammaticName}");
+        throw new TimeoutException($"MAUI AutoComplete result was not exposed after typing. Output={capturedOutput}; controls={string.Join(" | ", details)}");
+    }
+    if (!option.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selectionObject))
+        throw new InvalidOperationException("MAUI AutoComplete provider result did not expose SelectionItemPattern.");
+    ((SelectionItemPattern)selectionObject).Select();
+    Console.WriteLine("MAUI_AUTOCOMPLETE_SMOKE_STEP=selected-result");
+    var submit = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "OK"))
+        ?? AutomationElement.RootElement.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "OK"))
+        ?? throw new InvalidOperationException("MAUI AutoComplete submit button was not exposed after selecting a result.");
+    Click(submit);
+    Console.WriteLine("MAUI_AUTOCOMPLETE_SMOKE_STEP=submitted");
+    var resultPath = Path.Combine(Directory.GetCurrentDirectory(), "maui-autocomplete-test-output", "maui-autocomplete-result.json");
+    var resultDeadline = DateTime.UtcNow.AddSeconds(5);
+    while (!File.Exists(resultPath) && DateTime.UtcNow < resultDeadline) Thread.Sleep(50);
+    if (!File.Exists(resultPath)) throw new FileNotFoundException("MAUI AutoComplete result file was not created after submit.", resultPath);
+    using var result = System.Text.Json.JsonDocument.Parse(File.ReadAllText(resultPath));
+    var root = result.RootElement;
+    var searched = root.GetProperty("search").GetString() ?? string.Empty;
+    var expectedValue = searched + "-value";
+    if (searched.Trim('"') != "widget" || root.GetProperty("value").GetString() != expectedValue || root.GetProperty("change").GetString() != expectedValue)
+        throw new InvalidOperationException("MAUI AutoComplete provider, selected value, OnChange, or submit did not round-trip: " + root.GetRawText());
+    Console.WriteLine("AST_MAUI_NATIVE_AUTOCOMPLETE_SEARCH_CHANGE_SUBMIT_OK");
+}
+
+static void ChangeLookup(Process process, AutomationElement window)
+{
+    var composite = ById(window, "customer");
+    var query = composite.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit))
+        ?? throw new InvalidOperationException("MAUI UILookup did not expose its query Entry.");
+    SetValue(query, "Acme");
+    SendKey(0x09);
+    var picker = composite.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox))
+        ?? throw new InvalidOperationException("MAUI UILookup did not expose its result Picker.");
+    if (!picker.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var expandPattern))
+        throw new InvalidOperationException("MAUI UILookup did not expose ExpandCollapsePattern for its result Picker.");
+    ((ExpandCollapsePattern)expandPattern).Expand();    var acme = AutomationElement.RootElement.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Acme"));
+    if (acme is null)
+    {
+        var native = AutomationElement.RootElement.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>()
+            .Select(element =>
+            {
+                try { return $"id='{element.Current.AutomationId}',name='{element.Current.Name}',type={element.Current.ControlType.ProgrammaticName}"; }
+                catch (ElementNotAvailableException) { return "<UIA element disappeared during lookup diagnostic>"; }
+                catch (COMException exception) { return "<UIA lookup diagnostic failed: " + exception.Message + ">"; }
+                catch (Exception exception) { return "<UIA lookup diagnostic unavailable: " + exception.GetType().Name + ">"; }
+            });
+        throw new TimeoutException("MAUI UILookup native option Acme was not exposed after opening the picker. Controls: " + string.Join(" | ", native));
+    }
+    ClickAtCenter(acme);
+    SendKey(0x0D);
+    var submit = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "OK"))
+        ?? AutomationElement.RootElement.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "OK"))
+        ?? throw new InvalidOperationException("MAUI UILookup submit button was not exposed after selecting a result.");
+    Click(submit);
+    var resultPath = Path.Combine(Directory.GetCurrentDirectory(), "maui-lookup-test-output", "maui-lookup-result.json");
+    var resultDeadline = DateTime.UtcNow.AddSeconds(5);
+    while (!File.Exists(resultPath) && DateTime.UtcNow < resultDeadline) Thread.Sleep(50);
+    if (!File.Exists(resultPath)) throw new FileNotFoundException("MAUI UILookup result file was not created after submit.", resultPath);
+    using var result = System.Text.Json.JsonDocument.Parse(File.ReadAllText(resultPath));
+    var root = result.RootElement;
+    if (root.GetProperty("result").GetString() != "OK" || root.GetProperty("value").GetString() != "c-7")
+        throw new InvalidOperationException("MAUI UILookup did not display the mapped label or submit the mapped value: " + root.GetRawText());
+    Console.WriteLine("AST_MAUI_NATIVE_LOOKUP_OPTION_LABEL_VALUE_SUBMIT_OK");
 }
 
 static void ClickAtCenter(AutomationElement element)
@@ -1198,17 +1694,34 @@ static void VerifyScroll(AutomationElement window)
 static void VerifyScrollBounds(AutomationElement window)
 {
     var viewport = ById(window, "historyScroll");
-    var child = ById(window, "historyText");
+    var child = ById(window, "item1");
+    var overflowChild = ById(window, "item6");
     var viewportBounds = viewport.Current.BoundingRectangle;
     var childBounds = child.Current.BoundingRectangle;
-    var label = ById(window, "historyText__label");
+    var overflowBounds = overflowChild.Current.BoundingRectangle;
+    var label = ById(window, "item1__label");
     var labelBounds = label.Current.BoundingRectangle;
     if (viewportBounds.IsEmpty || childBounds.IsEmpty || labelBounds.IsEmpty || viewport.Current.IsOffscreen || child.Current.IsOffscreen ||
         Math.Abs(viewportBounds.Height - 150) > 5 || !Contains(viewportBounds, childBounds) || childBounds.Top < labelBounds.Bottom)
-        throw new InvalidOperationException($"MAUI native ScrollView field layout did not match the configured 120-DIP viewport plus field label: field={viewportBounds}; label={labelBounds}; child={childBounds}.");
-    Console.WriteLine($"MAUI_SCROLL_FIELD_LAYOUT|field={viewportBounds}|label={labelBounds}|child={childBounds}");
+        throw new InvalidOperationException($"MAUI native ScrollView child did not fit below its label within the configured viewport: field={viewportBounds}; label={labelBounds}; child={childBounds}.");
+    if (!overflowChild.Current.IsOffscreen && !overflowBounds.IsEmpty && Contains(viewportBounds, overflowBounds))
+        throw new InvalidOperationException($"MAUI native ScrollView exposed the final child inside a 120-DIP viewport containing six fields; the viewport is not clipping content as expected: field={viewportBounds}; last={overflowBounds}.");
+    Console.WriteLine($"MAUI_SCROLL_FIELD_LAYOUT|field={viewportBounds}|label={labelBounds}|first={childBounds}|last={overflowBounds}|lastOffscreen={overflowChild.Current.IsOffscreen}");
     Console.WriteLine("AST_MAUI_NATIVE_SCROLL_FIELD_LAYOUT_OK");
 }
+
+static void VerifyNestedScrollOverflow(AutomationElement window)
+{
+    var first = ById(window, "item1");
+    var last = ById(window, "item6");
+    last.SetFocus();
+    WaitForProperty(() => last.Current.HasKeyboardFocus, true, "focus last nested ScrollView item");
+    Thread.Sleep(250);
+    if (last.Current.IsOffscreen || last.Current.BoundingRectangle.IsEmpty)
+        throw new InvalidOperationException($"Nested MAUI ScrollView did not expose its focused last child: first={first.Current.BoundingRectangle}/{first.Current.IsOffscreen}; last={last.Current.BoundingRectangle}/{last.Current.IsOffscreen}; scroll={ById(window, "historyScroll").Current.BoundingRectangle}.");
+    Console.WriteLine("AST_MAUI_NATIVE_NESTED_SCROLLVIEW_FOCUS_SCROLL_OK");
+}
+
 
 static void VerifyListView(AutomationElement window, StringBuilder output)
 {
@@ -1248,12 +1761,12 @@ static void VerifyListView(AutomationElement window, StringBuilder output)
 
 static void VerifyListViewDoubleClick(AutomationElement window, StringBuilder output)
 {
+    ActivateWindowForInput(window, "ListView double-click");
     var list = ById(window, "customers");
     var row = list.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem))
         .Cast<AutomationElement>()
         .Single(element => element.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Anna")) is not null);
-    ClickAtCenter(row);
-    ClickAtCenter(row);
+    DoubleClickAtCenter(row);
     var doubleClick = WaitForOutput(output, 0, "MAUI_LIST_DOUBLECLICK=ondoubleclick:");
     if (!doubleClick.Contains("Anna", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI UIListView double-click did not pass the clicked row payload: " + doubleClick);
@@ -1262,6 +1775,7 @@ static void VerifyListViewDoubleClick(AutomationElement window, StringBuilder ou
 
 static void VerifyListViewRightClick(AutomationElement window, StringBuilder output)
 {
+    ActivateWindowForInput(window, "ListView right-click");
     var list = ById(window, "customers");
     var row = list.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem))
         .Cast<AutomationElement>()
@@ -1291,6 +1805,27 @@ static void RightClickAtCenter(AutomationElement element)
     var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeInput>());
     if (sent != inputs.Length)
         throw new InvalidOperationException($"Windows SendInput accepted {sent} of {inputs.Length} right-click events for MAUI UIListView row. Win32Error={Marshal.GetLastWin32Error()}.");
+}
+
+static void DoubleClickAtCenter(AutomationElement element)
+{
+    var bounds = element.Current.BoundingRectangle;
+    var x = checked((int)Math.Round(bounds.Left + bounds.Width / 2));
+    var y = checked((int)Math.Round(bounds.Top + bounds.Height / 2));
+    if (!SetCursorPos(x, y))
+        throw new InvalidOperationException($"Could not move the pointer to MAUI UIListView row at ({x},{y}). Win32Error={Marshal.GetLastWin32Error()}.");
+    const uint leftDown = 0x0002;
+    const uint leftUp = 0x0004;
+    var inputs = new[]
+    {
+        new NativeInput { Type = 0, Data = new NativeInputUnion { Mouse = new NativeMouseInput { Flags = leftDown } } },
+        new NativeInput { Type = 0, Data = new NativeInputUnion { Mouse = new NativeMouseInput { Flags = leftUp } } },
+        new NativeInput { Type = 0, Data = new NativeInputUnion { Mouse = new NativeMouseInput { Flags = leftDown } } },
+        new NativeInput { Type = 0, Data = new NativeInputUnion { Mouse = new NativeMouseInput { Flags = leftUp } } }
+    };
+    var sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeInput>());
+    if (sent != inputs.Length)
+        throw new InvalidOperationException($"Windows SendInput accepted {sent} of {inputs.Length} double-click events for MAUI UIListView row. Win32Error={Marshal.GetLastWin32Error()}.");
 }
 
 static void VerifyListViewSortFilter(AutomationElement window)

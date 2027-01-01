@@ -1,10 +1,25 @@
 Sub Main()
     Dim form As New UIForm("Scroll bounds")
     Dim historyScroll As New UIScrollView("historyScroll")
-    Dim historyText As New UIText("historyText")
-    historyText.Label = "Scrollable content"
+    Dim item1 As New UIText("item1")
+    Dim item2 As New UIText("item2")
+    Dim item3 As New UIText("item3")
+    Dim item4 As New UIText("item4")
+    Dim item5 As New UIText("item5")
+    Dim item6 As New UIText("item6")
+    item1.Label = "Item one"
+    item2.Label = "Item two"
+    item3.Label = "Item three"
+    item4.Label = "Item four"
+    item5.Label = "Item five"
+    item6.Label = "Item six"
     historyScroll.Height = 120
-    Call historyScroll.Add(historyText)
+    Call historyScroll.Add(item1)
+    Call historyScroll.Add(item2)
+    Call historyScroll.Add(item3)
+    Call historyScroll.Add(item4)
+    Call historyScroll.Add(item5)
+    Call historyScroll.Add(item6)
     Call form.Add(historyScroll)
     Dim result As String
     result = form.ShowDialog()

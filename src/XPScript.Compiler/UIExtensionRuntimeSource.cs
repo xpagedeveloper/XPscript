@@ -1514,8 +1514,8 @@ internal sealed partial class XPScriptUIField : XPScriptUIComponent
         EnsureWebView();
         return WebViewCommand("stop", null).Equals("true", StringComparison.OrdinalIgnoreCase);
     }
-    public void ShowPrintUI() { EnsureWebView(); _ = WebViewCommand("print", null); }
-    public void PrintToPdf(object? path) { EnsureWebView(); _ = WebViewCommand("pdf", XPScriptRuntime.CStr(path)); }
+    public void ShowPrintUI() { EnsureWebViewBackedComponent(); _ = WebViewCommand("print", null); }
+    public void PrintToPdf(object? path) { EnsureWebViewBackedComponent(); _ = WebViewCommand("pdf", XPScriptRuntime.CStr(path)); }
     public void Copy() { EnsureWebView(); _ = WebViewCommand("copy", null); }
     public void Cut() { EnsureWebView(); _ = WebViewCommand("cut", null); }
     public void Paste() { EnsureWebView(); _ = WebViewCommand("paste", null); }

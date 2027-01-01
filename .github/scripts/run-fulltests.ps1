@@ -1423,12 +1423,15 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   }
   $desktopDocumentViewerSource = Invoke-Bounded 'dotnet' @('run','--project','./tests/DesktopUIFormLifecycleSmoke/DesktopUIFormLifecycleSmoke.csproj','-c','Release','--','--desktop-document-viewer-source') $compileTimeoutMilliseconds 'Desktop UIDocumentViewer URL and local path policy'
   if ($desktopDocumentViewerSource.ExitCode -ne 0 -or $desktopDocumentViewerSource.TimedOut -or $desktopDocumentViewerSource.Output -notmatch 'DESKTOP_DOCUMENT_VIEWER_SOURCE_PATH_POLICY_OK') { throw "Desktop UIDocumentViewer source policy regression failed (src/XPScript.UI.Desktop/DesktopWebViewHost.cs).`n$($desktopDocumentViewerSource.Output)" }
+  $uiWebViewSurface = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/ui-webview-component-surface.xps','-o',(Join-Path $fullTestOutputRoot 'ui-webview-component-surface'),'--runtime=false','--debug') $compileTimeoutMilliseconds 'UIWebView and UIDocumentViewer executable API surface'
+  if ($uiWebViewSurface.ExitCode -ne 0 -or $uiWebViewSurface.TimedOut -or $uiWebViewSurface.Output -notmatch 'AST compilation succeeded:') { throw "WebView and DocumentViewer API surface regression failed (tests/ast-compile-probe/ui-webview-component-surface.xps).`n$($uiWebViewSurface.Output)" }
   $mauiSource = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-windows-source-only','--debug') $compileTimeoutMilliseconds 'MAUI host source contract'
   if ($mauiSource.ExitCode -ne 0 -or $mauiSource.TimedOut -or $mauiSource.Output -notmatch 'AST_MAUI_WINDOWS_UIFORM_TEXT_SOURCE_OK' -or $mauiSource.Output -notmatch 'AST_MAUI_BUTTON_TABINDEX_HOTKEY_RUNTIME_OK' -or $mauiSource.Output -notmatch 'AST_MAUI_BUTTON_EVENT_ROUTING_CONTRACT_OK' -or $mauiSource.Output -notmatch 'AST_UIFORM_DOCUMENT_VIEWER_SHARED_DESKTOP_MAUI_OK' -or $mauiSource.Output -notmatch 'AST_MAUI_WEEKFIELD_ISO_RUNTIME_OK') { throw "MAUI host source/button focus/event-routing/DocumentViewer/WeekField contract failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, src/XPScript.Compiler/UIExtensionRuntimeSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiSource.Output)" }
+  Invoke-MauiRegression '--maui-request-runtime-only' 'AST_MAUI_WEBVIEW_REQUEST_BUTTON_RUNTIME_OK' 'MAUI WebView button and field request serialization'
   Invoke-MauiRegression '--maui-windows-source-only' 'AST_MAUI_WEEKFIELD_ISO_RUNTIME_OK' 'MAUI WeekField ISO parsing, child accessibility IDs/names, state, and change callback'
   Invoke-MauiRegression '--maui-media-source-runtime-only' 'AST_MAUI_MEDIA_SOURCE_RUNTIME_OK' 'MAUI Audio/Video source validation and path safety'
   Invoke-MauiRegression '--maui-image-source-runtime-only' 'AST_MAUI_IMAGE_SOURCE_SIZE_PATH_POLICY_RUNTIME_OK' 'MAUI UIImage byte source, size, and path safety'
-  Invoke-MauiRegression '--maui-media-html-runtime-only' 'AST_MAUI_MEDIA_STATE_MESSAGE_RUNTIME_OK' 'MAUI Audio/Video state message, disposal, command, and HTML events' @('AST_MAUI_MEDIA_DISPOSAL_RUNTIME_OK','AST_MAUI_MEDIA_COMMAND_CACHE_STATE_RUNTIME_OK','AST_MAUI_MEDIA_HTML_EVENTS_RUNTIME_OK')
+  Invoke-MauiRegression '--maui-media-html-runtime-only' 'AST_MAUI_MEDIA_STATE_MESSAGE_RUNTIME_OK' 'MAUI Audio/Video state message, callback routing, disposal, command, and HTML events' @('AST_MAUI_MEDIA_DISPOSAL_RUNTIME_OK','AST_MAUI_MEDIA_COMMAND_CACHE_STATE_RUNTIME_OK','AST_MAUI_MEDIA_EVENT_CALLBACK_RUNTIME_OK','AST_MAUI_MEDIA_HTML_EVENTS_RUNTIME_OK')
   Invoke-MauiRegression '--maui-carousel-runtime-only' 'AST_MAUI_CAROUSEL_NAVIGATION_RUNTIME_OK' 'MAUI Carousel navigation, dispatch, enabled state, and auto-advance'
   Invoke-MauiRegression '--maui-webview-path-runtime-only' 'AST_MAUI_WEBVIEW_DOCUMENT_PATH_RUNTIME_OK' 'MAUI WebView and DocumentViewer local path safety'
   Invoke-MauiRegression '--maui-webview-navigation-runtime-only' 'AST_MAUI_WEBVIEW_NAVIGATION_HTML_RUNTIME_OK' 'MAUI WebView navigation, HTML, and app-local source resolution'
@@ -1451,6 +1454,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   Invoke-MauiRegression '--maui-numeric-clamp-runtime-only' 'AST_MAUI_NUMERIC_CLAMP_RUNTIME_OK' 'MAUI numeric field bounds'
   Invoke-MauiRegression '--maui-single-choice-runtime-only' 'AST_MAUI_SINGLE_CHOICE_VALUE_CHANGE_RUNTIME_OK' 'MAUI Select value/change behavior'
   Invoke-MauiRegression '--maui-radio-group-runtime-only' 'AST_MAUI_RADIO_GROUP_SINGLE_CHANGE_RUNTIME_OK' 'MAUI RadioGroup and CheckBoxGroup selection behavior'
+  Invoke-MauiRegression '--maui-choice-state-runtime-only' 'AST_MAUI_FIELD_EVENT_QUEUE_RUNTIME_OK' 'MAUI sequential per-field event dispatch, duplicate suppression, and deferred option-change callbacks' @('AST_MAUI_CHECKBOX_GROUP_SELECTION_RUNTIME_OK','AST_MAUI_CHOICE_OPTIONS_REFRESH_RUNTIME_OK')
   Invoke-MauiRegression '--maui-list-choice-runtime-only' 'AST_MAUI_LIST_CHOICE_SINGLE_MULTI_RUNTIME_OK' 'MAUI ListBox and MultiListBox selection behavior' @('MAUI callback observes current selected values')
   Invoke-MauiRegression '--maui-slider-bounds-runtime-only' 'AST_MAUI_SLIDER_BOUNDS_RUNTIME_OK' 'MAUI Slider and RangeField bounds/step behavior'
   Invoke-MauiRegression '--maui-slider-step-runtime-only' 'AST_MAUI_SLIDER_STEP_RUNTIME_OK' 'MAUI Slider and RangeField step snapping'
@@ -1473,14 +1477,23 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   if ($mauiColorCompile.ExitCode -ne 0 -or $mauiColorCompile.TimedOut -or $mauiColorCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiColorCompile.Output -notmatch [regex]::Escape((Join-Path $mauiColorOutput 'Generated.exe'))) { throw "MAUI ColorField fixture compilation failed (tests/ast-compile-probe/maui-color-interaction.xps).`n$($mauiColorCompile.Output)" }
   Invoke-MauiRegression '--maui-listview-rightclick-runtime-only' 'AST_MAUI_LISTVIEW_ROW_RIGHTCLICK_RUNTIME_OK' 'MAUI ListView pointer selection, sorting, and filtering' @('AST_MAUI_LISTVIEW_SORT_FILTER_SELECTION_RUNTIME_OK')
   Invoke-MauiRegression '--maui-file-accept-runtime-only' 'AST_MAUI_FILE_ACCEPT_FILTER_RUNTIME_OK' 'MAUI FileField accept filters'
-  Invoke-MauiRegression '--maui-choice-state-runtime-only' 'AST_MAUI_CHOICE_STATE_RUNTIME_OK' 'MAUI choice state submission' @('AST_MAUI_CHOICE_OPTIONS_REFRESH_RUNTIME_OK')
+  Invoke-MauiRegression '--maui-choice-state-runtime-only' 'AST_MAUI_CHECKBOX_GROUP_SELECTION_RUNTIME_OK' 'MAUI sequential field-event queue, choice state submission, and deferred option changes' @('AST_MAUI_FIELD_EVENT_QUEUE_RUNTIME_OK','AST_MAUI_CHOICE_OPTIONS_REFRESH_RUNTIME_OK')
   Invoke-MauiRegression '--ui-regex-submit-runtime-only' 'AST_UI_REGEX_SUBMIT_RUNTIME_OK' 'MAUI-backed UIForm regex reject and accept submit cycle' @('AST_UI_TELFIELD_SUBMIT_RUNTIME_OK')
   Invoke-MauiRegression '--maui-validation-submit-runtime-only' 'AST_MAUI_VALIDATION_SUBMIT_RUNTIME_OK' 'MAUI validation submit behavior'
   $mauiFixtureCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/maui-windows-uiform-text.xps','--platform','maui-windows','-o',$mauiFixtureOutput,'--debug','--runtime','false') 300000 'MAUI Windows UIForm fixture compile'
   if ($mauiFixtureCompile.ExitCode -ne 0 -or $mauiFixtureCompile.TimedOut -or $mauiFixtureCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiFixtureCompile.Output -notmatch [regex]::Escape((Join-Path $mauiFixtureOutput 'Generated.exe'))) { throw "MAUI Windows UIForm fixture compilation failed (samples/maui-windows-uiform-text.xps).`n$($mauiFixtureCompile.Output)" }
+  $mauiButtonOutput = Join-Path $mauiFixtureOutput 'Button'
+  $mauiButtonCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-button-interaction.xps','--platform','maui-windows','-o',$mauiButtonOutput,'--debug','--runtime','false') 300000 'MAUI Button native result fixture compile'
+  if ($mauiButtonCompile.ExitCode -ne 0 -or $mauiButtonCompile.TimedOut -or $mauiButtonCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiButtonCompile.Output -notmatch [regex]::Escape((Join-Path $mauiButtonOutput 'Generated.exe'))) { throw "MAUI Button fixture compilation failed (tests/ast-compile-probe/maui-button-interaction.xps).`n$($mauiButtonCompile.Output)" }
+  $mauiListBoxOutput = Join-Path $mauiFixtureOutput 'ListBox'
+  $mauiListBoxCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-listbox-interaction.xps','--platform','maui-windows','-o',$mauiListBoxOutput,'--debug','--runtime','false') 300000 'MAUI ListBox native cancel fixture compile'
+  if ($mauiListBoxCompile.ExitCode -ne 0 -or $mauiListBoxCompile.TimedOut -or $mauiListBoxCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiListBoxCompile.Output -notmatch [regex]::Escape((Join-Path $mauiListBoxOutput 'Generated.exe'))) { throw "MAUI ListBox fixture compilation failed (tests/ast-compile-probe/maui-listbox-interaction.xps).`n$($mauiListBoxCompile.Output)" }
   $mauiWeekOutput = Join-Path $mauiFixtureOutput 'WeekField'
-  $mauiWeekCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/ui-form-controls-next.xps','--platform','maui-windows','-o',$mauiWeekOutput,'--debug','--runtime','false') 300000 'MAUI UIWeek composite editor fixture compile'
-  if ($mauiWeekCompile.ExitCode -ne 0 -or $mauiWeekCompile.TimedOut -or $mauiWeekCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiWeekCompile.Output -notmatch [regex]::Escape((Join-Path $mauiWeekOutput 'Generated.exe'))) { throw "MAUI UIWeek composite editor fixture compilation failed (tests/ast-compile-probe/ui-form-controls-next.xps).`n$($mauiWeekCompile.Output)" }
+  $mauiWeekCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-weekfield-interaction.xps','--platform','maui-windows','-o',$mauiWeekOutput,'--debug','--runtime','false') 300000 'MAUI UIWeek composite editor fixture compile'
+  if ($mauiWeekCompile.ExitCode -ne 0 -or $mauiWeekCompile.TimedOut -or $mauiWeekCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiWeekCompile.Output -notmatch [regex]::Escape((Join-Path $mauiWeekOutput 'Generated.exe'))) { throw "MAUI UIWeek composite editor fixture compilation failed (tests/ast-compile-probe/maui-weekfield-interaction.xps).`n$($mauiWeekCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiWeekOutput 'Generated.exe'),'week') @('AST_MAUI_WEEKFIELD_NATIVE_CHANGE_SUBMIT_OK') 'MAUI native WeekField edit, OnChange, and submit'
+  }
   $mauiProgressOutput = Join-Path $mauiFixtureOutput 'ProgressActivity'
   $mauiProgressCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-progress-activity-interaction.xps','--platform','maui-windows','-o',$mauiProgressOutput,'--debug','--runtime','false') 300000 'MAUI ProgressBar and ActivityIndicator native fixture compile'
   if ($mauiProgressCompile.ExitCode -ne 0 -or $mauiProgressCompile.TimedOut -or $mauiProgressCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiProgressCompile.Output -notmatch [regex]::Escape((Join-Path $mauiProgressOutput 'Generated.exe'))) { throw "MAUI ProgressBar and ActivityIndicator fixture compilation failed (tests/ast-compile-probe/maui-progress-activity-interaction.xps).`n$($mauiProgressCompile.Output)" }
@@ -1492,8 +1505,8 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   if ($mauiCloseCompile.ExitCode -ne 0 -or $mauiCloseCompile.TimedOut -or $mauiCloseCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiCloseCompile.Output -notmatch [regex]::Escape((Join-Path $mauiCloseOutput 'Generated.exe'))) { throw "MAUI native window-close fixture compilation failed (tests/MauiWindowCloseSmoke/maui-window-close-probe.xps).`n$($mauiCloseCompile.Output)" }
   if ($runMauiNativeUi) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowCloseSmoke/MauiWindowCloseSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiCloseOutput 'Generated.exe')) @('AST_MAUI_NATIVE_MAIN_CLOSE_SHUTS_CHILD_WINDOWS_OK') 'MAUI native main-window closes modal/modeless children'
-    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'Generated.exe'),'button-result') @('AST_MAUI_BUTTON_NATIVE_RESULT_OK|result=saved') 'MAUI native custom button result and modal close'
-    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'ListBox'),'cancel') @('AST_MAUI_NATIVE_CANCEL_RESULT_OK') 'MAUI native modal Cancel result'
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiButtonOutput 'Generated.exe'),'button-result') @('AST_MAUI_BUTTON_NATIVE_RESULT_OK|result=saved') 'MAUI native custom button result and modal close'
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiListBoxOutput 'Generated.exe'),'cancel') @('AST_MAUI_NATIVE_CANCEL_RESULT_OK') 'MAUI native modal Cancel result'
   }
   $mauiKeyboardOutput = Join-Path $mauiFixtureOutput 'KeyboardShortcuts'
   $mauiKeyboardCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./samples/maui-windows-keyboard-shortcuts.xps','--platform','maui-windows','-o',$mauiKeyboardOutput,'--debug','--runtime','false') 300000 'MAUI keyboard focus and shortcut fixture compile'
@@ -1522,6 +1535,18 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   $mauiScrollOutput = Join-Path $mauiFixtureOutput 'ScrollView'
   $mauiScrollCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-scrollview-interaction.xps','--platform','maui-windows','-o',$mauiScrollOutput,'--debug','--runtime','false') 300000 'MAUI ScrollView bounds fixture compile'
   if ($mauiScrollCompile.ExitCode -ne 0 -or $mauiScrollCompile.TimedOut -or $mauiScrollCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiScrollCompile.Output -notmatch [regex]::Escape((Join-Path $mauiScrollOutput 'Generated.exe'))) { throw "MAUI ScrollView fixture compilation failed (tests/ast-compile-probe/maui-scrollview-interaction.xps).`n$($mauiScrollCompile.Output)" }
+  $mauiScrollFocusOutput = Join-Path $mauiFixtureOutput 'ScrollFocus'
+  $mauiScrollFocusCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-scroll-focus-probe.xps','--platform','maui-windows','-o',$mauiScrollFocusOutput,'--debug','--runtime','false') 300000 'MAUI lower-field focus-scroll fixture compile'
+  if ($mauiScrollFocusCompile.ExitCode -ne 0 -or $mauiScrollFocusCompile.TimedOut -or $mauiScrollFocusCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiScrollFocusCompile.Output -notmatch [regex]::Escape((Join-Path $mauiScrollFocusOutput 'Generated.exe'))) { throw "MAUI scroll-focus fixture compilation failed (tests/ast-compile-probe/maui-scroll-focus-probe.xps).`n$($mauiScrollFocusCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiScrollFocusOutput 'Generated.exe'),'scroll') @('AST_MAUI_SCROLL_FOCUS_INTERACTION_OK|last-focused') 'MAUI native focus scrolls to last form field'
+  }
+  $mauiNestedScrollOutput = Join-Path $mauiFixtureOutput 'NestedScrollView'
+  $mauiNestedScrollCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-scrollview-overflow-interaction.xps','--platform','maui-windows','-o',$mauiNestedScrollOutput,'--debug','--runtime','false') 300000 'MAUI nested ScrollView overflow fixture compile'
+  if ($mauiNestedScrollCompile.ExitCode -ne 0 -or $mauiNestedScrollCompile.TimedOut -or $mauiNestedScrollCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiNestedScrollCompile.Output -notmatch [regex]::Escape((Join-Path $mauiNestedScrollOutput 'Generated.exe'))) { throw "MAUI nested ScrollView fixture compilation failed (tests/ast-compile-probe/maui-scrollview-overflow-interaction.xps).`n$($mauiNestedScrollCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiNestedScrollOutput 'Generated.exe'),'scroll-overflow') @('AST_MAUI_NATIVE_NESTED_SCROLLVIEW_FOCUS_SCROLL_OK') 'MAUI native focus scrolls within nested UIScrollView'
+  }
   $mauiListViewOutput = Join-Path $mauiFixtureOutput 'ListView'
   $mauiListViewCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-listview-interaction.xps','--platform','maui-windows','-o',$mauiListViewOutput,'--debug','--runtime','false') 300000 'MAUI ListView native fixture compile'
   if ($mauiListViewCompile.ExitCode -ne 0 -or $mauiListViewCompile.TimedOut -or $mauiListViewCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiListViewCompile.Output -notmatch [regex]::Escape((Join-Path $mauiListViewOutput 'Generated.exe'))) { throw "MAUI ListView fixture compilation failed (tests/ast-compile-probe/maui-listview-interaction.xps).`n$($mauiListViewCompile.Output)" }
@@ -1568,6 +1593,16 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   if ($runMauiNativeUi) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiWebViewOutput 'Generated.exe'),'webview') @('AST_MAUI_NATIVE_WEBVIEW_HTML_SCRIPT_NAVIGATION_OK') 'MAUI native WebView HTML, script, and NavigateToString'
   }
+  $mauiMediaOutput = Join-Path $mauiFixtureOutput 'Media'
+  $mauiMediaCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-media-interaction.xps','--platform','maui-windows','-o',$mauiMediaOutput,'--debug','--runtime','false') 300000 'MAUI local Audio media interaction fixture compile'
+  if ($mauiMediaCompile.ExitCode -ne 0 -or $mauiMediaCompile.TimedOut -or $mauiMediaCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiMediaCompile.Output -notmatch [regex]::Escape((Join-Path $mauiMediaOutput 'Generated.exe'))) { throw "MAUI media interaction fixture compilation failed (tests/ast-compile-probe/maui-media-interaction.xps).`n$($mauiMediaCompile.Output)" }
+  Invoke-MauiRegression '--maui-media-html-runtime-only' 'AST_MAUI_MEDIA_EVENT_CALLBACK_RUNTIME_OK' 'MAUI media callback routing and teardown contract'
+  $mauiAcceptedValuesOutput = Join-Path $mauiFixtureOutput 'AcceptedValues'
+  $mauiAcceptedValuesCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-accepted-values-interaction.xps','--platform','maui-windows','-o',$mauiAcceptedValuesOutput,'--debug','--runtime','false') 300000 'MAUI accepted modal values fixture compile'
+  if ($mauiAcceptedValuesCompile.ExitCode -ne 0 -or $mauiAcceptedValuesCompile.TimedOut -or $mauiAcceptedValuesCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiAcceptedValuesCompile.Output -notmatch [regex]::Escape((Join-Path $mauiAcceptedValuesOutput 'Generated.exe'))) { throw "MAUI accepted modal values fixture compilation failed (tests/ast-compile-probe/maui-accepted-values-interaction.xps).`n$($mauiAcceptedValuesCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiAcceptedValuesOutput 'Generated.exe'),'accepted-values') @('AST_MAUI_NATIVE_ACCEPTED_DIALOG_VALUES_OK') 'MAUI native accepted ShowDialog values'
+  }
   $mauiValidationOutput = Join-Path $mauiFixtureOutput 'Validation'
   $mauiValidationCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-validation-interaction.xps','--platform','maui-windows','-o',$mauiValidationOutput,'--debug','--runtime','false') 300000 'MAUI validation reject/correct fixture compile'
   if ($mauiValidationCompile.ExitCode -ne 0 -or $mauiValidationCompile.TimedOut -or $mauiValidationCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiValidationCompile.Output -notmatch [regex]::Escape((Join-Path $mauiValidationOutput 'Generated.exe'))) { throw "MAUI validation fixture compilation failed (tests/ast-compile-probe/maui-validation-interaction.xps).`n$($mauiValidationCompile.Output)" }
@@ -1592,7 +1627,7 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiInitialFocusOutput 'Generated.exe'),'initial-focus') @('AST_MAUI_NATIVE_INITIAL_FOCUS_OK|email') 'MAUI native UIForm InitialFocus on first activation'
   }
   if ($runMauiNativeUi) {
-    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'TextInputs'),'text-inputs') @('AST_MAUI_NATIVE_PASSWORD_TEXTAREA_EMAIL_URL_TEL_SUBMIT_OK') 'MAUI native password masking and multiline TextArea submit'
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'TextInputs'),'text-inputs') @('AST_MAUI_NATIVE_PASSWORD_TEXTAREA_RICHTEXT_EMAIL_URL_TEL_SUBMIT_OK') 'MAUI native password, RichTextField, TextArea, Email, URL, and Tel input submit'
   }
   if ($runMauiNativeUi) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiValidationOutput 'Generated.exe'),'validation') @('AST_MAUI_NATIVE_VALIDATION_REJECT_CORRECT_SUBMIT_OK') 'MAUI native validation reject, correction, and resubmit'
@@ -1600,12 +1635,48 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   if ($runMauiNativeUi) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFixtureOutput 'ListBox'),'listbox-keyboard') @('AST_MAUI_LISTBOX_NATIVE_KEYBOARD_SINGLE_MULTI_SUBMIT_OK') 'MAUI native keyboard ListBox and MultiListBox selection/submit'
   }
+  $mauiAutoCompleteOutput = Join-Path $fullTestOutputRoot 'maui-windows-autocomplete'
+  $mauiAutoCompleteCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-autocomplete-interaction.xps','--platform','maui-windows','-o',$mauiAutoCompleteOutput,'--debug','--runtime','false') 300000 'MAUI AutoComplete native fixture compile'
+  if ($mauiAutoCompleteCompile.ExitCode -ne 0 -or $mauiAutoCompleteCompile.TimedOut -or $mauiAutoCompleteCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiAutoCompleteCompile.Output -notmatch [regex]::Escape((Join-Path $mauiAutoCompleteOutput 'Generated.exe'))) { throw "MAUI AutoComplete fixture compilation failed (tests/ast-compile-probe/maui-autocomplete-interaction.xps).`n$($mauiAutoCompleteCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiAutoCompleteOutput 'Generated.exe'),'autocomplete') @('AST_MAUI_NATIVE_AUTOCOMPLETE_SEARCH_CHANGE_SUBMIT_OK') 'MAUI native AutoComplete provider search, selection, OnChange, and submit'
+  }
+  $mauiLookupOutput = Join-Path $fullTestOutputRoot 'maui-windows-lookup'
+  $mauiLookupCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-lookup-interaction.xps','--platform','maui-windows','-o',$mauiLookupOutput,'--debug','--runtime','false') 300000 'MAUI UILookup native fixture compile'
+  if ($mauiLookupCompile.ExitCode -ne 0 -or $mauiLookupCompile.TimedOut -or $mauiLookupCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiLookupCompile.Output -notmatch [regex]::Escape((Join-Path $mauiLookupOutput 'Generated.exe'))) { throw "MAUI UILookup fixture compilation failed (tests/ast-compile-probe/maui-lookup-interaction.xps).`n$($mauiLookupCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiLookupOutput 'Generated.exe'),'lookup') @('AST_MAUI_NATIVE_LOOKUP_OPTION_LABEL_VALUE_SUBMIT_OK') 'MAUI native UILookup query, option selection, label/value submit'
+  }
+  $mauiRemoteLookupOutput = Join-Path $fullTestOutputRoot 'maui-windows-remote-lookup'
+  $mauiRemoteLookupCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-remote-lookup-interaction.xps','--platform','maui-windows','-o',$mauiRemoteLookupOutput,'--debug','--runtime','false') 300000 'MAUI remote UILookup native fixture compile'
+  if ($mauiRemoteLookupCompile.ExitCode -ne 0 -or $mauiRemoteLookupCompile.TimedOut -or $mauiRemoteLookupCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiRemoteLookupCompile.Output -notmatch [regex]::Escape((Join-Path $mauiRemoteLookupOutput 'Generated.exe'))) { throw "MAUI remote UILookup fixture compilation failed (tests/ast-compile-probe/maui-remote-lookup-interaction.xps).`n$($mauiRemoteLookupCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiRemoteLookupOutput 'Generated.exe'),'remote-lookup') @('AST_MAUI_NATIVE_REMOTE_LOOKUP_QUERY_LIMIT_SELECT_SUBMIT_OK') 'MAUI native remote lookup HTTP query, limit, selection, and submit'
+  }
+  $mauiChoiceGroupsOutput = Join-Path $fullTestOutputRoot 'maui-windows-choice-groups'
+  $mauiComboBoxOutput = Join-Path $fullTestOutputRoot 'maui-windows-combobox'
+  $mauiComboBoxCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-combobox-interaction.xps','--platform','maui-windows','-o',$mauiComboBoxOutput,'--debug','--runtime','false') 300000 'MAUI ComboBox native fixture compile'
+  if ($mauiComboBoxCompile.ExitCode -ne 0 -or $mauiComboBoxCompile.TimedOut -or $mauiComboBoxCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiComboBoxCompile.Output -notmatch [regex]::Escape((Join-Path $mauiComboBoxOutput 'Generated.exe'))) { throw "MAUI ComboBox fixture compilation failed (tests/ast-compile-probe/maui-combobox-interaction.xps).`n$($mauiComboBoxCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiComboBoxOutput 'Generated.exe'),'combobox') @('AST_MAUI_NATIVE_COMBOBOX_CHANGE_AND_SUBMIT_OK') 'MAUI native ComboBox label/value selection, OnChange, and submit'
+  }
+  $mauiChoiceGroupsCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-choice-groups-interaction.xps','--platform','maui-windows','-o',$mauiChoiceGroupsOutput,'--debug','--runtime','false') 300000 'MAUI RadioGroup and CheckBoxGroup native fixture compile'
+  if ($mauiChoiceGroupsCompile.ExitCode -ne 0 -or $mauiChoiceGroupsCompile.TimedOut -or $mauiChoiceGroupsCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiChoiceGroupsCompile.Output -notmatch [regex]::Escape((Join-Path $mauiChoiceGroupsOutput 'Generated.exe'))) { throw "MAUI choice-group fixture compilation failed (tests/ast-compile-probe/maui-choice-groups-interaction.xps).`n$($mauiChoiceGroupsCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiChoiceGroupsOutput 'Generated.exe'),'choice-groups') @('AST_MAUI_NATIVE_CHOICE_GROUPS_CALLBACK_AND_SUBMIT_OK') 'MAUI native RadioGroup and CheckBoxGroup change/submit'
+  }
   Invoke-MauiRegression '--maui-submit-value-runtime-only' 'AST_MAUI_SUBMIT_VALUE_TYPES_RUNTIME_OK' 'MAUI submit value serialization' @('AST_MAUI_CAROUSEL_SELECTED_INDEX_SUBMIT_RUNTIME_OK','AST_MAUI_LISTVIEW_SELECTED_ROWS_SUBMIT_JSON_OK')
   Invoke-MauiRegression '--maui-window-position-runtime-only' 'AST_MAUI_WINDOW_POSITION_WORKAREA_DPI_RUNTIME_OK' 'MAUI window working-area placement and DPI conversion'
+  $mauiGeometryOutput = Join-Path $fullTestOutputRoot 'maui-windows-geometry'
+  $mauiGeometryCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-window-geometry-interaction.xps','--platform','maui-windows','-o',$mauiGeometryOutput,'--debug','--runtime','false') 300000 'MAUI native window geometry fixture compile'
+  if ($mauiGeometryCompile.ExitCode -ne 0 -or $mauiGeometryCompile.TimedOut -or $mauiGeometryCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiGeometryCompile.Output -notmatch [regex]::Escape((Join-Path $mauiGeometryOutput 'Generated.exe'))) { throw "MAUI native window geometry fixture compilation failed (tests/ast-compile-probe/maui-window-geometry-interaction.xps).`n$($mauiGeometryCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiGeometryOutput 'Generated.exe'),'geometry') @('AST_MAUI_NATIVE_WINDOW_SIZE_AND_CENTER_OK') 'MAUI native window requested size and centered work-area placement'
+  }
   Invoke-MauiRegression '--maui-form-values-runtime-only' 'AST_MAUI_FORM_VALUES_JSON_RUNTIME_OK' 'MAUI form values JSON assembly'
   Invoke-MauiRegression '--maui-password-state-runtime-only' 'AST_MAUI_PASSWORD_INITIAL_AND_REACTIVE_REDACTION_OK' 'MAUI password initial/reactive value protection'
   Invoke-MauiRegression '--maui-hints-reactive-runtime-only' 'AST_MAUI_HINTS_REACTIVE_RUNTIME_OK' 'MAUI reactive text/search placeholders and tooltips'
-  Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK' 'MAUI reactive lookup values'
+  Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK' 'MAUI reactive lookup values' @('AST_MAUI_SEARCH_CHOICE_DISPOSAL_RUNTIME_OK')
   Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_DISPOSAL_RUNTIME_OK' 'MAUI lookup cleanup on form close'
   Invoke-MauiRegression '--maui-search-dispatch-runtime-only' 'AST_MAUI_SEARCH_DISPATCH_ERROR_STALE_RUNTIME_OK' 'MAUI lookup provider errors and stale response cancellation'
   Invoke-MauiRegression '--maui-webview-settings-runtime-only' 'AST_MAUI_WEBVIEW_SETTINGS_RUNTIME_OK' 'MAUI WebView settings'
@@ -1639,7 +1710,7 @@ if (Should-Run 'platform') {
   if ($mauiWindowLifecycle.ExitCode -ne 0 -or $mauiWindowLifecycle.TimedOut -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_DIALOG_CLOSE_AND_MAIN_WINDOW_CHILD_SHUTDOWN_OK' -or $mauiWindowLifecycle.Output -notmatch 'AST_MAUI_INHERITED_VISIBILITY_RUNTIME_OK') { throw "MAUI dialog/main-window lifecycle or inherited visibility regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/MauiWindowLifecycleProbe/Program.cs).`n$($mauiWindowLifecycle.Output)" }
   Write-Host 'END MAUI dialog and main-window lifecycle regression'
   Invoke-MauiRegression '--maui-submit-value-runtime-only' 'AST_MAUI_SUBMIT_VALUE_TYPES_RUNTIME_OK' 'MAUI submit value serialization'
-  Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK' 'MAUI reactive lookup values'
+  Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_REACTIVE_VALUE_RUNTIME_OK' 'MAUI reactive lookup values' @('AST_MAUI_SEARCH_CHOICE_DISPOSAL_RUNTIME_OK')
   Invoke-MauiRegression '--maui-search-choice-reactive-runtime-only' 'AST_MAUI_SEARCH_CHOICE_DISPOSAL_RUNTIME_OK' 'MAUI lookup cleanup on form close'
   Invoke-MauiRegression '--maui-webview-settings-runtime-only' 'AST_MAUI_WEBVIEW_SETTINGS_RUNTIME_OK' 'MAUI WebView settings'
   Invoke-MauiRegression '--maui-webview-settings-runtime-only' 'AST_MAUI_WEBVIEW_SCRIPT_RESULT_NORMALIZATION_OK' 'MAUI WebView InvokeScript result normalization'
@@ -1719,8 +1790,18 @@ if (Should-Run 'platform') {
   $mauiFileCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-filefield-interaction.xps','--platform','maui-windows','-o',$mauiFileOutput,'--debug','--runtime','false') 300000 'MAUI FileField native picker fixture compile'
   if ($mauiFileCompile.ExitCode -ne 0 -or $mauiFileCompile.TimedOut -or $mauiFileCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiFileCompile.Output -notmatch [regex]::Escape((Join-Path $mauiFileOutput 'Generated.exe'))) { throw "MAUI FileField fixture compilation failed (tests/ast-compile-probe/maui-filefield-interaction.xps).`n$($mauiFileCompile.Output)" }
   if ($runMauiNativeUi) {
-    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFileOutput 'Generated.exe'),'file') @('AST_MAUI_NATIVE_FILEFIELD_BUTTON_VISIBLE_OK') 'MAUI native FileField chooser button visibility'
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiFileOutput 'Generated.exe'),'file') @('AST_MAUI_NATIVE_FILEFIELD_BUTTON_VISIBLE_OK','AST_MAUI_NATIVE_FILEFIELD_PICKER_OPEN_OK','AST_MAUI_NATIVE_FILEFIELD_PICKER_CANCEL_OK') 'MAUI native FileField picker open and cancel'
   }
+  $mauiCameraOutput = Join-Path $mauiFixtureOutput 'CameraPreview'
+  $mauiCameraCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-camerapreview-interaction.xps','--platform','maui-windows','-o',$mauiCameraOutput,'--debug','--runtime','false') 300000 'MAUI CameraPreview native fixture compile'
+  if ($mauiCameraCompile.ExitCode -ne 0 -or $mauiCameraCompile.TimedOut -or $mauiCameraCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiCameraCompile.Output -notmatch [regex]::Escape((Join-Path $mauiCameraOutput 'Generated.exe'))) { throw "MAUI CameraPreview fixture compilation failed (tests/ast-compile-probe/maui-camerapreview-interaction.xps).`n$($mauiCameraCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiCameraOutput 'Generated.exe'),'camera') @('AST_MAUI_NATIVE_CAMERAPREVIEW_PICKER_OPEN_OK','AST_MAUI_NATIVE_CAMERAPREVIEW_PICKER_CANCEL_OK') 'MAUI native CameraPreview image picker open and cancel'
+  }
+  Write-Host 'BEGIN MAUI Windows CameraPreview selected and cleared path regression'
+  $mauiCameraPath = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-camera-preview-path-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI CameraPreview path, visible state, and error clearing'
+  if ($mauiCameraPath.ExitCode -ne 0 -or $mauiCameraPath.TimedOut -or $mauiCameraPath.Output -notmatch 'AST_MAUI_CAMERAPREVIEW_PATH_RUNTIME_OK') { throw "MAUI CameraPreview path regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiCameraPath.Output)" }
+  Write-Host 'END MAUI Windows CameraPreview selected and cleared path regression'
   Write-Host 'BEGIN MAUI Windows FileField accept-filter regression'
   $mauiFileAccept = Invoke-Bounded 'dotnet' @('run','--project','./tests/ast-compile-probe/AstCompileProbe.csproj','-c','Release','--','--maui-file-accept-runtime-only','--debug') $compileTimeoutMilliseconds 'MAUI FileField extension and MIME accept filters'
   if ($mauiFileAccept.ExitCode -ne 0 -or $mauiFileAccept.TimedOut -or $mauiFileAccept.Output -notmatch 'AST_MAUI_FILE_ACCEPT_FILTER_RUNTIME_OK') { throw "MAUI FileField accept-filter regression failed (src/XPScript.Compiler/MauiWindowsProgramSource.cs, tests/ast-compile-probe/Program.cs).`n$($mauiFileAccept.Output)" }

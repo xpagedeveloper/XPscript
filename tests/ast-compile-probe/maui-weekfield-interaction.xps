@@ -1,0 +1,16 @@
+Sub Main()
+    Dim form As New UIForm("MAUI Week check")
+    Dim week As New UIWeek("week")
+    Dim result As String
+    week.Label = "Planning week"
+    week.OnChange = WeekChanged
+    Call form.Add(week)
+    week.SelectedValue = "2026-W25"
+    result = form.ShowDialog()
+    Print "MAUI_WEEK_RESULT=" & result
+    Print "MAUI_WEEK_VALUE=" & form.GetFieldValueString("week")
+End Sub
+
+Sub WeekChanged(evt As UIEventObject)
+    Print "MAUI_WEEK_CHANGE=" & CStr(evt.EventValue)
+End Sub

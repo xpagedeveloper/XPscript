@@ -1,0 +1,29 @@
+Public audio As UIAudio
+Public CurrentForm As Variant
+
+Sub Main()
+    Dim form As New UIForm("MAUI media playback check")
+    form.Width = 560
+    form.Height = 360
+    Set audio = New UIAudio("track")
+    audio.Label = "Local audio sample"
+    audio.Source = "assets/maui-media-test.wav"
+    audio.AutoPlay = False
+    audio.Muted = True
+    audio.OnPlay = "MediaEvent"
+    audio.OnPause = "MediaEvent"
+    audio.OnEnded = "MediaEvent"
+    audio.OnError = "MediaEvent"
+    Call form.Add(audio)
+    Set CurrentForm = form
+    Dim result As String
+    result = form.ShowDialog()
+End Sub
+
+Sub MediaEvent(eventObject As UIEventObject)
+    Print "MAUI_MEDIA_EVENT=" & eventObject.EventType
+    Print "MAUI_MEDIA_FIELD=" & eventObject.EventId
+    Print "MAUI_MEDIA_VALUE=" & CStr(eventObject.EventValue)
+    Print "MAUI_MEDIA_POSITION=" & CStr(audio.PlaybackPosition)
+    Print "MAUI_MEDIA_DURATION=" & CStr(audio.Duration)
+End Sub

@@ -390,6 +390,8 @@ internal static class AstUiFormSupport
             new AstNativeObjectSurface.Member("UIDocumentViewer", "Source", "object", [], [], false, true, true, "DocumentSource"),
             new AstNativeObjectSurface.Member("UIDocumentViewer", "Html", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIDocumentViewer", "Label", "string", [], [], false, true, true),
+            new AstNativeObjectSurface.Member("UIDocumentViewer", "ShowPrintUI", "void", [], [], false, false, false),
+            new AstNativeObjectSurface.Member("UIDocumentViewer", "PrintToPdf", "void", ["object?"], ["path"], false, false, false),
             new AstNativeObjectSurface.Member("UICameraPreview", "Label", "string", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIImage", "Source", "object", [], [], false, true, true),
             new AstNativeObjectSurface.Member("UIImage", "ImageSource", "string", [], [], false, true, true),

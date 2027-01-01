@@ -447,6 +447,22 @@ nameField.Placeholder = "Enter the customer name"
 
 Set `field.Tooltip` to add help text to normal data-entry fields.
 
+For `UILookup` and `UIAutoComplete`, set `RemoteSearch = True` to query an HTTP JSON endpoint as the user types. Configure `Source`, `SearchParameter`, `ValueParameter`, `ValueMember`, `LabelMember`, `RemoteSearchMinChars` and `RemoteSearchMaxResults`. The endpoint must return a JSON array of objects. The configured label member is shown in the native picker and the configured value member is stored and submitted. The URL's existing query parameters are preserved; the search parameter and `limit` are added or replaced. On MAUI Windows, requests are debounced and cancelled when superseded or when the form closes. Responses over 1 MiB are rejected. An assigned `OnSearch` handler takes precedence and receives the query through `UIEventObject.EventValue`.
+
+```xpscript
+Dim customer As New UILookup("customer")
+customer.Label = "Customer"
+customer.RemoteSearch = True
+customer.Source = "https://example.test/customers"
+customer.SearchParameter = "term"
+customer.ValueParameter = "key"
+customer.ValueMember = "key"
+customer.LabelMember = "name"
+customer.RemoteSearchMinChars = 2
+customer.RemoteSearchMaxResults = 25
+Call form.Add(customer)
+```
+
 ```xpscript
 nameField.Tooltip = "The name shown in customer lists"
 ```

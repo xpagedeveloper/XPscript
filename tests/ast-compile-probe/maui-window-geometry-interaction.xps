@@ -1,0 +1,10 @@
+Sub Main()
+    Dim form As New UIForm("MAUI window geometry")
+    Dim name As New UIText("name")
+    form.Width = 640
+    form.Height = 480
+    name.Label = "Name"
+    Call form.Add(name)
+    Call form.Center()
+    Call form.Show(False)
+End Sub

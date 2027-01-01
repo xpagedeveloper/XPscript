@@ -381,6 +381,7 @@ See [UIForm](uiform.md) and [extended fields](uiform-fields.md).
 | `UIImage.Source` | `image.Source = picture` | `XPImage` or supported media source string. | Uses the image snapshot as the component source. | [uiform-media.md](uiform-media.md) |
 | `UIDocumentViewer.Source` | `viewer.Source = ReadBytes("assets/report.pdf")` | URL/path string or PDF `Byte()` up to 2 MiB. | Loads a PDF in the component's WebView; byte arrays are embedded as a PDF data URL. | [uiform.md](uiform.md) |
 | `UIDocumentViewer.Html` | `viewer.Html = "<html>...</html>"` | UTF-8 HTML string. | Displays HTML directly in the component's WebView. | [uiform.md](uiform.md) |
+| `UIDocumentViewer.ShowPrintUI` / `PrintToPdf` | `viewer.ShowPrintUI()` / `viewer.PrintToPdf("out/report.pdf")` | `PrintToPdf` takes an output path. | Opens the native print UI or writes the currently loaded document to a PDF file on supported desktop hosts. | [uiform-webview.md](uiform-webview.md) |
 | `BindData` | `form.BindData(data)` | `XPJsonObject` or object-root `XPJsonDocument`. | Binds form values to JSON data. | [ui-form-core.xps](../samples/ui-form-core.xps) |
 | `SetValidationSchema` | `form.SetValidationSchema(schema)` | `XPJsonSchema` or `Nothing`. | Sets or clears JSON Schema validation for the bound form data. Without a schema, form JSON data is valid by default. | [ui-form-core.xps](../samples/ui-form-core.xps) |
 | `HasValidationSchema` | `form.HasValidationSchema` | none. | True when an `XPJsonSchema` is attached to the form. | [ui-form-core.xps](../samples/ui-form-core.xps) |

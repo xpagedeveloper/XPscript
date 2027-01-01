@@ -1,29 +1,40 @@
 Public inspectCount As Integer
 Public preview As UIWebView
+Public inspect As UIButton
+Public CurrentForm As Variant
 
 Sub Main()
+    Call SetupForm()
+    Dim result As String
+    result = CurrentForm.ShowDialog()
+End Sub
+
+Sub SetupForm()
     Dim form As New UIForm("MAUI WebView check")
-    Dim inspect As New UIButton("inspect")
+    form.Width = 800
+    form.Height = 800
+    Set inspect = New UIButton("inspect")
     Set preview = New UIWebView("preview")
-    preview.TabIndex = 10
-    inspect.TabIndex = 20
-    preview.Html = "<!doctype html><html><head><title>First document</title></head><body><h1>First</h1></body></html>"
-    Call form.Add(preview)
     inspect.Label = "Inspect WebView"
     inspect.OnClick = CheckWebView
     Call form.Add(inspect)
-    Dim result As String
-    result = form.ShowDialog()
+    preview.TabIndex = 10
+    preview.Html = "<!doctype html><html><head><title>First document</title></head><body><h1>First</h1></body></html>"
+    Call form.Add(preview)
+    Set CurrentForm = form
 End Sub
 
 Sub CheckWebView(evt As UIEventObject)
-    inspectCount = inspectCount + 1
-    If inspectCount = 1 Then
-        Print "MAUI_WEBVIEW_ADAPTER=" & preview.AdapterInfo
-        Print "MAUI_WEBVIEW_INITIAL_TITLE_OK=" & preview.InvokeScript("document.title === 'First document'")
-        Print "MAUI_WEBVIEW_READY"
-        Call preview.NavigateToString("<!doctype html><html><head><title>Second document</title></head><body><h1>Second</h1></body></html>")
-    Else
-        Print "MAUI_WEBVIEW_NAVIGATED_TITLE_OK=" & preview.InvokeScript("document.title === 'Second document'")
-    End If
+    Print "MAUI_WEBVIEW_ADAPTER=" & preview.AdapterInfo
+    Print "MAUI_WEBVIEW_INITIAL_TITLE_OK=" & preview.InvokeScript("document.title === 'First document'")
+    Call preview.NavigateToString("<!doctype html><html><head><title>Second document</title></head><body><h1>Second</h1></body></html>")
+    Dim attempt As Integer
+    Dim navigated As Boolean
+    For attempt = 1 To 40
+        If preview.InvokeScript("document.title === 'Second document'") = "true" Then
+            navigated = True
+            Exit For
+        End If
+    Next
+    Print "MAUI_WEBVIEW_NAVIGATED_TITLE_OK=" & CStr(navigated)
 End Sub
