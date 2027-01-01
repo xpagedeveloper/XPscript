@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Net;
 using System.Net.Sockets;
 
-if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|week|color|checkbox|switch|slider|text|accepted-values|text-inputs|file|camera|button|button-result|cancel|hotkey|reactive-enabled|listview|listview-rightclick|listbox|listbox-keyboard|choice-groups|combobox|autocomplete|lookup|remote-lookup|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds|geometry]");
+if (args.Length is < 1 or > 2) throw new ArgumentException("Usage: MauiWindowsScrollFocusSmoke <Generated.exe> [layout|date|time|datetime|month|week|color|checkbox|switch|slider|text|accepted-values|text-inputs|file|camera|button|button-result|cancel|hotkey|reactive-enabled|listview|listview-rightclick|listbox|listbox-keyboard|choice-groups|combobox|autocomplete|lookup|remote-lookup|webview|validation|carousel|image|scalar-submit|containers|tabs|initial-focus|progress|scroll|scroll-bounds|geometry|edge-position]");
 var suppliedPath = Path.GetFullPath(args[0]);
 var executable = Directory.Exists(suppliedPath) ? Path.Combine(suppliedPath, "Generated.exe") : suppliedPath;
 var mode = args.Length == 2 ? args[1].ToLowerInvariant() : "scroll";
@@ -111,7 +111,7 @@ try
         "text-inputs" => "password", "accepted-values" => "acceptedName",
         "initial-focus" => "email",
         "file" => "attachment", "camera" => "photo", "button" => "save", "button-result" => "finish", "hotkey" => "save", "reactive-enabled" => "target", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "choice-groups" => "priority__option_2", "combobox" => "choice", "autocomplete" => "product", "lookup" or "remote-lookup" or "static-lookup" => "customer", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
-        "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "scroll-overflow" => "item6", "geometry" => "name", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
+        "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "scroll-overflow" => "item6", "geometry" or "edge-position" => "name", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
         var window = WaitForFormWindow(process, requiredControl, output);
     switch (mode)
@@ -157,6 +157,7 @@ try
         case "initial-focus": VerifyInitialFocus(window); break;
         case "progress": VerifyProgressAndActivity(window); break;
         case "geometry": VerifyWindowGeometry(window, output); break;
+        case "edge-position": VerifyWindowEdgePosition(window, output); break;
         case "scroll-bounds": VerifyScrollBounds(window); break;
         case "scroll-overflow": VerifyNestedScrollOverflow(window); break;
         case "scroll": VerifyScroll(window); break;
@@ -240,6 +241,20 @@ static void VerifyWindowGeometry(AutomationElement window, StringBuilder output)
             throw new InvalidOperationException($"MAUI Center() did not center the actual native window in its monitor work area: bounds={bounds}; workArea={workArea}; centerError=({actualCenterX - expectedCenterX:0.0},{actualCenterY - expectedCenterY:0.0}). Fixture output: {fixtureOutput}");
         Console.WriteLine($"AST_MAUI_NATIVE_WINDOW_SIZE_AND_CENTER_OK|bounds={bounds}|workArea={workArea}|fixture={fixtureOutput.Replace(Environment.NewLine, "|")}");
     }
+}
+
+static void VerifyWindowEdgePosition(AutomationElement window, StringBuilder output)
+{
+    var bounds = window.Current.BoundingRectangle;
+    var workArea = System.Windows.Forms.Screen.FromRectangle(new System.Drawing.Rectangle(
+        (int)Math.Round(bounds.Left), (int)Math.Round(bounds.Top),
+        Math.Max(1, (int)Math.Round(bounds.Width)), Math.Max(1, (int)Math.Round(bounds.Height)))).WorkingArea;
+    const double tolerance = 20;
+    var leftError = Math.Abs(bounds.Left - (workArea.Left + 36));
+    var topError = Math.Abs(bounds.Top - (workArea.Top + 48));
+    if (bounds.IsEmpty || leftError > tolerance || topError > tolerance)
+        throw new InvalidOperationException($"MAUI window edge offsets were not applied: bounds={bounds}; workArea={workArea}; leftError={leftError:0.0}; topError={topError:0.0}; fixture={output}");
+    Console.WriteLine($"AST_MAUI_NATIVE_WINDOW_EDGE_POSITION_OK|bounds={bounds}|workArea={workArea}");
 }
 
 static void VerifyRemoteLookup(Process process, AutomationElement window, StringBuilder output)

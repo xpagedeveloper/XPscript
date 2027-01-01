@@ -1,0 +1,11 @@
+Sub Main()
+    Dim form As New UIForm("MAUI window edge position")
+    Dim name As New UIText("name")
+    form.Width = 640
+    form.Height = 480
+    form.Left = 36
+    form.Top = 48
+    name.Label = "Name"
+    Call form.Add(name)
+    Call form.Show(False)
+End Sub
