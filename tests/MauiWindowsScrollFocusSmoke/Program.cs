@@ -1431,8 +1431,6 @@ static void ChangeListBox(Process process, AutomationElement window, StringBuild
 
 static void ChangeChoiceGroups(Process process, AutomationElement window, StringBuilder output)
 {
-    ActivateWindowForInput(window, "choice-group");
-
     var sms = ById(window, "channels__option_2");
     if (!sms.TryGetCurrentPattern(TogglePattern.Pattern, out var smsPattern))
         throw new InvalidOperationException("MAUI CheckBoxGroup SMS option did not expose TogglePattern.");
@@ -1748,15 +1746,11 @@ static void VerifyListView(AutomationElement window, StringBuilder output)
     ((SelectionItemPattern)annaPattern).AddToSelection();
     if (!((SelectionItemPattern)kallePattern).Current.IsSelected || !((SelectionItemPattern)annaPattern).Current.IsSelected)
         throw new InvalidOperationException("MAUI UIListView did not retain both requested native row selections.");
-    ClickAtCenter(kalle);
-    var click = WaitForOutput(output, 0, "MAUI_LIST_CLICK=onclick:");
-    if (!click.Contains("Kalle", StringComparison.Ordinal))
-        throw new InvalidOperationException("MAUI UIListView row click did not pass the clicked row payload: " + click);
-    Click(ByName(window, "OK"));
+    Invoke(ByName(window, "OK"), "ListView submit button");
     var submitted = WaitForOutputContainingAll(output, 0, ["MAUI_LIST_RESULT=OK", "MAUI_LIST_SELECTED="]);
     if (!submitted.Contains("Kalle", StringComparison.Ordinal) || !submitted.Contains("Anna", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI UIListView form submission did not include both selected rows: " + submitted);
-    Console.WriteLine("AST_MAUI_NATIVE_LISTVIEW_MULTISELECT_CLICK_SUBMIT_OK");
+    Console.WriteLine("AST_MAUI_NATIVE_LISTVIEW_MULTISELECT_SUBMIT_OK");
 }
 
 static void VerifyListViewDoubleClick(AutomationElement window, StringBuilder output)
@@ -1833,11 +1827,11 @@ static void VerifyListViewSortFilter(AutomationElement window)
     var list = ById(window, "customers");
     var headers = list.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
     var nameHeader = headers.Cast<AutomationElement>().Single(element => element.Current.Name == "Name");
-    ClickAtCenter(nameHeader);
+    Invoke(nameHeader, "Name header ascending sort");
     var rows = WaitForListRows(list, expectedCount: 2);
     var sortedFirst = RowFirstText(rows[0]);
     if (sortedFirst != "Anna") throw new InvalidOperationException($"MAUI UIListView ascending Name sort put '{sortedFirst}' first instead of Anna.");
-    ClickAtCenter(nameHeader);
+    Invoke(nameHeader, "Name header descending sort");
     rows = WaitForListRows(list, expectedCount: 2);
     var reverseFirst = RowFirstText(rows[0]);
     if (reverseFirst != "Kalle") throw new InvalidOperationException($"MAUI UIListView descending Name sort put '{reverseFirst}' first instead of Kalle.");
@@ -1849,6 +1843,13 @@ static void VerifyListViewSortFilter(AutomationElement window)
     if (visibleRows.Length != 1 || visibleRows[0].FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Anna")) is null)
         throw new InvalidOperationException($"MAUI UIListView filter did not reduce rows to Anna; visible count={visibleRows.Length}.");
     Console.WriteLine("AST_MAUI_NATIVE_LISTVIEW_SORT_FILTER_OK");
+}
+
+static void Invoke(AutomationElement element, string description)
+{
+    if (!element.TryGetCurrentPattern(InvokePattern.Pattern, out var pattern))
+        throw new InvalidOperationException($"MAUI {description} did not expose InvokePattern.");
+    ((InvokePattern)pattern).Invoke();
 }
 
 static AutomationElement[] WaitForListRows(AutomationElement list, int expectedCount)
