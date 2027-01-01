@@ -8,6 +8,8 @@ For UI button keyboard shortcuts, set `UIButton.HotKey` directly, for example `s
 
 For UI keyboard traversal, assign integer `TabIndex` priorities to fields and buttons. Lower values are visited first; values can be sparse or assigned out of add order. Equal values keep component order; inserting an item after a tied item places it next in that tie group. Hidden, disabled, non-focusable and non-tab-stop controls are skipped.
 
+For form-wide right-click handling, assign `form.OnRightClick = HandleRightClick`. The handler receives right-clicks from all fields and UI components, including `UIWebView`, `UIDocumentViewer`, and rich-text fields. A component's own `OnRightClick` handler runs in addition to the form handler.
+
 For live accessibility updates on MAUI Windows, set `AccessibleLive` to `"Polite"` or `"Assertive"`. `UIForm.Announce(message[, priority])` accepts the same priorities and defaults to `"Polite"` for omitted or unsupported values. Native screen-reader delivery should be verified with Windows accessibility tools.
 
 For `UIDocumentViewer`, set `Source` to a URL or app asset path, or assign a PDF `Byte()` from `ReadBytes()` (up to 2 MiB). Set `Html` to display a UTF-8 HTML string directly in the WebView-backed component. On desktop and MAUI Windows, call `ShowPrintUI()` to open native printing or `PrintToPdf(path)` to write the currently loaded document to a PDF file.

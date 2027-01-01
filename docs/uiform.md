@@ -164,7 +164,11 @@ verification.
 
 Direct procedure assignment supports `OnClick`, `OnDoubleClick`, `OnRightClick`,
 `OnFocus`, `OnBlur`, `OnChange`, `OnKeyDown`, and `OnKeyUp` on fields and
-buttons. `UICarousel.OnChange` runs after the selected slide changes and passes
+buttons. `UIForm.OnRightClick` receives every right-click within the form,
+including clicks on fields and components that do not define a component-level
+`OnRightClick`. If a component also defines `OnRightClick`, both the form and
+the component handler run. This applies to `UIWebView`, `UIDocumentViewer`,
+`UIRichText`, ordinary fields, lists, and buttons. `UICarousel.OnChange` runs after the selected slide changes and passes
 the zero-based slide index in `UIEventObject.EventValue`; `CarouselIndex` is
 updated before the handler runs. `UIListView` supports pointer, focus and keyboard events; it does not
 support `OnChange`. `UIAutoComplete` and `UILookup` also support `OnSearch`. Assign the

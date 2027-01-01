@@ -177,6 +177,7 @@ public sealed record DesktopFormRequest(
     public string Background { get; init; } = string.Empty;
     public string BootText { get; init; } = string.Empty;
     public string BootImage { get; init; } = string.Empty;
+    public string OnRightClick { get; init; } = string.Empty;
     public bool ShowValidationErrors { get; init; } = true;
     public bool HasValidationSchema { get; init; }
     public bool ShowDefaultButtons { get; init; } = true;

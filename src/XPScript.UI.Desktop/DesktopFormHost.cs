@@ -507,7 +507,7 @@ public static class DesktopFormHost
                     : sourceField.OnChangeHandler.Length > 0 || sourceField.RefreshHandler.Length > 0 ? "change:"
                     : sourceField.OnSearchHandler.Length > 0 ? "search:"
                     : "validate:";
-                WireEvents(sourceEditor, sourceField.Name, name => name switch { "click" => sourceField.OnClick.Length > 0, "doubleclick" => sourceField.OnDoubleClick.Length > 0, "rightclick" => sourceField.OnRightClick.Length > 0, "focus" => sourceField.OnFocus.Length > 0, "blur" => sourceField.OnBlur.Length > 0, "keydown" => sourceField.OnKeyDown.Length > 0, "keyup" => sourceField.OnKeyUp.Length > 0, _ => false }, sourceField);
+                WireEvents(sourceEditor, sourceField.Name, name => name switch { "click" => sourceField.OnClick.Length > 0, "doubleclick" => sourceField.OnDoubleClick.Length > 0, "rightclick" => sourceField.OnRightClick.Length > 0 || request.OnRightClick.Length > 0, "focus" => sourceField.OnFocus.Length > 0, "blur" => sourceField.OnBlur.Length > 0, "keydown" => sourceField.OnKeyDown.Length > 0, "keyup" => sourceField.OnKeyUp.Length > 0, _ => false }, sourceField);
                 switch (sourceEditor)
                 {
                     case Grid listViewGrid when sourceField.Type == "ListView":
@@ -533,7 +533,8 @@ public static class DesktopFormHost
                                         })));
                             WireEvents(listViewList, sourceField.Name, name => name switch
                             {
-                                "click" or "doubleclick" or "rightclick" => false,
+                                "click" or "doubleclick" => false,
+                                "rightclick" => sourceField.OnRightClick.Length > 0 || request.OnRightClick.Length > 0,
                                 "focus" => sourceField.OnFocus.Length > 0,
                                 "blur" => sourceField.OnBlur.Length > 0,
                                 "keydown" => sourceField.OnKeyDown.Length > 0,
@@ -548,16 +549,16 @@ public static class DesktopFormHost
                                             clickedIndex = TappedRowIndex(args),
                                             selectedIndexes = listViewList.SelectedItems?.Cast<object>().Select(item => Convert.ToInt32(item, CultureInfo.InvariantCulture)).ToArray() ?? Array.Empty<int>()
                                         })));
-                            if (sourceField.OnRightClick.Length > 0)
+                            if (sourceField.OnRightClick.Length > 0 || request.OnRightClick.Length > 0)
                                 listViewList.AddHandler(InputElement.PointerReleasedEvent, (_, args) =>
                                 {
                                     if (args.InitialPressMouseButton != MouseButton.Right) return;
-                                    TriggerEvent("rightclick:" + sourceField.Name, sourceField, listViewGrid,
-                                        JsonSerializer.Serialize(new
+                                    var eventValue = JsonSerializer.Serialize(new
                                         {
                                             clickedIndex = PointerRowIndex(args),
                                             selectedIndexes = listViewList.SelectedItems?.Cast<object>().Select(item => Convert.ToInt32(item, CultureInfo.InvariantCulture)).ToArray() ?? Array.Empty<int>()
-                                        }));
+                                        });
+                                    TriggerEvent("rightclick:" + sourceField.Name, sourceField, listViewGrid, eventValue);
                                 });
                         }
                         break;
@@ -659,7 +660,7 @@ public static class DesktopFormHost
                 ApplyButtonStyle(definition, button);
                 customButtons[definition.Name] = button;
                 buttonEnabled[definition.Name] = definition.Enabled;
-                WireEvents(button, definition.Name, name => name switch { "click" => definition.OnClick.Length > 0, "doubleclick" => definition.OnDoubleClick.Length > 0, "rightclick" => definition.OnRightClick.Length > 0, "focus" => definition.OnFocus.Length > 0, "blur" => definition.OnBlur.Length > 0, "keydown" => definition.OnKeyDown.Length > 0, "keyup" => definition.OnKeyUp.Length > 0, _ => false });
+                WireEvents(button, definition.Name, name => name switch { "click" => definition.OnClick.Length > 0, "doubleclick" => definition.OnDoubleClick.Length > 0, "rightclick" => definition.OnRightClick.Length > 0 || request.OnRightClick.Length > 0, "focus" => definition.OnFocus.Length > 0, "blur" => definition.OnBlur.Length > 0, "keydown" => definition.OnKeyDown.Length > 0, "keyup" => definition.OnKeyUp.Length > 0, _ => false });
                 Action activate = () =>
                 {
                     if (definition.OnClick.Length > 0)

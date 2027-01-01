@@ -64,7 +64,7 @@ internal static class AstUiFormSupport
          owner.Equals("UIAudio", StringComparison.OrdinalIgnoreCase) || owner.Equals("UIVideo", StringComparison.OrdinalIgnoreCase) ||
          owner.Equals("UIAutoComplete", StringComparison.OrdinalIgnoreCase) || owner.Equals("UILookup", StringComparison.OrdinalIgnoreCase) ||
          ComponentKinds.ContainsKey(owner)) &&
-        (EventNames.Take(8).Contains(property, StringComparer.OrdinalIgnoreCase) &&
+         (EventNames.Take(8).Contains(property, StringComparer.OrdinalIgnoreCase) &&
          (owner.Equals("UIButton", StringComparison.OrdinalIgnoreCase) || owner.Equals("UIComponent", StringComparison.OrdinalIgnoreCase) ||
           ComponentKinds.TryGetValue(owner, out var eventKind) && GenericEventComponentKinds.Contains(eventKind) ||
           property.Equals("OnChange", StringComparison.OrdinalIgnoreCase) && SupportsOnChange(owner)) ||
@@ -73,7 +73,8 @@ internal static class AstUiFormSupport
          property.Equals("OnSearch", StringComparison.OrdinalIgnoreCase) &&
          (owner.Equals("UIAutoComplete", StringComparison.OrdinalIgnoreCase) || owner.Equals("UILookup", StringComparison.OrdinalIgnoreCase)));
     internal static bool IsDirectHandlerProperty(string owner, string property) =>
-        IsEventProperty(owner, property) && (EventNames.Contains(property, StringComparer.OrdinalIgnoreCase) || property.Equals("OnSearch", StringComparison.OrdinalIgnoreCase));
+        (IsEventProperty(owner, property) && (EventNames.Contains(property, StringComparer.OrdinalIgnoreCase) || property.Equals("OnSearch", StringComparison.OrdinalIgnoreCase))) ||
+        string.Equals(owner, "UIForm", StringComparison.OrdinalIgnoreCase) && string.Equals(property, "OnRightClick", StringComparison.OrdinalIgnoreCase);
     private static readonly IReadOnlyDictionary<string, string> RuntimeTypes =
         new Dictionary<string, string>(ComponentKinds.Keys.ToDictionary(name => name, _ => "XPScriptUIField", StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase)
         {
@@ -175,6 +176,8 @@ internal static class AstUiFormSupport
         .Append(new AstNativeObjectSurface.Member("UIForm", "Components", "XPScriptUIComponent[]", [], [], false, true, false))
         .Append(new AstNativeObjectSurface.Member("UIForm", "Data", "object", [], [], false, true, false))
         .Append(new AstNativeObjectSurface.Member("UIForm", "FieldCount", "int", [], [], false, true, false))
+        .Append(new AstNativeObjectSurface.Member("UIForm", "OnRightClick", "string", [], [], false, true, true))
+        .Append(new AstNativeObjectSurface.Member("UIForm", "SetOnRightClick", "void", ["object?"], ["handlerName"], false, false, false))
         .Append(new AstNativeObjectSurface.Member("UIForm", "BindData", "void", ["object?"], ["value"], false, false, false))
         .Append(new AstNativeObjectSurface.Member("UIForm", "GetFieldValue", "object?", ["object?"], ["name"], false, false, false))
         .Append(new AstNativeObjectSurface.Member("UIForm", "GetFieldValueString", "string", ["object?"], ["name"], false, false, false))

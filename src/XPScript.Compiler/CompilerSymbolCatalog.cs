@@ -66,6 +66,8 @@ public static class CompilerSymbolCatalog
             Define("UILookup.OnSearch", "property", "UILookup.OnSearch As String", [], "String", "api.UILookup.OnSearch"),
             Define("UIAutoComplete.OnSearch", "property", "UIAutoComplete.OnSearch As String", [], "String", "api.UIAutoComplete.OnSearch"),
             Define("UIForm", "class", "UIForm(title As String)", [new("title", "String")], null, "api.UIForm"),
+            Define("UIForm.OnRightClick", "property", "UIForm.OnRightClick As String", [], "String", "api.UIForm.OnRightClick"),
+            Define("UIForm.SetOnRightClick", "method", "UIForm.SetOnRightClick(handlerName As Variant)", [new("handlerName", "Variant")], "Void", "api.UIForm.OnRightClick"),
             Define("UIForm.GetField", "method", "UIForm.GetField(name As Variant) As UIComponent", [new("name", "Variant")], "UIComponent", "api.UIForm.GetField"),
             Define("UIForm.GetComponentById", "method", "UIForm.GetComponentById(id As Variant) As UIComponent", [new("id", "Variant")], "UIComponent", "api.UIForm.GetComponentById"),
             Define("UIForm.GetComponentsByType", "method", "UIForm.GetComponentsByType(type As Variant) As Variant", [new("type", "Variant")], "Variant", "api.UIForm.GetComponentsByType"),

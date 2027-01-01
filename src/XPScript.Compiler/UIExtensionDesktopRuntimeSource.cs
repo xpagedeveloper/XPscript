@@ -178,6 +178,7 @@ internal static class XPScriptUIDesktopAdapter
             hasValidationSchema = ReadHasValidationSchema(form),
             bootText = form.BootText,
             bootImage = form.BootImage,
+            onRightClick = form.OnRightClickHandler,
             fields = fields.Select(field => new
             {
                 name = field.Name, id = field.Id, parentId = field.Parent?.Id ?? string.Empty, siblingIndex = field.SiblingIndex, componentOrder = componentOrder.GetValueOrDefault(field, int.MaxValue), label = field.Label, type = field.Type, required = field.Required, enabled = field.Enabled && IsEnabledByAncestors(field), ownEnabled = field.Enabled, ownVisible = field.Visible, layoutRow = field.LayoutRow, layoutColumn = field.LayoutColumn, columnSpan = field.ColumnSpan, rowSpan = field.RowSpan,

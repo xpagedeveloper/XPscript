@@ -1,5 +1,13 @@
 Sub Main()
+    Dim form As New UIForm("Right click")
     Dim text As New UIText("text")
+    Call form.Add(text)
+    Dim web As New UIWebView("web")
+    Call form.Add(web)
+    Dim document As New UIDocumentViewer("document")
+    Call form.Add(document)
+    Dim rich As New UIRichText("rich")
+    Call form.Add(rich)
     text.OnClick = HandleEvent
     text.OnDoubleClick = HandleEvent
     text.OnRightClick = HandleEvent

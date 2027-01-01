@@ -154,6 +154,21 @@ internal static class XPScriptUIMauiAdapter
         }
         if (kind is "click" or "doubleclick" or "rightclick" or "selection")
         {
+            if (kind == "rightclick")
+            {
+                try
+                {
+                    using var document = System.Text.Json.JsonDocument.Parse(submittedState);
+                    var componentId = document.RootElement.TryGetProperty("componentId", out var componentIdElement) ? componentIdElement.GetString() ?? string.Empty : name;
+                    var callback = form.GetType().GetMethod("DispatchRegisteredEvent", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                        ?? throw new XPScriptRuntimeException(5, "MAUI UIForm event dispatcher is unavailable.");
+                    return callback.Invoke(form, ["rightclick:" + componentId, submittedState]) as string ?? "{}";
+                }
+                catch (System.Text.Json.JsonException) { }
+                catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null)
+                { throw new XPScriptRuntimeException(5, "MAUI UIForm right-click callback failed: " + ex.InnerException.Message); }
+                return "{}";
+            }
             try
             {
                 using var document = System.Text.Json.JsonDocument.Parse(submittedState);
@@ -352,7 +367,7 @@ internal static class XPScriptUIMauiAdapter
             tab.SelectedBackground, tab.SelectedFontColor, tab.SelectedFont, tab.SelectedFontSize, tab.SelectedBold)).ToArray();
         return new FormRequest(form.InstanceId, form.Title, fields, buttons, grids, Math.Max(1, form.GridColumns), form.Width, form.Height, form.Resizable,
             form.Centered, form.Top, form.Left, form.Right, form.Bottom, form.ShowDefaultButtons, form.Background, tabs, form.ActiveTab, form.TabPlacement,
-            form.ShowValidationErrors, form.ValidationSummary, form.FocusFirstError, form.AnnounceValidationErrors, form.InitialFocus);
+            form.ShowValidationErrors, form.ValidationSummary, form.FocusFirstError, form.AnnounceValidationErrors, form.InitialFocus, form.OnRightClickHandler);
     }
 
     private static void PreloadStaticLookup(XPScriptUIField field)
@@ -375,7 +390,7 @@ internal static class XPScriptUIMauiAdapter
 
     private sealed record FormRequest(string InstanceId, string Title, FormField[] Fields, FormButton[] Buttons, FormGrid[] Grids,
         int GridColumns, double Width, double Height, bool Resizable, bool Centered, int Top, int Left, int Right, int Bottom, bool ShowDefaultButtons, string Background,
-        FormTab[] Tabs, string ActiveTab, string TabPlacement, bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors, string InitialFocus);
+        FormTab[] Tabs, string ActiveTab, string TabPlacement, bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors, string InitialFocus, string OnRightClickHandler);
     private sealed record FormTab(string Name, string Label, string Background, string FontColor, string Font, double FontSize, bool Bold,
         string SelectedBackground, string SelectedFontColor, string SelectedFont, double SelectedFontSize, bool SelectedBold);
     private sealed record FormOption(string Text, string Value);

@@ -37,6 +37,10 @@ internal sealed class UIFormEventDispatcherPostProcessor
 
         var kind = eventToken[..separator];
         var controlName = eventToken[(separator + 1)..];
+        string handlerName = string.Empty;
+        var useEventCallback = false;
+        object?[] callbackArguments = [];
+        XPScriptUIFormEvent? callbackEvent = null;
         if (kind.Equals("file", StringComparison.OrdinalIgnoreCase))
         {
             var fileField = FindField(controlName);
@@ -57,10 +61,30 @@ internal sealed class UIFormEventDispatcherPostProcessor
             }
             return SerializeActionState();
         }
-        string handlerName;
-        var useEventCallback = false;
-        object?[] callbackArguments = [];
-        XPScriptUIFormEvent? callbackEvent = null;
+        if (kind.Equals("rightclick", StringComparison.OrdinalIgnoreCase))
+        {
+            var fieldForEvent = _fields.FirstOrDefault(candidate => candidate.Name.Equals(controlName, StringComparison.OrdinalIgnoreCase));
+            var buttonForEvent = _buttons.FirstOrDefault(candidate => candidate.Name.Equals(controlName, StringComparison.OrdinalIgnoreCase));
+            var componentForEvent = _components.FirstOrDefault(candidate => candidate.Id.Equals(controlName, StringComparison.OrdinalIgnoreCase));
+            if (controlName.Equals("__xps_uiform", StringComparison.Ordinal) || fieldForEvent is not null || buttonForEvent is not null || componentForEvent is not null)
+            {
+                var eventId = fieldForEvent?.Id ?? buttonForEvent?.Id ?? componentForEvent?.Id ?? string.Empty;
+                var eventValue = new XPScriptUIFormEvent(this, "onrightclick", eventId, submittedValue, Array.Empty<string>(),
+                    fieldForEvent?.Type == "ListView" ? fieldForEvent.GetSelectedRows() : null);
+                if (OnRightClickHandler.Length > 0)
+                    XPScriptCallbackRuntime.InvokeEventHandler(OnRightClickHandler, "UIForm right-click event", eventValue, []);
+                var handler = fieldForEvent?.OnRightClick ?? buttonForEvent?.OnRightClickHandler ??
+                    (componentForEvent is XPScriptUIField componentField ? componentField.OnRightClick : componentForEvent is XPScriptUIButton componentButton ? componentButton.OnRightClickHandler : string.Empty);
+                if (handler.Length > 0)
+                {
+                    callbackEvent = eventValue;
+                    useEventCallback = true;
+                    XPScriptCallbackRuntime.InvokeEventHandler(handler, "UIForm component right-click event", eventValue, []);
+                }
+                return SerializeActionState();
+            }
+            throw new XPScriptRuntimeException(5, $"UIForm component '{controlName}' was not found for rightclick event.");
+        }
 
         if (kind.Equals("submit", StringComparison.OrdinalIgnoreCase) && controlName.Equals("OK", StringComparison.OrdinalIgnoreCase))
         {
@@ -178,7 +202,6 @@ internal sealed class UIFormEventDispatcherPostProcessor
         else if (kind.Equals("selection", StringComparison.OrdinalIgnoreCase) ||
                  kind.Equals("click", StringComparison.OrdinalIgnoreCase) ||
                  kind.Equals("doubleclick", StringComparison.OrdinalIgnoreCase) ||
-                 kind.Equals("rightclick", StringComparison.OrdinalIgnoreCase) ||
                  kind.Equals("focus", StringComparison.OrdinalIgnoreCase) ||
                  kind.Equals("blur", StringComparison.OrdinalIgnoreCase) ||
                  kind.Equals("keydown", StringComparison.OrdinalIgnoreCase) ||
@@ -209,7 +232,6 @@ internal sealed class UIFormEventDispatcherPostProcessor
             {
                 "click" => field?.OnClick ?? button?.OnClick ?? string.Empty,
                 "doubleclick" => field?.OnDoubleClick ?? button?.OnDoubleClickHandler ?? string.Empty,
-                "rightclick" => field?.OnRightClick ?? button?.OnRightClickHandler ?? string.Empty,
                 "focus" => field?.OnFocusHandler ?? button?.OnFocusHandler ?? string.Empty,
                 "blur" => field?.OnBlurHandler ?? button?.OnBlurHandler ?? string.Empty,
                 "keydown" => field?.OnKeyDownHandler ?? button?.OnKeyDownHandler ?? string.Empty,
@@ -238,7 +260,6 @@ internal sealed class UIFormEventDispatcherPostProcessor
             {
                 "click" => "onclick",
                 "doubleclick" => "ondoubleclick",
-                "rightclick" => "onrightclick",
                 "focus" => "onfocus",
                 "blur" => "onblur",
                 "change" => "onchange",
@@ -246,7 +267,7 @@ internal sealed class UIFormEventDispatcherPostProcessor
                 "keyup" => "onkeyup",
                 _ => normalizedKind
             };
-            if (field?.Type == "ListView" && normalizedKind is ("onclick" or "ondoubleclick" or "onrightclick"))
+            if (field?.Type == "ListView" && normalizedKind is ("onclick" or "ondoubleclick"))
             {
                 eventValue = clickedIndex >= 0 && clickedIndex < field.ListRows.Count ? field.ListRows.Get(clickedIndex) : null;
             }

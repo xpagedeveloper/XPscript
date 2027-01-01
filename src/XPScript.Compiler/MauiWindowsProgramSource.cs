@@ -580,8 +580,17 @@ public static class XpsMauiFormHost
         var layout = new VerticalStackLayout { Padding = 16, Spacing = 8 };
         var validationSummary = new Label { TextColor = Colors.Red, FontSize = 13, IsVisible = false, LineBreakMode = LineBreakMode.WordWrap };
         var root = CreateGrid(Math.Max(1, request.Grids.Where(grid => grid.ParentId.Length == 0).Select(grid => grid.Columns).DefaultIfEmpty(request.GridColumns).Max()));
+        if (request.OnRightClickHandler.Length > 0 || request.Fields.Any(field => field.HasRightClickHandler) || request.Buttons.Any(button => button.HasRightClickHandler))
+        {
+            WireComponentEvents(root, "__xps_uiform", false, false, true, false, false, false, false,
+                request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
+        }
         var tabPanels = request.Tabs.ToDictionary(tab => tab.Name, _ => new VerticalStackLayout { Spacing = 8 }, StringComparer.OrdinalIgnoreCase);
         var tabRoots = request.Tabs.ToDictionary(tab => tab.Name, tab => CreateGrid(Math.Max(1, request.Grids.Where(grid => grid.ParentId.Length == 0 && grid.TabName.Equals(tab.Name, StringComparison.OrdinalIgnoreCase)).Select(grid => grid.Columns).DefaultIfEmpty(request.GridColumns).Max())), StringComparer.OrdinalIgnoreCase);
+        if (request.OnRightClickHandler.Length > 0 || request.Fields.Any(field => field.HasRightClickHandler) || request.Buttons.Any(button => button.HasRightClickHandler))
+            foreach (var tabRoot in tabRoots.Values)
+                WireComponentEvents(tabRoot, "__xps_uiform", false, false, true, false, false, false, false,
+                    request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
         var rootLayoutOrderByTab = request.Tabs.ToDictionary(tab => tab.Name, _ => new List<(int Order, View View, int Row, int Column, int ColumnSpan, int RowSpan)>(), StringComparer.OrdinalIgnoreCase);
         var tabGridViews = request.Tabs.ToDictionary(tab => tab.Name,
             tab => request.Grids.Where(grid => grid.TabName.Equals(tab.Name, StringComparison.OrdinalIgnoreCase)).ToDictionary(grid => grid.Id,
@@ -593,6 +602,10 @@ public static class XpsMauiFormHost
             grid => grid.TabName.Length > 0 && tabGridViews.TryGetValue(grid.TabName, out var grids) && grids.TryGetValue(grid.Id, out var tabGrid)
                 ? tabGrid
                 : CreateGrid(grid.Columns, grid.Width, grid.Height, grid.Background, grid.Padding), StringComparer.Ordinal);
+        if (request.OnRightClickHandler.Length > 0 || request.Fields.Any(field => field.HasRightClickHandler) || request.Buttons.Any(button => button.HasRightClickHandler))
+            foreach (var (gridId, gridView) in gridViews)
+                WireComponentEvents(gridView, gridId, false, false, true, false, false, false, false,
+                    request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
         var gridVisibleViews = request.Grids.ToDictionary(grid => grid.Id, grid => gridViews[grid.Id], StringComparer.Ordinal);
         WebViews[request.InstanceId] = webViews;
         MediaViews[request.InstanceId] = mediaViews;
@@ -680,7 +693,8 @@ public static class XpsMauiFormHost
             fieldIds[field.Name] = field.Id;
             if (field.Id.Length > 0 && field.Type is "Card" or "Panel" or "ScrollView") componentViews[field.Id] = editor;
             if (field.Type is not ("LookupField" or "AutoCompleteField")) WireChangeEvent(editor, field, request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
-            WireComponentEvents(editor is ListViewControl listView ? listView.NativeControl : editor, field.Name, field.HasClickHandler, field.HasDoubleClickHandler, field.HasRightClickHandler, field.HasFocusHandler, field.HasBlurHandler, field.HasKeyDownHandler, field.HasKeyUpHandler,
+            var fieldRightClick = field.HasRightClickHandler || request.OnRightClickHandler.Length > 0;
+            WireComponentEvents(editor is ListViewControl listView ? listView.NativeControl : editor, field.Name, field.HasClickHandler, field.HasDoubleClickHandler, fieldRightClick, field.HasFocusHandler, field.HasBlurHandler, field.HasKeyDownHandler, field.HasKeyUpHandler,
                 request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
             var container = new Grid { RowSpacing = 4, Margin = new Thickness(4), Padding = new Thickness(Math.Max(0, field.Padding)), MinimumHeightRequest = 36 };
             container.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -723,7 +737,7 @@ public static class XpsMauiFormHost
             buttonOwnEnabled[button.Name] = button.OwnEnabled;
             buttonOwnVisible[button.Name] = button.Visible;
             buttonParentIds[button.Name] = button.ParentId;
-            WireComponentEvents(action, button.Name, false, button.HasDoubleClickHandler, button.HasRightClickHandler, button.HasFocusHandler, button.HasBlurHandler, button.HasKeyDownHandler, button.HasKeyUpHandler,
+            WireComponentEvents(action, button.Name, false, button.HasDoubleClickHandler, button.HasRightClickHandler || request.OnRightClickHandler.Length > 0, button.HasFocusHandler, button.HasBlurHandler, button.HasKeyDownHandler, button.HasKeyUpHandler,
                 request, fieldEditors, fieldValidationLabels, gridViews, actionButtons);
             action.Clicked += async (_, _) =>
             {
@@ -1539,6 +1553,12 @@ public static class XpsMauiFormHost
         if (blur) view.Unfocused += (_, _) => Dispatch("blur");
         if (!rightClick && !keyDown && !keyUp) return;
         var attachedNativeElements = new HashSet<Microsoft.UI.Xaml.UIElement>(ReferenceEqualityComparer.Instance);
+        static bool IsWithin(Microsoft.UI.Xaml.DependencyObject? node, Microsoft.UI.Xaml.DependencyObject ancestor)
+        {
+            for (var current = node; current is not null; current = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(current))
+                if (ReferenceEquals(current, ancestor)) return true;
+            return false;
+        }
         void AttachNativeInputHandlers()
         {
             foreach (var descendant in DescendantViews(view))
@@ -1552,7 +1572,19 @@ public static class XpsMauiFormHost
                             var point = args.GetCurrentPoint(nativeElement);
                             if (args.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse &&
                                 Equals(point.Properties.PointerUpdateKind, Windows.UI.Input.PointerUpdateKind.RightButtonReleased))
-                                Dispatch("rightclick");
+                            {
+                                var source = args.OriginalSource as Microsoft.UI.Xaml.DependencyObject;
+                                var isControlRoot = ReferenceEquals(source, nativeElement);
+                                for (var parent = source is null ? null : Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(source);
+                                    parent is not null && !isControlRoot;
+                                    parent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(parent))
+                                    if (ReferenceEquals(parent, nativeElement)) isControlRoot = true;
+                                if (!isControlRoot) return;
+                                if (attachedNativeElements.Any(candidate => !ReferenceEquals(candidate, nativeElement) &&
+                                    IsWithin(candidate, nativeElement) && source is not null && IsWithin(source, candidate))) return;
+                                args.Handled = true;
+                                DispatchFormRightClick(name, request, editors, validationLabels, gridViews, buttons);
+                            }
                         }), true);
                 }
                 if (keyDown)
@@ -1568,6 +1600,14 @@ public static class XpsMauiFormHost
         }
         foreach (var descendant in DescendantViews(view)) descendant.HandlerChanged += (_, _) => AttachNativeInputHandlers();
         AttachNativeInputHandlers();
+    }
+
+    private static void DispatchFormRightClick(string componentName, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons)
+    {
+        if (request.OnRightClickHandler.Length == 0 && !request.Fields.Any(field => field.Name.Equals(componentName, StringComparison.OrdinalIgnoreCase) && field.HasRightClickHandler) &&
+            !request.Buttons.Any(button => button.Name.Equals(componentName, StringComparison.OrdinalIgnoreCase) && button.HasRightClickHandler) &&
+            !request.Grids.Any(grid => grid.Id.Equals(componentName, StringComparison.Ordinal))) return;
+        DispatchFieldEvent("rightclick", componentName, request, editors, validationLabels, gridViews, buttons, null);
     }
 
     private static object CreateKeyPayload(Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
@@ -1590,6 +1630,16 @@ public static class XpsMauiFormHost
 
     private static void DispatchFieldEvent(string kind, string name, FormRequest request, Dictionary<string, View> editors, Dictionary<string, Label> validationLabels, Dictionary<string, Grid> gridViews, Dictionary<string, Button> buttons, object? payload)
     {
+        if (kind == "rightclick")
+        {
+            var componentId = name;
+            var submittedRightClick = JsonSerializer.Serialize(new { componentId, values = ReadEditorValues(request, editors) });
+            var adapter = AppDomain.CurrentDomain.GetAssemblies().Select(assembly => assembly.GetType("XPScriptUIMauiAdapter", throwOnError: false)).FirstOrDefault(type => type is not null);
+            var dispatchRightClick = adapter?.GetMethod("DispatchSubmit", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            var state = dispatchRightClick?.Invoke(null, [request.InstanceId, "rightclick:" + name, submittedRightClick]) as string;
+            ApplyActionState(state ?? string.Empty, request, editors, validationLabels, gridViews, buttons);
+            return;
+        }
         var submitted = kind is "keydown" or "keyup" ? JsonSerializer.Serialize(payload ?? new { key = string.Empty }) :
             kind == "change" && request.Fields.First(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Type == "RadioGroup"
                 ? JsonSerializer.Serialize(new[] { SerializeEditorEventValue(editors.GetValueOrDefault(name), request.Fields.First(field => field.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) }) :
@@ -3273,7 +3323,7 @@ public static class XpsMauiFormHost
                     row.HandlerChanged += (_, _) => AttachDoubleTap();
                     AttachDoubleTap();
                 }
-                if (_field.HasRightClickHandler)
+                if (_field.HasRightClickHandler || ActiveRequests.TryGetValue(_instanceId, out var activeRequest) && activeRequest.OnRightClickHandler.Length > 0)
                 {
                     Microsoft.UI.Xaml.UIElement? attachedNativeRow = null;
                     void AttachRightClick()
@@ -4186,7 +4236,7 @@ public static class XpsMauiFormHost
 
     private sealed record FormRequest(string InstanceId, string Title, FormField[] Fields, FormButton[] Buttons, FormGrid[] Grids,
         int GridColumns, double Width, double Height, bool Resizable, bool Centered, int Top, int Left, int Right, int Bottom, bool ShowDefaultButtons, string Background,
-        FormTab[] Tabs, string ActiveTab, string TabPlacement, bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors, string InitialFocus);
+        FormTab[] Tabs, string ActiveTab, string TabPlacement, bool ShowValidationErrors, bool ValidationSummary, bool FocusFirstError, bool AnnounceValidationErrors, string InitialFocus, string OnRightClickHandler);
     private sealed record FormTab(string Name, string Label, string Background, string FontColor, string Font, double FontSize, bool Bold,
         string SelectedBackground, string SelectedFontColor, string SelectedFont, double SelectedFontSize, bool SelectedBold);
     private sealed record FormOption(string Text, string Value);

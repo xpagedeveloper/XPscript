@@ -20,11 +20,17 @@ Public CameraEventType As String
 Public CameraEventId As String
 Public CameraEventValue As String
 Public NoArgEventCount As Integer
+Public FormRightClickCount As Integer
+Public FormRightClickId As String
+Public ComponentRightClickCount As Integer
+Public FieldRightClickCount As Integer
 
 Sub Main()
     Dim form As New UIForm("Event names")
     Dim choice As New UIComboBox("choice")
     Dim button As New UIButton("button")
+    Dim text As New UIText("text")
+    Dim grid As New UIGrid("grid")
     Dim list As New UIListView("list")
     Dim audio As New UIAudio("audio")
     Dim carousel As New UICarousel("carousel")
@@ -33,20 +39,44 @@ Sub Main()
     choice.OnChange = ChoiceChanged
     button.OnClick = ButtonClicked
     button.OnDoubleClick = NoArgumentHandler
+    button.OnRightClick = ComponentRightClicked
+    text.OnRightClick = FieldRightClicked
     button.OnKeyDown = KeyPressed
     list.OnClick = ListClicked
+    list.OnRightClick = ListRightClicked
     audio.OnError = MediaFailed
     carousel.OnChange = CarouselChanged
     camera.OnChange = CameraChanged
+    Call form.SetOnRightClick("FormRightClicked")
     Call carousel.AddSource("data:image/png;base64,AA==")
     Call carousel.AddSource("data:image/png;base64,AQ==")
     Call form.Add(choice)
     Call form.Add(button)
+    Call form.Add(text)
+    Call form.Add(grid)
     Call form.Add(list)
     Call form.Add(audio)
     Call form.Add(carousel)
     Call form.Add(camera)
     Set CurrentForm = form
+End Sub
+
+Sub FormRightClicked(evt As UIEventObject)
+    FormRightClickCount = FormRightClickCount + 1
+    FormRightClickId = evt.EventId
+End Sub
+
+Sub ComponentRightClicked(evt As UIEventObject)
+    ComponentRightClickCount = ComponentRightClickCount + 1
+End Sub
+
+Sub FieldRightClicked(evt As UIEventObject)
+    FieldRightClickCount = FieldRightClickCount + 1
+End Sub
+
+Sub ListRightClicked(evt As UIEventObject)
+    ListEventType = evt.EventType
+    ListEventId = evt.EventId
 End Sub
 
 Sub ChoiceChanged(evt As UIEventObject)

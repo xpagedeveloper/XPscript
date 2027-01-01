@@ -1808,6 +1808,9 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     private double? _defaultControlHeight;
     private string _defaultFont = string.Empty;
     private double? _defaultFontSize;
+    public string OnRightClickHandler { get; set; } = string.Empty;
+    public string OnRightClick { get => OnRightClickHandler; set => OnRightClickHandler = value ?? string.Empty; }
+    public void SetOnRightClick(object? handlerName) => OnRightClick = XPScriptRuntime.CStr(handlerName).Trim();
 
     internal XPScriptUIForm(string title, int? width, int? height, bool resizable)
         : base(null, "UIForm")
@@ -3158,19 +3161,21 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         {
             foreach (var (eventName, handler) in new[]
             {
-                ("click", field.OnClick), ("dblclick", field.OnDoubleClick), ("contextmenu", field.OnRightClick),
+                ("click", field.OnClick), ("dblclick", field.OnDoubleClick),
                 ("focusin", field.OnFocusHandler), ("focusout", field.OnBlurHandler), ("keydown", field.OnKeyDownHandler),
                 ("keyup", field.OnKeyUpHandler), ("change", field.OnChangeHandler),
                 ("play", field.OnPlay), ("pause", field.OnPause), ("ended", field.OnEnded), ("error", field.OnError)
             })
-                if (handler.Length > 0) eventMap[field.Name + "|" + eventName] = EventKind(eventName) + ":" + field.Name;
+                if (handler.Length > 0 && eventName != "contextmenu") eventMap[field.Name + "|" + eventName] = EventKind(eventName) + ":" + field.Name;
+            if (field.OnRightClick.Length > 0 || OnRightClickHandler.Length > 0)
+                eventMap[field.Name + "|contextmenu"] = "rightclick:" + field.Name;
             if (field.OnSearchHandler.Length > 0 && field.Type is ("LookupField" or "AutoCompleteField"))
                 eventMap[field.Name + "|search"] = "search:" + field.Name;
             if (field.Type == "ListView")
             {
                 if (field.OnClick.Length > 0) eventMap[field.Name + "|rowclick"] = "click:" + field.Name;
                 if (field.OnDoubleClick.Length > 0) eventMap[field.Name + "|rowdoubleclick"] = "doubleclick:" + field.Name;
-                if (field.OnRightClick.Length > 0) eventMap[field.Name + "|rowrightclick"] = "rightclick:" + field.Name;
+                if (field.OnRightClick.Length > 0 || OnRightClickHandler.Length > 0) eventMap[field.Name + "|rowrightclick"] = "rightclick:" + field.Name;
                 if (field.OnFocusHandler.Length > 0) eventMap[field.Name + "|rowfocusin"] = "focus:" + field.Name;
                 if (field.OnBlurHandler.Length > 0) eventMap[field.Name + "|rowfocusout"] = "blur:" + field.Name;
                 if (field.OnKeyDownHandler.Length > 0) eventMap[field.Name + "|rowkeydown"] = "keydown:" + field.Name;
@@ -3181,11 +3186,17 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
         {
             foreach (var (eventName, handler) in new[]
             {
-                ("click", button.OnClick), ("dblclick", button.OnDoubleClickHandler), ("contextmenu", button.OnRightClickHandler),
+                ("click", button.OnClick), ("dblclick", button.OnDoubleClickHandler),
                 ("focusin", button.OnFocusHandler), ("focusout", button.OnBlurHandler), ("keydown", button.OnKeyDownHandler), ("keyup", button.OnKeyUpHandler)
             })
-                if (handler.Length > 0) eventMap[button.Name + "|" + eventName] = EventKind(eventName) + ":" + button.Name;
+                if (handler.Length > 0 && eventName != "contextmenu") eventMap[button.Name + "|" + eventName] = EventKind(eventName) + ":" + button.Name;
+            if (button.OnRightClickHandler.Length > 0 || OnRightClickHandler.Length > 0)
+                eventMap[button.Name + "|contextmenu"] = "rightclick:" + button.Name;
         }
+        foreach (var component in _components.Where(component => component is not XPScriptUIField and not XPScriptUIButton))
+            if (OnRightClickHandler.Length > 0) eventMap[component.Id + "|contextmenu"] = "rightclick:" + component.Id;
+        if (OnRightClickHandler.Length > 0)
+            eventMap["__xps_uiform|contextmenu"] = "rightclick:__xps_uiform";
         static string EventKind(string name) => name switch
         {
             "focusin" => "focus", "focusout" => "blur", "dblclick" => "doubleclick",
@@ -3201,7 +3212,7 @@ internal sealed partial class XPScriptUIForm : XPScriptUIComponent
     private static string RenderWebEventScript(string eventMapJson) =>
         "<script>(function(){const f=document.querySelector('form.xpscript-uiform');if(!f)return;const ev=" + eventMapJson + ";" +
         "function updateComponentState(){for(const node of [...f.querySelectorAll('[data-xps-own-enabled]')]){let enabled=node.dataset.xpsOwnEnabled!=='false',visible=node.dataset.xpsOwnVisible!=='false';for(let parent=node.parentElement;parent&&parent!==f;parent=parent.parentElement)if(parent.classList.contains('xpscript-uiform-grid')){if(parent.dataset.xpsEnabled==='false')enabled=false;if(parent.hidden||parent.dataset.xpsVisible==='false')visible=false;}node.hidden=!visible;const readOnly=node.dataset.xpsReadOnly==='true';for(const control of node.matches('input,select,textarea,button,table')?[node]:node.querySelectorAll('input,select,textarea,button,table')){const textEditable=control.matches('input[type=text],input[type=email],input[type=url],input[type=password],input[type=search],input[type=number],textarea');if(textEditable)control.readOnly=readOnly;control.toggleAttribute('disabled',!enabled||control.dataset.xpsOwnEnabled==='false'||readOnly&&!textEditable);}}}async function apply(s){for(const x of s.fields||[]){const controls=[...f.querySelectorAll('[name=\"'+CSS.escape(String(x.name||''))+'\"]')];const e=controls.find(control=>control.matches('input,select,textarea,button'))||null;if(!e)continue;const w=e.closest('.xpscript-uiform-field');if(w){if(x.visible!==undefined)w.dataset.xpsOwnVisible=String(x.visible!==false);if(x.enabled!==undefined)w.dataset.xpsOwnEnabled=String(x.enabled!==false);if(x.readOnly!==undefined)w.dataset.xpsReadOnly=String(x.readOnly===true);}if('readOnly'in e)e.readOnly=x.readOnly===true;if('required'in e)for(const control of controls)control.required=x.required===true;if(e.tagName==='SELECT'&&Array.isArray(x.options)){e.replaceChildren(...x.options.map(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;return o;}));if(e.multiple&&Array.isArray(x.values))for(const o of e.options)o.selected=x.values.includes(o.value);else e.value=x.value||'';}else if(e.list&&Array.isArray(x.options)){const list=e.list;list.replaceChildren(...x.options.map(option=>{const o=document.createElement('option');o.value=String(typeof option==='object'&&option!==null?option.value:option);o.textContent=String(typeof option==='object'&&option!==null?(option.tag??option.text??o.value):option);return o;}));}else if(controls.length>1&&controls.every(control=>control.type==='radio'||control.type==='checkbox')){const group=e.closest('[data-xps-checkbox-group]')||w;if(Array.isArray(x.options)&&group){group.replaceChildren(...x.options.map(option=>{const value=String(typeof option==='object'&&option!==null?option.value:option),label=String(typeof option==='object'&&option!==null?(option.tag??option.text??value):option),control=document.createElement('input');control.type=e.type;control.name=x.name;control.value=value;control.required=x.required===true;control.checked=control.type==='radio'?value===String(x.value??''):Array.isArray(x.values)&&x.values.includes(value);const wrapper=document.createElement('label');wrapper.append(control,document.createTextNode(label));return wrapper;}));}else for(const control of controls)control.checked=control.type==='radio'?control.value===String(x.value??''):Array.isArray(x.values)&&x.values.includes(control.value);}else if(e.type==='checkbox'&&controls.length===1)e.checked=String(x.value).toLowerCase()==='true';else if(x.value!=null&&e.type!=='password'&&controls.length===1)e.value=x.value;}for(const x of s.grids||[]){const g=f.querySelector('[data-component-id=\"'+CSS.escape(x.id)+'\"]');if(g){g.hidden=x.visible===false;g.dataset.xpsOwnEnabled=String(x.enabled!==false);g.dataset.xpsEnabled=String(x.enabled!==false);g.dataset.xpsVisible=String(x.visible!==false);}}for(const b of s.buttons||[]){const e=f.querySelector('[data-xps-button=\"'+CSS.escape(b.name)+'\"]');if(e){if(b.visible!==undefined)e.dataset.xpsOwnVisible=String(b.visible!==false);if(b.enabled!==undefined)e.dataset.xpsOwnEnabled=String(b.enabled!==false);e.textContent=b.label||'';}}updateComponentState();for(const id of s.refreshRegions||[]){const d=new FormData(f);d.set('__xps_uiform_partial',id);const r=await fetch(location.href,{method:'POST',body:d,credentials:'same-origin',headers:{'X-XPScript-Partial':'1'}});if(r.ok){const old=document.getElementById('xps_region_'+CSS.escape(id));if(old)old.outerHTML=await r.text();updateComponentState();}}}" +
-        "async function send(e,type){const target=e.target;if(type==='contextmenu'&&target.closest('tr[data-row-index]')){const table=target.closest('table[data-listview]'),name=table?.dataset.listview;if(name&&ev[name+'|rowrightclick'])e.preventDefault();}if(target.closest(':disabled,[disabled],[data-xps-enabled=false]')||target.closest('.xpscript-uiform-field')?.dataset.xpsReadOnly==='true')return;" +
+        "async function send(e,type){const target=e.target;if(type==='contextmenu'){if(target.closest(':disabled,[disabled],[data-xps-enabled=false]')||target.closest('.xpscript-uiform-field')?.dataset.xpsReadOnly==='true')return;const row=target.closest('tr[data-row-index]'),table=row?.closest('table[data-listview]'),field=target.closest('.xpscript-uiform-field'),button=target.closest('[data-xps-button]'),component=target.closest('[data-component-id]');const n=table?.dataset.listview||button?.dataset.xpsButton||field?.querySelector('[name]')?.name||component?.dataset.componentId||'__xps_uiform';const token=ev[n+'|rowrightclick']||ev[n+'|contextmenu']||ev['__xps_uiform|contextmenu'];if(!token)return;e.preventDefault();let value={componentId:n};if(table&&row){const selected=[...table.querySelectorAll('tr[aria-selected=true]')];row.setAttribute('aria-selected','true');value={componentId:n,clickedIndex:Number(row.dataset.rowIndex),selectedIndexes:[...new Set([...selected,row].filter(item=>item.getAttribute('aria-selected')==='true').map(item=>Number(item.dataset.rowIndex)))]};}const d=new FormData(f);d.set('__xps_uiform_event',token);d.set('__xps_uiform_event_value',JSON.stringify(value));const r=await fetch(location.href,{method:'POST',body:d,credentials:'same-origin',headers:{'X-XPScript-Event':'1'}});if(r.ok)await apply(await r.json());return;}if(target.closest(':disabled,[disabled],[data-xps-enabled=false]')||target.closest('.xpscript-uiform-field')?.dataset.xpsReadOnly==='true')return;" +
         "const row=target.closest('tr[data-row-index]'),table=row?.closest('table[data-listview]');" +
         "const filter=target.closest('[data-listview-filter]');if(filter){const table=f.querySelector('table[data-listview=\"'+CSS.escape(filter.dataset.listviewFilter)+'\"]');if(table){const q=filter.value.toLocaleLowerCase();for(const r of table.tBodies[0]?.rows||[])r.hidden=q.length>0&&!r.textContent.toLocaleLowerCase().includes(q);}return;}" +
         "const sort=target.closest('[data-listview-sort]');if(sort){const table=sort.closest('table[data-listview]'),body=table?.tBodies[0],index=[...sort.closest('tr').cells].indexOf(sort.parentElement),direction=sort.dataset.direction==='asc'?'desc':'asc';if(body&&index>=0){sort.dataset.direction=direction;[...body.rows].sort((a,b)=>{const x=a.cells[index]?.textContent.trim()||'',y=b.cells[index]?.textContent.trim()||'',n=Number(x)-Number(y),cmp=Number.isFinite(n)&&x!==''&&y!==''?n:x.localeCompare(y,undefined,{numeric:true,sensitivity:'base'});return (direction==='asc'?cmp:-cmp);}).forEach(r=>body.appendChild(r));}return;}" +

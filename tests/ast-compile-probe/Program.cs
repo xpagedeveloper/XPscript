@@ -28,6 +28,24 @@ if (args.Contains("--maui-windows-source-only"))
         var desktopHost = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
         var assignmentEmitter = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "Emission", "BoundStatementEmitter.cs"));
         var compilerSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstCompiler.cs"));
+        if (!adapterSource.Contains("form.OnRightClickHandler", StringComparison.Ordinal) ||
+            !hostSource.Contains("field.HasRightClickHandler || request.OnRightClickHandler.Length > 0", StringComparison.Ordinal) ||
+            !hostSource.Contains("button.HasRightClickHandler || request.OnRightClickHandler.Length > 0", StringComparison.Ordinal) ||
+            !hostSource.Contains("request.Grids.Any(grid => grid.Id.Equals(componentName, StringComparison.Ordinal))", StringComparison.Ordinal) ||
+            !hostSource.Contains("if (args.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse &&", StringComparison.Ordinal) ||
+            hostSource.Contains("if (args.Handled) return;", StringComparison.Ordinal) ||
+            !hostSource.Contains("IsWithin(candidate, nativeElement) && source is not null && IsWithin(source, candidate)", StringComparison.Ordinal) ||
+            !hostSource.Contains("DispatchFormRightClick(name, request, editors, validationLabels, gridViews, buttons)", StringComparison.Ordinal) ||
+            !sharedUiRuntime.Contains("public string OnRightClick { get => OnRightClickHandler; set => OnRightClickHandler = value ?? string.Empty; }", StringComparison.Ordinal) ||
+            !sharedUiRuntime.Contains("field.OnRightClick.Length > 0 || OnRightClickHandler.Length > 0", StringComparison.Ordinal))
+            throw new InvalidOperationException("UIForm.OnRightClick is not wired as a form-wide callback across MAUI and shared UI hosts.");
+        var eventFixture = File.ReadAllText(Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-event-applicability-positive.xps"));
+        if (!eventFixture.Contains("Dim form As New UIForm", StringComparison.Ordinal) ||
+            !eventFixture.Contains("Dim web As New UIWebView(\"web\")", StringComparison.Ordinal) ||
+            !eventFixture.Contains("Dim document As New UIDocumentViewer(\"document\")", StringComparison.Ordinal) ||
+            !eventFixture.Contains("Dim rich As New UIRichText(\"rich\")", StringComparison.Ordinal))
+            throw new InvalidOperationException("UIForm right-click fixture omits form, WebView, DocumentViewer or RichText coverage.");
+        Console.WriteLine("AST_UIFORM_GLOBAL_RIGHTCLICK_SOURCE_OK");
         foreach (var documentViewerContract in new[]
         {
             "public string Source",
@@ -59,7 +77,7 @@ if (args.Contains("--maui-windows-source-only"))
             !hostSource.Contains("MAUI UIForm DocumentViewer paths cannot contain '..'.", StringComparison.Ordinal) ||
             !hostSource.Contains("FileAttributes.ReparsePoint", StringComparison.Ordinal))
             throw new InvalidOperationException("MAUI UIDocumentViewer does not resolve local document paths with traversal and reparse-point guards.");
-        if (!adapterSource.Contains("form.AnnounceValidationErrors, form.InitialFocus)", StringComparison.Ordinal) ||
+        if (!adapterSource.Contains("form.AnnounceValidationErrors, form.InitialFocus, form.OnRightClickHandler)", StringComparison.Ordinal) ||
             !hostSource.Contains("window.Activated += (_, _) =>", StringComparison.Ordinal) ||
             !hostSource.Contains("TryApplyInitialFocus(initialEditor, ref initialFocusApplied)", StringComparison.Ordinal) ||
             !hostSource.Contains("if (Volatile.Read(ref applied) != 0 || !editor.IsVisible || !editor.IsEnabled || !editor.Focus()) return false;", StringComparison.Ordinal) ||
@@ -207,11 +225,11 @@ if (args.Contains("--maui-windows-source-only"))
                 throw new InvalidOperationException("MAUI button focus/shortcut contract is missing: " + buttonFocusContract);
         foreach (var eventContract in new[]
         {
-            "WireComponentEvents(action, button.Name, false, button.HasDoubleClickHandler, button.HasRightClickHandler, button.HasFocusHandler, button.HasBlurHandler, button.HasKeyDownHandler, button.HasKeyUpHandler,",
+            "WireComponentEvents(action, button.Name, false, button.HasDoubleClickHandler, button.HasRightClickHandler || request.OnRightClickHandler.Length > 0, button.HasFocusHandler, button.HasBlurHandler, button.HasKeyDownHandler, button.HasKeyUpHandler,",
             "if (doubleClick) view.GestureRecognizers.Add(new TapGestureRecognizer { NumberOfTapsRequired = 2, Command = new Command(() => Dispatch(\"doubleclick\")) });",
             "if (focus) view.Focused += (_, _) => Dispatch(\"focus\");",
             "if (blur) view.Unfocused += (_, _) => Dispatch(\"blur\");",
-            "Dispatch(\"rightclick\");",
+            "DispatchFormRightClick(name, request, editors, validationLabels, gridViews, buttons);",
             "Dispatch(\"keydown\", CreateKeyPayload(args))",
             "Dispatch(\"keyup\", CreateKeyPayload(args))",
             "var dispatch = adapter?.GetMethod(\"DispatchSubmit\", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);",
@@ -1154,6 +1172,7 @@ if (args.Contains("--maui-focus-order-runtime-only"))
     var hotKeyResult = (string)Assembly.Load(hotKeyImage.ToArray()).GetType("Probe")!.GetMethod("Verify")!.Invoke(null, null)!;
     Console.WriteLine(hotKeyResult);
     var sharedRuntime = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    var compilerCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "CompilerSymbolCatalog.cs"));
     if (!sharedRuntime.Contains("var insertionIndex = anchor is null ? parent.ChildComponents.Count : parent.IndexOfChild(anchor) + 1;", StringComparison.Ordinal) ||
         !sharedRuntime.Contains("public bool Insert(object? existingId, object? component)", StringComparison.Ordinal))
         throw new InvalidOperationException("UIForm.Insert must place the new component immediately after its anchor before equal-TabIndex ordering is applied.");
@@ -3924,6 +3943,22 @@ if (args.Contains("--ui-event-dispatch-only"))
     _ = dispatch.Invoke(form, ["change:choice", "One"]);
     _ = dispatch.Invoke(form, ["click:button", ""]);
     _ = dispatch.Invoke(form, ["doubleclick:button", ""]);
+    _ = dispatch.Invoke(form, ["rightclick:button", "{}"]);
+    if (Convert.ToInt32(eventProgram.GetField("FormRightClickCount", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)) != 1 ||
+        Convert.ToInt32(eventProgram.GetField("ComponentRightClickCount", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)) != 1 ||
+        Value("FormRightClickId") != "button")
+        throw new InvalidOperationException("Right-click did not invoke the UIForm and component handlers exactly once with the component ID.");
+    _ = dispatch.Invoke(form, ["rightclick:grid", "{}"]);
+    if (Convert.ToInt32(eventProgram.GetField("FormRightClickCount", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)) != 2 || Value("FormRightClickId") != "grid")
+        throw new InvalidOperationException("UIForm.OnRightClick did not receive a right-click from a non-field UIGrid component.");
+    _ = dispatch.Invoke(form, ["rightclick:text", "{}"]);
+    if (Convert.ToInt32(eventProgram.GetField("FormRightClickCount", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)) != 3 ||
+        Convert.ToInt32(eventProgram.GetField("FieldRightClickCount", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)) != 1 || Value("FormRightClickId") != "text")
+        throw new InvalidOperationException("UIForm and field right-click handlers did not both receive the field event exactly once.");
+    _ = dispatch.Invoke(form, ["rightclick:__xps_uiform", "{}"]);
+    if (Convert.ToInt32(eventProgram.GetField("FormRightClickCount", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null)) != 4)
+        throw new InvalidOperationException("UIForm.OnRightClick did not receive a right-click on the form's blank/root area.");
+    Console.WriteLine("AST_UIFORM_GLOBAL_RIGHTCLICK_RUNTIME_OK");
     _ = dispatch.Invoke(form, ["click:list", "{\"clickedIndex\":0,\"selectedIndexes\":[0]}"]);
     _ = dispatch.Invoke(form, ["keydown:button", "{\"key\":\"k\",\"code\":\"KeyK\",\"altKey\":true,\"ctrlKey\":true,\"shiftKey\":false,\"metaKey\":false}"]);
     _ = dispatch.Invoke(form, ["error:audio", ""]);
@@ -4781,6 +4816,7 @@ if (args.Contains("--ui-event-setter-retired-only"))
     }
     var uiRuntime = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
     var uiCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
+    var compilerCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "CompilerSymbolCatalog.cs"));
     foreach (var retiredChildApi in new[] { "AddChild", "AddUIElement" })
         if (uiCatalog.Contains("\"" + retiredChildApi + "\"", StringComparison.Ordinal))
             throw new InvalidOperationException("The strict AST UI component catalog reintroduced retired child API " + retiredChildApi + ".");
@@ -5013,6 +5049,30 @@ if (args.Contains("--ui-event-applicability-only"))
     while (probeRoot is not null && !File.Exists(Path.Combine(probeRoot.FullName, "AstCompileProbe.csproj"))) probeRoot = probeRoot.Parent;
     var repo = probeRoot!.Parent!.Parent!;
     var fixture = Path.Combine(repo.FullName, "tests", "ast-compile-probe", "ui-event-applicability-positive.xps");
+    var uiCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "AstUiFormSupport.cs"));
+    var compilerCatalog = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "CompilerSymbolCatalog.cs"));
+    var sharedRuntime = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionRuntimeSource.cs"));
+    var dispatcher = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIFormEventDispatcherPostProcessor.cs"));
+    var desktopBridge = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "UIExtensionDesktopRuntimeSource.cs"));
+    var mauiAdapter = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsIntegration.cs"));
+    var mauiHost = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.Compiler", "MauiWindowsProgramSource.cs"));
+    var eventSource = File.ReadAllText(fixture);
+    if (!uiCatalog.Contains("new AstNativeObjectSurface.Member(\"UIForm\", \"OnRightClick\", \"string\"", StringComparison.Ordinal) ||
+        !uiCatalog.Contains("new AstNativeObjectSurface.Member(\"UIForm\", \"SetOnRightClick\", \"void\"", StringComparison.Ordinal) ||
+        !compilerCatalog.Contains("Define(\"UIForm.OnRightClick\", \"property\", \"UIForm.OnRightClick As String\"", StringComparison.Ordinal) ||
+        !compilerCatalog.Contains("Define(\"UIForm.SetOnRightClick\", \"method\", \"UIForm.SetOnRightClick(handlerName As Variant)\"", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("public string OnRightClick { get => OnRightClickHandler; set => OnRightClickHandler = value ?? string.Empty; }", StringComparison.Ordinal) ||
+        !sharedRuntime.Contains("field.OnRightClick.Length > 0 || OnRightClickHandler.Length > 0", StringComparison.Ordinal) ||
+        !dispatcher.Contains("InvokeEventHandler(OnRightClickHandler, \"UIForm right-click event\", eventValue, [])", StringComparison.Ordinal) ||
+        !desktopBridge.Contains("onRightClick = form.OnRightClickHandler", StringComparison.Ordinal) ||
+        !mauiAdapter.Contains("form.OnRightClickHandler", StringComparison.Ordinal) ||
+        !mauiHost.Contains("DispatchFormRightClick(name, request, editors, validationLabels, gridViews, buttons)", StringComparison.Ordinal) ||
+        !eventSource.Contains("Dim form As New UIForm", StringComparison.Ordinal) ||
+        !eventSource.Contains("Dim web As New UIWebView(\"web\")", StringComparison.Ordinal) ||
+        !eventSource.Contains("Dim document As New UIDocumentViewer(\"document\")", StringComparison.Ordinal) ||
+        !eventSource.Contains("Dim rich As New UIRichText(\"rich\")", StringComparison.Ordinal))
+        throw new InvalidOperationException("UIForm.OnRightClick did not become a form-wide callback for all components and WebView/DocumentViewer/RichText.");
+    Console.WriteLine("AST_UIFORM_GLOBAL_RIGHTCLICK_SOURCE_OK");
     var output = Path.Combine(Path.GetTempPath(), "xps-ui-event-applicability-" + Guid.NewGuid().ToString("N"));
     await AstCompiler.GenerateSourceAsync(fixture, output, RuntimeInformation.RuntimeIdentifier, allowDynamicMembers: false);
     Console.WriteLine("AST_UI_EVENT_APPLICABILITY_POSITIVE_OK");
