@@ -77,6 +77,23 @@ else if (mode == "file")
     var staleFileResult = Path.Combine(fileResultDirectory, "maui-filefield-result.json");
     if (File.Exists(staleFileResult)) File.Delete(staleFileResult);
 }
+using var staticLookupListener = mode == "static-lookup" ? new TcpListener(IPAddress.Loopback, 18766) : null;
+staticLookupListener?.Start();
+var staticLookupRequest = string.Empty;
+var staticLookupServer = mode == "static-lookup" ? Task.Run(async () =>
+{
+    using var client = await staticLookupListener!.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(15));
+    await using var stream = client.GetStream();
+    using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+    staticLookupRequest = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(3)) ?? string.Empty;
+    string? line;
+    do { line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(3)); } while (!string.IsNullOrEmpty(line));
+    const string body = "[{\"key\":\"c-7\",\"name\":\"Acme North\"},{\"key\":\"c-8\",\"name\":\"Acme South\"}]";
+    var header = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n");
+    await stream.WriteAsync(header);
+    await stream.WriteAsync(Encoding.UTF8.GetBytes(body));
+    await stream.FlushAsync();
+}) : null;
 using var process = Process.Start(startInfo)
     ?? throw new InvalidOperationException("Could not start generated MAUI fixture.");
 var output = new StringBuilder();
@@ -93,7 +110,7 @@ try
         "checkbox" => "active", "switch" => "notifications", "slider" => executableDirectoryName == "Range" ? "range" : "rating", "text" => "name",
         "text-inputs" => "password", "accepted-values" => "acceptedName",
         "initial-focus" => "email",
-        "file" => "attachment", "camera" => "photo", "button" => "save", "button-result" => "finish", "hotkey" => "save", "reactive-enabled" => "target", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "choice-groups" => "priority__option_2", "combobox" => "choice", "autocomplete" => "product", "lookup" or "remote-lookup" => "customer", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
+        "file" => "attachment", "camera" => "photo", "button" => "save", "button-result" => "finish", "hotkey" => "save", "reactive-enabled" => "target", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "choice-groups" => "priority__option_2", "combobox" => "choice", "autocomplete" => "product", "lookup" or "remote-lookup" or "static-lookup" => "customer", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
         "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "scroll-overflow" => "item6", "geometry" => "name", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
         var window = WaitForFormWindow(process, requiredControl, output);
@@ -129,6 +146,7 @@ try
         case "autocomplete": ChangeAutoComplete(process, window, output); break;
         case "lookup": ChangeLookup(process, window); break;
         case "remote-lookup": VerifyRemoteLookup(process, window, output); break;
+        case "static-lookup": VerifyStaticLookup(process, window, output, staticLookupServer!, () => staticLookupRequest); break;
         case "webview": VerifyWebView(window, output); break;
         case "validation": VerifyValidation(window, output); break;
         case "carousel": VerifyCarousel(window, output); break;
@@ -267,6 +285,22 @@ static void VerifyRemoteLookup(Process process, AutomationElement window, String
         listener.Stop();
         if (!server.IsCompleted) { try { server.Wait(TimeSpan.FromSeconds(1)); } catch { } }
     }
+}
+
+static void VerifyStaticLookup(Process process, AutomationElement window, StringBuilder output, Task server, Func<string> getRequest)
+{
+    server.WaitAsync(TimeSpan.FromSeconds(18)).GetAwaiter().GetResult();
+    if (!getRequest().StartsWith("GET /customers", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI static lookup did not issue the configured source request: " + getRequest());
+        var picker = ById(window, "customer__options");
+        Click(picker);
+        Click(ByName(window, "Acme North"));
+        WaitForOutputContaining(output, "MAUI_STATIC_LOOKUP_CHANGE=c-7", "static lookup OnChange stored key");
+        Click(ByName(window, "OK"));
+        var submitted = WaitForOutputContainingAll(output, 0, ["MAUI_STATIC_LOOKUP_RESULT=OK", "MAUI_STATIC_LOOKUP_VALUE=c-7"]);
+        if (!submitted.Contains("MAUI_STATIC_LOOKUP_VALUE=c-7", StringComparison.Ordinal))
+            throw new InvalidOperationException("MAUI static lookup submitted the display text instead of its stored key: " + submitted);
+        Console.WriteLine("AST_MAUI_NATIVE_STATIC_LOOKUP_SOURCE_OPTIONS_CHANGE_SUBMIT_OK");
 }
 
 static AutomationElement WaitForFormWindow(Process process, string? requiredControl, StringBuilder output)

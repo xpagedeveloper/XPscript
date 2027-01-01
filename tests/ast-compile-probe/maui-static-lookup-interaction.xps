@@ -1,0 +1,18 @@
+Sub Main()
+    Dim form As New UIForm("MAUI static lookup")
+    Dim customer As New UILookup("customer")
+    customer.Label = "Customer"
+    customer.ValueMember = "key"
+    customer.LabelMember = "name"
+    customer.Source = "http://127.0.0.1:18766/customers"
+    customer.OnChange = CustomerChanged
+    Call form.Add(customer)
+    Dim result As String
+    result = form.ShowDialog()
+    Print "MAUI_STATIC_LOOKUP_RESULT=" & result
+    Print "MAUI_STATIC_LOOKUP_VALUE=" & CStr(form.GetFieldValue("customer"))
+End Sub
+
+Sub CustomerChanged(evt As UIEventObject)
+    Print "MAUI_STATIC_LOOKUP_CHANGE=" & CStr(evt.EventValue)
+End Sub

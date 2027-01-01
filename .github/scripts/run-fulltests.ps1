@@ -1647,6 +1647,12 @@ if ($Suite -in @('platform-maui','platform-maui-headless')) {
   if ($runMauiNativeUi) {
     Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiLookupOutput 'Generated.exe'),'lookup') @('AST_MAUI_NATIVE_LOOKUP_OPTION_LABEL_VALUE_SUBMIT_OK') 'MAUI native UILookup query, option selection, label/value submit'
   }
+  $mauiStaticLookupOutput = Join-Path $fullTestOutputRoot 'maui-windows-static-lookup'
+  $mauiStaticLookupCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-static-lookup-interaction.xps','--platform','maui-windows','-o',$mauiStaticLookupOutput,'--debug','--runtime','false') 300000 'MAUI static UILookup HTTP source fixture compile'
+  if ($mauiStaticLookupCompile.ExitCode -ne 0 -or $mauiStaticLookupCompile.TimedOut -or $mauiStaticLookupCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiStaticLookupCompile.Output -notmatch [regex]::Escape((Join-Path $mauiStaticLookupOutput 'Generated.exe'))) { throw "MAUI static UILookup fixture compilation failed (tests/ast-compile-probe/maui-static-lookup-interaction.xps).`n$($mauiStaticLookupCompile.Output)" }
+  if ($runMauiNativeUi) {
+    Invoke-MauiNativeSmoke @('run','--project','./tests/MauiWindowsScrollFocusSmoke/MauiWindowsScrollFocusSmoke.csproj','-c','Release','--no-restore','--',(Join-Path $mauiStaticLookupOutput 'Generated.exe'),'static-lookup') @('AST_MAUI_NATIVE_STATIC_LOOKUP_SOURCE_OPTIONS_CHANGE_SUBMIT_OK') 'MAUI native static UILookup HTTP source, label/value, OnChange, and submit'
+  }
   $mauiRemoteLookupOutput = Join-Path $fullTestOutputRoot 'maui-windows-remote-lookup'
   $mauiRemoteLookupCompile = Invoke-Bounded 'dotnet' @($compilerDll,'ast-compile','./tests/ast-compile-probe/maui-remote-lookup-interaction.xps','--platform','maui-windows','-o',$mauiRemoteLookupOutput,'--debug','--runtime','false') 300000 'MAUI remote UILookup native fixture compile'
   if ($mauiRemoteLookupCompile.ExitCode -ne 0 -or $mauiRemoteLookupCompile.TimedOut -or $mauiRemoteLookupCompile.Output -notmatch 'AST compilation succeeded:' -or $mauiRemoteLookupCompile.Output -notmatch [regex]::Escape((Join-Path $mauiRemoteLookupOutput 'Generated.exe'))) { throw "MAUI remote UILookup fixture compilation failed (tests/ast-compile-probe/maui-remote-lookup-interaction.xps).`n$($mauiRemoteLookupCompile.Output)" }

@@ -786,7 +786,12 @@ if (args.Contains("--maui-event-value-serialization-runtime-only"))
     if (!integrationSource.Contains("var options = field.Type is \"LookupField\" or \"AutoCompleteField\"", StringComparison.Ordinal) ||
         !integrationSource.Contains("? (field.RemoteSearch", StringComparison.Ordinal) ||
         !integrationSource.Contains("? Array.Empty<FormOption>()", StringComparison.Ordinal) ||
-        !integrationSource.Contains("field.ChoiceOptions.Select(option => new FormOption(option.Text, option.Value)).ToArray()", StringComparison.Ordinal))
+        !integrationSource.Contains("field.ChoiceOptions.Select(option => new FormOption(option.Text, option.Value)).ToArray()", StringComparison.Ordinal) ||
+        !integrationSource.Contains("PreloadStaticLookup(lookup)", StringComparison.Ordinal) ||
+        !integrationSource.Contains("private static void PreloadStaticLookup(XPScriptUIField field)", StringComparison.Ordinal) ||
+        !integrationSource.Contains("string.IsNullOrWhiteSpace(field.DataSourceUrl) || field.ChoiceOptions.Count > 0", StringComparison.Ordinal) ||
+        !integrationSource.Contains("XPScriptUIAdditionalFieldRuntime.LoadOptions(field.DataSourceUrl, field.ValueMember, field.LabelMember)", StringComparison.Ordinal) ||
+        !integrationSource.Contains("field.AddOption(option.Label, option.Value)", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI static UILookup/UIAutoComplete options must be serialized from configured ChoiceOptions while RemoteSearch stays unpreloaded.");
     Console.WriteLine("AST_MAUI_STATIC_LOOKUP_OPTIONS_SERIALIZATION_OK");
     var desktopSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));

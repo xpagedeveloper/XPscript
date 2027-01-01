@@ -263,6 +263,8 @@ internal static class XPScriptUIMauiAdapter
     private static FormRequest BuildRequest(XPScriptUIForm form)
     {
         var components = Flatten(form.Components).ToArray();
+        foreach (var lookup in components.OfType<XPScriptUIField>())
+            PreloadStaticLookup(lookup);
         var fields = components.Select((component, renderIndex) => (component, renderIndex)).Where(item => item.component is XPScriptUIField field && IsSupportedField(field)).Select(item =>
         {
             var field = (XPScriptUIField)item.component;
@@ -351,6 +353,16 @@ internal static class XPScriptUIMauiAdapter
         return new FormRequest(form.InstanceId, form.Title, fields, buttons, grids, Math.Max(1, form.GridColumns), form.Width, form.Height, form.Resizable,
             form.Centered, form.Top, form.Left, form.Right, form.Bottom, form.ShowDefaultButtons, form.Background, tabs, form.ActiveTab, form.TabPlacement,
             form.ShowValidationErrors, form.ValidationSummary, form.FocusFirstError, form.AnnounceValidationErrors, form.InitialFocus);
+    }
+
+    private static void PreloadStaticLookup(XPScriptUIField field)
+    {
+        if (field.Type is not ("LookupField" or "AutoCompleteField") || field.RemoteSearch ||
+            string.IsNullOrWhiteSpace(field.DataSourceUrl) || field.ChoiceOptions.Count > 0)
+            return;
+
+        foreach (var option in XPScriptUIAdditionalFieldRuntime.LoadOptions(field.DataSourceUrl, field.ValueMember, field.LabelMember))
+            field.AddOption(option.Label, option.Value);
     }
 
     private sealed record FormRequest(string InstanceId, string Title, FormField[] Fields, FormButton[] Buttons, FormGrid[] Grids,
