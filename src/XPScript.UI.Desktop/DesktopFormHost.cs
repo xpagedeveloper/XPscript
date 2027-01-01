@@ -72,6 +72,9 @@ public static class DesktopFormHost
 
     private static DesktopFormResult ShowDialogCore(DesktopFormRequest request, Func<string, string, string>? eventCallback)
     {
+        var eventInProgress = false;
+        DesktopFormResult? result = null;
+        Window? window = null;
         var editors = new Dictionary<string, Control>(StringComparer.OrdinalIgnoreCase);
         var fieldPanels = new Dictionary<string, StackPanel>(StringComparer.OrdinalIgnoreCase);
         var fieldLabels = new Dictionary<string, TextBlock>(StringComparer.OrdinalIgnoreCase);
@@ -110,6 +113,12 @@ public static class DesktopFormHost
             KeyboardNavigation.SetTabNavigation(gridPanel, KeyboardNavigationMode.Continue);
             gridPanels[gridId] = gridPanel;
             gridPanel.Children.Add(explicitGrid);
+        }
+        foreach (var definition in request.Grids.Where(_ => request.OnRightClick.Length > 0))
+        {
+            var gridId = definition.Id.Length > 0 ? definition.Id : definition.Name;
+            if (!gridContents.TryGetValue(gridId, out var grid)) continue;
+            WireEvents(grid, gridId, name => name == "rightclick");
         }
 
         bool AncestorsEnabled(string parentId)
@@ -302,10 +311,6 @@ public static class DesktopFormHost
             text.FontWeight = bold ? FontWeight.Bold : FontWeight.SemiBold;
         }
 
-        var eventInProgress = false;
-        DesktopFormResult? result = null;
-        Window? window = null;
-
         string SerializeCurrentEditorState()
         {
             var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
@@ -459,7 +464,7 @@ public static class DesktopFormHost
         {
             if (configured("click")) control.AddHandler(InputElement.TappedEvent, (_, _) => TriggerEvent("click:" + name, field, control));
             if (configured("doubleclick")) control.AddHandler(InputElement.DoubleTappedEvent, (_, _) => TriggerEvent("doubleclick:" + name, field, control));
-            if (configured("rightclick")) control.AddHandler(InputElement.PointerReleasedEvent, (_, args) => { if (args.InitialPressMouseButton == MouseButton.Right) TriggerEvent("rightclick:" + name, field, control); });
+            if (configured("rightclick")) control.AddHandler(InputElement.PointerReleasedEvent, (_, args) => { if (args.InitialPressMouseButton != MouseButton.Right) return; args.Handled = true; TriggerEvent("rightclick:" + name, field, control); });
             if (configured("focus")) control.GotFocus += (_, _) => TriggerEvent("focus:" + name, field, control);
             if (configured("blur")) control.LostFocus += (_, _) => TriggerEvent("blur:" + name, field, control);
             if (configured("keydown")) control.AddHandler(InputElement.KeyDownEvent, (_, args) => TriggerEvent("keydown:" + name, field, control, JsonSerializer.Serialize(new { key = string.IsNullOrEmpty(args.KeySymbol) ? args.Key.ToString() : args.KeySymbol, code = args.PhysicalKey switch { >= PhysicalKey.A and <= PhysicalKey.Z => "Key" + args.PhysicalKey, >= PhysicalKey.Digit0 and <= PhysicalKey.Digit9 => args.PhysicalKey.ToString(), _ => args.PhysicalKey.ToString() }, altKey = args.KeyModifiers.HasFlag(KeyModifiers.Alt), ctrlKey = args.KeyModifiers.HasFlag(KeyModifiers.Control), shiftKey = args.KeyModifiers.HasFlag(KeyModifiers.Shift), metaKey = args.KeyModifiers.HasFlag(KeyModifiers.Meta) })));
@@ -499,7 +504,7 @@ public static class DesktopFormHost
 
         if (eventCallback is not null)
         {
-            foreach (var sourceField in request.Fields.Where(field => field.Type != "Carousel" && (request.HasValidationSchema || field.ChangeCallback || field.OnChangeHandler.Length > 0 || field.RefreshHandler.Length > 0 || field.OnSearchHandler.Length > 0 || field.OnClick.Length + field.OnDoubleClick.Length + field.OnRightClick.Length + field.OnFocus.Length + field.OnBlur.Length + field.OnKeyDown.Length + field.OnKeyUp.Length > 0)))
+            foreach (var sourceField in request.Fields.Where(field => field.Type != "Carousel" && (request.OnRightClick.Length > 0 || request.HasValidationSchema || field.ChangeCallback || field.OnChangeHandler.Length > 0 || field.RefreshHandler.Length > 0 || field.OnSearchHandler.Length > 0 || field.OnClick.Length + field.OnDoubleClick.Length + field.OnRightClick.Length + field.OnFocus.Length + field.OnBlur.Length + field.OnKeyDown.Length + field.OnKeyUp.Length > 0)))
             {
                 if (!editors.TryGetValue(sourceField.Name, out var sourceEditor)) continue;
                 var eventKind = sourceField.ChangeCallback
@@ -534,7 +539,7 @@ public static class DesktopFormHost
                             WireEvents(listViewList, sourceField.Name, name => name switch
                             {
                                 "click" or "doubleclick" => false,
-                                "rightclick" => sourceField.OnRightClick.Length > 0 || request.OnRightClick.Length > 0,
+                                "rightclick" => false,
                                 "focus" => sourceField.OnFocus.Length > 0,
                                 "blur" => sourceField.OnBlur.Length > 0,
                                 "keydown" => sourceField.OnKeyDown.Length > 0,
@@ -553,6 +558,7 @@ public static class DesktopFormHost
                                 listViewList.AddHandler(InputElement.PointerReleasedEvent, (_, args) =>
                                 {
                                     if (args.InitialPressMouseButton != MouseButton.Right) return;
+                                    args.Handled = true;
                                     var eventValue = JsonSerializer.Serialize(new
                                         {
                                             clickedIndex = PointerRowIndex(args),
@@ -728,6 +734,8 @@ public static class DesktopFormHost
         formLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Star });
         formLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var scroll = new ScrollViewer { Content = panel };
+        if (request.OnRightClick.Length > 0)
+            WireEvents(scroll, "__xps_uiform", name => name == "rightclick");
         Grid.SetRow(scroll, 0);
         formLayout.Children.Add(scroll);
         var footer = new Border { Padding = new Thickness(16, 8, 16, 12), Child = footerButtons };

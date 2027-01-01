@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -10,6 +11,7 @@ internal static class DesktopGridProbe
     public static async Task RunAsync()
     {
         VerifyDesktopMediaEventDocument();
+        await VerifyFormRightClickRoutingAsync();
         await VerifyListViewEventAsync();
         await Dispatcher.UIThread.InvokeAsync(VerifyChoiceStateAfterReactiveUpdate);
         await VerifyMultiChoiceEventAsync();
@@ -384,6 +386,65 @@ internal static class DesktopGridProbe
         }
         await run;
         throw new Exception("Panel window closed before inspection.");
+    }
+
+    private static async Task VerifyFormRightClickRoutingAsync()
+    {
+        const string request = """
+        {"title":"UIForm right-click","width":420,"height":320,
+         "fields":[{"name":"text","label":"Text","type":"TextField","options":[],"value":"value"}],
+         "grids":[{"name":"outer","id":"outer","columns":1,"width":300}],
+         "buttons":[{"name":"save","label":"Save","style":"Default","enabled":true,"visible":true}] ,
+         "onRightClick":"FormRightClicked"}
+        """;
+        var host = typeof(DesktopFormHost);
+        var windowGetter = host.GetMethod("GetWindowForTests", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var callbackTokens = new List<string>();
+        var callbackValues = new List<string>();
+        var run = Task.Run(() => DesktopFormHost.ShowDialog(request, (token, value) =>
+        {
+            callbackTokens.Add(token);
+            callbackValues.Add(value);
+            return "{}";
+        }));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while (!run.IsCompleted)
+        {
+            await Task.Delay(100, timeout.Token);
+            if (Avalonia.Application.Current is null) continue;
+            var inspected = await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (windowGetter.Invoke(null, null) is not Window window) return false;
+                try
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    var editor = window.GetVisualDescendants().OfType<TextBox>().First(candidate => candidate.Text == "value");
+                    var button = window.GetVisualDescendants().OfType<Button>().Single(candidate => candidate.Content?.ToString() == "Save");
+                    var grid = window.GetVisualDescendants().OfType<Grid>().Single(candidate => Math.Abs(candidate.Width - 300) < 0.1);
+                    foreach (var target in new Control[] { editor, button, grid })
+                    {
+                        target.RaiseEvent(new PointerReleasedEventArgs(target, new Pointer(1, PointerType.Mouse, true), target,
+                            new Point(2, 2), 1, new PointerPointProperties(RawInputModifiers.RightMouseButton, PointerUpdateKind.RightButtonReleased),
+                            KeyModifiers.None, MouseButton.Right) { RoutedEvent = InputElement.PointerReleasedEvent });
+                    }
+                    var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().First(candidate => candidate.Content is StackPanel);
+                    scroll.RaiseEvent(new PointerReleasedEventArgs(scroll, new Pointer(1, PointerType.Mouse, true), scroll,
+                        new Point(2, 2), 1, new PointerPointProperties(RawInputModifiers.RightMouseButton, PointerUpdateKind.RightButtonReleased),
+                        KeyModifiers.None, MouseButton.Right) { RoutedEvent = InputElement.PointerReleasedEvent });
+                    return true;
+                }
+                finally { window.Close(); }
+            });
+            if (!inspected) continue;
+            await run.WaitAsync(timeout.Token);
+            foreach (var token in new[] { "rightclick:text", "rightclick:save", "rightclick:outer", "rightclick:__xps_uiform" })
+                if (callbackTokens.Count(candidate => candidate == token) != 1)
+                    throw new Exception("Desktop UIForm right-click did not reach the form exactly once for " + token + ": " + string.Join(",", callbackTokens));
+            Console.WriteLine("DESKTOP_UIFORM_RIGHTCLICK_ALL_COMPONENTS_OK");
+            return;
+        }
+        await run;
+        throw new Exception("UIForm right-click routing window closed before inspection.");
     }
 
     private static async Task VerifyListViewEventAsync()

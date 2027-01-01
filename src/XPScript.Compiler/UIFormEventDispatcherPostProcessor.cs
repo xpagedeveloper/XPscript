@@ -77,10 +77,10 @@ internal sealed class UIFormEventDispatcherPostProcessor
                     (componentForEvent is XPScriptUIField componentField ? componentField.OnRightClick : componentForEvent is XPScriptUIButton componentButton ? componentButton.OnRightClickHandler : string.Empty);
                 if (handler.Length > 0)
                 {
-                    callbackEvent = eventValue;
-                    useEventCallback = true;
                     XPScriptCallbackRuntime.InvokeEventHandler(handler, "UIForm component right-click event", eventValue, []);
                 }
+                callbackEvent = eventValue;
+                useEventCallback = handler.Length > 0;
                 return SerializeActionState();
             }
             throw new XPScriptRuntimeException(5, $"UIForm component '{controlName}' was not found for rightclick event.");
