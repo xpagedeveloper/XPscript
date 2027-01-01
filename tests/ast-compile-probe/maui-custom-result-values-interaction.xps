@@ -1,0 +1,20 @@
+Sub Main()
+    Dim form As New UIForm("MAUI custom result and values")
+    Dim acceptedName As New UIText("acceptedName")
+    Dim finishButton As New UIButton("finish")
+    Dim result As String
+    acceptedName.Label = "Accepted name"
+    finishButton.Label = "Finish"
+    finishButton.Result = "saved"
+    finishButton.OnClick = FinishClicked
+    Call form.Add(acceptedName)
+    Call form.Add(finishButton)
+    acceptedName.SelectedValue = "initial"
+    result = form.ShowDialog()
+    Print "MAUI_CUSTOM_RESULT=" & result
+    Print "MAUI_CUSTOM_VALUE=" & form.GetFieldValueString("acceptedName")
+End Sub
+
+Sub FinishClicked(evt As UIEventObject)
+    Print "MAUI_CUSTOM_CLICK=" & evt.EventType
+End Sub

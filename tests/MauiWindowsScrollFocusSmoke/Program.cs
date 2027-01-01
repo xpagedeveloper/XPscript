@@ -19,7 +19,7 @@ executable = mode switch
 {
     "hotkey" when executableDirectoryName != "KeyboardShortcuts" => Path.Combine(fixtureDirectory, "KeyboardShortcuts", "Generated.exe"),
     "reactive-enabled" when executableDirectoryName != "ReactiveEnabled" => Path.Combine(fixtureDirectory, "ReactiveEnabled", "Generated.exe"),
-    "button" or "button-result" when executableDirectoryName != "Button" => Path.Combine(fixtureDirectory, "Button", "Generated.exe"),
+    "button" when executableDirectoryName != "Button" => Path.Combine(fixtureDirectory, "Button", "Generated.exe"),
     "cancel" when executableDirectoryName != "ListBox" => Path.Combine(fixtureDirectory, "ListBox", "Generated.exe"),
         "webview" when executableDirectoryName != "WebView" && !File.Exists(executable) => Path.Combine(fixtureDirectory, "WebView", "Generated.exe"),
     "text-inputs" when executableDirectoryName != "TextInputs" => Path.Combine(fixtureDirectory, "TextInputs", "Generated.exe"),
@@ -110,7 +110,7 @@ try
         "checkbox" => "active", "switch" => "notifications", "slider" => executableDirectoryName == "Range" ? "range" : "rating", "text" => "name",
         "text-inputs" => "password", "accepted-values" => "acceptedName",
         "initial-focus" => "email",
-        "file" => "attachment", "camera" => "photo", "button" => "save", "button-result" => "finish", "hotkey" => "save", "reactive-enabled" => "target", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "choice-groups" => "priority__option_2", "combobox" => "choice", "autocomplete" => "product", "lookup" or "remote-lookup" or "static-lookup" => "customer", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
+        "file" => "attachment", "camera" => "photo", "button" => "save", "button-result" or "result-values" => "finish", "hotkey" => "save", "reactive-enabled" => "target", "listview" or "listview-doubleclick" or "listview-sort-filter" or "listview-rightclick" => "customers", "cancel" or "listbox" => "region", "listbox-keyboard" => "region__option_1", "choice-groups" => "priority__option_2", "combobox" => "choice", "autocomplete" => "product", "lookup" or "remote-lookup" or "static-lookup" => "customer", "webview" => "preview", "validation" => "code", "carousel" => "slides", "scalar-submit" => "accepted",
         "layout" => "name", "containers" => "cardChild", "tabs" => "firstName", "scroll" => "last", "scroll-bounds" => "historyScroll", "scroll-overflow" => "item6", "geometry" or "edge-position" => "name", "color" => "color-choose-color", "image" => "logo", "progress" => "progress", _ => null
     };
         var window = WaitForFormWindow(process, requiredControl, output);
@@ -133,6 +133,7 @@ try
         case "camera": VerifyCameraPreview(window); break;
         case "button": ClickCustomButton(process, window, output); break;
         case "button-result": ClickCustomButtonResult(window, output); break;
+        case "result-values": VerifyCustomResultAndValues(window, output); break;
         case "cancel": ClickCancel(window, output); break;
         case "hotkey": TriggerSaveHotKey(window, output); break;
         case "reactive-enabled": VerifyReactiveEnabled(window, output); break;
@@ -1414,6 +1415,21 @@ static void ClickCustomButtonResult(AutomationElement window, StringBuilder outp
     if (IsWindow(windowHandle))
         throw new TimeoutException($"Finish InvokePattern returned but the modal window remained open; custom result completion did not close the dialog (window=0x{windowHandle:X}, output={output}).");
     Console.WriteLine("AST_MAUI_BUTTON_NATIVE_RESULT_OK|result=saved");
+}
+
+static void VerifyCustomResultAndValues(AutomationElement window, StringBuilder output)
+{
+    SetValue(ById(window, "acceptedName"), "custom result edit");
+    var windowHandle = (nint)window.Current.NativeWindowHandle;
+    Click(ById(window, "finish"));
+    var submitted = WaitForOutputContainingAll(output, 0, ["MAUI_CUSTOM_RESULT=saved", "MAUI_CUSTOM_VALUE=custom result edit"]);
+    if (!submitted.Contains("MAUI_CUSTOM_RESULT=saved", StringComparison.Ordinal) ||
+        !submitted.Contains("MAUI_CUSTOM_VALUE=custom result edit", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI ShowDialog did not return the custom result and edited field values together: " + submitted);
+    var deadline = DateTime.UtcNow.AddSeconds(10);
+    while (DateTime.UtcNow < deadline && IsWindow(windowHandle)) Thread.Sleep(100);
+    if (IsWindow(windowHandle)) throw new TimeoutException("MAUI custom-result dialog remained open after accepting values.");
+    Console.WriteLine("AST_MAUI_NATIVE_CUSTOM_RESULT_AND_VALUES_OK");
 }
 
 static void ClickCancel(AutomationElement window, StringBuilder output)
