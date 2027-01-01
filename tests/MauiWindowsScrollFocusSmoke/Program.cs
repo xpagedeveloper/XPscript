@@ -77,10 +77,11 @@ else if (mode == "file")
     var staleFileResult = Path.Combine(fileResultDirectory, "maui-filefield-result.json");
     if (File.Exists(staleFileResult)) File.Delete(staleFileResult);
 }
-using var staticLookupListener = mode == "static-lookup" ? new TcpListener(IPAddress.Loopback, 18766) : null;
+var isStaticLookupMode = mode is "static-lookup" or "static-lookup-http-error" or "static-lookup-invalid-json";
+using var staticLookupListener = isStaticLookupMode ? new TcpListener(IPAddress.Loopback, 18766) : null;
 staticLookupListener?.Start();
 var staticLookupRequest = string.Empty;
-var staticLookupServer = mode == "static-lookup" ? Task.Run(async () =>
+var staticLookupServer = isStaticLookupMode ? Task.Run(async () =>
 {
     using var client = await staticLookupListener!.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(15));
     await using var stream = client.GetStream();
@@ -88,8 +89,14 @@ var staticLookupServer = mode == "static-lookup" ? Task.Run(async () =>
     staticLookupRequest = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(3)) ?? string.Empty;
     string? line;
     do { line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(3)); } while (!string.IsNullOrEmpty(line));
-    const string body = "[{\"key\":\"c-7\",\"name\":\"Acme North\"},{\"key\":\"c-8\",\"name\":\"Acme South\"}]";
-    var header = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n");
+    var status = mode == "static-lookup-http-error" ? "500 Internal Server Error" : "200 OK";
+    var body = mode switch
+    {
+        "static-lookup-http-error" => "{\"error\":\"fixture failure\"}",
+        "static-lookup-invalid-json" => "[{\"key\":" ,
+        _ => "[{\"key\":\"c-7\",\"name\":\"Acme North\"},{\"key\":\"c-8\",\"name\":\"Acme South\"}]"
+    };
+    var header = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n");
     await stream.WriteAsync(header);
     await stream.WriteAsync(Encoding.UTF8.GetBytes(body));
     await stream.FlushAsync();
@@ -103,6 +110,8 @@ process.BeginOutputReadLine();
 process.BeginErrorReadLine();
 try
 {
+    if (mode == "static-lookup-http-error") { VerifyStaticLookupStartupError(process, output, staticLookupServer!, "HTTP 500", "AST_MAUI_NATIVE_STATIC_LOOKUP_HTTP_ERROR_CLEAR_OK"); return; }
+    if (mode == "static-lookup-invalid-json") { VerifyStaticLookupStartupError(process, output, staticLookupServer!, "Invalid JSON input", "AST_MAUI_NATIVE_STATIC_LOOKUP_INVALID_JSON_CLEAR_OK"); return; }
     var requiredControl = mode switch
     {
         "week" => "week__year",
@@ -148,6 +157,8 @@ try
         case "lookup": ChangeLookup(process, window); break;
         case "remote-lookup": VerifyRemoteLookup(process, window, output); break;
         case "static-lookup": VerifyStaticLookup(process, window, output, staticLookupServer!, () => staticLookupRequest); break;
+        case "static-lookup-http-error": VerifyStaticLookupStartupError(process, output, staticLookupServer!, "HTTP 500", "AST_MAUI_NATIVE_STATIC_LOOKUP_HTTP_ERROR_CLEAR_OK"); break;
+        case "static-lookup-invalid-json": VerifyStaticLookupStartupError(process, output, staticLookupServer!, "Invalid JSON input", "AST_MAUI_NATIVE_STATIC_LOOKUP_INVALID_JSON_CLEAR_OK"); break;
         case "webview": VerifyWebView(window, output); break;
         case "validation": VerifyValidation(window, output); break;
         case "carousel": VerifyCarousel(window, output); break;
@@ -317,6 +328,24 @@ static void VerifyStaticLookup(Process process, AutomationElement window, String
         if (!submitted.Contains("MAUI_STATIC_LOOKUP_VALUE=c-7", StringComparison.Ordinal))
             throw new InvalidOperationException("MAUI static lookup submitted the display text instead of its stored key: " + submitted);
         Console.WriteLine("AST_MAUI_NATIVE_STATIC_LOOKUP_SOURCE_OPTIONS_CHANGE_SUBMIT_OK");
+}
+
+static void VerifyStaticLookupStartupError(Process process, StringBuilder output, Task server, string expectedMessage, string marker)
+{
+    server.WaitAsync(TimeSpan.FromSeconds(18)).GetAwaiter().GetResult();
+    var deadline = DateTime.UtcNow.AddSeconds(5);
+    while (DateTime.UtcNow < deadline)
+    {
+        lock (output) if (output.ToString().Contains(expectedMessage, StringComparison.OrdinalIgnoreCase)) break;
+        if (process.HasExited) break;
+        Thread.Sleep(100);
+    }
+    string captured;
+    lock (output) captured = output.ToString();
+    if (!process.HasExited) { try { process.Kill(entireProcessTree: true); process.WaitForExit(3000); } catch (InvalidOperationException) { } }
+    if (!captured.Contains(expectedMessage, StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException($"MAUI static lookup error did not expose '{expectedMessage}': {captured}");
+    Console.WriteLine(marker);
 }
 
 static AutomationElement WaitForFormWindow(Process process, string? requiredControl, StringBuilder output)
