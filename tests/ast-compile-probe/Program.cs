@@ -783,6 +783,12 @@ if (args.Contains("--maui-event-value-serialization-runtime-only"))
         !hostSource.Contains("1_048_576", StringComparison.Ordinal) ||
         !hostSource.Contains("picker.SetOptions(options, picker.SelectedValue)", StringComparison.Ordinal))
         throw new InvalidOperationException("MAUI remote lookup must use bounded HTTP, preserve cancellation, and update options without selecting a value.");
+    if (!integrationSource.Contains("var options = field.Type is \"LookupField\" or \"AutoCompleteField\"", StringComparison.Ordinal) ||
+        !integrationSource.Contains("? (field.RemoteSearch", StringComparison.Ordinal) ||
+        !integrationSource.Contains("? Array.Empty<FormOption>()", StringComparison.Ordinal) ||
+        !integrationSource.Contains("field.ChoiceOptions.Select(option => new FormOption(option.Text, option.Value)).ToArray()", StringComparison.Ordinal))
+        throw new InvalidOperationException("MAUI static UILookup/UIAutoComplete options must be serialized from configured ChoiceOptions while RemoteSearch stays unpreloaded.");
+    Console.WriteLine("AST_MAUI_STATIC_LOOKUP_OPTIONS_SERIALIZATION_OK");
     var desktopSource = File.ReadAllText(Path.Combine(repo.FullName, "src", "XPScript.UI.Desktop", "DesktopFormHost.cs"));
     const string contract = "return value is IEnumerable enumerable && value is not string";
     if (!hostSource.Contains(contract, StringComparison.Ordinal)) throw new InvalidOperationException("Production MAUI event serialization contract was not found.");

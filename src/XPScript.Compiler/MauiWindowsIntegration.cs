@@ -266,8 +266,10 @@ internal static class XPScriptUIMauiAdapter
         var fields = components.Select((component, renderIndex) => (component, renderIndex)).Where(item => item.component is XPScriptUIField field && IsSupportedField(field)).Select(item =>
         {
             var field = (XPScriptUIField)item.component;
-            var options = field.Type == "LookupField" && field.RemoteOptions.Count > 0
-                ? field.RemoteOptions.Select(option => new FormOption(option.Label, option.Value)).ToArray()
+            var options = field.Type is "LookupField" or "AutoCompleteField"
+                ? (field.RemoteSearch
+                    ? Array.Empty<FormOption>()
+                    : field.ChoiceOptions.Select(option => new FormOption(option.Text, option.Value)).ToArray())
                 : field.ChoiceOptions.Select(option => new FormOption(option.Text, option.Value)).ToArray();
             return new FormField(
             item.renderIndex, field.Name, field.Id, field.Parent?.Id ?? string.Empty, field.Label, field.Type,
